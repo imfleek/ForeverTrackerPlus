@@ -14,8 +14,11 @@ ns.onLogin[#ns.onLogin + 1] = function() db = ns.db end
 local ICON = "Interface\\Icons\\"
 -- a version's notes: { "h", icon, heading } a heading, { "b", text } a bullet, { "p", text } a line of text
 local NOTES = {
-	["3.2.1"] = {
+	["3.2.2"] = {
 		{ "p", "A small update with fixes." },
+	},
+	["3.2.1"] = {
+		{ "p", "A big update: a database, a search bar on the world map and better map pins." },
 		{ "h", ICON .. "INV_Letter_15", "Newer version notice" },
 		{ "b", "One chat line tells you when someone in your group or guild has a newer ForeverTrackerPlus." },
 		{ "h", ICON .. "INV_Misc_Book_11", "Database" },
