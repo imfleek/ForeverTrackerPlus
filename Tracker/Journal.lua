@@ -209,15 +209,62 @@ local function project(src, x, y, shownId, om)
 	return px, py
 end
 api.journalProject = project -- (tests)
+api.journalOpenMap = openMap -- (Database.lua map pins)
 
-local layer, dots = nil, {}
-local function drawPath()
+-- 3.2.1 (user: "Beautify the dots that show on the world-map while you travel"): round gold beads with a soft dark
+-- edge, joined by a thin gold thread where two points are near (a jump, a hearth or a new session leaves a gap).
+-- Old points are small and faint, new ones bigger and brighter; the newest has a soft glow. Our own textures.
+local TEX = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\"
+local GOLD_OLD, GOLD_NEW = { 0.78, 0.55, 0.16 }, { 1, 0.86, 0.36 }
+local layer, dots, threads, glow = nil, {}, {}, nil
+local function bead(i)
+	local d = dots[i]
+	if d then return d end
+	d = { shade = layer:CreateTexture(nil, "ARTWORK"), core = layer:CreateTexture(nil, "OVERLAY") }
+	d.shade:SetTexture(TEX .. "CircleShadow")
+	d.shade:SetVertexColor(0, 0, 0, 0.7)
+	d.core:SetTexture(TEX .. "CircleHD")
+	function d:Hide() self.shade:Hide(); self.core:Hide() end
+	dots[i] = d
+	return d
+end
+local function thread(i)
+	local t = threads[i]
+	if t ~= nil then return t or nil end
+	t = layer.CreateLine and layer:CreateLine(nil, "BORDER") or false
+	if t then t:SetColorTexture(1, 1, 1, 1) end
+	threads[i] = t
+	return t or nil
+end
+local function mix(a, b, f) return a + (b - a) * f end
+-- 3.2.1 (user: the map pins grew as big as the map when zooming with OpenMap): the beads are on the canvas, which is
+-- scaled up when you zoom; Database.lua's api.dbScreenSize gives a size in screen pixels (up to 1.5x zoomed in).
+local BEAD_PX = 7
+local function beadSize(fallback)
+	local size = api.dbScreenSize and api.dbScreenSize(BEAD_PX, fallback) or fallback
+	return size * (api.dbMapFactor and api.dbMapFactor() or 1) -- smaller on a continent or the world
+end
+-- the canvas's real (effective) scale: it changes when you zoom, also with OpenMap
+local function canvasScale(sc)
+	local c = sc.Child
+	if not c or type(c.GetEffectiveScale) ~= "function" then return nil end
+	local ok, v = pcall(c.GetEffectiveScale, c)
+	return ok and v or nil
+end
+local drawPath
+local lastScale
+function drawPath()
 	local map = _G.WorldMapFrame
 	if not (map and map.ScrollContainer and map.ScrollContainer.Child) then return end
 	local canvas = map.ScrollContainer.Child
 	if not layer then
 		layer = CreateFrame("Frame", nil, canvas)
 		layer:SetAllPoints(canvas)
+		-- the zoom changes the canvas scale over a few frames: draw again when it does
+		layer:SetScript("OnUpdate", function()
+			local v = canvasScale(map.ScrollContainer)
+			if v ~= lastScale then lastScale = v; drawPath() end
+		end)
 	end
 	local om = openMap()
 	local top = om and type(om.ArtTopLevel) == "function" and tonumber((select(2, pcall(om.ArtTopLevel)))) or 0
@@ -226,28 +273,70 @@ local function drawPath()
 	local id = map.GetMapID and map:GetMapID()
 	if db and db.pathMap ~= false and type(id) == "number" then
 		local w, h = canvas:GetWidth() or 0, canvas:GetHeight() or 0
-		local size = math.max(w / 220, 3)
-		for _, p in ipairs(api.journalPath()) do
+		local gapSize = math.max(w / 200, 3.5) -- the thread's "near" test: in map units, the same at every zoom
+		local size = beadSize(gapSize)
+		local path = api.journalPath()
+		local n = #path
+		local lx, ly
+		for i, p in ipairs(path) do
 			local px, py
 			if w > 0 then px, py = project(p[1], p[2], p[3], id, om) end
+			-- (user: "reduce clutter when so many pins or beads are near eachother"): a bead that would touch the one
+			-- drawn before it is left out (the newest always shows); zoom in and they come back
+			if px and lx and i < n and (px * w - lx) ^ 2 + (-py * h - ly) ^ 2 < (size * 1.6) ^ 2 then px = nil end
 			if px then
 				shown = shown + 1
-				local dot = dots[shown]
-				if not dot then
-					dot = layer:CreateTexture(nil, "OVERLAY")
-					dot:SetTexture("Interface\\Buttons\\WHITE8x8")
-					dot:SetVertexColor(1, 0.82, 0.1, 0.85)
-					dots[shown] = dot
+				local f = n > 1 and (i - 1) / (n - 1) or 1 -- 0 the oldest, 1 the newest
+				local s = size * (0.65 + 0.45 * f)
+				local x, y = px * w, -py * h
+				local d = bead(shown)
+				d.shade:SetSize(s * 1.9, s * 1.9)
+				d.shade:ClearAllPoints()
+				d.shade:SetPoint("CENTER", layer, "TOPLEFT", x, y)
+				d.shade:Show()
+				d.core:SetSize(s, s)
+				d.core:SetVertexColor(mix(GOLD_OLD[1], GOLD_NEW[1], f), mix(GOLD_OLD[2], GOLD_NEW[2], f),
+					mix(GOLD_OLD[3], GOLD_NEW[3], f), 0.45 + 0.5 * f)
+				d.core:ClearAllPoints()
+				d.core:SetPoint("CENTER", layer, "TOPLEFT", x, y)
+				d.core:Show()
+				-- the thread back to the point before, when it is near
+				local t = thread(shown)
+				if t then
+					if lx and math.abs(x - lx) + math.abs(y - ly) < gapSize * 8 then
+						t:SetThickness(math.max(s * 0.3, 1))
+						t:SetVertexColor(1, 0.82, 0.3, 0.2 + 0.35 * f)
+						t:SetStartPoint("TOPLEFT", layer, lx, ly)
+						t:SetEndPoint("TOPLEFT", layer, x, y)
+						t:Show()
+					else
+						t:Hide()
+					end
 				end
-				dot:SetSize(size, size)
-				dot:ClearAllPoints()
-				dot:SetPoint("CENTER", layer, "TOPLEFT", px * w, -py * h)
-				dot:Show()
+				lx, ly = x, y
 			end
+		end
+		-- the newest point: a soft glow round it
+		if shown > 0 then
+			if not glow then
+				glow = layer:CreateTexture(nil, "BACKGROUND")
+				glow:SetTexture(TEX .. "MarkerGlow")
+				glow:SetBlendMode("ADD")
+				glow:SetVertexColor(1, 0.8, 0.3, 0.8)
+			end
+			glow:SetSize(size * 5, size * 5)
+			glow:ClearAllPoints()
+			glow:SetPoint("CENTER", layer, "TOPLEFT", lx, ly)
+			glow:Show()
 		end
 	end
 	for i = shown + 1, #dots do dots[i]:Hide() end
+	for i = shown + 1, #threads do if threads[i] then threads[i]:Hide() end end
+	if glow and shown == 0 then glow:Hide() end
+	-- the first point has no thread back
+	if threads[1] then threads[1]:Hide() end
 end
+api.journalPathParts = function() return dots, threads, glow end -- (tests)
 api.journalDrawPath = drawPath
 local mapHooked = false
 local function hookMap()
@@ -310,6 +399,6 @@ function api.declareJournalRows(k)
 	k.help("hover a mob to see how many this character has killed (counted since 3.2)")
 	k.check("Your path on the world map", function() return db.pathMap ~= false end,
 		function(v) db.pathMap = v and true or false; drawPath() end)
-	k.help("small gold dots where you went during this level")
+	k.help("a trail of gold beads where you went during this level")
 	k.buttons("Clear path", { { "Clear path", function() api.clearPath() end, 120 } })
 end

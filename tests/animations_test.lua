@@ -483,4 +483,41 @@ api.animCountFrom(num, 100, 700, function(v) return tostring(v) end)
 check("summary count-up off: the number at once", num.text == "700")
 db.animOff = nil
 
+-- 3.2.1: done objectives strike out (with "Hide done objectives" on)
+db.animOff = nil
+check("strike: an open objective is not kept", api.animDoneKeep(77, 1, false) == false)
+check("strike: just finished: kept for its strike-out", api.animDoneKeep(77, 1, true) == true)
+local since = api.animDoneSince(77, 1)
+check("strike: its start time", since == clock)
+local sq = { id = 77, objectives = { { text = "Wolves slain: 8/8", done = true, key = "77:1", striking = since } } }
+local sfs = row(20, -14); sfs.w = 120
+api.animLine(sq, 1, true, sfs, "Wolves slain: 8/8")
+run(0.3)
+local sfx = api.animEffects()["strike:77:1"]
+check("strike: a line draws through it", sfx ~= nil and sfx.line.shown and sfx.line.w > 1 and sfx.line.w <= 120)
+run(0.5)
+check("strike: then the text fades", sfs.alpha < 1)
+run(0.5)
+check("strike: done, the row's look given back", api.animEffects()["strike:77:1"] == nil and sfs.alpha == 1)
+check("strike: time up, gone", api.animDoneKeep(77, 1, true) == false)
+check("strike: never kept again", api.animDoneKeep(77, 1, true) == false)
+db.animOff = { strikeout = true }
+api.animDoneKeep(78, 1, false)
+check("strike: switched off, gone at once", api.animDoneKeep(78, 1, true) == false)
+db.animOff = nil
+-- 3.2.1: the standing goes up: a light along the reputation bar, the name pops
+local sbar = parent:CreateTexture(); sbar.w = 150
+local slab = parent:CreateFontString()
+api.animStandingUp(parent, sbar, slab)
+run(0.25)
+local sst = api.animEffects()["standing"]
+check("standing: a light on the bar", sst ~= nil and sst.tex.shown)
+check("standing: the name grows", (slab.textScale or 1) > 1)
+run(1)
+check("standing: done, the name back", slab.textScale == 1 and api.animEffects()["standing"] == nil)
+db.animOff = { standing = true }
+api.animStandingUp(parent, sbar, slab)
+check("standing: switched off, nothing", api.animEffects()["standing"] == nil)
+db.animOff = nil
+
 if fails > 0 then print("SOME FAILED") else print("ALL OK") end

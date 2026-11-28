@@ -697,7 +697,8 @@ end
 --   A step is done when its quest is turned in (quest, or any of quests), or its item is in your bags or worn (item,
 --   count; with a quest too, the item in your bags only means "turn it in"). A step with neither is text: done only
 --   when a later step is done. Every step before a done step counts as done too (except optional ones and
---   unordered = true). A secret is found when its toy is known or in your bags (toy), its quest is done (quest), or,
+--   unordered = true). A secret is found when its toy is known or in your bags (toy), its quest is done (quest; or its
+--   reward item, item, is in your bags), or,
 --   for a mystery, its last step is done; unsolved = true: the community has not solved it yet.
 --   spots: a click on the step sets a waypoint at the next spot in turn (map is a uiMapID; x, y 0-1).
 --   faction: for only one faction (the other sees it grey, with no steps).
@@ -706,7 +707,7 @@ end
 local SECRETS = {
 	-- 3.2 (user: "Add steps to complete Cozy Sleeping Bag under it, like other secrets"): the chain as a secret. Quest IDs,
 	-- places and how each step goes: the Library Books addon's and ForeverSecrets' findings, in our own words.
-	{ id = "bedroll", name = "Cozy Sleeping Bag", kind = "Quest chain", quest = 79976, icon = "Interface\\Icons\\INV_Misc_Bag_08",
+	{ id = "bedroll", name = "Cozy Sleeping Bag", kind = "Quest chain", quest = 79976, item = 211527, icon = "Interface\\Icons\\INV_Misc_Bag_08",
 		about = "A quest chain from level 14, both factions. Its reward is the Cozy Sleeping Bag.",
 		steps = {
 			{ "... and that note you found", quests = { 79007, 79008 },
@@ -714,7 +715,8 @@ local SECRETS = {
 				spots = { { 1436, 0.375, 0.507, "Alexston Farmstead, Westfall" }, { 1413, 0.464, 0.739, "Burned tower, The Barrens" } } },
 			{ "Stepping Stones", quest = 79192,
 				tip = "Picked up at the other end (Alliance: the Burnt-Out Remains at the tower; Horde: the charred note in Westfall). Turn it in at the abandoned camp in Stonetalon: Pocket Litter on a first-aid crate in the tent.",
-				spots = { { 1442, 0.408, 0.525, "Abandoned camp, Stonetalon" } } },
+				spots = { { 1442, 0.509, 0.523, "Mountain path, north-east of Sun Rock Retreat" },
+					{ 1442, 0.408, 0.525, "Abandoned camp, Stonetalon" } } },
 			{ "Scramble", quest = 79980,
 				tip = "Go north-north-west to a patch of dirt that does not match the land around it, and click the Mound of Dirt.",
 				spots = { { 1442, 0.396, 0.499, "Mound of Dirt, Stonetalon" } } },
@@ -722,8 +724,8 @@ local SECRETS = {
 				tip = "The Stonewrought Dam: a carved eagle figurine lies on the brim of a dwarf face's hat, on the Wetlands side. Jump down to the ledge with care.",
 				spots = { { 1432, 0.495, 0.128, "Stonewrought Dam, Loch Modan" } } },
 			{ "Eagle's Fist", quest = 79975,
-				tip = "Thoradin's Wall: from the Hillsbrad side, jump from the cart onto the wall, go through the arch, and click the hanging messenger bag.",
-				spots = { { 1417, 0.225, 0.242, "Thoradin's Wall, Arathi Highlands" } } },
+				tip = "Thoradin's Wall: start from the Hillsbrad side. At the cart, jump on the round barrel first, then to the higher beam on the right, then over to the ladder. On the next wall, start on the lower-left rocks and go up the bigger ones. For the last part, start on the beam on the left. Go through the arch and click the hanging messenger bag. Turn off speed boosts (for example Aspect of the Cheetah).",
+				spots = { { 1424, 0.873, 0.496, "Climb start, Hillsbrad" }, { 1417, 0.225, 0.242, "Thoradin's Wall, Arathi Highlands" } } },
 			{ "This Must Be The Place", quest = 79976,
 				tip = "Click the rolled-up sleeping bag under the messenger bag. Its reward is the Cozy Sleeping Bag.",
 				spots = { { 1417, 0.225, 0.242, "Thoradin's Wall, Arathi Highlands" } } },
@@ -734,8 +736,9 @@ local SECRETS = {
 	{ id = "alcaz", name = "Alcaz Operative Insignia", kind = "Toy", toy = 279471, icon = 279471,
 		about = "A toy from the Alcaz Prison story in Westfall.",
 		steps = {
-			{ "Free Mason Connery in Alcaz Prison", tip = "Leave The Questioner for last, then kill him for the key." },
-			{ "More Valuable Than Gold", quest = 96337, tip = "Mason's note points to Westfall 43.4, 67.8: the Moonbrook inn, top floor. Search the loose floorboards for a Document Box. Do not sell it.",
+			{ "Free Mason Connery in Alcaz Prison", quest = 96335,
+				tip = "Clear the prison, but do not kill The Questioner yet. Talk to Mason at the end. Then kill The Questioner for the Ornate Shackle Key and give it to Mason. If The Questioner dies first, reset the dungeon." },
+			{ "More Valuable Than Gold", quest = 96337, tip = "Mason's note points to Westfall 43.4, 67.8: the Moonbrook inn, top floor, middle room. Search the loose floorboard in the corner for a Document Box. Do not sell it.",
 				spots = { { 1436, 0.434, 0.678, "Moonbrook inn" } } },
 			{ "State Secrets: hand in the Document Box", item = 274041, quests = { 96376, 96377, 96379 },
 				tip = "Horde: Nazgrel, Valley of Wisdom, Orgrimmar. Alliance: Renzik \"The Shiv\", SI:7 in Old Town, Stormwind. Either faction: Rix Xizzix in Booty Bay.",
@@ -746,10 +749,12 @@ local SECRETS = {
 	{ id = "torch", name = "Night Watchman's Torch", kind = "Quest", quest = 98372, icon = 280612,
 		about = "A slain Night Watch guard in Duskwood. Any level, both factions.",
 		steps = {
-			{ "Find the slain Night Watch Guard", tip = "He can be at any of six places. Click again for the next one.",
+			{ "Find the slain Night Watch Guard", tip = "He can be at any of ten places. Click again for the next one.",
 				spots = { { 1431, 0.210, 0.320, "Raven Hill Cemetery, top" }, { 1431, 0.209, 0.344, "Raven Hill Cemetery" },
+					{ 1431, 0.237, 0.334, "Raven Hill Cemetery, east" }, { 1431, 0.170, 0.540, "Raven Hill" },
+					{ 1431, 0.218, 0.726, "Inside a house" }, { 1431, 0.300, 0.674, "Vul'Gol Ogre Mound" },
 					{ 1431, 0.459, 0.783, "Duskwood, south" }, { 1431, 0.478, 0.594, "Duskwood, middle" },
-					{ 1431, 0.170, 0.540, "Duskwood, west" }, { 1431, 0.300, 0.674, "Duskwood, south-west" } } },
+					{ 1431, 0.661, 0.341, "Duskwood, north-east" }, { 1431, 0.688, 0.697, "Tranquil Gardens Cemetery" } } },
 			{ "An Unfortunate End", quest = 98372, item = 280612, tip = "Turn it in at once at the guard." },
 		} },
 	{ id = "symbols", name = "Traveler's Symbols", kind = "Toy", toy = 221315, icon = 221315,
@@ -762,15 +767,15 @@ local SECRETS = {
 			{ "Student Fodder", item = 216619, optional = true, tip = "Keep it. If you eat it, this step is open again." },
 		} },
 	{ id = "banner", name = "Scarlet Banner", kind = "Mystery", item = 278030, icon = 278030,
-		about = "Four echoes for the statues in the Scarlet Monastery library. Level 28+.",
+		about = "Four echoes for the statues in the Scarlet Monastery library. Level 33+ for the Library.",
 		steps = {
-			{ "Graveyard Echo", item = 215426, tip = "Scarlet Monastery, Graveyard.", unordered = true },
-			{ "Arathi Echo", item = 215427, tip = "Go'shek Farm.", unordered = true, spots = { { 1417, 0.620, 0.540, "Go'shek Farm" } } },
-			{ "Theramore Echo", item = 215428, tip = "A grave in Dustwallow Marsh.", unordered = true,
+			{ "Graveyard Echo", item = 215426, tip = "Scarlet Monastery, Graveyard: about halfway in, on the left, in a fenced area near the southern tomb. Loot the grave.", unordered = true },
+			{ "Arathi Echo", item = 215427, tip = "Go'shek Farm: behind the big barn on the north side. Loot the grave.", unordered = true, spots = { { 1417, 0.620, 0.540, "Go'shek Farm" } } },
+			{ "Theramore Echo", item = 215428, tip = "The Theramore graveyard, over the bridge just outside the town. Loot the grave.", unordered = true,
 				spots = { { 1445, 0.637, 0.425, "Dustwallow grave" } } },
-			{ "Swamp Echo", item = 215425, tip = "Swamp of Sorrows.", unordered = true, spots = { { 1435, 0.168, 0.538, "Swamp of Sorrows" } } },
-			{ "Give the echoes to the library statues", tip = "Warrior: Swamp. Mage: Arathi. Paladin: Theramore. Priest: Graveyard. Have a campfire near." },
-			{ "Scarlet Banner", item = 278030 },
+			{ "Swamp Echo", item = 215425, tip = "By a tree at Splinterspear Junction, near the road from Deadwind Pass. Loot the grave.", unordered = true, spots = { { 1435, 0.168, 0.538, "Swamp of Sorrows" } } },
+			{ "Give the echoes to the library statues", tip = "Library: after the first boss, go toward Arcanist Doan. Pass an alcove on the left, then take the next hall on the right. Warrior: Swamp. Mage: Arathi. Paladin: Theramore. Priest: Graveyard. A wrong echo means you must reset the dungeon. Have a campfire near." },
+			{ "Scarlet Banner", item = 278030, tip = "Loot the banner in the middle of the room." },
 		} },
 	{ id = "dawn", name = "Dawn Waker", kind = "Mystery", unsolved = true, icon = 264908,
 		about = "A long Highborne chain that starts on Zephras Isle. The last step is not solved yet.",
@@ -779,9 +784,10 @@ local SECRETS = {
 				spots = { { 2521, 0.417, 0.234, "The ring" }, { 2521, 0.4283, 0.2345, "Ailee Farheart" } } },
 			{ "Night Watchman's Torch", quest = 98372, item = 280612, tip = "See the Night Watchman's Torch secret." },
 			{ "The Ancient Hilt", quest = 93161, tip = "Ruins of Ban'aethal.", spots = { { 2521, 0.5813, 0.2406, "Ruins of Ban'aethal" } } },
-			{ "Eluvi'ana", quest = 97029, item = 276188, tip = "The Ancient Skyborne Blade can be at four places. Then see Ealaane Nimbuswalker.",
+			{ "Eluvi'ana", quest = 97029, item = 276188, tip = "The Ancient Skyborne Blade can be at five places. Then see Ealaane Nimbuswalker.",
 				spots = { { 2521, 0.4894, 0.7268, "Blade spot 1" }, { 2521, 0.5040, 0.4430, "Blade spot 2" },
 					{ 2521, 0.6625, 0.4315, "Blade spot 3" }, { 2521, 0.5990, 0.8220, "Blade spot 4" },
+					{ 2521, 0.476, 0.719, "Blade spot 5 (mountainside)" },
 					{ 2521, 0.6594, 0.7437, "Ealaane Nimbuswalker" } } },
 			{ "Befouled Water Globe", item = 282337, tip = "About level 22. Horde: Baron Aquanis in Blackfathom Deeps, then Je'neu at Zoram'gar. Alliance: 20 Mathystra Amulet Fragments, use the amulet at the Darkshore water ruin, Baron Marinous, then Onu.",
 				spots = { { 1440, 0.116, 0.342, "Horde: Zoram'gar" }, { 1439, 0.436, 0.764, "Alliance: Grove of the Ancients" } } },
@@ -789,13 +795,14 @@ local SECRETS = {
 				spots = { { 1440, 0.1568, 0.1933, "Highborne Spirit" } } },
 			{ "Narassin's Tome", item = 282404, tip = "Tower of Althalaxx: kill Narassin for the Azsharan Key, open the strongbox.",
 				spots = { { 1439, 0.564, 0.265, "Tower of Althalaxx" } } },
-			{ "Show the hilt, Eluvi'ana and the tome to Mordent Evenshade", spots = { { 2652, 0.3505, 0.4649, "Mordent Evenshade" } } },
+			{ "Show the hilt, Eluvi'ana and the tome to Mordent Evenshade", quest = 98642,
+				tip = "Have Narassin's Tome in your bags when you speak with him.", spots = { { 2652, 0.3505, 0.4649, "Mordent Evenshade" } } },
 			{ "Star of Elune", item = 282548, unordered = true, tip = "Shen'dralar Vault, Feralas. Wear the ring to see it. Five players: four press the Ancient Switches at the same time, the fifth opens the vault.",
 				spots = { { 1444, 0.585, 0.716, "Shen'dralar Vault" }, { 1444, 0.585, 0.710, "Switch 1 (2nd floor)" },
 					{ 1444, 0.573, 0.717, "Switch 2" }, { 1444, 0.597, 0.720, "Switch 3" }, { 1444, 0.611, 0.736, "Switch 4" } } },
 			{ "Abyssal Mote", item = 282547, unordered = true, tip = "An Abyssal Chest under the water in Azshara. Needs the chain that ends with Azsharite.",
 				spots = { { 1447, 0.660, 0.541, "Abyssal Chest" } } },
-			{ "Tears of Anguish", item = 282431, unordered = true, tip = "After you speak to Mordent: drops from Anguished and Suffering Highborne at Lake Kel'theril. Not every time. You need not wear the ring.",
+			{ "Tears of Anguish", item = 282431, count = 20, unordered = true, tip = "You need 20. After you speak to Mordent: drops from Anguished and Suffering Highborne at Lake Kel'theril. Not every time. You need not wear the ring.",
 				spots = { { 1452, 0.536, 0.432, "Lake Kel'theril" } } },
 			{ "Cleansed Water Globe", item = 282699, tip = "Shrine of Coalescence, Hyjal: bring the three items, use the globe from your bags. Then take it back to Mordent.",
 				spots = { { 2482, 0.727, 0.372, "Shrine of Coalescence" }, { 2652, 0.3505, 0.4649, "Mordent Evenshade" } } },
@@ -822,6 +829,29 @@ local SECRETS = {
 			{ "Skeletal Chest", tip = "Under the water in the Western Plaguelands.", spots = { { 1422, 0.616, 0.728, "Skeletal Chest" } } },
 			{ "Other finds", tip = "A note in Stormwind, an orc in Redridge, a snake in the Deadmines.",
 				spots = { { 1453, 0.6720, 0.8253, "Stormwind note" } } },
+		} },
+	-- 3.2.1 (SecretChecklist 2.2.4's new entry, our own words): the Horde partner of the Chicken Egg
+	{ id = "slime", name = "Excitable Slime", kind = "Quest", quest = 97583, icon = 275682, faction = "Horde",
+		about = "The WRIGGLE. quest in the Undercity. Horde only. Its reward is a slime pet.",
+		steps = {
+			{ "Buy Nutritious Slime Sludge", item = 278265, tip = "From Boyle in the Undercity.",
+				spots = { { 1458, 0.555, 0.641, "Boyle" } } },
+			{ "/dance at an Excitable Slime in the canal", tip = "Do it again until chat says it wriggles. Stand on the edge, not in the sludge." },
+			{ "WRIGGLE.", quest = 97583, item = 275682, tip = "Click the slime to take the quest, then turn it in for the pet." },
+		} },
+	-- 3.2.1 (user picked it from HandyNotes: Rares, Treasures & Secrets Forever 1.7.4; facts only, our own words)
+	{ id = "bloodymap", name = "Bloody Map", kind = "Quest", quest = 95682, item = 271745, icon = 271745, faction = "Horde",
+		about = "A Dragonmaw chain in the Wetlands. Horde only, level 24+. Its reward is the Bloody Map (no known use yet) and a choice of bracers.",
+		steps = {
+			{ "Dragonmaw Rumors", quest = 95663, tip = "From Zaruk at the bottom of the stairs in Hammerfall.",
+				spots = { { 1417, 0.740, 0.360, "Zaruk, Hammerfall" } } },
+			{ "Find the new path", tip = "Cross the Thandol Span. Go south on the road past Dun Modr. Near the meeting stone by Thelgen Rock, a new path goes up the hill.",
+				spots = { { 1437, 0.523, 0.660, "New path, Wetlands" } } },
+			{ "Speak to the Deathstalker Agent", tip = "On the hills above the Dragonmaw camp. Turn in Dragonmaw Rumors and take Open the Maw.",
+				spots = { { 1437, 0.514, 0.592, "Deathstalker Agent" } } },
+			{ "Dragonmaw Dispatch", item = 284844, tip = "In the Excavation Site (a Wetlands dungeon): kill 2 Dragonmaw Saboteurs and 4 Dragonmaw Warders, then loot the dispatch." },
+			{ "Open the Maw", quest = 95682, item = 271745, tip = "Go back to the Deathstalker Agent for the Bloody Map.",
+				spots = { { 1437, 0.514, 0.592, "Deathstalker Agent" } } },
 		} },
 	-- 3.2 (user): the Chicken Egg is the last entry
 	{ id = "egg", name = "Chicken Egg", kind = "Quest", quest = 3861, icon = 11110, faction = "Alliance",
@@ -880,7 +910,7 @@ local function secretState(e)
 	end
 	local found
 	if e.toy then found = hasToy(e.toy)
-	elseif e.quest then found = questDone(e.quest)
+	elseif e.quest then found = questDone(e.quest) or (e.item and itemCount(e.item) > 0) or false
 	elseif e.item then found = itemCount(e.item) > 0
 	else found = false end
 	-- a later done step: the ones before it are done (not optional ones, not unordered ones)

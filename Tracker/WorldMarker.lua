@@ -184,7 +184,7 @@ local function target()
 		local title = C_QuestLog.GetTitleForQuestID and C_QuestLog.GetTitleForQuestID(quest)
 		if type(title) == "string" and not isSecret(title) then
 			local goal, kind = goalOf(quest)
-			return title, goal, kind
+			return title, goal, kind, quest
 		end
 	end
 	if C_SuperTrack and try(C_SuperTrack.IsSuperTrackingUserWaypoint) then return "Waypoint", "", "waypoint" end
@@ -212,6 +212,16 @@ local function hideMarker()
 	if marker and marker:GetAlpha() ~= 0 then marker:SetAlpha(0) end
 	if gameHidden then gameParts(false) end
 end
+-- the game's yards are 0 (or none) but you are not at the quest: our own distance (Questie's spawns, the map
+-- markers) says where it is; with no place known at all it counts as not here
+local function noPlace(yards, quest)
+	if yards and yards >= 0.5 then return false end
+	if not quest then return yards == nil end
+	local me = api.playerWorldPos and api.playerWorldPos()
+	local d = me and api.questDirection and try(api.questDirection, quest, me)
+	return not (type(d) == "number" and d < 15)
+end
+api.worldMarkerNoPlace = noPlace -- (tests)
 local function update(self, elapsed)
 	self.wait = (self.wait or 0) + elapsed
 	if self.wait < TICK then return end
@@ -222,8 +232,9 @@ local function update(self, elapsed)
 	if not nav or not opt("worldMarker") or (opt("markerCombatHide") and inCombat()) then hideMarker() return end
 	if textDirty or sinceText >= TEXT_EVERY then
 		textDirty, sinceText = false, 0
-		local title, goal, kind = target()
+		local title, goal, kind, quest = target()
 		marker.hasTarget = title and true or false
+		marker.quest = quest
 		if title then
 			setText(marker.title, "title", title)
 			setText(marker.goal, "goal", goal or "")
@@ -242,10 +253,18 @@ local function update(self, elapsed)
 		marker:ClearAllPoints()
 		marker:SetPoint("CENTER", nav, "CENTER", 0, 0)
 	end
-	if marker:GetAlpha() ~= 1 then marker:SetAlpha(1) end
-	gameParts(true)
 	local yards = try(C_Navigation.GetDistance)
 	if yards and isSecret(yards) then yards = nil end
+	-- 3.2 (user, image: "For The Horde!" in Blackrock Spire shown at the top middle of the screen in Orgrimmar, "0 yd"):
+	-- a target with no place in this world (a quest in a dungeon you are not in) gets 0 yards from the game, and its
+	-- navigation frame sits at the top middle. Hidden then, ours and the game's icon, unless you really stand there.
+	if noPlace(yards, marker.quest) then
+		hideMarker()
+		gameParts(true)
+		return
+	end
+	if marker:GetAlpha() ~= 1 then marker:SetAlpha(1) end
+	gameParts(true)
 	local eta = yards and api.distanceEta and api.distanceEta(yards) -- 3.2 time to arrive
 	setText(marker.dist, "dist", yards and (math.floor(yards + 0.5) .. " yd" .. (eta and ("  \194\183  " .. eta) or "")) or "")
 	local scale = scaleFor(yards)

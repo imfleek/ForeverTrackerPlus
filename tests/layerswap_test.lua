@@ -27,7 +27,7 @@ local ns = { api = api, onLogin = {}, db = {} }
 local header = frame("header"); header.text = frame("Quests"); header.count = frame("count")
 api.ownQuestsHeaderFrame = function() return header end
 local env = setmetatable({
-	CreateFrame = function(_, name) local f = frame(name); made = f; return f end,
+	CreateFrame = function(_, name) local f = frame(name); if name or not made then made = f end; return f end,
 	C_AddOns = { IsAddOnLoaded = function(n) return n == "LayerSwap" and loadedLS end },
 	C_Timer = { After = function() end },
 	GameTooltip = setmetatable({ lines = {} }, { __index = function(t, k)
@@ -46,6 +46,20 @@ made.scripts.OnEnter(made)
 check("tooltip: LayerSwap and Click: Swap layer", env.GameTooltip.lines[1] == "LayerSwap" and env.GameTooltip.lines[2] == "Click: Swap layer")
 made.scripts.OnClick(made)
 check("clicking the button calls LayerSwap_SwapKey", swapped == 1)
+-- 3.2.1 (user): a right-click on the white text opens LayerSwap's window (/ls with no word)
+local opened
+env.SlashCmdList = { LAYERSWAP = function(msg) opened = msg end }
+check("a click area over the text", type(made.textHit) == "table" and made.textHit.scripts.OnClick ~= nil)
+made.textHit.scripts.OnClick(made.textHit, "RightButton")
+check("right-click on the text: /ls opens its window", opened == "")
+opened = nil
+made.textHit.scripts.OnClick(made.textHit, "LeftButton")
+check("left-click on the text: nothing", opened == nil)
+made.textHit.scripts.OnEnter(made.textHit)
+local said = table.concat(env.GameTooltip.lines, "|")
+check("its tooltip says so", said:find("Right-click: open the LayerSwap window", 1, true) ~= nil)
+env.GameTooltip.lines = {}
+env.SlashCmdList = nil
 local placed = api.layerSwapLoaded()
 check("LayerSwap loaded: yes", placed == true)
 api.layerSwapClick()
@@ -120,6 +134,9 @@ check("no mini bar: empty", made.label.text == "")
 local mini = frame("mini"); mini.logo = frame("logo")
 local alphaM, mouse = nil, {}
 mini.SetAlpha = function(_, a) alphaM = a end
+mini.GetAlpha = function() return alphaM end
+local onShow
+mini.HookScript = function(_, name, fn) if name == "OnShow" then onShow = fn end end
 mini.EnableMouse = function(_, on) mouse.bar = on end
 mini.logo.EnableMouse = function(_, on) mouse.logo = on end
 mini.text, mini.status = fs("Darkspear Islands"), fs("No layers here")
@@ -127,6 +144,14 @@ env.LayerSwapMini = mini
 made.scripts.OnUpdate(made, 0.6)
 check("mini bar on: it is invisible and the mouse passes through", alphaM == 0 and mouse.bar == false and mouse.logo == false)
 check("its text shows in our header", made.label.text == "Darkspear Islands" and made.label2.text == "No layers here")
+-- 3.2.1 (user: "I can still see LayerSwap's minibar"): an alpha put back by anything is caught at the next check
+alphaM = 1
+api.layerSwapKeepMini()
+check("its alpha put back to 1: hidden again", alphaM == 0)
+alphaM = 1
+check("hooked on its OnShow", type(onShow) == "function")
+onShow(mini)
+check("shown again: hidden at once", alphaM == 0)
 ns.db.layerSwapHideMini = false
 made.scripts.OnUpdate(made, 0.6)
 check("option off: the mini bar as LayerSwap draws it", alphaM == 1 and mouse.bar == true and mouse.logo == true)

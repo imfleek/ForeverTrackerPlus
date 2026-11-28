@@ -14,6 +14,29 @@ ns.onLogin[#ns.onLogin + 1] = function() db = ns.db end
 local ICON = "Interface\\Icons\\"
 -- a version's notes: { "h", icon, heading } a heading, { "b", text } a bullet, { "p", text } a line of text
 local NOTES = {
+	["3.2.1"] = {
+		{ "p", "A small update with fixes." },
+		{ "h", ICON .. "INV_Letter_15", "Newer version notice" },
+		{ "b", "One chat line tells you when someone in your group or guild has a newer ForeverTrackerPlus." },
+		{ "h", ICON .. "INV_Misc_Book_11", "Database" },
+		{ "b", "/ftp db (or /db, /db Blood of, or the search bar on the world map): search every unit, object, item and quest (from Questie). Click one to see it on the world map. Many can be on the map at once; shift-click a pin to take it off." },
+		{ "h", ICON .. "Ability_Warrior_Rampage", "Dungeon quest warnings" },
+		{ "b", "The dungeon card shows DungeonJournal's warnings for your quests there. Hover the line to read them." },
+		{ "h", ICON .. "Ability_Rogue_Feint", "Smooth combat fade" },
+		{ "b", "With \"In combat\" set to fade or hide, the tracker fades over half a second." },
+		{ "h", ICON .. "INV_Misc_Map_01", "World map path" },
+		{ "b", "Where you went is now a trail of round gold beads, joined by a thin thread. The newest glows." },
+		{ "h", ICON .. "INV_Misc_Book_09", "Secrets" },
+		{ "b", "New for the Horde: Excitable Slime and Bloody Map. Better tips for the Torch, Dawn Waker, Scarlet Banner, Alcaz and the sleeping bag." },
+		{ "h", ICON .. "Spell_Holy_Resurrection", "New animations" },
+		{ "b", "With \"Hide done objectives\" on, a finished objective is struck out before it goes." },
+		{ "b", "A gold light runs along the reputation bar when your standing goes up." },
+		{ "h", ICON .. "Spell_Arcane_PortalDalaran", "LayerSwap" },
+		{ "b", "Right-click the LayerSwap text on the Quests header to open LayerSwap's window." },
+		{ "h", ICON .. "INV_Misc_Map_01", "Fixed" },
+		{ "b", "The world marker no longer sticks at the top of the screen for a quest in a dungeon you are not in." },
+		{ "b", "LayerSwap's mini bar stays invisible when the LayerSwap button shows its text." },
+	},
 	["3.2"] = {
 		{ "p", "Thanks for updating! Here is what changed." },
 		{ "h", ICON .. "INV_Misc_Map_01", "Our own tracker" },

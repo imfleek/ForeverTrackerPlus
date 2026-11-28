@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: ForeverTrackerPlus
 ## Notes: Shows your RestedXP guide steps in the objective tracker (click-to-use circles, waypoint arrow, back a step) and makes the tracker mouse-wheel scrollable, with zone sorting, rewards and tooltips. Settings: /qt
-## Version: 3.2
+## Version: 3.2.1
 ## Category: Quests
 ## X-Curse-Project-ID: 1801986
 ## IconTexture: Interface\AddOns\ForeverTrackerPlus\Textures\MapPin
@@ -57,6 +57,7 @@ Tracker/Extras.lua
 Tracker/Questie.lua
 Tracker/Track.lua
 Tracker/Party.lua
+Tracker/VersionCheck.lua
 Tracker/Reputation.lua
 Tracker/Dungeon.lua
 Tracker/QuestMenu.lua
@@ -78,6 +79,9 @@ Tracker/Reminders.lua
 Tracker/Rewards.lua
 Tracker/DungeonPlus.lua
 Tracker/DungeonLoot.lua
+Tracker/DungeonWarnings.lua
+Tracker/Database.lua
+Tracker/MapSearch.lua
 Tracker/DungeonRuns.lua
 Tracker/QuestLogTags.lua
 Tracker/CorpseRun.lua

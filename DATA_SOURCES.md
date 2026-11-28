@@ -11,8 +11,11 @@ Addons folder: `D:\BattleNet\World of Warcraft\_forever_\Interface\AddOns`
 |---|---|---|---|---|
 | Library Books (Taraezor) | 4.08 (2026-11-27) | Book quests, places, hints, librarians, friend quests | `Tracker/Guides.lua` BOOKS, BOOKS_60, BOOKS_NOT_IN_GAME, LIBRARIANS | facts only |
 | ForeverSecrets | 1.1.68 (2026-11-27) | Secrets steps and spots (Cozy Sleeping Bag chain), book spots | `Tracker/Guides.lua` SECRETS; our book list has all 22 of its books + 18 more | no license: facts only |
-| SecretChecklist | 2.2.2 (2026-11-27) | The Forever secrets list, ideas (TomTom arrow) | `Tracker/Guides.lua` SECRETS | facts and ideas only |
-| Capping | v12.1.17 (2026-11-27) | Battleground timer facts (start, captures, respawns), which icon goes with which bar | `Tracker/Own/Battleground.lua` | no license, no API: facts only |
+| SecretChecklist | 2.2.4 (2026-11-28) | The Forever secrets list, ideas (TomTom arrow) | `Tracker/Guides.lua` SECRETS | facts and ideas only |
+| ClassicCodex (MIT; pfQuest's line) | v1.5.3 (2026-11-28) | Idea and layout of the /ftp db window: search box, Units / Objects / Items / Quests tabs with counts, favourite stars, item source icons, Clean Map | `Tracker/Database.lua` | ideas only, our own code; the data is Questie's, read live |
+| pfQuest-epoch (custom licence: personal use only) | 3.4.0 (2026-11-28) | Ideas only (tracking lists, version notice, nameplate quest icons); 3.2.1: the version notice idea | `Tracker/VersionCheck.lua` | nothing copied; its licence does not allow it |
+| HandyNotes: Rares, Treasures & Secrets Forever (GPL-3.0) | 1.7.4 (2026-11-28) | Secret chains (Bloody Map, better tips for Scarlet Banner, Alcaz, Cozy Sleeping Bag) | `Tracker/Guides.lua` SECRETS | facts only, our own words; its rare spawn and loot data (CMaNGOS, GPL-3.0) not used |
+| Capping | v12.1.18 (2026-11-28) | Battleground timer facts (start, captures, respawns), which icon goes with which bar | `Tracker/Own/Battleground.lua` | no license, no API: facts only |
 
 ## Game files (re-run the script after playing in new areas)
 
@@ -26,12 +29,12 @@ Addons folder: `D:\BattleNet\World of Warcraft\_forever_\Interface\AddOns`
 
 | Addon | Checked | Names we read | Where |
 |---|---|---|---|
-| QuestieDB / Questie | QuestieDB 1.1.6 | `LibQuestieDB`, `QuestieLoader`, `Questie.db` | `Tracker/Questie.lua`, `Tracker/NpcPanel.lua` |
+| QuestieDB / Questie | QuestieDB 1.1.7 | `LibQuestieDB`, `QuestieLoader`, `Questie.db`; 3.2.1: the idea of its map icon size (HereBeDragons-Pins, BSD: SetScalingLimits(1, 1.0, 1.2), 16 x 0.6) | `Tracker/Questie.lua`, `Tracker/NpcPanel.lua`, `Tracker/Database.lua` |
 | RXPGuides (RestedXP) | v4.11.40 | `RXP`, `RXPData.questNames`, `RXPCData.questNameCache`, guide elements (`questId`, `title`, `text`, `tag`) | `Objectives/rxp/*`, `Objectives/tracker/Rows.lua` |
-| ForeverDungeonJournal | 2.1.7 | `ForeverDungeonJournal_NS.UpdateRunTracker`, `ForeverDungeonJournalRunTracker`, `...BossTarget`, `...RareTarget`, `...CharacterDB`, `ForeverDungeonJournal_OnAddonCompartmentClick` | `Tracker/Dungeon.lua` |
+| ForeverDungeonJournal | 2.1.7 | `ForeverDungeonJournal_NS.UpdateRunTracker`, `ForeverDungeonJournalRunTracker`, `...BossTarget`, `...RareTarget`, `...CharacterDB`, `ForeverDungeonJournal_OnAddonCompartmentClick`; 3.2.1: `.DB[dungeon].quests[i].warning`, `.QUEST_PREREQ_DETAILS[id].warning`, `.LocalizeQuestField` (read live) | `Tracker/Dungeon.lua`, `Tracker/DungeonWarnings.lua` |
 | OneForAll | 6.3.0 | `OneForAllDB` (reward coin clash) | `Tracker/Helpers.lua` |
 | EllesmereUI | 9.9.6 | `EllesmereUI`, `EllesmereUIDB` (clashes, quest tracker) | `Tracker/Helpers.lua`, `Tracker/Conflicts.lua` |
-| OpenMap (MIT) | v0.8.13 | `OpenMapAPI.IsStitched`, `.WorldFromMap`, `.MapFromWorld`, `.ArtTopLevel`, callback `OpenMap_StitchedChanged` | `Tracker/Journal.lua` (path dots) |
+| OpenMap (MIT) | v0.8.14 | `OpenMapAPI.IsStitched`, `.WorldFromMap`, `.MapFromWorld`, `.ArtTopLevel`, callback `OpenMap_StitchedChanged` | `Tracker/Journal.lua` (path dots) |
 | Blizzard_LegacySystem | client | `LegacyChallengeTemplateMixin.Init` | `Tracker/Own/Legacy.lua` |
 | Blizzard_GroupFinder_VanillaStyle | client | `LFGVanilla_ShowFrame`, `LFGListingFrame` (Blizzard's own, not "LFG - How It Should Be") | `Tracker/GroupFinder.lua` |
 
@@ -48,7 +51,7 @@ NovaInstanceTracker (we count instances ourselves; limit 5 an hour), LegacyForev
 RareScanner (rares near quests), Questline (GPL-3.0: ideas only), WaypointUI (time to arrive; the world marker's look: size by distance, pop in, hover fade, beam), Guildy (the level-up banner's idea: a dark band, gold hairlines growing out of a seal, texts rising in; drawn our own way in `Tracker/LevelBanner.lua`) and TomTom (time to arrive),
 NovaInstanceTracker (hourly instance cap), DungeonJournal (dungeon card look).
 3.2 ideas: SpecBisTooltip (All rights reserved: only read live from the item tooltip it fills, nothing copied; `Tracker/DungeonLoot.lua`), DungeonJournal (loot lists and favourites, read live), BugSack / !BugGrabber (our errors for the bug report, read live), Details and NovaInstanceTracker (the run summary's idea), Leatrix Plus and EllesmereUI (how they hook the quest log: QuestLogQuests_Update).
-Animation ideas (3.2, `Tracker/Animations.lua`, our own code): BigWigs (screen edge flash: failed quest), EllesmereUI (pulsing dot: the card's run light; chat tab flash: the What's new glow), Details (new record popup: NEW BEST on the card).
+Animation ideas (3.2, `Tracker/Animations.lua`, our own code): BigWigs (screen edge flash: failed quest), EllesmereUI (pulsing dot: the card's run light; chat tab flash: the What's new glow), Details (new record popup: NEW BEST on the card). 3.2.1: KeepOrToss (a line drawn across a row: done objectives strike out), ForeverXPbar (a flash on the bar when it gains: the standing up shine).
 
 ## Looked at, not used yet (2026-11-27)
 
@@ -59,5 +62,5 @@ Animation ideas (3.2, `Tracker/Animations.lua`, our own code): BigWigs (screen e
 | SkillUpForever 1.15.3 | GPL-3.0 | Recipe skill-up colours: ideas only |
 | CozyFire 0.10.5 | none | Campfire spots: idea for Rekindle / cooking steps |
 | SpecBisTooltip 1.2.3 | All rights reserved | Best specs per dungeon: idea only |
-| LayerSwap | All rights reserved | Quests header button (`Tracker/LayerSwapButton.lua`): only calls its public LayerSwap_SwapKey() and its /ls on and /ls off, reads its Swap layer button text, its mini bar text, its saved Host setting (LayerSwapDB.hosting), and makes its mini bar invisible (alpha and mouse only) and shows its logo from its own folder at runtime; no code or textures copied |
+| LayerSwap 1.14.61 | All rights reserved | Quests header button (`Tracker/LayerSwapButton.lua`): only calls its public LayerSwap_SwapKey(), its /ls on and /ls off, and /ls (no word, opens its window), reads its Swap layer button text, its mini bar text, its saved Host setting (LayerSwapDB.hosting), and makes its mini bar invisible (alpha and mouse only) and shows its logo from its own folder at runtime; no code or textures copied |
 | LayerSwap Stealth 1.0.5 | No licence file | Idea only: it showed that LayerSwap's Host is LayerSwapDB.hosting and /ls on / off; nothing read or called from it |

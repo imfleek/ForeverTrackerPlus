@@ -70,6 +70,23 @@ check("the experience bar's container untouched", secondContainer.alpha == 1 and
 -- Blizzard sets the alpha again: kept at 0
 for _, h in ipairs(hooks) do if h[1] == repBar and h[2] == "SetAlpha" then repBar.alpha = 1; h[3](repBar) end end
 check("Blizzard setting its alpha again: back to 0", repBar.alpha == 0)
+-- 3.2.1 (user): the standing goes up (Friendly to Honored): the shine on the bar
+local ups = 0
+api.animStandingUp = function(r, b, label) ups = ups + 1 end
+watchedData = { name = "Cenarion Circle", reaction = 5, currentReactionThreshold = 3000, nextReactionThreshold = 9000,
+	currentStanding = 8000, factionID = 609 }
+api.layoutTrackedReputation(ghost, 40, 0.8)
+check("more points, same standing: no shine", ups == 0)
+watchedData = { name = "Cenarion Circle", reaction = 6, currentReactionThreshold = 9000, nextReactionThreshold = 21000,
+	currentStanding = 9100, factionID = 609 }
+api.layoutTrackedReputation(ghost, 40, 0.8)
+check("Friendly to Honored: the shine", ups == 1)
+api.layoutTrackedReputation(ghost, 40, 0.8)
+check("drawn again with nothing new: no second shine", ups == 1)
+watchedData = { name = "Timbermaw Hold", reaction = 7, currentReactionThreshold = 21000, nextReactionThreshold = 42000,
+	currentStanding = 22000, factionID = 576 }
+api.layoutTrackedReputation(ghost, 40, 0.8)
+check("another faction watched: no shine", ups == 1)
 -- nothing watched: no room, the game's bar back
 watchedData = nil
 check("nothing watched: no room", api.layoutTrackedReputation(ghost, 40, 1) == 0)

@@ -346,6 +346,11 @@ local function entries(name)
 		local ok, e = pcall(api.dungeonLootEntry, name)
 		if ok and e then out[#out + 1] = e end
 	end
+	-- 3.2.1 (user): DungeonJournal's warnings for your quests here (DungeonWarnings.lua)
+	if api.dungeonWarningEntry then
+		local ok, e = pcall(api.dungeonWarningEntry, name, forDungeon(name))
+		if ok and e then out[#out + 1] = e end
+	end
 	if struck and db.dungeonAbilities ~= false then
 		out[#out + 1] = { text = ("Next: |cffffffff%s|r"):format(struck.name), strike = struck }
 	elseif db.dungeonAbilities ~= false then
@@ -464,6 +469,7 @@ api.pageDeclarers[#api.pageDeclarers + 1] = function(k)
 	sw("Share button", "dungeonShare", "share your quests for this dungeon in one click (/ftp share: all quests)")
 	sw("Next boss's abilities", "dungeonAbilities", "hover the line to see the next boss's abilities from the Encounter Journal")
 	sw("Loot you want", "dungeonLoot", "items here that are your DungeonJournal favourites, or best in slot for your spec in SpecBisTooltip (needs DungeonJournal)")
+	sw("Dungeon quest warnings", "dungeonWarnings", "DungeonJournal's warnings for your quests here, for example \"Complete this quest before killing the last boss.\" (needs DungeonJournal)")
 	k.buttons("Forget best times", { { "Forget best times", function() db.splitLog = nil end, 160 } })
 	k.pageByKey.dungeonextras.reset = k.reset
 end

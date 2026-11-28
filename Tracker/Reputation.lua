@@ -207,7 +207,14 @@ local function fill(w)
 			and w.value > last.value and api.animFloat then
 			api.animFloat(row, bar.text, ("+%d"):format(w.value - last.value))
 		end
-		lastRep = { name = w.name, value = w.value }
+		-- 3.2.1 (user): the standing went up (Friendly to Honored, or a friendship's next rank): a light runs along
+		-- the bar and the new standing's name pops (Animations.lua animStandingUp)
+		if last and last.name == w.name and api.animStandingUp then
+			local up = (type(w.reaction) == "number" and type(last.reaction) == "number" and w.reaction > last.reaction)
+				or (last.label ~= w.label and type(w.value) == "number" and type(last.value) == "number" and w.value > last.value)
+			if up then api.animStandingUp(row, bar, standingText) end
+		end
+		lastRep = { name = w.name, value = w.value, reaction = w.reaction, label = w.label }
 	end
 end
 

@@ -2096,6 +2096,14 @@ local function declareItems(db)
 	check("Show what's new after an update", function() return not db.whatsNewOff end,
 		function(v) db.whatsNewOff = not v or nil end)
 	help("shows the changes once after each update; /ftp news opens it")
+	-- 3.2.1 (user: "Version notice"; Tracker/VersionCheck.lua)
+	check("Tell me when a newer version is out", function() return not db.versionNoticeOff end,
+		function(v) db.versionNoticeOff = not v or nil end)
+	help("one chat line, once a session, when someone in your group or guild has a newer ForeverTrackerPlus. Off: your version is not sent either")
+	-- 3.2.1 (user: a database search bar on the world map; Tracker/MapSearch.lua)
+	check("Database search on the world map", function() return db.mapSearch ~= false end,
+		function(v) db.mapSearch = v and true or false; if api.applyMapSearch then api.applyMapSearch() end end)
+	help("a search bar left of the map's full screen button; Enter opens the database (/db) with your text. Needs Questie")
 	buttons("What's new", {
 		{ "What's new", function() if api.showWhatsNew then api.showWhatsNew(true) end end, 140,
 			glow = function() return api.whatsNewUnread and api.whatsNewUnread() end },

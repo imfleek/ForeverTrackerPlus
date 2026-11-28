@@ -30,6 +30,7 @@ local GOLD = { 1, 0.82, 0.25 }
 api.animKinds = {
 	{ area = "Quest tracker" },
 	{ key = "flash", label = "Objective done flash", sub = "a finished objective's line flashes gold" },
+	{ key = "strikeout", label = "Done objectives strike out", sub = "with \"Hide done objectives\" on, a line draws through a finished objective before it goes" },
 	{ key = "turnin", label = "Ready to turn in", sub = "a light sweeps over the title and the check pops" },
 	{ key = "slide", label = "New quests slide in", sub = "a quest you accept slides and fades in" },
 	{ key = "fadeout", label = "Removed quests fade out", sub = "a quest that leaves the log fades away" },
@@ -44,9 +45,11 @@ api.animKinds = {
 	{ key = "sparkle", label = "Item ready sparkle", sub = "a quest item sparkles when its cooldown ends" },
 	{ key = "questaction", label = "Big quest item glow", sub = "the light behind the big quest item button pulses" },
 	{ key = "rare", label = "New rare pulse", sub = "the rare's tag pulses on its zone header" },
+	{ key = "combatfade", label = "Combat fade", sub = "with \"In combat\" set to fade or hide, the tracker fades over half a second, not at once" },
 	{ key = "abandon", label = "Abandoned quests shake", sub = "a quest you abandon shakes before it fades" },
 	{ key = "failflash", label = "Failed quest flash", sub = "the screen's edges flash red when a quest fails" },
 	{ key = "repfloat", label = "Reputation gains float up", sub = "\"+250\" rises from the reputation bar" },
+	{ key = "standing", label = "Standing up shine", sub = "a light runs along the reputation bar when your standing goes up" },
 	{ area = "Arrow and map" },
 	{ key = "arrow", label = "Smooth distance arrow", sub = "the arrow turns smoothly, not in steps" },
 	{ key = "close", label = "Close by glow", sub = "the yards glow gold within 20 yards" },
@@ -328,7 +331,10 @@ function api.animBegin()
 			for _, fs in ipairs(e.rows) do fs.qtsAnimPoint = nil end
 			e.rows = {}
 		end
-		if e.fs and not e.keepFs then e.fs = nil end
+		if e.fs and not e.keepFs then
+			if e.unFs then pcall(e.unFs, e) end
+			e.fs = nil
+		end
 	end
 end
 
@@ -376,6 +382,69 @@ function api.animTitle(q, fs)
 	end
 end
 
+-- 3.2.1 (idea from KeepOrToss's row ink; our own code): with "Hide done objectives" on, a finished objective stays
+-- STRIKE_KEEP seconds: a line draws through it left to right, then the line and the text fade, then it is gone.
+-- Own/Data.lua asks api.animDoneKeep for each objective; the tracker is drawn again when the time is up.
+local STRIKE_KEEP = 1.1
+local doneSeen = {} -- "quest id:objective index" -> false (open), the time it finished (striking) or true (gone)
+function api.animDoneKeep(id, i, finished)
+	local k = tostring(id) .. ":" .. tostring(i)
+	local prev = doneSeen[k]
+	if not finished then doneSeen[k] = false return false end
+	if prev == false and primed and on("strikeout") then
+		doneSeen[k] = now()
+		if C_Timer and C_Timer.After then
+			C_Timer.After(STRIKE_KEEP + 0.05, function() if api.ownMarkDirty then pcall(api.ownMarkDirty) end end)
+		end
+		return true
+	end
+	if type(prev) == "number" and now() - prev < STRIKE_KEEP then return true end
+	doneSeen[k] = true
+	return false
+end
+function api.animDoneSince(id, i)
+	local t = doneSeen[tostring(id) .. ":" .. tostring(i)]
+	return type(t) == "number" and t or nil
+end
+local strikeLines = {} -- solid line textures, reused per parent
+local function strikeLine(parent)
+	for _, t in ipairs(strikeLines) do
+		if t.free and t:GetParent() == parent then t.free = false; return t end
+	end
+	local t = parent:CreateTexture(nil, "OVERLAY", nil, 7)
+	t:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 1)
+	t:SetHeight(1.5)
+	strikeLines[#strikeLines + 1] = t
+	return t
+end
+local function strikeOut(key, fs, finished)
+	local e = effects[key]
+	if e then follow(key, fs) return end
+	local left = math.max(STRIKE_KEEP - (now() - (finished or now())), 0.2)
+	start(key, { dur = left, fs = fs, line = strikeLine(fs:GetParent()),
+		unFs = function(e) if e.fs then e.fs:SetAlpha(1) end end,
+		apply = function(e, p)
+			local f = e.fs
+			if not (f and f:IsShown()) then e.line:Hide() return end
+			if e.line:GetParent() ~= f:GetParent() then
+				e.line.free = true; e.line:Hide()
+				e.line = strikeLine(f:GetParent())
+			end
+			local draw = math.min(p / 0.45, 1)
+			local fade = p > 0.45 and 1 - (p - 0.45) / 0.55 or 1
+			e.line:ClearAllPoints()
+			e.line:SetPoint("LEFT", f, "LEFT", 0, 0)
+			e.line:SetWidth(math.max((f:GetStringWidth() or 60) * easeOut(draw), 1))
+			e.line:SetAlpha(fade)
+			e.line:Show()
+			f:SetAlpha(0.35 + 0.65 * fade)
+		end,
+		finish = function(e)
+			if e.fs then e.fs:SetAlpha(1) end
+			e.line:Hide(); e.line:ClearAllPoints(); e.line.free = true
+		end })
+end
+
 local counts = {} -- "id:index" -> the count it showed last ("3/8" -> 3)
 function api.animLine(q, index, done, fs, text)
 	if type(q) ~= "table" or not q.id or not fs then return end
@@ -389,6 +458,9 @@ function api.animLine(q, index, done, fs, text)
 		slide.rows[#slide.rows + 1] = fs
 		pcall(slide.apply, slide, math.min((now() - slide.start) / slide.dur, 1))
 	end
+	-- 3.2.1: a finished objective kept for its strike-out (Own/Data.lua o.striking)
+	local o = type(q.objectives) == "table" and q.objectives[index]
+	if type(o) == "table" and o.striking and on("strikeout") then strikeOut("strike:" .. tostring(o.key), fs, o.striking) end
 	if not on() or not primed then return end
 	local was = seen[id]
 	if done and was and was.done[index] == false and on("flash") then flash(key, fs) end
@@ -1220,6 +1292,29 @@ function api.animFloat(parent, anchor, text)
 			fs:Show()
 		end,
 		finish = function() fs:Hide() end })
+end
+
+-- 3.2.1 (idea from ForeverXPbar's bar flash; our own code): your standing went up (Friendly to Honored): a gold
+-- light runs along the reputation bar left to right, and the new standing's name grows and settles back
+function api.animStandingUp(row, bar, label)
+	if not (row and bar and on("standing")) then return end
+	local t = texture(row, "OVERLAY")
+	t:SetVertexColor(GOLD[1], GOLD[2], GOLD[3], 1)
+	start("standing", { dur = 1.0, tex = t,
+		apply = function(e, p)
+			local w = bar:GetWidth() or 150
+			local h = (bar:GetHeight() or 10) + 14
+			e.tex:ClearAllPoints()
+			e.tex:SetSize(math.max(w * 0.35, 30), h)
+			e.tex:SetPoint("CENTER", bar, "LEFT", w * easeOut(p), 0)
+			e.tex:SetAlpha(p < 0.15 and p / 0.15 or (p > 0.75 and 1 - (p - 0.75) / 0.25 or 1))
+			e.tex:Show()
+			if label and label.SetTextScale then label:SetTextScale(1 + 0.4 * math.sin(math.pi * math.min(p / 0.5, 1))) end
+		end,
+		finish = function(e)
+			release(e.tex)
+			if label and label.SetTextScale then label:SetTextScale(1) end
+		end })
 end
 
 -- 8. a settings section's icon tilts a little and back when the mouse comes on it

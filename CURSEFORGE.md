@@ -2,23 +2,19 @@
 
 **A scrollable, smarter quest tracker for WoW Forever, with your RestedXP guide built right in.**
 
-## ✨ New in 3.2
+## ✨ New in 3.2.1
 
-- 🧭 **Our own tracker** – a new tracker in its own frame, now the only one: no more "secret auras" errors from Blizzard's tracker. With Battleground timer bars, Professions, Legacy Challenges and the reputation bar
-- 🎯 **Big quest item button** – near the place your closest quest's item is used, a big button at the bottom middle; Ctrl+right-drag moves it
-- ✨ **Animations** – flashes, slides, glows and a level-up banner, each with its own switch
-- 👻 **Corpse run helper**, 📋 **run summary** for dungeons, and a 🔀 **LayerSwap button** on the Quests header
-- 🧭 **Distance on your 3 closest quests** – with an optional time to arrive
-- 🎓 **Reminders** – new trainer spells and unspent talent points, at the top of the tracker
-- 🎁 **Better rewards** – an upgrade arrow, a disenchant icon and an optional auto pick
-- 🏰 **Dungeon card** – boss splits, your party's quests, a share button and boss abilities
-- 📜 **New guides** – attunements, class quests and profession quests
-- ⚔️ **Combat fade, hide done objectives, more sorting, kill counts, your path on the map and a session summary**
-- 🔇 **One switch for all sounds**, and less lag
-- 📊 **Run analysis** – time in dungeons, raids and battlegrounds, and "Where the time went" in groups you can reorder
-- 🔍 **Legacy Challenges filters** – search, progress, category and sort, and no other classes' challenges
-- 📰 **What's new window** after each update, and tooltips on every setting
+- 🔎 **Database window** – search every unit, object, item and quest in Questie's data (**/ftp db** or **/db**); click a row to see it on the world map
+- 🗺️ **Search bar on the world map** – matches show as you type; click one to put it on the map
+- 📍 **Map pins** – track many things at once, round icons for herbs, ores, chests, fishing pools and more; shift-click a pin to take it off; pins that touch get smaller so farming spots stay apart
+- 🌫️ **Smooth combat fade** – the tracker fades out and in over half a second
+- ✨ **Done objectives strike out**, and a shine when your reputation reaches a new standing
+- 🏰 **Dungeon quest warnings** from DungeonJournal on the dungeon card
+- 🔍 **New secrets** – Excitable Slime and Bloody Map, plus better tips
+- 📣 **Newer version notice** – one chat line when someone in your group or guild has a newer version
+- 🛠️ **Fixes** – LayerSwap's mini bar stays hidden, and the world marker no longer sticks at the top of the screen
 
+**Also new in 3.2:** our own tracker, a big quest item button, animations, a corpse run helper, a dungeon run summary and a LayerSwap button.<br>
 **Also new in 3.1.2:** Secrets, a gold tracker, a Legacy Challenges filter and more run analysis.<br>
 **Also new in 3.1:** quest item bar, big progress messages, a world marker over your quest, and a Guides section.<br>
 **Since 2.0:** a brand-new settings window, statistics with run analysis, and a first-time setup.
@@ -55,6 +51,7 @@
 - 🗣️ **Talking to NPCs** (off by default) – accept quests, turn in finished ones and skip one-option chats; hold Shift to pause
 - 🫧 **Breath warning** – know when to come up for air
 - 🦅 **Flight times** – for every route, from the game's own flight path data
+- 🔎 **Database** – units, objects, items and quests on the world map, with a search bar on the map (needs Questie)
 
 ## 📚 Guides
 
@@ -89,6 +86,7 @@
 - ⚙️ **/ftp** – settings
 - 🧭 **/ftp setup** – first-time setup
 - 📊 **/ftp stats**, **/ftp run** – statistics
+- 🔎 **/db <text>** or **/ftp db <text>** – the database
 - ❓ **/ftp help** – every command
 
 ## 💌 Feedback

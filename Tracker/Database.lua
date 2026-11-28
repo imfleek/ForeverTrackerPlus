@@ -1,0 +1,1248 @@
+-- 3.2.1 (user: "Build it on Questie now ... Only take their database features"): a searchable database window, /ftp db
+-- (or the key binding). The idea and the layout come from pfQuest's /db and ClassicCodex's browser (MIT; nothing
+-- copied, our own code and the Forever look): one search box, tabs for Units, Objects, Items and Quests with their
+-- counts, one result list, a star to keep a favourite (the empty search shows them), "Clean Map".
+-- The data is Questie's (the QuestieDB addon: LibQuestieDB, read live; nothing is stored in our addon):
+--   Units    NPCs: level, subname, friendly to, where they stand. Click: their spawns on the world map.
+--   Objects  where they are. Click: on the map.
+--   Items    quality colour, the item tooltip; icons for "Looted from", "Found in" (objects), "Sold by" (hover: who and
+--            where; click: those on the map). Click the row: every source on the map. Shift-click: link in chat.
+--   Quests   level colour, Alliance or Horde only, done ones grey; hover: start, end, objectives, levels. Click: start
+--            (!), end (?) and where the objectives are, on the map.
+-- The names are read once, the first time the window opens, a part each frame (no freeze); search is then instant.
+-- Map pins: our own layer on the world map (as the path's beads, Journal.lua), drawn again when the map changes.
+local ADDON, root = ...; local ns = root.tracker
+if ns.disabled then return end
+local api = ns.api
+local db
+
+local LIMIT = 500          -- results per tab
+local PER_TICK = 2500      -- names read per frame while the index is built
+local MAX_PINS = 800
+local TEX = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\"
+
+local function isSecret(v) return issecretvalue and issecretvalue(v) or false end
+local function say(text) DEFAULT_CHAT_FRAME:AddMessage("|cff33ff99ForeverTrackerPlus|r " .. text) end
+
+local KINDS = {
+	{ key = "units", q = "Npc", label = "Units" },
+	{ key = "objects", q = "Object", label = "Objects" },
+	{ key = "items", q = "Item", label = "Items" },
+	{ key = "quests", q = "Quest", label = "Quests" },
+}
+local KIND = {}
+for _, k in ipairs(KINDS) do KIND[k.key] = k end
+
+local function get(q, id, field) return api.questieGet and api.questieGet(q, id, field) or nil end
+local function has()
+	return api.questieOn and api.questieOn() and true or false
+end
+local function allIds(q)
+	local lib = rawget(_G, "LibQuestieDB")
+	if type(lib) == "table" and type(lib[q]) == "table" and type(lib[q].GetAllIds) == "function" then
+		local ok, ids = pcall(lib[q].GetAllIds)
+		if ok and type(ids) == "table" then return ids end
+	end
+	local loader = rawget(_G, "QuestieLoader")
+	local qdb = type(loader) == "table" and type(loader.ImportModule) == "function" and select(2, pcall(loader.ImportModule, loader, "QuestieDB"))
+	local ptr = type(qdb) == "table" and qdb[({ Npc = "NPCPointers", Object = "ObjectPointers", Item = "ItemPointers", Quest = "QuestPointers" })[q]]
+	if type(ptr) == "table" then
+		local ids = {}
+		for id in pairs(ptr) do ids[#ids + 1] = id end
+		table.sort(ids)
+		return ids
+	end
+	return nil
+end
+
+---------------------------------------------------------------------------------------------------------------------
+-- The name index: per kind { ids = {}, low = {} } (lower-case names), built a part each frame
+---------------------------------------------------------------------------------------------------------------------
+local index, building, progress = nil, false, 0
+local waiters = {}
+local function finished()
+	building = false
+	for _, fn in ipairs(waiters) do pcall(fn) end
+	waiters = {}
+end
+local function buildIndex(onDone, now)
+	if index and not building then if onDone then onDone() end return true end
+	if onDone then waiters[#waiters + 1] = onDone end
+	if building then return false end
+	if not has() then return false end
+	building, progress = true, 0
+	index = {}
+	local jobs, total = {}, 0
+	for _, k in ipairs(KINDS) do
+		local ids = allIds(k.q) or {}
+		index[k.key] = { ids = {}, low = {} }
+		jobs[#jobs + 1] = { kind = k, ids = ids, i = 1 }
+		total = total + #ids
+	end
+	local doneCount = 0
+	local function step()
+		local budget = PER_TICK
+		for _, job in ipairs(jobs) do
+			local into = index[job.kind.key]
+			while job.i <= #job.ids and budget > 0 do
+				local id = job.ids[job.i]
+				local name = get(job.kind.q, id, "name")
+				if type(name) == "string" and name ~= "" and not isSecret(name) then
+					into.ids[#into.ids + 1] = id
+					into.low[#into.low + 1] = name:lower()
+				end
+				job.i = job.i + 1
+				budget = budget - 1
+				doneCount = doneCount + 1
+			end
+			if budget <= 0 then break end
+		end
+		progress = total > 0 and doneCount / total or 1
+		return doneCount >= total
+	end
+	if now or not (C_Timer and C_Timer.NewTicker) then
+		while not step() do end
+		finished()
+		return true
+	end
+	local ticker
+	ticker = C_Timer.NewTicker(0, function()
+		local ok, over = pcall(step)
+		if not ok or over then
+			ticker:Cancel()
+			finished()
+		end
+		if api.dbRefresh then pcall(api.dbRefresh) end
+	end)
+	return false
+end
+api.dbBuildIndex = buildIndex
+function api.dbIndexProgress() return building, progress end
+function api.dbForget() index, building, progress = nil, false, 0 end -- (tests)
+
+---------------------------------------------------------------------------------------------------------------------
+-- Search: "" -> favourites; a number -> that ID (and IDs that start with it); 3+ letters -> names that have it
+---------------------------------------------------------------------------------------------------------------------
+local function favourites(key)
+	db.dbFavorites = type(db.dbFavorites) == "table" and db.dbFavorites or {}
+	db.dbFavorites[key] = type(db.dbFavorites[key]) == "table" and db.dbFavorites[key] or {}
+	return db.dbFavorites[key]
+end
+api.dbFavourites = favourites
+function api.dbToggleFavourite(key, id, name)
+	local fav = favourites(key)
+	if fav[id] then fav[id] = nil else fav[id] = name or true end
+	return fav[id] ~= nil
+end
+
+-- out: { ids = { ... }, more = bool, mode = "fav"|"id"|"name"|"short" }
+function api.dbSearch(key, text)
+	local out = { ids = {}, more = false }
+	text = type(text) == "string" and text:gsub("^%s+", ""):gsub("%s+$", ""):lower() or ""
+	if text == "" then
+		out.mode = "fav"
+		for id in pairs(db and favourites(key) or {}) do out.ids[#out.ids + 1] = id end
+		table.sort(out.ids)
+		return out
+	end
+	local exact = text:sub(1, 1) == "#"
+	if exact then text = text:sub(2) end
+	local list = index and index[key]
+	if not list then out.mode = "wait" return out end
+	local num = tonumber(text)
+	if num then
+		out.mode = "id"
+		for _, id in ipairs(list.ids) do
+			local s = tostring(id)
+			if (exact and id == num) or (not exact and s:sub(1, #text) == text) then
+				out.ids[#out.ids + 1] = id
+				if #out.ids >= LIMIT then out.more = true break end
+			end
+		end
+		return out
+	end
+	if #text < 3 and not exact then out.mode = "short" return out end
+	out.mode = "name"
+	local hits = {}
+	for i, low in ipairs(list.low) do
+		if (exact and low == text) or (not exact and low:find(text, 1, true)) then
+			hits[#hits + 1] = i
+			if #hits >= LIMIT then out.more = true break end
+		end
+	end
+	-- names that start with the text first, then the rest; each A to Z
+	table.sort(hits, function(a, b)
+		local la, lb = list.low[a], list.low[b]
+		local sa, sb = la:sub(1, #text) == text, lb:sub(1, #text) == text
+		if sa ~= sb then return sa end
+		if la ~= lb then return la < lb end
+		return list.ids[a] < list.ids[b]
+	end)
+	for _, i in ipairs(hits) do out.ids[#out.ids + 1] = list.ids[i] end
+	return out
+end
+
+---------------------------------------------------------------------------------------------------------------------
+-- Facts for the rows and their tooltips
+---------------------------------------------------------------------------------------------------------------------
+local function zoneName(area) return api.questieZoneName and api.questieZoneName(area) or nil end
+local function spawnZones(spawns)
+	local out = {}
+	for area, list in pairs(type(spawns) == "table" and spawns or {}) do
+		local n = 0
+		for _, p in ipairs(type(list) == "table" and list or {}) do
+			if type(p) == "table" and type(p[1]) == "number" and p[1] >= 0 then n = n + 1 end
+		end
+		out[#out + 1] = { area = area, name = zoneName(area) or ("Zone " .. tostring(area)), n = math.max(n, 1) }
+	end
+	table.sort(out, function(a, b) if a.n ~= b.n then return a.n > b.n end return a.name < b.name end)
+	return out
+end
+local function mainZone(q, id)
+	local z = spawnZones(get(q, id, "spawns"))[1]
+	if z then return z.name end
+	local area = get(q, id, "zoneID")
+	return area and zoneName(area) or nil
+end
+api.dbMainZone = mainZone
+
+local function band(a, b)
+	local lib = rawget(_G, "bit")
+	if type(lib) == "table" and lib.band then return lib.band(a, b) end
+	local r, p = 0, 1
+	while a > 0 and b > 0 do
+		if a % 2 == 1 and b % 2 == 1 then r = r + p end
+		a, b, p = math.floor(a / 2), math.floor(b / 2), p * 2
+	end
+	return r
+end
+local ALLIANCE, HORDE = 1 + 4 + 8 + 64, 2 + 16 + 32 + 128
+-- "Alliance", "Horde" or nil (both)
+function api.dbQuestSide(id)
+	local races = get("Quest", id, "requiredRaces")
+	if type(races) ~= "number" or races <= 0 then return nil end
+	local a, h = band(races, ALLIANCE) ~= 0, band(races, HORDE) ~= 0
+	if a and not h then return "Alliance" end
+	if h and not a then return "Horde" end
+	return nil
+end
+
+local function itemQuality(id)
+	local q
+	if C_Item and C_Item.GetItemQualityByID then
+		local ok, v = pcall(C_Item.GetItemQualityByID, id)
+		if ok then q = v end
+	end
+	if not q and GetItemInfo then q = select(3, GetItemInfo(id)) end
+	if not q and C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
+	return q
+end
+local function qualityHex(q)
+	local c = type(ITEM_QUALITY_COLORS) == "table" and q and ITEM_QUALITY_COLORS[q]
+	if c and c.hex then return c.hex end
+	return "|cffffffff"
+end
+
+-- an item's sources: { npc = { ids }, object = { ids }, vendor = { ids } }
+function api.dbItemSources(id)
+	local function list(field)
+		local v = get("Item", id, field)
+		return type(v) == "table" and v or {}
+	end
+	return { npc = list("npcDrops"), object = list("objectDrops"), vendor = list("vendors") }
+end
+
+---------------------------------------------------------------------------------------------------------------------
+-- Map pins
+---------------------------------------------------------------------------------------------------------------------
+local STYLE = {
+	unit = { tex = TEX .. "CircleHD", color = { 0.95, 0.35, 0.25 } },
+	object = { tex = TEX .. "CircleHD", color = { 0.35, 0.7, 1 } },
+	vendor = { tex = TEX .. "CircleHD", color = { 0.35, 0.9, 0.45 } },
+	objective = { tex = TEX .. "CircleHD", color = { 1, 0.82, 0.2 } },
+	start = { tex = "Interface\\GossipFrame\\AvailableQuestIcon", big = true },
+	finish = { tex = "Interface\\GossipFrame\\ActiveQuestIcon", big = true },
+}
+
+-- 3.2.1 (user: "For herbs, ores and treasures use a circular icon of the objects"): such objects show a round icon
+-- of what they give (the herb, the ore: the item of that name in Questie's data), else a herb / ore / chest icon.
+local HERBS = {}
+for _, n in ipairs({ "Peacebloom", "Silverleaf", "Earthroot", "Mageroyal", "Briarthorn", "Stranglekelp", "Bruiseweed",
+	"Wild Steelbloom", "Grave Moss", "Kingsblood", "Liferoot", "Fadeleaf", "Goldthorn", "Khadgar's Whisker", "Wintersbite",
+	"Firebloom", "Purple Lotus", "Arthas' Tears", "Sungrass", "Blindweed", "Ghost Mushroom", "Gromsblood", "Golden Sansam",
+	"Dreamfoil", "Mountain Silversage", "Plaguebloom", "Icecap", "Black Lotus", "Bloodthistle", "Felweed", "Dreaming Glory",
+	"Ragveil", "Terocone", "Flame Cap", "Ancient Lichen", "Netherbloom", "Nightmare Vine", "Mana Thistle", "Netherdust Bush" }) do
+	HERBS[n:lower()] = true
+end
+local KIND_ICON = {
+	herb = "Interface\\Icons\\INV_Misc_Flower_02",
+	ore = "Interface\\Icons\\INV_Ore_Copper_01",
+	treasure = "Interface\\Icons\\INV_Box_02",
+	-- 3.2.1 (user: "fishing pools, mailboxes, forges and anvils, books and tomes, barrels and crates")
+	fish = "Interface\\Icons\\INV_Misc_Fish_02",
+	mail = "Interface\\Icons\\INV_Letter_15",
+	forge = "Interface\\Icons\\Trade_BlackSmithing",
+	book = "Interface\\Icons\\INV_Misc_Book_09",
+	crate = "Interface\\Icons\\INV_Box_01",
+}
+-- a whole word in a lower-case name
+local function word(low, w) return low:find("%f[%a]" .. w .. "%f[%A]") ~= nil end
+local function objectKind(name)
+	if type(name) ~= "string" then return nil end
+	local low = name:lower()
+	if HERBS[low] then return "herb" end
+	if low:find(" vein$") or low:find(" deposit$") then return "ore" end
+	if low:find("chest$") or low:find("strongbox") or low:find("footlocker") or low:find("coffer") or low:find(" trunk$")
+		or low:find("treasure") then
+		return "treasure"
+	end
+	if low:find(" school$") or low:find("floating wreckage") or low:find("floating debris") or low:find("waterlogged wreckage") then
+		return "fish"
+	end
+	if word(low, "mailbox") then return "mail" end
+	if word(low, "forge") or word(low, "anvil") then return "forge" end
+	if word(low, "book") or word(low, "tome") then return "book" end
+	if word(low, "barrel") or word(low, "crate") then return "crate" end
+	return nil
+end
+api.dbObjectKind = objectKind
+local itemByName = {}
+local function itemIdByName(name)
+	local low = name:lower()
+	if itemByName[low] ~= nil then return itemByName[low] or nil end
+	local found = false
+	local list = index and index.items
+	if list then
+		for i, n in ipairs(list.low) do if n == low then found = list.ids[i] break end end
+		itemByName[low] = found -- not kept while the index is missing
+	end
+	return found or nil
+end
+local function itemIcon(id)
+	local f = C_Item and C_Item.GetItemIconByID or rawget(_G, "GetItemIcon")
+	if not (id and f) then return nil end
+	local ok, icon = pcall(f, id)
+	return ok and icon or nil
+end
+local function objectIcon(name)
+	local kind = objectKind(name)
+	-- 3.2.1 (user: "Blood of Heroes should show a little circular Blood of Heroes icon"): an object with the name of
+	-- an item (it gives that item, as Blood of Heroes, object 176213, gives item 12938) shows that item's icon
+	if not kind then return type(name) == "string" and itemIcon(itemIdByName(name)) or nil end
+	local id
+	if kind == "herb" then
+		id = itemIdByName(name)
+	elseif kind == "ore" then
+		local base = name:gsub(" [Mm]ineral [Vv]ein$", ""):gsub(" [Vv]ein$", ""):gsub(" [Dd]eposit$", "")
+		base = base:gsub("^Ooze Covered ", ""):gsub("^Small ", ""):gsub("^Rich ", "")
+		id = itemIdByName(base .. " Ore")
+	end
+	return itemIcon(id) or KIND_ICON[kind]
+end
+api.dbObjectIcon = objectIcon
+
+-- 3.2.1 (user: "you should be able to track more than one thing"): every row you click stays on the map until you
+-- shift-click one of its pins or press Clean Map. tracked: { { key, id, title, points } }
+local tracked = {}
+local shown = { points = {} } -- all points: { map, x, y, style, label, sub, entry, icon }
+local function addSpawns(points, q, id, style, sub)
+	local name = get(q, id, "name") or ("#" .. tostring(id))
+	local icon = q == "Object" and style == "object" and objectIcon(name) or nil
+	for area, list in pairs(type(get(q, id, "spawns")) == "table" and get(q, id, "spawns") or {}) do
+		local map = api.questieUiMap and api.questieUiMap(area)
+		if map then
+			for _, p in ipairs(type(list) == "table" and list or {}) do
+				if #points >= MAX_PINS then return end
+				if type(p) == "table" and type(p[1]) == "number" and type(p[2]) == "number" and p[1] >= 0 and p[2] >= 0 then
+					points[#points + 1] = { map, p[1] / 100, p[2] / 100, style, name, sub, nil, icon }
+				end
+			end
+		end
+	end
+end
+-- the points for a row: kind key and id -> points, title
+function api.dbPointsFor(key, id)
+	local points = {}
+	if key == "units" then
+		addSpawns(points, "Npc", id, "unit", "Unit")
+	elseif key == "objects" then
+		addSpawns(points, "Object", id, "object", "Object")
+	elseif key == "items" then
+		local s = api.dbItemSources(id)
+		for _, n in ipairs(s.npc) do addSpawns(points, "Npc", n, "unit", "Looted from") end
+		for _, o in ipairs(s.object) do addSpawns(points, "Object", o, "object", "Found in") end
+		for _, v in ipairs(s.vendor) do addSpawns(points, "Npc", v, "vendor", "Sold by") end
+	elseif key == "quests" then
+		local by = get("Quest", id, "startedBy")
+		if type(by) == "table" then
+			for _, n in ipairs(type(by[1]) == "table" and by[1] or {}) do addSpawns(points, "Npc", n, "start", "Starts the quest") end
+			for _, o in ipairs(type(by[2]) == "table" and by[2] or {}) do addSpawns(points, "Object", o, "start", "Starts the quest") end
+		end
+		local fin = get("Quest", id, "finishedBy")
+		if type(fin) == "table" then
+			for _, n in ipairs(type(fin[1]) == "table" and fin[1] or {}) do addSpawns(points, "Npc", n, "finish", "Ends the quest") end
+			for _, o in ipairs(type(fin[2]) == "table" and fin[2] or {}) do addSpawns(points, "Object", o, "finish", "Ends the quest") end
+		end
+		local obj = get("Quest", id, "objectives")
+		if type(obj) == "table" then
+			for _, o in ipairs(type(obj[1]) == "table" and obj[1] or {}) do
+				if type(o) == "table" and o[1] then addSpawns(points, "Npc", o[1], "objective", "Objective") end
+			end
+			for _, o in ipairs(type(obj[2]) == "table" and obj[2] or {}) do
+				if type(o) == "table" and o[1] then addSpawns(points, "Object", o[1], "objective", "Objective") end
+			end
+			for _, o in ipairs(type(obj[3]) == "table" and obj[3] or {}) do
+				if type(o) == "table" and o[1] then
+					local s = api.dbItemSources(o[1])
+					for _, n in ipairs(s.npc) do addSpawns(points, "Npc", n, "objective", "Objective: drops it") end
+					for _, ob in ipairs(s.object) do addSpawns(points, "Object", ob, "objective", "Objective: in it") end
+				end
+			end
+		end
+	end
+	local title = get(KIND[key].q, id, "name")
+	return points, title
+end
+-- the map with the most points (the quest's start first)
+local function bestMap(points)
+	local count, startMap = {}, nil
+	for _, p in ipairs(points) do
+		count[p[1]] = (count[p[1]] or 0) + 1
+		if p[4] == "start" and not startMap then startMap = p[1] end
+	end
+	if startMap then return startMap end
+	local best, n = nil, 0
+	for m, c in pairs(count) do if c > n or (c == n and best and m < best) then best, n = m, c end end
+	return best
+end
+api.dbBestMap = bestMap
+
+local layer, pins = nil, {}
+local untrack
+
+-- 3.2.1 (user: "when you zoom with openmap, the pins should grow with it", not as big as the map; then "I can barely
+-- see the map pin dots now"): the pins live on the map's canvas, which is scaled when you zoom (OpenMap changes the
+-- zoom steps too). So a pin's size is set in screen pixels: px on the map frame, growing to 1.5x when fully zoomed in,
+-- divided by the canvas scale. Without the canvas scale: the old size in canvas units (fallback).
+-- (user: "Use questie as a reference for how they scale their icons on the world map"): Questie's pins are the map's
+-- own pins (HereBeDragons: SetScalingLimits(1, 1.0, 1.2)), so Blizzard's MapCanvasPinMixin:ApplyCurrentScale sizes
+-- them: 1 / the canvas scale x Lerp(1.0, 1.2, zoom percent) x the global pin scale. Its icons are 16 x 0.6 (its
+-- default icon size) = about 10 pixels. Ours use the same rule and about the same size.
+local PIN_PX = 10
+local GROW = -0.2 -- 1.0 zoomed out, 0.8 fully zoomed in (user: "slightly smaller when you zoom in on zone maps"; Questie grows to 1.2)
+local function screenSize(px, fallback)
+	local map = _G.WorldMapFrame
+	local sc = map and map.ScrollContainer
+	if not sc then return fallback end
+	local function call(obj, name)
+		if type(obj[name]) ~= "function" then return nil end
+		local ok, v = pcall(obj[name], obj)
+		return ok and tonumber(v) or nil
+	end
+	local pct = call(sc, "GetCanvasZoomPercent") or 0
+	local grow = 1 + GROW * math.min(math.max(pct, 0), 1)
+	local global = call(map, "GetGlobalPinScale") or 1
+	local cur = call(sc, "GetCanvasScale")
+	if cur and cur > 0 then return px * grow * global / cur end
+	-- no canvas scale: the canvas's effective scale against the map frame's
+	local es, ms = sc.Child and call(sc.Child, "GetEffectiveScale"), call(map, "GetEffectiveScale")
+	if es and ms and es > 0 and ms > 0 then return px * grow * global * ms / es end
+	return fallback
+end
+api.dbScreenSize = screenSize
+
+local function sizePin(p, size)
+	local d = p.data
+	local st = STYLE[d[4]] or STYLE.unit
+	-- quest ! and ? and round object icons a little bigger than the dots; a thin dark edge only (not a halo)
+	local s = ((st.big and size * 1.4) or (d[8] and size * 1.8) or size) * (p.grow or 1)
+	p:SetSize(s, s)
+	p.shade:SetSize(s * 1.35, s * 1.35)
+	p.ring:SetSize(s * 1.12, s * 1.12)
+end
+
+local function pin(i)
+	local p = pins[i]
+	if p then return p end
+	p = CreateFrame("Button", nil, layer)
+	p.shade = p:CreateTexture(nil, "BACKGROUND")
+	p.shade:SetTexture(TEX .. "CircleShadow")
+	p.shade:SetVertexColor(0, 0, 0, 0.75)
+	p.shade:SetPoint("CENTER")
+	p.ring = p:CreateTexture(nil, "BORDER") -- the gold edge of a round object icon
+	p.ring:SetTexture(TEX .. "CircleHD")
+	p.ring:SetVertexColor(1, 0.82, 0.3, 1)
+	p.ring:SetPoint("CENTER")
+	p.icon = p:CreateTexture(nil, "ARTWORK")
+	p.icon:SetAllPoints()
+	p.round = p:CreateTexture(nil, "ARTWORK")
+	p.round:SetAllPoints()
+	-- (user: "The icons don't look right"): the mask only, no crop of the icon (a crop and a mask together cut the
+	-- icon wrong)
+	if p.round.SetMask then pcall(p.round.SetMask, p.round, "Interface\\CharacterFrame\\TempPortraitAlphaMask") end
+	if p.RegisterForClicks then p:RegisterForClicks("LeftButtonUp") end
+	p:SetScript("OnEnter", function(self)
+		local d = self.data
+		if not d then return end
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip:SetText(d[5], 1, 0.82, 0)
+		if d[6] then GameTooltip:AddLine(d[6], 0.85, 0.85, 0.85) end
+		local e = d[7]
+		if e and e.title and e.title ~= d[5] then GameTooltip:AddLine(e.title, 1, 1, 1) end
+		if (self.count or 1) > 1 then
+			GameTooltip:AddLine(("%d spots close together: zoom in to see each"):format(self.count), 0.85, 0.85, 0.85)
+		else
+			GameTooltip:AddLine(("%.1f, %.1f"):format(d[2] * 100, d[3] * 100), 0.6, 0.6, 0.6)
+		end
+		GameTooltip:AddLine("Shift-click: take it off the map", 0.4, 0.8, 1)
+		GameTooltip:Show()
+	end)
+	p:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	p:SetScript("OnClick", function(self)
+		if self.data and self.data[7] and IsShiftKeyDown and IsShiftKeyDown() then
+			GameTooltip:Hide()
+			untrack(self.data[7])
+		end
+	end)
+	pins[i] = p
+	return p
+end
+
+local lastScale
+-- (user: "a little big when you zoom out the map into continent view or full world view"): smaller there
+local MAP_TYPE_SIZE = { [0] = 0.55, [1] = 0.55, [2] = 0.7 } -- Enum.UIMapType: Cosmic, World, Continent
+local function mapFactor(id)
+	id = id or (_G.WorldMapFrame and _G.WorldMapFrame.GetMapID and _G.WorldMapFrame:GetMapID())
+	if type(id) ~= "number" or not (C_Map and C_Map.GetMapInfo) then return 1 end
+	local ok, info = pcall(C_Map.GetMapInfo, id)
+	return ok and type(info) == "table" and MAP_TYPE_SIZE[info.mapType] or 1
+end
+api.dbMapFactor = mapFactor
+local function baseSize(w) return screenSize(PIN_PX, math.max(w / 85, 7)) * mapFactor() end
+local function resizePins()
+	local canvas = _G.WorldMapFrame and _G.WorldMapFrame.ScrollContainer and _G.WorldMapFrame.ScrollContainer.Child
+	if not canvas then return end
+	local size = baseSize(canvas:GetWidth() or 0)
+	for _, p in ipairs(pins) do if p.data then sizePin(p, size) end end
+end
+-- the canvas's real (effective) scale: it changes when you zoom, also with OpenMap
+local function canvasScale(sc)
+	local c = sc.Child
+	if not c or type(c.GetEffectiveScale) ~= "function" then return nil end
+	local ok, v = pcall(c.GetEffectiveScale, c)
+	return ok and v or nil
+end
+
+-- (user: "Do something to reduce clutter when so many pins or beads are near eachother"): pins of one tracked thing
+-- and one look that would touch on screen become one pin in their middle, a little bigger (up to 1.3x); its tooltip
+-- says how many. Zoom in and they come apart (drawn again when the zoom changes).
+local function clusterPoints(list, radius)
+	local out, grid = {}, {}
+	local function cell(v) return math.floor(v / radius) end
+	for _, q in ipairs(list) do
+		local cx, cy = cell(q.x), cell(q.y)
+		local hit
+		for gx = cx - 1, cx + 1 do
+			for gy = cy - 1, cy + 1 do
+				for _, c in ipairs(grid[gx .. ":" .. gy] or {}) do
+					if not hit and c.group == q.group and (c.x - q.x) ^ 2 + (c.y - q.y) ^ 2 < (q.r or radius) ^ 2 then hit = c end
+				end
+			end
+		end
+		if hit then
+			hit.n = hit.n + 1
+			hit.sx, hit.sy = hit.sx + q.x, hit.sy + q.y
+			hit.x, hit.y = hit.sx / hit.n, hit.sy / hit.n
+		else
+			local c = { d = q.d, x = q.x, y = q.y, sx = q.x, sy = q.y, n = 1, group = q.group }
+			out[#out + 1] = c
+			local key = cx .. ":" .. cy
+			grid[key] = grid[key] or {}
+			table.insert(grid[key], c)
+		end
+	end
+	return out
+end
+api.dbClusterPoints = clusterPoints -- (tests)
+
+-- (user: "Pins shouldn't be merged on zone map, maybe make ones that touch smaller? ... that makes farming nodes
+-- harder"): on zone maps every point keeps its own pin. A pin that would touch its nearest neighbour gets smaller
+-- (down to SHRINK_MIN), so they sit side by side. A pin with room stays full size. q.s is the pin's own size.
+local SHRINK_MIN = 0.55
+local function shrinkPoints(list)
+	local cellSize = 1
+	for _, q in ipairs(list) do if q.s > cellSize then cellSize = q.s end end
+	local grid = {}
+	local function cell(v) return math.floor(v / cellSize) end
+	for i, q in ipairs(list) do
+		local key = cell(q.x) .. ":" .. cell(q.y)
+		grid[key] = grid[key] or {}
+		table.insert(grid[key], i)
+	end
+	local out = {}
+	for i, q in ipairs(list) do
+		local cx, cy = cell(q.x), cell(q.y)
+		local near = math.huge
+		for gx = cx - 1, cx + 1 do
+			for gy = cy - 1, cy + 1 do
+				for _, j in ipairs(grid[gx .. ":" .. gy] or {}) do
+					if j ~= i then
+						local o = list[j]
+						local dist = math.sqrt((o.x - q.x) ^ 2 + (o.y - q.y) ^ 2)
+						if dist < near then near = dist end
+					end
+				end
+			end
+		end
+		out[i] = math.max(SHRINK_MIN, math.min(1, near / q.s))
+	end
+	return out
+end
+api.dbShrinkPoints = shrinkPoints -- (tests)
+
+local function drawPins()
+	local map = _G.WorldMapFrame
+	if not (map and map.ScrollContainer and map.ScrollContainer.Child) then return end
+	local canvas = map.ScrollContainer.Child
+	if not layer then
+		layer = CreateFrame("Frame", nil, canvas)
+		layer:SetAllPoints(canvas)
+		-- the zoom changes the canvas scale over a few frames: draw again (the groups change), at most 10 times a
+		-- second, resizing in between
+		local lastDraw, pending = 0, false
+		layer:SetScript("OnUpdate", function()
+			local s = canvasScale(map.ScrollContainer)
+			local t = GetTime and GetTime() or 0
+			if s ~= lastScale then
+				lastScale = s
+				if t - lastDraw >= 0.1 then lastDraw = t; pending = false; drawPins() else pending = true; resizePins() end
+			elseif pending and t - lastDraw >= 0.1 then
+				lastDraw, pending = t, false
+				drawPins()
+			end
+		end)
+	end
+	local om = api.journalOpenMap and api.journalOpenMap()
+	local top = om and type(om.ArtTopLevel) == "function" and tonumber((select(2, pcall(om.ArtTopLevel)))) or 0
+	layer:SetFrameLevel(math.max((canvas:GetFrameLevel() or 1) + 7, top + 2))
+	local used = 0
+	local id = map.GetMapID and map:GetMapID()
+	local w, h = canvas:GetWidth() or 0, canvas:GetHeight() or 0
+	if type(id) == "number" and w > 0 and api.journalProject then
+		local size = baseSize(w)
+		local list = {}
+		for _, d in ipairs(shown.points) do
+			local px, py = api.journalProject(d[1], d[2], d[3], id, om)
+			if px then
+				-- how near is "touching": the pin's own size (round icons and quest icons are bigger than dots)
+				local st = STYLE[d[4]] or STYLE.unit
+				local s = ((st.big and 1.4) or (d[8] and 1.8) or 1) * size
+				list[#list + 1] = { d = d, x = px * w, y = py * h, s = s, r = s * 1.3, group = tostring(d[7]) .. (d[4] or "") .. tostring(d[8]) }
+			end
+		end
+		-- zone maps (and smaller): no merging, touching pins get smaller; continent and world maps: merge
+		local groups
+		if mapFactor(id) == 1 then
+			local grow = shrinkPoints(list)
+			groups = {}
+			for i, q in ipairs(list) do groups[i] = { d = q.d, x = q.x, y = q.y, n = 1, grow = grow[i] } end
+		else
+			groups = clusterPoints(list, size * 1.8 * 1.3)
+		end
+		for _, c in ipairs(groups) do
+			local d = c.d
+			do
+				used = used + 1
+				local p = pin(used)
+				local st = STYLE[d[4]] or STYLE.unit
+				p.data = d
+				p.count = c.n
+				p.grow = c.grow or (c.n > 1 and math.min(1 + 0.1 * math.log(c.n) / math.log(2), 1.3)) or 1
+				sizePin(p, size)
+				if d[8] then
+					p.round:SetTexture(d[8]); p.round:Show(); p.ring:Show(); p.icon:Hide()
+				else
+					p.round:Hide(); p.ring:Hide(); p.icon:Show()
+					p.icon:SetTexture(st.tex)
+					if st.color then p.icon:SetVertexColor(st.color[1], st.color[2], st.color[3], 1) else p.icon:SetVertexColor(1, 1, 1, 1) end
+				end
+				p:SetFrameLevel(layer:GetFrameLevel() + ((st.big and 3) or (d[8] and 2) or 1))
+				p:ClearAllPoints()
+				p:SetPoint("CENTER", layer, "TOPLEFT", c.x, -c.y)
+				p:Show()
+			end
+		end
+	end
+	for i = used + 1, #pins do pins[i]:Hide(); pins[i].data = nil end
+end
+api.dbDrawPins = drawPins
+function api.dbPinsShown() return shown end -- (tests)
+function api.dbTracked() return tracked end
+
+-- all tracked things' points in one list (MAX_PINS each)
+local function rebuild()
+	local all = {}
+	for _, e in ipairs(tracked) do
+		for _, d in ipairs(e.points) do d[7] = e; all[#all + 1] = d end
+	end
+	shown.points = all
+	drawPins()
+	if api.dbRefresh then pcall(api.dbRefresh) end
+end
+local function findTracked(key, id)
+	for i, e in ipairs(tracked) do if e.key == key and e.id == id then return i, e end end
+	return nil
+end
+function api.dbIsTracked(key, id) return findTracked(key, id) ~= nil end
+untrack = function(e)
+	for i, t in ipairs(tracked) do
+		if t == e then table.remove(tracked, i) break end
+	end
+	rebuild()
+end
+function api.dbUntrack(key, id)
+	local _, e = findTracked(key, id)
+	if e then untrack(e) return true end
+	return false
+end
+api.dbUntrackEntry = function(e) untrack(e) end -- (tests: the pin's shift-click)
+
+local mapHooked = false
+local function hookMap()
+	local map = _G.WorldMapFrame
+	if mapHooked or not map then return end
+	mapHooked = true
+	if map.HookScript then pcall(map.HookScript, map, "OnShow", drawPins) end
+	if type(map.OnMapChanged) == "function" then pcall(hooksecurefunc, map, "OnMapChanged", drawPins) end
+	local om = rawget(_G, "OpenMapAPI")
+	if type(om) == "table" and type(om.RegisterCallback) == "function" then
+		pcall(om.RegisterCallback, ADDON .. "Database", "OpenMap_StitchedChanged", function() if map:IsShown() then drawPins() end end)
+	end
+end
+local function openMapTo(mapID)
+	local wm = _G.WorldMapFrame
+	if not wm then return end
+	if not wm:IsShown() then
+		if type(ToggleWorldMap) == "function" then pcall(ToggleWorldMap)
+		elseif type(ShowUIPanel) == "function" then pcall(ShowUIPanel, wm) end
+	end
+	if mapID and wm.SetMapID then pcall(wm.SetMapID, wm, mapID) end
+end
+-- adds the row to what is on the map (a row that is there already: only the map opens on it)
+function api.dbShowOnMap(key, id)
+	hookMap()
+	local _, e = findTracked(key, id)
+	if not e then
+		local points, title = api.dbPointsFor(key, id)
+		if #points == 0 then say(("no map spot known for %s."):format(tostring(title or id))) return false end
+		e = { key = key, id = id, title = title, points = points }
+		tracked[#tracked + 1] = e
+	end
+	openMapTo(bestMap(e.points))
+	rebuild()
+	return true
+end
+-- a part of a row (one item source icon): its own entry
+function api.dbTrackPoints(key, id, title, points)
+	hookMap()
+	local _, e = findTracked(key, id)
+	if not e then
+		e = { key = key, id = id, title = title, points = points }
+		tracked[#tracked + 1] = e
+	end
+	openMapTo(bestMap(e.points))
+	rebuild()
+end
+function api.dbCleanMap()
+	for i = #tracked, 1, -1 do tracked[i] = nil end
+	rebuild()
+end
+
+---------------------------------------------------------------------------------------------------------------------
+-- Tooltips
+---------------------------------------------------------------------------------------------------------------------
+local function addZones(spawns, max)
+	local zones = spawnZones(spawns)
+	if #zones == 0 then GameTooltip:AddLine("Place not known", 1, 0.5, 0.5) return end
+	for i, z in ipairs(zones) do
+		if i > (max or 5) then GameTooltip:AddLine(("and %d more zones"):format(#zones - (max or 5)), 0.7, 0.7, 0.7) break end
+		GameTooltip:AddDoubleLine(z.name, z.n .. "x", 1, 1, 1, 0.6, 0.6, 0.6)
+	end
+end
+local function whereText(q, id)
+	local name = get(q, id, "name")
+	if not name then return nil end
+	local zone = mainZone(q, id)
+	return zone and (name .. "  |cff999999" .. zone .. "|r") or name
+end
+local function unitTip(id)
+	GameTooltip:SetText(get("Npc", id, "name") or ("#" .. id), 1, 0.82, 0)
+	local sub = get("Npc", id, "subName")
+	if type(sub) == "string" and sub ~= "" then GameTooltip:AddLine("<" .. sub .. ">", 0.85, 0.85, 0.85) end
+	local lo, hi = get("Npc", id, "minLevel"), get("Npc", id, "maxLevel")
+	if lo then GameTooltip:AddDoubleLine("Level", (hi and hi ~= lo) and (lo .. "-" .. hi) or tostring(lo), 1, 0.82, 0, 1, 1, 1) end
+	local rank = get("Npc", id, "rank")
+	if type(rank) == "number" and rank > 0 then
+		GameTooltip:AddDoubleLine("Rank", ({ "Elite", "Rare elite", "Boss", "Rare" })[rank] or tostring(rank), 1, 0.82, 0, 1, 1, 1)
+	end
+	local friend = get("Npc", id, "friendlyToFaction")
+	if friend then
+		GameTooltip:AddDoubleLine("Friendly to", ({ A = "Alliance", H = "Horde", AH = "Alliance and Horde" })[friend] or friend,
+			1, 0.82, 0, 0.4, 1, 0.4)
+	end
+	GameTooltip:AddLine(" ")
+	addZones(get("Npc", id, "spawns"))
+end
+local function objectTip(id)
+	GameTooltip:SetText(get("Object", id, "name") or ("#" .. id), 1, 0.82, 0)
+	GameTooltip:AddLine(" ")
+	addZones(get("Object", id, "spawns"))
+end
+local function questTip(id)
+	GameTooltip:SetText(get("Quest", id, "name") or ("#" .. id), 1, 0.82, 0)
+	local by, fin = get("Quest", id, "startedBy"), get("Quest", id, "finishedBy")
+	local function first(t, i) return type(t) == "table" and type(t[i]) == "table" and t[i][1] or nil end
+	local starter = whereText("Npc", first(by, 1)) or whereText("Object", first(by, 2))
+		or (first(by, 3) and ("item: " .. tostring(get("Item", first(by, 3), "name") or first(by, 3))))
+	local ender = whereText("Npc", first(fin, 1)) or whereText("Object", first(fin, 2))
+	if starter then GameTooltip:AddDoubleLine("Starts", starter, 1, 0.82, 0, 1, 1, 1) end
+	if ender then GameTooltip:AddDoubleLine("Ends", ender, 1, 0.82, 0, 1, 1, 1) end
+	local text = get("Quest", id, "objectivesText")
+	if type(text) == "table" and #text > 0 then
+		GameTooltip:AddLine(" ")
+		for _, line in ipairs(text) do GameTooltip:AddLine(tostring(line), 1, 1, 1, true) end
+	end
+	GameTooltip:AddLine(" ")
+	local lvl, req = get("Quest", id, "questLevel"), get("Quest", id, "requiredLevel")
+	if lvl then GameTooltip:AddDoubleLine("Quest level", tostring(lvl), 1, 0.82, 0, 1, 1, 1) end
+	if req then GameTooltip:AddDoubleLine("Needs level", tostring(req), 1, 0.82, 0, 1, 1, 1) end
+	local side = api.dbQuestSide(id)
+	if side then GameTooltip:AddDoubleLine("Only for", side, 1, 0.82, 0, 1, 1, 1) end
+	if C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted and C_QuestLog.IsQuestFlaggedCompleted(id) then
+		GameTooltip:AddLine("You have done this quest.", 0.5, 1, 0.5)
+	end
+end
+local SOURCE = {
+	npc = { title = "Looted from", q = "Npc", icon = "Interface\\CURSOR\\Attack" },
+	object = { title = "Found in", q = "Object", icon = "Interface\\CURSOR\\Interact" },
+	vendor = { title = "Sold by", q = "Npc", icon = "Interface\\CURSOR\\Buy" },
+}
+local function sourceTip(id, which)
+	local s = SOURCE[which]
+	local list = api.dbItemSources(id)[which]
+	GameTooltip:SetText(s.title, 1, 0.82, 0)
+	for i, sid in ipairs(list) do
+		if i > 5 then GameTooltip:AddLine(("and %d more"):format(#list - 5), 0.7, 0.7, 0.7) break end
+		GameTooltip:AddDoubleLine(get(s.q, sid, "name") or ("#" .. sid), mainZone(s.q, sid) or "", 1, 1, 1, 0.6, 0.6, 0.6)
+	end
+	GameTooltip:AddLine("Click: show them on the map", 0.4, 0.8, 1)
+end
+
+---------------------------------------------------------------------------------------------------------------------
+-- The window
+---------------------------------------------------------------------------------------------------------------------
+local frame
+local ROW_H, ROWS = 26, 16
+local GOLD = { 1, 0.82, 0 }
+
+local function rowText(key, id)
+	local q = KIND[key].q
+	local name = get(q, id, "name") or ("#" .. tostring(id))
+	if key == "items" then
+		return qualityHex(itemQuality(id)) .. "[" .. name .. "]|r"
+	elseif key == "quests" then
+		local lvl = get("Quest", id, "questLevel")
+		local done = C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted and C_QuestLog.IsQuestFlaggedCompleted(id)
+		if done then return "|cff777777" .. (lvl and ("[" .. lvl .. "] ") or "") .. name .. "  (done)|r" end
+		local hex = "|cffffd100"
+		if lvl and type(GetQuestDifficultyColor) == "function" then
+			local ok, c = pcall(GetQuestDifficultyColor, lvl)
+			if ok and type(c) == "table" and c.r then hex = ("|cff%02x%02x%02x"):format(c.r * 255, c.g * 255, c.b * 255) end
+		end
+		return hex .. (lvl and ("[" .. lvl .. "] ") or "") .. name .. "|r"
+	elseif key == "units" then
+		local sub = get("Npc", id, "subName")
+		return "|cffffffff" .. name .. "|r" .. ((type(sub) == "string" and sub ~= "") and ("  |cff999999<" .. sub .. ">|r") or "")
+	end
+	return "|cffffffff" .. name .. "|r"
+end
+api.dbRowText = rowText -- (MapSearch.lua's results)
+api.dbKindQ = function(key) return KIND[key] and KIND[key].q end
+
+local function build()
+	local kit = api.themeKit
+	if not kit then return nil end
+	local C = kit.C
+	local f = CreateFrame("Frame", "ForeverTrackerPlusDatabase", UIParent)
+	f:SetSize(760, 600)
+	f:SetPoint("CENTER", 0, 20)
+	f:SetFrameStrata("DIALOG")
+	f:SetToplevel(true)
+	f:EnableMouse(true)
+	f:SetMovable(true)
+	f:SetClampedToScreen(true)
+	f:RegisterForDrag("LeftButton")
+	f:SetScript("OnDragStart", f.StartMoving)
+	f:SetScript("OnDragStop", f.StopMovingOrSizing)
+	if type(UISpecialFrames) == "table" then tinsert(UISpecialFrames, "ForeverTrackerPlusDatabase") end
+	kit.solid(f, "BACKGROUND", C.window, 0.98):SetAllPoints()
+	kit.border(f, C.edge, 2, "BORDER")
+	local bar = CreateFrame("Frame", nil, f)
+	bar:SetPoint("TOPLEFT", 2, -2)
+	bar:SetPoint("TOPRIGHT", -2, -2)
+	bar:SetHeight(30)
+	local barBg = bar:CreateTexture(nil, "BACKGROUND")
+	barBg:SetAllPoints()
+	kit.gradient(barBg, C.titleTop, C.titleBottom)
+	local title = bar:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	local font = GameFontNormal and GameFontNormal:GetFont() or STANDARD_TEXT_FONT
+	if font then title:SetFont(font, 15, "") end
+	title:SetPoint("CENTER")
+	title:SetText("|cffffd100Forever|r|cfff0cf86TrackerPlus|r  |cffb0a99cDatabase|r")
+	local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
+	close:SetPoint("TOPRIGHT", -2, -2)
+
+	-- the search box and Clean Map
+	local box = CreateFrame("EditBox", nil, f)
+	box:SetPoint("TOPLEFT", 10, -40)
+	box:SetPoint("TOPRIGHT", -130, -40)
+	box:SetHeight(28)
+	box:SetAutoFocus(false)
+	box:SetFontObject(ChatFontNormal or GameFontHighlight)
+	box:SetTextInsets(10, 10, 0, 0)
+	kit.solid(box, "BACKGROUND", C.list, 1):SetAllPoints()
+	kit.border(box, C.ctrlEdge, 1, "BORDER")
+	box.hint = box:CreateFontString(nil, "OVERLAY", "GameFontDisable")
+	box.hint:SetPoint("LEFT", 10, 0)
+	box.hint:SetText("Search units, objects, items and quests (a name, or an ID)")
+	box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+	box:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+	f.box = box
+	local clean = kit.makeButton(f, "Clean Map", 110, function() api.dbCleanMap() end)
+	clean:SetPoint("TOPRIGHT", -10, -42)
+
+	-- the list
+	local list = CreateFrame("Frame", nil, f)
+	list:SetPoint("TOPLEFT", 10, -76)
+	list:SetPoint("BOTTOMRIGHT", -10, 50)
+	kit.solid(list, "BACKGROUND", C.panel, 1):SetAllPoints()
+	kit.border(list, C.panelEdge, 1, "BORDER")
+	list:EnableMouseWheel(true)
+	f.list = list
+	list.note = list:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	list.note:SetPoint("TOP", 0, -40)
+	list.note:SetWidth(600)
+	list.note:SetTextColor(C.subLabel[1], C.subLabel[2], C.subLabel[3])
+	list.track = list:CreateTexture(nil, "ARTWORK")
+	list.track:SetColorTexture(C.track[1], C.track[2], C.track[3], 1)
+	list.track:SetPoint("TOPRIGHT", -4, -4)
+	list.track:SetPoint("BOTTOMRIGHT", -4, 4)
+	list.track:SetWidth(3)
+	list.thumb = list:CreateTexture(nil, "OVERLAY")
+	list.thumb:SetColorTexture(C.thumb[1], C.thumb[2], C.thumb[3], 1)
+	list.thumb:SetWidth(3)
+
+	f.rows = {}
+	for i = 1, ROWS do
+		local r = CreateFrame("Button", nil, list)
+		r:SetHeight(ROW_H)
+		r:SetPoint("TOPLEFT", 6, -6 - (i - 1) * (ROW_H + 4))
+		r:SetPoint("TOPRIGHT", -14, -6 - (i - 1) * (ROW_H + 4))
+		r.bg = r:CreateTexture(nil, "BACKGROUND")
+		r.bg:SetAllPoints()
+		r.bg:SetColorTexture(1, 1, 1, i % 2 == 0 and 0.035 or 0.06)
+		local hl = r:CreateTexture(nil, "HIGHLIGHT")
+		hl:SetAllPoints()
+		hl:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 0.1)
+		r.text = r:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+		r.text:SetPoint("LEFT", 40, 0)
+		r.text:SetPoint("RIGHT", -170, 0)
+		r.text:SetJustifyH("CENTER")
+		r.text:SetWordWrap(false)
+		r.right = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		r.right:SetPoint("RIGHT", -10, 0)
+		r.right:SetTextColor(0.6, 0.6, 0.6)
+		r.star = CreateFrame("Button", nil, r)
+		r.star:SetSize(16, 16)
+		r.star:SetPoint("LEFT", 8, 0)
+		r.star.icon = r.star:CreateTexture(nil, "ARTWORK")
+		r.star.icon:SetAllPoints()
+		r.star.icon:SetTexture(TEX .. "Star")
+		r.star:SetScript("OnClick", function()
+			local on = api.dbToggleFavourite(f.tab, r.id, get(KIND[f.tab].q, r.id, "name"))
+			r.star.icon:SetVertexColor(GOLD[1], GOLD[2], GOLD[3], on and 1 or 0.18)
+			if (f.box:GetText() or "") == "" then f.search() end
+		end)
+		r.star:SetScript("OnEnter", function(self)
+			GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+			GameTooltip:SetText("Favourite", 1, 0.82, 0)
+			GameTooltip:AddLine("Your favourites show when the search box is empty.", 1, 1, 1, true)
+			GameTooltip:Show()
+		end)
+		r.star:SetScript("OnLeave", function() GameTooltip:Hide() end)
+		-- items: where it comes from
+		r.src = {}
+		for n, which in ipairs({ "vendor", "object", "npc" }) do
+			local b = CreateFrame("Button", nil, r)
+			b:SetSize(18, 18)
+			b:SetPoint("RIGHT", -8 - (n - 1) * 22, 0)
+			b.icon = b:CreateTexture(nil, "ARTWORK")
+			b.icon:SetAllPoints()
+			b.icon:SetTexture(SOURCE[which].icon)
+			b.which = which
+			b:SetScript("OnEnter", function(self)
+				GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+				sourceTip(r.id, self.which)
+				GameTooltip:Show()
+			end)
+			b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+			b:SetScript("OnClick", function(self)
+				hookMap()
+				local points = {}
+				local s = SOURCE[self.which]
+				for _, sid in ipairs(api.dbItemSources(r.id)[self.which]) do
+					addSpawns(points, s.q, sid, self.which == "npc" and "unit" or self.which, s.title)
+				end
+				if #points == 0 then say("no map spot known.") return end
+				api.dbTrackPoints("items:" .. self.which, r.id, get("Item", r.id, "name"), points)
+			end)
+			r.src[which] = b
+		end
+		-- quests: one faction only
+		r.side = r:CreateTexture(nil, "ARTWORK")
+		r.side:SetSize(18, 18)
+		r.side:SetPoint("RIGHT", -10, 0)
+		r:RegisterForClicks("LeftButtonUp")
+		r:SetScript("OnClick", function(self)
+			if not self.id then return end
+			local key = f.tab
+			if IsShiftKeyDown and IsShiftKeyDown() then
+				local link
+				if key == "items" then link = select(2, GetItemInfo(self.id)) end
+				link = link or get(KIND[key].q, self.id, "name")
+				if link and ChatEdit_InsertLink then ChatEdit_InsertLink(link) end
+				return
+			end
+			api.dbShowOnMap(key, self.id)
+		end)
+		r:SetScript("OnEnter", function(self)
+			if not self.id then return end
+			GameTooltip:SetOwner(self, "ANCHOR_LEFT", -10, -5)
+			local key = f.tab
+			if key == "items" then
+				pcall(GameTooltip.SetHyperlink, GameTooltip, "item:" .. self.id)
+				GameTooltip:AddLine("Click: where to get it, on the map", 0.4, 0.8, 1)
+			elseif key == "units" then unitTip(self.id)
+			elseif key == "objects" then objectTip(self.id)
+			else questTip(self.id) end
+			if key ~= "items" then GameTooltip:AddLine("Click: show on the map.  Shift-click: into chat", 0.4, 0.8, 1) end
+			GameTooltip:Show()
+		end)
+		r:SetScript("OnLeave", function() GameTooltip:Hide() end)
+		f.rows[i] = r
+	end
+
+	-- the tabs
+	f.tabs = {}
+	for i, k in ipairs(KINDS) do
+		local t = CreateFrame("Button", nil, f)
+		t:SetHeight(32)
+		t:SetPoint("BOTTOMLEFT", 10 + (i - 1) * (740 / 4) + (i - 1) * 0, 10)
+		t:SetWidth(740 / 4 - 6)
+		t.bg = t:CreateTexture(nil, "BACKGROUND")
+		t.bg:SetAllPoints()
+		kit.gradient(t.bg, C.ctrlTop, C.ctrlBottom)
+		kit.border(t, C.ctrlEdge, 1, "BORDER")
+		local hl = t:CreateTexture(nil, "HIGHLIGHT")
+		hl:SetAllPoints()
+		hl:SetColorTexture(1, 1, 1, 0.06)
+		t.text = t:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+		t.text:SetPoint("CENTER")
+		t.key = k.key
+		t:SetScript("OnClick", function()
+			f.tab = k.key
+			f.offset = 0
+			f.paint()
+		end)
+		f.tabs[i] = t
+	end
+
+	f.tab, f.offset, f.results = "units", 0, {}
+	function f.search()
+		local text = f.box:GetText() or ""
+		box.hint:SetShown(text == "" and not box:HasFocus())
+		for _, k in ipairs(KINDS) do f.results[k.key] = api.dbSearch(k.key, text) end
+		-- the first tab with results, when this one has none (as ClassicCodex)
+		local cur = f.results[f.tab]
+		if text ~= "" and cur and #cur.ids == 0 then
+			for _, k in ipairs(KINDS) do
+				if #f.results[k.key].ids > 0 then f.tab = k.key break end
+			end
+		end
+		f.offset = 0
+		f.paint()
+	end
+	function f.paint()
+		local res = f.results[f.tab] or { ids = {} }
+		for _, t in ipairs(f.tabs) do
+			local r = f.results[t.key] or { ids = {} }
+			local n = #r.ids
+			local on = t.key == f.tab
+			t.text:SetText(("%s%s|r |cff999999(%s)|r"):format(on and "|cffffd100" or "|cffd9d0bf", KIND[t.key].label,
+				r.more and (n .. "+") or n))
+		end
+		local maxOff = math.max(#res.ids - ROWS, 0)
+		f.offset = math.min(math.max(f.offset or 0, 0), maxOff)
+		for i, r in ipairs(f.rows) do
+			local id = res.ids[f.offset + i]
+			r.id = id
+			if id then
+				-- 3.2.1: rows that are on the map say so (many can be at once)
+				r.text:SetText(rowText(f.tab, id) .. (api.dbIsTracked(f.tab, id) and "  |cff66ccff(on map)|r" or ""))
+				r.star.icon:SetVertexColor(GOLD[1], GOLD[2], GOLD[3], favourites(f.tab)[id] and 1 or 0.18)
+				r.right:SetText("")
+				for _, b in pairs(r.src) do b:Hide() end
+				r.side:Hide()
+				if f.tab == "items" then
+					local s = api.dbItemSources(id)
+					local x = 0
+					for _, which in ipairs({ "vendor", "object", "npc" }) do
+						local b = r.src[which]
+						if #s[which] > 0 then
+							b:ClearAllPoints()
+							b:SetPoint("RIGHT", -8 - x * 22, 0)
+							b:Show()
+							x = x + 1
+						end
+					end
+				elseif f.tab == "quests" then
+					local side = api.dbQuestSide(id)
+					if side then
+						r.side:SetTexture(side == "Alliance" and "Interface\\TargetingFrame\\UI-PVP-Alliance" or "Interface\\TargetingFrame\\UI-PVP-Horde")
+						r.side:SetTexCoord(0, 0.62, 0, 0.62)
+						r.side:Show()
+					end
+				else
+					r.right:SetText(mainZone(KIND[f.tab].q, id) or "")
+				end
+				r:Show()
+			else
+				r:Hide()
+			end
+		end
+		-- the note under an empty list
+		local text = f.box:GetText() or ""
+		local note = ""
+		if not has() then
+			note = "The database needs Questie (and its QuestieDB).\nTurn on Questie, then open this again."
+		elseif building then
+			note = ("Reading Questie's data ... %d%%"):format(math.floor(progress * 100))
+		elseif #res.ids == 0 then
+			if res.mode == "fav" then note = "Type a name (3 letters or more) or an ID.\nStar a row to keep it here as a favourite."
+			elseif res.mode == "short" then note = "Type 3 letters or more."
+			else note = "Nothing found." end
+		elseif res.more then
+			note = ""
+		end
+		f.list.note:SetText(note)
+		f.list.note:SetShown(note ~= "")
+		-- the scroll line
+		local listH = f.list:GetHeight() or 400
+		if #res.ids > ROWS then
+			local th = math.max(listH * ROWS / #res.ids, 20)
+			f.list.thumb:SetHeight(th)
+			f.list.thumb:ClearAllPoints()
+			f.list.thumb:SetPoint("TOPRIGHT", -4, -4 - (listH - 8 - th) * (f.offset / math.max(maxOff, 1)))
+			f.list.thumb:Show()
+			f.list.track:Show()
+		else
+			f.list.thumb:Hide()
+			f.list.track:Hide()
+		end
+	end
+	list:SetScript("OnMouseWheel", function(_, delta)
+		f.offset = (f.offset or 0) - delta * 3
+		f.paint()
+	end)
+	local pending = false
+	box:SetScript("OnTextChanged", function()
+		if pending then return end
+		pending = true
+		C_Timer.After(0.15, function() pending = false; f.search() end)
+	end)
+	box:SetScript("OnEditFocusGained", function() box.hint:Hide() end)
+	box:SetScript("OnEditFocusLost", function() box.hint:SetShown((box:GetText() or "") == "") end)
+	-- item names and colours arrive later: painted again
+	local events = CreateFrame("Frame")
+	events:RegisterEvent("GET_ITEM_INFO_RECEIVED")
+	local painting = false
+	events:SetScript("OnEvent", function()
+		if not f:IsShown() or f.tab ~= "items" or painting then return end
+		painting = true
+		C_Timer.After(0.2, function() painting = false; if f:IsShown() then f.paint() end end)
+	end)
+	return f
+end
+
+function api.dbWindow() return frame end -- (tests)
+function api.dbRefresh()
+	if frame and frame:IsShown() then
+		if building then frame.paint() else frame.search() end
+	end
+end
+function api.toggleDatabase()
+	if not db then return end
+	frame = frame or build()
+	if not frame then return end
+	if frame:IsShown() then frame:Hide() return end
+	frame:Show()
+	buildIndex(function() if frame:IsShown() then frame.search() end end)
+	frame.search()
+end
+-- 3.2.1 (user: '"/db Blood of" ... will open the database with "Blood of" pre-typed'): open (never close) the
+-- window with that text in the search box; no text: the same as the toggle
+function api.openDatabase(text)
+	text = type(text) == "string" and text:match("^%s*(.-)%s*$") or ""
+	if text == "" then return api.toggleDatabase() end
+	if not db then return end
+	frame = frame or build()
+	if not frame then return end
+	frame:Show()
+	frame.box:SetText(text)
+	if frame.box.SetCursorPosition then frame.box:SetCursorPosition(#text) end
+	buildIndex(function() if frame:IsShown() then frame.search() end end)
+	frame.search()
+end
+
+-- a key binding (Key Bindings > AddOns): a hidden button the binding clicks
+local key = CreateFrame("Button", "ForeverTrackerPlusDatabaseKey", UIParent)
+key:Hide()
+key:SetScript("OnClick", function() api.toggleDatabase() end)
+_G["BINDING_NAME_CLICK ForeverTrackerPlusDatabaseKey:LeftButton"] = "Open the database"
+
+-- 3.2.1 (user: "Add /db as a command"): /db opens the window too, as in pfQuest. Only when no other addon has /db
+-- (pfQuest, ClassicCodex and others use it): then theirs stays, and /ftp db still works.
+local function dbTaken()
+	for k, v in pairs(_G) do
+		if type(k) == "string" and k:sub(1, 6) == "SLASH_" and k ~= "SLASH_FTPDATABASE1" and type(v) == "string"
+			and v:lower() == "/db" then
+			return k
+		end
+	end
+	return nil
+end
+local function addDbCommand()
+	if dbTaken() then return false end
+	_G.SLASH_FTPDATABASE1 = "/db"
+	SlashCmdList.FTPDATABASE = function(msg) api.openDatabase(msg) end
+	return true
+end
+api.dbAddCommand = addDbCommand
+
+ns.onLogin[#ns.onLogin + 1] = function()
+	db = ns.db
+	if api.addSlash then
+		api.addSlash("db", "open the database: search units, objects, items and quests (needs Questie); also /db; \"/db Blood of\" searches for it", function(arg) api.openDatabase(arg) end)
+	end
+	if SlashCmdList then addDbCommand() end
+end

@@ -62,13 +62,18 @@ api.layerSwapMiniText = miniText -- (tests)
 -- while the bar is shown. So with the bar on, we make it see-through (alpha 0) and let the mouse pass through it,
 -- and copy its text here. LayerSwap never sets the bar's alpha or mouse itself. Option: "Hide LayerSwap's mini bar"
 -- (db.layerSwapHideMini, on by default); off, or our button hidden: the bar as LayerSwap draws it.
+-- 3.2.1 (user: "I can still see LayerSwap's minibar"): the bar's own alpha is checked each time (no remembered
+-- "done" mark that can go out of step with the bar), and the bar is hidden again the moment it is shown (OnShow hook)
 local function hideMini(hide)
 	local m = rawget(_G, "LayerSwapMini")
 	if type(m) ~= "table" or not m.SetAlpha then return end
 	hide = hide and true or false
-	if m.ftpHidden == hide then return end
+	local want = hide and 0 or 1
+	local okA, alpha = pcall(m.GetAlpha, m)
+	if m.ftpHidden == hide and okA and alpha == want then return end
+	if not hide and m.ftpHidden == nil then return end -- never hidden by us: left as LayerSwap draws it
 	m.ftpHidden = hide
-	pcall(m.SetAlpha, m, hide and 0 or 1)
+	pcall(m.SetAlpha, m, want)
 	for _, f in ipairs({ m, m.logo }) do
 		if type(f) == "table" and f.EnableMouse then pcall(f.EnableMouse, f, not hide) end
 	end
@@ -89,6 +94,20 @@ local function ensureMini()
 	if not ok and geterrorhandler then geterrorhandler()(err) end
 end
 api.layerSwapEnsureMini = ensureMini -- (tests)
+-- the mini bar kept in step on its own clock and on its own OnShow, also while our button is not on screen
+local hooked
+local function keepMini()
+	local m = rawget(_G, "LayerSwapMini")
+	if not hooked and type(m) == "table" and m.HookScript then
+		hooked = true
+		pcall(m.HookScript, m, "OnShow", function() hideMini(wantHidden() and button ~= nil) end)
+	end
+	if not button then return end
+	local ok, err = pcall(ensureMini)
+	if not ok and geterrorhandler then geterrorhandler()(err) end
+	hideMini(wantHidden())
+end
+api.layerSwapKeepMini = keepMini -- (tests)
 api.layerSwapHideMini = function() hideMini(wantHidden() and button ~= nil and button:IsShown()) end
 
 -- 3.2 (user): the two lines on top of each other, right of the icon; one line alone is centred on it
@@ -117,6 +136,7 @@ local function paintText(b)
 	top:SetText(one)
 	bottom:SetText(two)
 	bottom:SetShown(hasTwo and true or false)
+	if b.textHit then b.textHit:SetShown(lines ~= nil) end
 end
 
 -- 3.2 (user, fix 1): the icon goes grey while LayerSwap's own button is off (combat, a group, the wait, ...)
@@ -157,6 +177,15 @@ function api.layerSwapHosting()
 	local db = rawget(_G, "LayerSwapDB")
 	if type(db) ~= "table" then return nil end
 	return db.hosting ~= false
+end
+-- 3.2.1 (user: "if you right click the white text, open the /ls window"): LayerSwap's own /ls (no word) opens or
+-- closes its window
+function api.layerSwapOpenWindow()
+	local cmd = type(SlashCmdList) == "table" and SlashCmdList["LAYERSWAP"]
+	if type(cmd) ~= "function" then return false end
+	local ok, err = pcall(cmd, "")
+	if not ok and geterrorhandler then geterrorhandler()(err) end
+	return ok
 end
 function api.layerSwapHostToggle()
 	local cmd = type(SlashCmdList) == "table" and SlashCmdList["LAYERSWAP"]
@@ -257,9 +286,9 @@ local function place()
 			since = since + (tonumber(elapsed) or 0)
 			if since < 0.5 then return end
 			since = 0
-			shade(self)
-			ensureMini()
-			hideMini(wantHidden())
+			local ok, err = pcall(shade, self)
+			if not ok and geterrorhandler then geterrorhandler()(err) end
+			keepMini()
 			paintText(self)
 		end)
 		local label = button:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -270,6 +299,19 @@ local function place()
 		label2:SetJustifyH("LEFT")
 		label2:SetWordWrap(false)
 		button.label2 = label2
+		-- over the two lines: a right-click opens LayerSwap's window (the header has no click of its own there)
+		local hit = CreateFrame("Button", nil, button)
+		hit:RegisterForClicks("RightButtonUp")
+		hit:SetScript("OnClick", function(_, mouse) if mouse == "RightButton" then api.layerSwapOpenWindow() end end)
+		hit:SetScript("OnEnter", function(self)
+			if not GameTooltip then return end
+			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+			GameTooltip:AddLine("LayerSwap", 1, 0.82, 0)
+			GameTooltip:AddLine("Right-click: open the LayerSwap window", 0.6, 0.85, 1)
+			GameTooltip:Show()
+		end)
+		hit:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+		button.textHit = hit
 	end
 	button:SetParent(header)
 	button:ClearAllPoints()
@@ -281,11 +323,16 @@ local function place()
 	button.label2:SetPoint("TOPLEFT", button, "RIGHT", 4, -1)
 	-- it stops short of the quest count on the right
 	if header.count then button.label2:SetPoint("TOPRIGHT", header.count, "LEFT", -6, -1) end
+	local hit = button.textHit
+	hit:ClearAllPoints()
+	hit:SetPoint("TOPLEFT", button, "TOPRIGHT", 2, 4)
+	hit:SetPoint("BOTTOMLEFT", button, "BOTTOMRIGHT", 2, -4)
+	if header.count then hit:SetPoint("RIGHT", header.count, "LEFT", -6, 0) else hit:SetWidth(110) end
+	hit:SetFrameLevel(button:GetFrameLevel() + 1)
 	button:Show()
 	shade(button)
 	button.labelText = false
-	ensureMini()
-	hideMini(wantHidden())
+	keepMini()
 	paintText(button)
 	return true
 end
@@ -299,6 +346,12 @@ ns.onLogin[#ns.onLogin + 1] = function()
 		if not place() and tries < 20 and C_Timer and C_Timer.After then C_Timer.After(1, try) end
 	end
 	try()
+	-- LayerSwap may make its bar after us: checked once a second (only reads while it is already right)
+	if C_Timer and C_Timer.NewTicker then
+		C_Timer.NewTicker(1, function()
+			if button and loaded() then keepMini() end
+		end)
+	end
 end
 
 -- /ftp layerswap: what the button reads from LayerSwap and what it shows (user: "I don't see the two lines")
@@ -324,7 +377,11 @@ if api.addSlash then
 		say(("LayerSwap loaded: %s; mini bar: %s, shown %s"):format(tostring(loaded()), type(m) == "table" and "yes" or "no",
 			type(m) == "table" and m.IsShown and tostring(m:IsShown()) or "-"))
 		if type(m) == "table" then say(("mini bar lines: %s / %s"):format(text(m.text), text(m.status))) end
-		if type(m) == "table" then say(("mini bar made invisible by us: %s"):format(m.ftpHidden and "yes" or "no")) end
+		if type(m) == "table" then
+			local okA, a = pcall(m.GetAlpha, m)
+			say(("mini bar made invisible by us: %s (its alpha now: %s); wanted: %s"):format(m.ftpHidden and "yes" or "no",
+				okA and show(a) or "?", wantHidden() and "yes" or "no"))
+		end
 		if type(m) ~= "table" or not (m.IsShown and m:IsShown()) then
 			say("LayerSwap fills its text only while its mini bar is on: turn it on (/ls, the Mini bar button). We make it invisible and show its text here.")
 		end

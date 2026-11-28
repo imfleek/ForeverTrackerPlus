@@ -103,6 +103,7 @@ local function dungeonName(name)
 	if type(t) == "table" and type(t.run) == "table" and type(t.run.dungeon) == "string" then return t.run.dungeon end
 	return name
 end
+api.dungeonJournalName = dungeonName -- (DungeonWarnings.lua)
 
 local function colourOf(id)
 	local _, link, quality = nil, nil, nil

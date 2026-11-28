@@ -3,4 +3,6 @@
 	</Binding>
 	<Binding name="CLICK ForeverTrackerPlusQuestAction:LeftButton" category="ADDONS">
 	</Binding>
+	<Binding name="CLICK ForeverTrackerPlusDatabaseKey:LeftButton" category="ADDONS">
+	</Binding>
 </Bindings>

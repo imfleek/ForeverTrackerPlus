@@ -2,6 +2,28 @@
 
 All notable changes to ForeverTrackerPlus (called RXP ForeverTracker before 3.1.1). Newest first. Settings window: `/ftp` (`/qt` still works).
 
+## 3.2.1
+
+### Added
+- **Newer version notice.** When someone in your group or guild has a newer ForeverTrackerPlus, one chat line tells you, once a session. Your copy sends only its version number, over the hidden addon channel. Switch: Basics > Main > "Tell me when a newer version is out".
+- **Database window (/ftp db).** Search every unit, object, item and quest in Questie's data, in the look of pfQuest's /db. Type a name (3 letters or more) or an ID. Tabs show how many each has. Click a row to see it on the world map: where a unit stands, where an object is, where an item drops, is found or is sold, and where a quest starts, ends and its objectives are. Hover for details. Star a row to keep it as a favourite (they show when the box is empty). You can put many things on the map at once; rows on the map say "(on map)". Shift-click a pin to take its thing off the map; "Clean Map" takes all pins off. Herbs, ore veins and treasure chests show a round icon of the herb, the ore or a chest. Fishing pools, mailboxes, forges and anvils, books and tomes, and barrels and crates have round icons of their own too. An object with the name of an item (for example Blood of Heroes) shows that item's icon. The pins are sized as Questie sizes its map icons: about 10 pixels on screen at every zoom (also with OpenMap), a little smaller (0.8x) when fully zoomed in; smaller on a continent (0.7x) or the whole world (0.55x). On a zone map every spot keeps its own pin: pins that would touch get smaller (down to 0.55x), so farming spots stay apart. On a continent or the whole world, pins of one thing that would touch become one pin (its tooltip says how many). Path beads that would touch are thinned out; zoom in to see each. The gold path beads on the world map do the same now. Shift-click puts it in chat. `/db` opens it too, unless another addon (pfQuest, ClassicCodex) already has `/db`. Type a search after it, for example `/db Blood of` (or `/ftp db Blood of`): the window opens with that text typed. The world map has a "Search database" bar at its top left, above "World": matches show as you type (click one to show it on the map), and Enter opens the database with your text. Switch: Basics > Main > "Database search on the world map". There is also a key binding (Key Bindings > AddOns > "Open the database"). Needs Questie.
+- **Done objectives strike out.** With "Hide done objectives" on, a gold line draws through an objective you finish, then it fades away. Before, it just disappeared.
+- **Standing up shine.** When your reputation reaches a new standing (for example Friendly to Honored), a gold light runs along the reputation bar and the new standing's name pops.
+- **LayerSwap window from the tracker.** Right-click the LayerSwap text on the Quests header ("New layer", "Host off") to open LayerSwap's window.
+- **Excitable Slime secret (Horde).** A new secret in Guides > Secrets: the WRIGGLE. quest in the Undercity, with a slime pet.
+- **Dungeon quest warnings.** Inside a dungeon, the dungeon card shows DungeonJournal's warnings for your quests there, for example "Complete this quest before killing the last boss." Hover the line to read them. Needs DungeonJournal. Switch: Quests > Dungeons > "Dungeon quest warnings".
+- **Bloody Map secret (Horde).** A new secret in Guides > Secrets: a Dragonmaw chain in the Wetlands, level 24+. Its reward is the Bloody Map and a choice of bracers.
+
+### Changed
+- **Combat fade is smooth.** With "In combat" set to fade or hide, the tracker fades out over half a second when a fight starts, and fades back in when it ends. Before, it changed at once. Switch: Animations > "Combat fade".
+- **Nicer path on the world map.** The gold squares where you went are now round gold beads with a soft dark edge. A thin gold thread joins near points. Old points are small and faint, new ones bigger and brighter. The newest point glows.
+- **Secrets updated** (from SecretChecklist 2.2.4): the Night Watch Guard can be at ten places (was six). Dawn Waker: a fifth blade spot, you need 20 Tears of Anguish, and Mordent's quest is ticked. Scarlet Banner: level 33+ for the Library. Eagle's Fist: climbing tips and the climb start in Hillsbrad.
+- **Better secret tips** (from HandyNotes: Rares, Treasures & Secrets Forever 1.7.4): where each Scarlet Banner grave is and the way to the Library statues. Alcaz: talk to Mason before you kill The Questioner. Cozy Sleeping Bag: the mountain path in Stonetalon, and the secret counts as found when the bag is in your bags.
+
+### Fixed
+- **LayerSwap's mini bar showed again.** With the LayerSwap button and its text on, LayerSwap's own mini bar could still show on screen. It now stays invisible, also when LayerSwap shows it again or makes it after login.
+- **World marker stuck at the top of the screen.** A tracked quest inside a dungeon you are not in (for example "For The Horde!" in Blackrock Spire) showed its marker at the top middle of the screen with "0 yd". The marker now hides until the quest has a place where you are.
+
 ## 3.2
 
 ### Added

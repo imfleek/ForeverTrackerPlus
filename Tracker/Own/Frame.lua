@@ -539,6 +539,7 @@ function markDirty()
 	dirty = true
 	C_Timer.After(0, rebuild) -- one rebuild per frame, however many events came
 end
+api.ownMarkDirty = function() markDirty() end -- 3.2.1 (Animations.lua: a strike-out is done)
 
 ---------------------------------------------------------------------------------------------------------------------
 -- Scrolling
@@ -1012,6 +1013,8 @@ local function applyAlpha()
 	frame:SetAlpha(frameAlpha())
 	child:SetAlpha(questAlpha())
 end
+-- 3.2.1: the combat fade (Core.lua) sets only the frame's alpha each frame
+api.fadeTick = function() if frame then frame:SetAlpha(frameAlpha()) end end
 -- every setting at once (fonts, place, layer, opacity, collapse, list)
 local function refresh()
 	if not frame then return end

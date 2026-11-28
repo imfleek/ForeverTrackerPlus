@@ -77,8 +77,12 @@ local function questData(id, db)
 		local have, need = tonumber(clean(o.numFulfilled)), tonumber(clean(o.numRequired))
 		n = n + 1
 		if o.finished then sum = sum + 1 elseif have and need and need > 0 then sum = sum + math.min(have / need, 1) end
-		if type(text) == "string" and text ~= "" and not (db.hideDoneObjectives and o.finished) then
-			q.objectives[#q.objectives + 1] = { text = text, done = o.finished and true or false, have = have, need = need }
+		-- 3.2.1: a just finished objective stays a moment for its strike-out (Animations.lua api.animDoneKeep)
+		local keep = false
+		if db.hideDoneObjectives and api.animDoneKeep then keep = api.animDoneKeep(id, n, o.finished and true or false) end
+		if type(text) == "string" and text ~= "" and (keep or not (db.hideDoneObjectives and o.finished)) then
+			q.objectives[#q.objectives + 1] = { text = text, done = o.finished and true or false, have = have, need = need,
+				key = id .. ":" .. n, striking = keep and (api.animDoneSince and api.animDoneSince(id, n)) or nil }
 		end
 	end
 	q.progress = q.complete and 1 or (n > 0 and sum / n or 0)

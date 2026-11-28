@@ -30,12 +30,14 @@ local function rows() return api.guideSecretRows() end
 local function find(text) for i, r in ipairs(rows()) do if r[2] and r[2]:find(text, 1, true) then return r, i end end end
 
 local head = rows()[1]
-check("header: the counter, Chicken Egg left out for the Horde", head.header and head[3] == "0 of 8 found")
+check("header: the counter, Chicken Egg left out for the Horde", head.header and head[3] == "0 of 10 found")
 local egg = find("Chicken Egg")
 check("Chicken Egg: Alliance only, grey, no steps", egg and egg[3] == "Alliance only" and not find("CLUCK!"))
 faction = "Alliance"
 check("Alliance: 9 secrets", rows()[1][3] == "0 of 9 found")
 check("Alliance: the egg's steps show", find("CLUCK!") ~= nil)
+check("3.2.1: Excitable Slime: Horde only, grey for the Alliance", find("Excitable Slime")[3] == "Horde only" and not find("WRIGGLE."))
+check("3.2.1: Bloody Map: Horde only, grey for the Alliance", find("Bloody Map")[3] == "Horde only" and not find("Dragonmaw Rumors"))
 
 -- self-ticking steps
 local alcaz = find("Alcaz Operative Insignia")
@@ -77,10 +79,10 @@ check("sleeping bag and library in the counter", rows()[1][3] == "4 of 9 found")
 
 -- several spots: each click the next
 local guard = find("Find the slain Night Watch Guard")
-check("six spots", guard[3] == "6 spots" and guard.onClick ~= nil)
+check("ten spots", guard[3] == "10 spots" and guard.onClick ~= nil)
 guard.onClick(); guard.onClick()
 check("each click: the next spot", #waypoints == 2 and (waypoints[1][2] ~= waypoints[2][2] or waypoints[1][3] ~= waypoints[2][3]))
-check("chat says which spot", chat[#chat]:find("(2 of 6)", 1, true) ~= nil)
+check("chat says which spot", chat[#chat]:find("(2 of 10)", 1, true) ~= nil)
 
 -- hide found ones
 ns.db.secretsShowFound = false
@@ -114,4 +116,14 @@ do
 	check("order (user): Cozy Sleeping Bag first, Chicken Egg last", list[2][2] == "Cozy Sleeping Bag" and names[#names] == "Chicken Egg")
 end
 
+-- 3.2.1: Bloody Map for the Horde; a quest secret with its reward item in bags is found
+faction = "Horde"
+check("Bloody Map: steps for the Horde", find("Dragonmaw Rumors") ~= nil and find("Bloody Map")[3] ~= "found")
+done[95682] = true
+check("Bloody Map: Open the Maw done: found", find("Bloody Map")[3] == "found")
+done[95682] = nil; bags[271745] = 1
+check("Bloody Map: the map in your bags: found", find("Bloody Map")[3] == "found")
+done[79976] = nil; bags[211527] = 1
+check("Cozy Sleeping Bag in your bags: found", find("Cozy Sleeping Bag")[3] == "found")
+faction = "Alliance"
 print(pass and "ALL OK" or "SOME FAILED")

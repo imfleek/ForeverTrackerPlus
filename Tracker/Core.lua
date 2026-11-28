@@ -72,7 +72,9 @@ ns.say = say
 -- General opacity (/qt Advanced): our whole tracker and the step buttons; never the settings windows.
 -- 3.2: fade or hide the whole tracker in combat or in a raid ("off" / "fade" / "hide")
 local fighting = false
-local function situationAlpha()
+local fade -- 3.2.1: { from, to, start } while the tracker fades into or out of combat; nil when still
+local FADE_TIME = 0.5
+local function targetSituationAlpha()
 	if not db then return 1 end
 	local mode
 	if fighting and db.combatFade and db.combatFade ~= "off" then mode = db.combatFade end
@@ -81,6 +83,16 @@ local function situationAlpha()
 	if mode == "fade" then return math.min(math.max(tonumber(db.combatFadeAlpha) or 0.3, 0.05), 1) end
 	return 1
 end
+local function clock() return GetTime and GetTime() or 0 end
+local function situationAlpha()
+	if fade then
+		local t = math.min(math.max((clock() - fade.start) / FADE_TIME, 0), 1)
+		t = t * t * (3 - 2 * t) -- smooth start and end
+		return fade.from + (fade.to - fade.from) * t
+	end
+	return targetSituationAlpha()
+end
+ns.api.situationAlpha = situationAlpha -- (tests)
 local function trackerAlpha()
 	local a = tonumber(db and db.trackerAlpha) or 1
 	return math.min(math.max(a, 0.1), 1) * situationAlpha()
@@ -192,14 +204,48 @@ do -- 3.2: re-apply the opacity when combat or the group changes
 		pcall(watch.RegisterEvent, watch, e)
 	end
 	watch:SetScript("OnEvent", function(_, event)
+		local before = situationAlpha() -- what shows now, before combat or the group changes it
 		if event == "PLAYER_REGEN_DISABLED" then fighting = true
 		elseif event == "PLAYER_REGEN_ENABLED" then fighting = false end
 		if not db then return end
 		if event ~= "PLAYER_REGEN_DISABLED" and event ~= "PLAYER_REGEN_ENABLED"
 			and (db.raidFade or "off") == "off" then return end
 		if (db.combatFade or "off") == "off" and (db.raidFade or "off") == "off" then return end
-		ns.api.setTrackerAlpha(db.trackerAlpha)
+		ns.api.fadeSituation(before)
 	end)
+	-- 3.2.1 (user: "The tracker should smoothly fade in and out when enter combat. Not instantly."): the opacity goes
+	-- to its new value over half a second; each frame only the frame's alpha is set (api.fadeTick, Own/Frame.lua),
+	-- at the end everything once (setTrackerAlpha). Switch: Animations > "Combat fade" (animOff.combatfade).
+	local driver = CreateFrame("Frame")
+	local lastTarget
+	local function stop()
+		fade = nil
+		driver:SetScript("OnUpdate", nil)
+		ns.api.setTrackerAlpha(db.trackerAlpha)
+	end
+	local function tick()
+		if not fade then return end
+		if clock() - fade.start >= FADE_TIME then stop() return end
+		if ns.api.fadeTick then pcall(ns.api.fadeTick) end
+	end
+	function ns.api.fadeSituation(before)
+		if not db then return end
+		-- from: where the fade is now, else the value we last went to (combat has already changed the target)
+		local from = fade and situationAlpha() or before or lastTarget or targetSituationAlpha()
+		local to = targetSituationAlpha()
+		lastTarget = to
+		local animate = db.animations ~= false and not (type(db.animOff) == "table" and db.animOff.combatfade)
+		if not animate or math.abs(from - to) < 1e-3 then
+			fade = nil
+			driver:SetScript("OnUpdate", nil)
+			ns.api.setTrackerAlpha(db.trackerAlpha)
+			return
+		end
+		fade = { from = from, to = to, start = clock() }
+		driver:SetScript("OnUpdate", tick)
+		tick()
+	end
+	ns.api.fadeStop = function() if fade then stop() end end -- (tests)
 	function ns.api.applySituationAlpha() if db then ns.api.setTrackerAlpha(db.trackerAlpha) end end
 end
 
@@ -340,7 +386,8 @@ local function printHelp()
 end
 
 SlashCmdList.ALLTRACKERRXP = function(msg)
-	local cmd, arg = (msg or ""):match("^(%S*)%s*(%S*)$")
+	-- 3.2.1: the rest of the line is the argument, spaces and all ("/ftp db Blood of")
+	local cmd, arg = (msg or ""):match("^%s*(%S*)%s*(.-)%s*$")
 	cmd = (cmd or ""):lower()
 	if not db then return end
 	if cmd == "" or cmd == "config" then

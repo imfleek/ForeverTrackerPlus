@@ -75,6 +75,20 @@ for _, withAnims in ipairs({ true, false }) do
 	t.set("yards", 10); t.tick()
 	check("close: big (1.15)" .. tag, math.abs(m.scale - 1.15) < 0.001)
 	check("there: the beam dims" .. tag, m.beam.alpha < 1)
+	-- 3.2 (user): a quest in a dungeon you are not in: the game says 0 yards and parks its frame at the top middle
+	t.set("yards", 0); t.tick()
+	check("0 yards, quest far away: hidden, the game's icon too" .. tag, m.alpha == 0 and t.game.Icon.alpha == 0)
+	t.set("yards", nil); t.tick()
+	check("no yards: hidden" .. tag, m.alpha == 0)
+	t.ns.api.playerWorldPos = function() return { continent = 1, x = 0, y = 0 } end
+	t.ns.api.questDirection = function() return 4 end
+	t.set("yards", 0); t.tick()
+	check("0 yards and you stand at the quest: shown" .. tag, m.alpha == 1)
+	t.ns.api.questDirection = function() return 3000 end; t.tick()
+	check("0 yards, our distance says 3000: hidden" .. tag, m.alpha == 0)
+	t.ns.api.playerWorldPos, t.ns.api.questDirection = nil, nil
+	t.set("yards", 10); t.tick()
+	check("real yards again: shown" .. tag, m.alpha == 1)
 	t.set("complete", true); t.tick()
 	check("turn in: a ? in the diamond" .. tag, m.mark.shown and not m.gem.shown and m.goal.text == "Turn in")
 	m.body.mouse = true; t.tick(6)
