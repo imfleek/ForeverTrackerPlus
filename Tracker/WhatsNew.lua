@@ -15,6 +15,9 @@ ns.onLogin[#ns.onLogin + 1] = function() db = ns.db end
 local ICON = "Interface\\Icons\\"
 -- a version's notes: { "h", icon, heading } a heading, { "b", text } a bullet, { "p", text } a line of text
 local NOTES = {
+	["3.2.3"] = {
+		{ "p", "A small update with fixes." },
+	},
 	["3.2.2"] = {
 		{ "p", "A small update with fixes." },
 		{ "b", "Waypoint to rares: a silver star arrow points to a rare on your map. Close up, a silver star marker sits on the rare. Your quest waypoint stays." },
