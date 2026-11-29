@@ -9,12 +9,13 @@
 -- While it shows, the game's own icon and yards on that spot are made see-through (no double icon); at the screen
 -- edge (the target is behind you) ours hides and the game's edge arrow shows.
 --   db.worldMarker      (on)  the marker
---   db.markerCombatHide (on)  hidden in combat
+--   db.markerCombatHide (off) hidden in combat (3.2.2: off by default, user: "Waypoints should show in combat")
 --   db.markerAuto       (off) the nearest quest in the log becomes the super-tracked one by itself
 --                             (C_QuestLog.GetDistanceSqToQuest). A quest you picked yourself (the map, the tracker, the
 --                             focus) or a map waypoint is kept until it is done or leaves the log. Never in combat: a
 --                             super-track change in combat makes the map's protected pins refresh.
 -- All of C_Navigation / C_SuperTrack is checked before use and called in pcall.
+local ftpTimed = (type((select(2, ...))) == "table" and (select(2, ...)).timedFn) or function(_, f) return f end -- (Bootstrap.lua: slow handlers written down)
 local ADDON, root = ...; local ns = root.tracker
 if ns.disabled then return end
 local api = ns.api
@@ -33,6 +34,8 @@ local function inCombat() return InCombatLockdown and InCombatLockdown() end
 
 local TEX = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\"
 local GOLD, BLUE = { 1, 0.80, 0.35 }, { 0.55, 0.78, 1 }
+-- 3.2.2 (user: "this one is silver, with a star icon"): the rare marker (Rares.lua)
+local SILVER = { 0.84, 0.88, 0.95 }
 local ICON = 34 -- the diamond's size at scale 1
 
 -- an animation, set up only where the client has the calls (each one in pcall)
@@ -46,58 +49,65 @@ local function newAnim(group, kind)
 end
 
 local marker
-local function build()
-	if marker then return marker end
-	marker = CreateFrame("Frame", "RXPFTWorldMarker", UIParent)
-	marker:SetSize(ICON, ICON)
-	marker:SetFrameStrata("BACKGROUND")
-	-- body: everything we draw; its alpha is the hover fade and the pop in, the marker's own alpha is shown or hidden
-	local body = CreateFrame("Frame", nil, marker)
-	body:SetAllPoints(marker)
-	marker.body = body
+-- one marker frame (name: its global name, or nil); the world marker and the rare markers (Rares.lua) use it
+local function make(name)
+	local m = CreateFrame("Frame", name, UIParent)
+	m:SetSize(ICON, ICON)
+	m:SetFrameStrata("BACKGROUND")
+	-- body: everything we draw; its alpha is the hover fade and the pop in, the m's own alpha is shown or hidden
+	local body = CreateFrame("Frame", nil, m)
+	body:SetAllPoints(m)
+	m.body = body
 
-	marker.beam = body:CreateTexture(nil, "BACKGROUND")
-	marker.beam:SetTexture(TEX .. "MarkerBeam")
-	marker.beam:SetBlendMode("ADD")
-	marker.beam:SetSize(24, 230)
-	marker.beam:SetPoint("BOTTOM", body, "CENTER", 0, 0)
-	marker.spark = body:CreateTexture(nil, "BACKGROUND", nil, 1)
-	marker.spark:SetTexture(TEX .. "MarkerGlow")
-	marker.spark:SetBlendMode("ADD")
-	marker.spark:SetSize(12, 28)
-	marker.spark:SetPoint("BOTTOM", body, "CENTER", 0, 10)
-	marker.glow = body:CreateTexture(nil, "BORDER")
-	marker.glow:SetTexture(TEX .. "MarkerGlow")
-	marker.glow:SetBlendMode("ADD")
-	marker.glow:SetSize(ICON * 2.2, ICON * 2.2)
-	marker.glow:SetPoint("CENTER")
-	marker.diamond = body:CreateTexture(nil, "ARTWORK")
-	marker.diamond:SetTexture(TEX .. "MarkerDiamond")
-	marker.diamond:SetSize(ICON, ICON)
-	marker.diamond:SetPoint("CENTER")
-	marker.gem = body:CreateTexture(nil, "OVERLAY")
-	marker.gem:SetTexture(TEX .. "MarkerGem")
-	marker.gem:SetSize(ICON * 0.4, ICON * 0.4)
-	marker.gem:SetPoint("CENTER")
-	marker.mark = body:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-	marker.mark:SetPoint("CENTER", 0, 1)
-	marker.mark:SetText("?")
-	marker.mark:SetTextColor(1, 0.86, 0.2)
-	local font = GameFontNormalLarge and GameFontNormalLarge.GetFont and GameFontNormalLarge:GetFont()
-	if font then call(marker.mark, "SetFont", font, 17, "OUTLINE") end
+	m.beam = body:CreateTexture(nil, "BACKGROUND")
+	m.beam:SetTexture(TEX .. "MarkerBeam")
+	m.beam:SetBlendMode("ADD")
+	m.beam:SetSize(24, 230)
+	m.beam:SetPoint("BOTTOM", body, "CENTER", 0, 0)
+	m.spark = body:CreateTexture(nil, "BACKGROUND", nil, 1)
+	m.spark:SetTexture(TEX .. "MarkerGlow")
+	m.spark:SetBlendMode("ADD")
+	m.spark:SetSize(12, 28)
+	m.spark:SetPoint("BOTTOM", body, "CENTER", 0, 10)
+	m.glow = body:CreateTexture(nil, "BORDER")
+	m.glow:SetTexture(TEX .. "MarkerGlow")
+	m.glow:SetBlendMode("ADD")
+	m.glow:SetSize(ICON * 2.2, ICON * 2.2)
+	m.glow:SetPoint("CENTER")
+	m.diamond = body:CreateTexture(nil, "ARTWORK")
+	m.diamond:SetTexture(TEX .. "MarkerDiamond")
+	m.diamond:SetSize(ICON, ICON)
+	m.diamond:SetPoint("CENTER")
+	m.gem = body:CreateTexture(nil, "OVERLAY")
+	m.gem:SetTexture(TEX .. "MarkerGem")
+	m.gem:SetSize(ICON * 0.4, ICON * 0.4)
+	m.gem:SetPoint("CENTER")
+	-- 3.2.2 (user: "The ? is misaligned"): the game's own turn-in "?" icon, centred on the diamond. A "?" letter sat off
+	-- the middle (a font's letter has uneven space round it); the map pins use this icon for turn-ins too
+	m.mark = body:CreateTexture(nil, "OVERLAY")
+	-- 3.2.2 (user: "The waypoint's icon still isn't centered"): the game's icon has its "?" off the middle of its own
+	-- picture; ours (Textures/MarkerQuestion.tga, tests/make_marker.py) is drawn with the "?" in the exact middle
+	m.mark:SetTexture(TEX .. "MarkerQuestion")
+	m.mark:SetSize(ICON * 0.55, ICON * 0.55)
+	m.mark:SetPoint("CENTER", m.diamond, "CENTER", 0, 0)
+	m.star = body:CreateTexture(nil, "OVERLAY")
+	m.star:SetTexture(TEX .. "SilverStar")
+	m.star:SetSize(ICON * 0.56, ICON * 0.56)
+	m.star:SetPoint("CENTER", m.diamond, "CENTER", 0, 0)
+	m.star:Hide()
 
-	marker.title = body:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	marker.title:SetPoint("TOP", marker.diamond, "BOTTOM", 0, -6)
-	marker.title:SetTextColor(1, 0.82, 0.25)
-	marker.title:SetShadowOffset(1, -1)
-	marker.goal = body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	marker.goal:SetPoint("TOP", marker.title, "BOTTOM", 0, -2)
-	marker.goal:SetTextColor(0.92, 0.88, 0.80)
-	marker.goal:SetShadowOffset(1, -1)
-	marker.dist = body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	marker.dist:SetPoint("TOP", marker.goal, "BOTTOM", 0, -2)
-	marker.dist:SetTextColor(0.72, 0.72, 0.72)
-	marker.dist:SetShadowOffset(1, -1)
+	m.title = body:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	m.title:SetPoint("TOP", m.diamond, "BOTTOM", 0, -6)
+	m.title:SetTextColor(1, 0.82, 0.25)
+	m.title:SetShadowOffset(1, -1)
+	m.goal = body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	m.goal:SetPoint("TOP", m.title, "BOTTOM", 0, -2)
+	m.goal:SetTextColor(0.92, 0.88, 0.80)
+	m.goal:SetShadowOffset(1, -1)
+	m.dist = body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	m.dist:SetPoint("TOP", m.goal, "BOTTOM", 0, -2)
+	m.dist:SetTextColor(0.72, 0.72, 0.72)
+	m.dist:SetShadowOffset(1, -1)
 
 	-- the glow breathes, a spark runs up the beam
 	local pulse = body.CreateAnimationGroup and body:CreateAnimationGroup()
@@ -105,20 +115,20 @@ local function build()
 		call(pulse, "SetLooping", "BOUNCE")
 		local a = newAnim(pulse, "Alpha")
 		if a then call(a, "SetFromAlpha", 0.45); call(a, "SetToAlpha", 0.9); call(a, "SetDuration", 1.4); call(a, "SetSmoothing", "IN_OUT") end
-		call(pulse, "SetTarget", marker.glow)
-		if a then call(a, "SetTarget", marker.glow) end
+		call(pulse, "SetTarget", m.glow)
+		if a then call(a, "SetTarget", m.glow) end
 		call(pulse, "Play")
 	end
 	local run = body.CreateAnimationGroup and body:CreateAnimationGroup()
 	if run then
 		call(run, "SetLooping", "REPEAT")
 		local t = newAnim(run, "Translation")
-		if t then call(t, "SetOffset", 0, 170); call(t, "SetDuration", 2.4); call(t, "SetTarget", marker.spark) end
+		if t then call(t, "SetOffset", 0, 170); call(t, "SetDuration", 2.4); call(t, "SetTarget", m.spark) end
 		local fadeIn = newAnim(run, "Alpha")
-		if fadeIn then call(fadeIn, "SetFromAlpha", 0); call(fadeIn, "SetToAlpha", 0.8); call(fadeIn, "SetDuration", 0.5); call(fadeIn, "SetTarget", marker.spark) end
+		if fadeIn then call(fadeIn, "SetFromAlpha", 0); call(fadeIn, "SetToAlpha", 0.8); call(fadeIn, "SetDuration", 0.5); call(fadeIn, "SetTarget", m.spark) end
 		local fadeOut = newAnim(run, "Alpha")
 		if fadeOut then call(fadeOut, "SetFromAlpha", 0.8); call(fadeOut, "SetToAlpha", 0); call(fadeOut, "SetStartDelay", 1.4)
-			call(fadeOut, "SetDuration", 1.0); call(fadeOut, "SetTarget", marker.spark) end
+			call(fadeOut, "SetDuration", 1.0); call(fadeOut, "SetTarget", m.spark) end
 		call(run, "Play")
 	end
 	-- the pop in: the diamond comes in big and settles (the body fades in with it, in update)
@@ -126,29 +136,54 @@ local function build()
 	if pop then
 		local s = newAnim(pop, "Scale")
 		if s then
-			call(s, "SetTarget", marker.diamond)
+			call(s, "SetTarget", m.diamond)
 			if s.SetScaleFrom then call(s, "SetScaleFrom", 1.8, 1.8); call(s, "SetScaleTo", 1, 1)
 			else call(s, "SetFromScale", 1.8, 1.8); call(s, "SetToScale", 1, 1) end
 			call(s, "SetDuration", 0.35); call(s, "SetSmoothing", "OUT")
 		end
-		marker.pop = pop
+		m.pop = pop
 	end
-	marker:Hide()
+	m:Hide()
+	return m
+end
+local function build()
+	if marker then return marker end
+	marker = make("RXPFTWorldMarker")
 	return marker
 end
 
--- gold for quests (a "?" to turn in, a gem to go there), blue for a map waypoint
-local function setKind(kind)
-	if marker.kind == kind then return end
-	marker.kind = kind
-	local c = kind == "waypoint" and BLUE or GOLD
-	marker.beam:SetVertexColor(c[1], c[2], c[3], 0.9)
-	marker.spark:SetVertexColor(c[1], c[2], c[3], 1)
-	marker.glow:SetVertexColor(c[1], c[2], c[3], 1)
-	if kind == "waypoint" then marker.gem:SetVertexColor(0.65, 0.85, 1) else marker.gem:SetVertexColor(1, 1, 1) end
-	marker.gem:SetShown(kind ~= "turnin")
-	marker.mark:SetShown(kind == "turnin")
-	if kind == "waypoint" then marker.title:SetTextColor(0.7, 0.88, 1) else marker.title:SetTextColor(1, 0.82, 0.25) end
+-- gold for quests (a "?" to turn in, a gem to go there), blue for a map waypoint, silver with a star for a rare
+local function setKindOn(m, kind)
+	if m.kind == kind then return end
+	m.kind = kind
+	local rare = kind == "rare"
+	local c = kind == "waypoint" and BLUE or rare and SILVER or GOLD
+	m.beam:SetVertexColor(c[1], c[2], c[3], 0.9)
+	m.spark:SetVertexColor(c[1], c[2], c[3], 1)
+	m.glow:SetVertexColor(c[1], c[2], c[3], 1)
+	if kind == "waypoint" then m.gem:SetVertexColor(0.65, 0.85, 1) else m.gem:SetVertexColor(1, 1, 1) end
+	-- the gold diamond made silver: no colour, then a cool light tint
+	if m.diamond.SetDesaturated then m.diamond:SetDesaturated(rare) end
+	if rare then m.diamond:SetVertexColor(1, 1, 1.08) else m.diamond:SetVertexColor(1, 1, 1) end
+	m.gem:SetShown(kind ~= "turnin" and not rare)
+	m.mark:SetShown(kind == "turnin")
+	m.star:SetShown(rare)
+	if kind == "waypoint" then m.title:SetTextColor(0.7, 0.88, 1)
+	elseif rare then m.title:SetTextColor(0.9, 0.92, 0.97)
+	else m.title:SetTextColor(1, 0.82, 0.25) end
+end
+local function setKind(kind) setKindOn(marker, kind) end
+api.worldMarkerKind = function() return marker and marker.kind end -- (tests)
+
+-- 3.2.2 (user: "Can it be a fake waypoint?", picked A): a marker in the silver rare look, for Rares.lua to put on a
+-- rare's nameplate. Only the diamond, its star, the glow and the beam: the nameplate already shows the name.
+function api.newRareMarker()
+	local m = make(nil)
+	setKindOn(m, "rare")
+	m.title:Hide(); m.goal:Hide(); m.dist:Hide()
+	m:SetScale(0.8)
+	m:SetAlpha(1)
+	return m
 end
 
 -- The game's own icon and yards on the spot: see-through while ours shows there, back when ours is gone.
@@ -222,6 +257,31 @@ local function noPlace(yards, quest)
 	return not (type(d) == "number" and d < 15)
 end
 api.worldMarkerNoPlace = noPlace -- (tests)
+-- 3.2.2 (user, image: "The Last Element" marker under the floor on The Molten Span, outside Blackrock Depths): the
+-- quest's open objectives are all inside a dungeon (Questie.lua api.questieActionPoints: an empty list) and you are
+-- not in one. The game puts its spot inside the dungeon, under or above where you stand: ours hides, the game's own
+-- arrow shows the way.
+-- the game's own next spot for the quest: its map and that map's type (nil when the game has none)
+local function waypointMap(quest)
+	if not (C_QuestLog and C_QuestLog.GetNextWaypoint and C_Map and C_Map.GetMapInfo) then return nil end
+	local map = try(C_QuestLog.GetNextWaypoint, quest)
+	if type(map) ~= "number" or isSecret(map) then return nil end
+	local ok, info = pcall(C_Map.GetMapInfo, map)
+	return map, ok and type(info) == "table" and info.mapType or nil
+end
+local function onlyInDungeon(quest)
+	if not quest or quest <= 0 then return false end
+	local inside = IsInInstance and select(1, IsInInstance())
+	if inside then return false end
+	-- the game's own check (no Questie needed): its next spot is on a dungeon map and you are outside
+	local _, t = waypointMap(quest)
+	local enum = Enum and Enum.UIMapType
+	if type(t) == "number" and enum and enum.Dungeon and t >= enum.Dungeon then return true end
+	if not api.questieActionPoints then return false end
+	local pts = try(api.questieActionPoints, quest)
+	return type(pts) == "table" and #pts == 0
+end
+api.worldMarkerOnlyInDungeon = onlyInDungeon -- (tests)
 local function update(self, elapsed)
 	self.wait = (self.wait or 0) + elapsed
 	if self.wait < TICK then return end
@@ -229,12 +289,13 @@ local function update(self, elapsed)
 	sinceText = sinceText + step
 	self.wait = 0
 	local nav = C_Navigation and try(C_Navigation.GetFrame)
-	if not nav or not opt("worldMarker") or (opt("markerCombatHide") and inCombat()) then hideMarker() return end
+	if not nav or not opt("worldMarker") or (optOn("markerCombatHide") and inCombat()) then hideMarker() return end
 	if textDirty or sinceText >= TEXT_EVERY then
 		textDirty, sinceText = false, 0
 		local title, goal, kind, quest = target()
 		marker.hasTarget = title and true or false
 		marker.quest = quest
+		marker.elsewhere = onlyInDungeon(quest)
 		if title then
 			setText(marker.title, "title", title)
 			setText(marker.goal, "goal", goal or "")
@@ -247,7 +308,7 @@ local function update(self, elapsed)
 		end
 	end
 	-- at the screen edge the game's arrow points the way; ours would only sit on the edge
-	if not marker.hasTarget or try(C_Navigation.WasClampedToScreen) then hideMarker() return end
+	if not marker.hasTarget or marker.elsewhere == true or try(C_Navigation.WasClampedToScreen) then hideMarker() return end
 	if anchoredTo ~= nav then
 		anchoredTo = nav
 		marker:ClearAllPoints()
@@ -292,7 +353,7 @@ local navEvents = false
 local function wake()
 	if not clock then return end
 	textDirty = true
-	local can = opt("worldMarker") and not (opt("markerCombatHide") and inCombat())
+	local can = opt("worldMarker") and not (optOn("markerCombatHide") and inCombat())
 	-- without the navigation frame events the clock cannot know when a frame comes, so it keeps running while on
 	if can and navEvents then can = (C_Navigation and try(C_Navigation.GetFrame)) and true or false end
 	if can then clock:Show() else clock:Hide(); hideMarker(); anchoredTo = nil; shownTitle = nil end
@@ -329,6 +390,9 @@ api.markerAutoPick = autoPick -- (tests)
 
 ns.onLogin[#ns.onLogin + 1] = function()
 	db = ns.db
+	-- 3.2.2 (user: "Waypoints should show in combat"): the marker shows in combat by default now; the old setting
+	-- (hidden, the old default) is cleared once, so the new default takes over
+	if db.markerCombatHideReset ~= 1 then db.markerCombatHide = nil; db.markerCombatHideReset = 1 end
 	if not (C_Navigation and C_Navigation.GetFrame) then return end
 	build():Show()
 	marker:SetAlpha(0)
@@ -342,12 +406,41 @@ ns.onLogin[#ns.onLogin + 1] = function()
 		and pcall(events.RegisterEvent, events, "NAVIGATION_FRAME_DESTROYED")
 	for _, e in ipairs({ "SUPER_TRACKING_CHANGED", "QUEST_LOG_UPDATE", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
 		"PLAYER_ENTERING_WORLD" }) do pcall(events.RegisterEvent, events, e) end
-	events:SetScript("OnEvent", function(_, event)
+	events:SetScript("OnEvent", ftpTimed("Tracker/WorldMarker", function(_, event)
 		if event == "QUEST_LOG_UPDATE" then textDirty = true return end
 		-- the navigation frame is made or dropped just after its event: look again a moment later
 		wake()
 		if C_Timer and C_Timer.After then C_Timer.After(0.1, wake) end
-	end)
+	end))
 	wake()
 	if C_Timer.NewTicker then C_Timer.NewTicker(3, function() pcall(autoPick) end) end
+end
+
+-- 3.2.2 (user: "I still see the same waypoint in the ground"): /ftp marker says what the marker sees for the quest
+if api.addSlash then
+	api.addSlash("marker", "what the world marker sees for your tracked quest (a dungeon-only quest hides it)", function(_, say)
+		local quest = C_SuperTrack and try(C_SuperTrack.GetSuperTrackedQuestID)
+		if not quest or quest <= 0 then say("no quest is super-tracked (a map waypoint, or none).") return end
+		local title = C_QuestLog.GetTitleForQuestID and C_QuestLog.GetTitleForQuestID(quest)
+		local inside = IsInInstance and select(1, IsInInstance())
+		local pts = api.questieActionPoints and try(api.questieActionPoints, quest)
+		say(("quest %s (%s); in an instance: %s; marker hidden as dungeon-only: %s"):format(tostring(quest),
+			isSecret(title) and "?" or tostring(title), tostring(inside and true or false), tostring(onlyInDungeon(quest))))
+		local wmap, wtype = waypointMap(quest)
+		say(("the game's next spot: map %s, map type %s (4 or more is a dungeon)"):format(tostring(wmap), tostring(wtype)))
+		say(pts == nil and "open objective places: none known (Questie off, or no spawn data): the marker shows"
+			or ("open objective places outside dungeons: %d"):format(#pts))
+		local areas = {}
+		for _, p in ipairs(type(pts) == "table" and pts or {}) do areas[p[1]] = (areas[p[1]] or 0) + 1 end
+		for area, n in pairs(areas) do
+			say(("  area %s (%s): %d place%s, game map %s"):format(tostring(area), tostring(api.questieZoneName and api.questieZoneName(area)),
+				n, n == 1 and "" or "s", tostring(api.questieUiMap and api.questieUiMap(area))))
+		end
+		local all = {}
+		for _, p in ipairs(api.questiePoints and try(api.questiePoints, quest) or {}) do all[p[1]] = true end
+		for area in pairs(all) do
+			say(("  all places: area %s (%s), dungeon: %s"):format(tostring(area), tostring(api.questieZoneName and api.questieZoneName(area)),
+				tostring(api.questieIsInstanceArea and api.questieIsInstanceArea(area))))
+		end
+	end)
 end

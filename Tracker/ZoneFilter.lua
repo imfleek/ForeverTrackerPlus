@@ -1,6 +1,7 @@
 -- "Show quests in my zone": quests of other zones are un-tracked (and remembered in db.zoneHidden) and tracked again
 -- when you enter their zone or switch the option off. The super-tracked quest is never hidden. Independent of the
 -- zone sort option.
+local ftpTimed = (type((select(2, ...))) == "table" and (select(2, ...)).timedFn) or function(_, f) return f end -- (Bootstrap.lua: slow handlers written down)
 local ADDON, root = ...; local ns = root.tracker
 if ns.disabled then return end
 local api = ns.api
@@ -146,8 +147,8 @@ ns.onLogin[#ns.onLogin + 1] = function()
 	for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "QUEST_ACCEPTED", "QUEST_REMOVED", "PLAYER_REGEN_ENABLED" }) do
 		pcall(frame.RegisterEvent, frame, e)
 	end
-	frame:SetScript("OnEvent", function(_, event)
+	frame:SetScript("OnEvent", ftpTimed("Tracker/ZoneFilter", function(_, event)
 		if event == "PLAYER_REGEN_ENABLED" and running ~= "combat" then return end
 		if db.zoneFilter or next(db.zoneHidden) then schedule(event == "QUEST_REMOVED" and 0.5 or 1.5) end
-	end)
+	end))
 end

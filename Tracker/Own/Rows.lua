@@ -15,6 +15,7 @@
 -- (SetAlpha is allowed) and is placed again when the fight ends. A button whose title is scrolled out of view hides.
 --
 -- RULE (tests/own_tracker_rules_test.lua): nothing here touches Blizzard's tracker.
+local ftpTimed = (type((select(2, ...))) == "table" and (select(2, ...)).timedFn) or function(_, f) return f end -- (Bootstrap.lua: slow handlers written down)
 local ADDON, root = ...; local ns = root.tracker
 if not ns or ns.disabled then return end
 local api = ns.api
@@ -265,10 +266,10 @@ end)
 watch:RegisterEvent("PLAYER_REGEN_ENABLED")
 watch:RegisterEvent("BAG_UPDATE_COOLDOWN")
 watch:RegisterEvent("BAG_UPDATE_DELAYED")
-watch:SetScript("OnEvent", function(_, event)
+watch:SetScript("OnEvent", ftpTimed("Tracker/Own/Rows", function(_, event)
 	if event == "PLAYER_REGEN_ENABLED" then
 		if dirty then place() end
 	else
 		updateCooldowns()
 	end
-end)
+end))

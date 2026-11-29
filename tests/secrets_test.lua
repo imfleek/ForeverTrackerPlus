@@ -126,4 +126,23 @@ check("Bloody Map: the map in your bags: found", find("Bloody Map")[3] == "found
 done[79976] = nil; bags[211527] = 1
 check("Cozy Sleeping Bag in your bags: found", find("Cozy Sleeping Bag")[3] == "found")
 faction = "Alliance"
+
+-- 3.2.2 (idea 7, SecretChecklist's checks): kept steps, a quest in the log, the bank
+local inLog = {}
+env.C_QuestLog.GetLogIndexForQuestID = function(id) return inLog[id] and 1 or nil end
+env.UnitName = function() return "Tester" end
+env.GetRealmName = function() return "Realm" end
+inLog[3861] = true
+check("CLUCK! in your log: the /chicken step is done", find("/chicken at a farm chicken")[3] == "done")
+inLog[3861] = nil
+check("the quest left the log: the step is kept", find("/chicken at a farm chicken")[3] == "done"
+	and ns.db.secretsProgress["Tester-Realm"].egg[1] == true)
+bags[278030] = nil; bags[215426] = 1
+find("Graveyard Echo")
+bags[215426] = nil
+check("an echo given to the statue (gone from the bags): still done", find("Graveyard Echo")[3] == "done")
+local bankAsked
+env.C_Item.GetItemCount = function(id, bank) bankAsked = bank; return bags[id] or 0 end
+find("Graveyard Echo")
+check("items in the bank count too", bankAsked == true)
 print(pass and "ALL OK" or "SOME FAILED")

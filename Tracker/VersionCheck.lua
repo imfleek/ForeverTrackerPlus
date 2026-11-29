@@ -4,6 +4,7 @@
 -- older version answers with its own, so the one who has the old copy learns of the new one too.
 -- WoW Forever: C_ChatInfo.SendAddonMessage / RegisterAddonMessagePrefix and CHAT_MSG_ADDON (the old global
 -- SendAddonMessage of 3.3.5 is not used). Switch: db.versionNoticeOff (Basics > Main).
+local ftpTimed = (type((select(2, ...))) == "table" and (select(2, ...)).timedFn) or function(_, f) return f end -- (Bootstrap.lua: slow handlers written down)
 local ADDON, root = ...; local ns = root.tracker
 if not ns or ns.disabled then return end
 local api = ns.api
@@ -111,7 +112,7 @@ ns.onLogin[#ns.onLogin + 1] = function()
 		pcall(frame.RegisterEvent, frame, e)
 	end
 	local guildDone, wasGrouped
-	frame:SetScript("OnEvent", function(_, event, prefix, message, channel, sender)
+	frame:SetScript("OnEvent", ftpTimed("Tracker/VersionCheck", function(_, event, prefix, message, channel, sender)
 		if event == "CHAT_MSG_ADDON" then
 			if prefix == PREFIX then pcall(receive, sender, message, channel) end
 		elseif event == "GROUP_ROSTER_UPDATE" then
@@ -126,5 +127,5 @@ ns.onLogin[#ns.onLogin + 1] = function()
 			if g and not wasGrouped then C_Timer.After(8, function() send(groupChannel()) end) end
 			wasGrouped = g ~= nil
 		end
-	end)
+	end))
 end

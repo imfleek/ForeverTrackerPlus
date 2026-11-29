@@ -5,6 +5,7 @@
 -- The corpse: C_DeathInfo.GetCorpseMapPosition on the map you are on; turned to world yards as the quest arrows are
 -- (ZoneSort.lua api.mapToWorld, Extras.lua api.turnTexture, the same DirArrow image).
 -- Option: Helpers > Corpse run (db.corpseRun, on by default).
+local ftpTimed = (type((select(2, ...))) == "table" and (select(2, ...)).timedFn) or function(_, f) return f end -- (Bootstrap.lua: slow handlers written down)
 local ADDON, root = ...; local ns = root.tracker
 if not ns or ns.disabled then return end
 local api = ns.api
@@ -161,9 +162,9 @@ end
 api.updateCorpseRun = update
 
 local events = CreateFrame("Frame")
-events:SetScript("OnEvent", function()
+events:SetScript("OnEvent", ftpTimed("Tracker/CorpseRun", function()
 	if C_Timer and C_Timer.After then C_Timer.After(0.2, update) else update() end
-end)
+end))
 ns.onLogin[#ns.onLogin + 1] = function()
 	for _, e in ipairs({ "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST", "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA" }) do
 		pcall(events.RegisterEvent, events, e)

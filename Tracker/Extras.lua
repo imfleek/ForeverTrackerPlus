@@ -1,6 +1,7 @@
 -- Quest extras our own tracker (Tracker/Own/Frame.lua) draws with: the reward text after titles, the title icons and
 -- the done check, progress bars on objectives, the distance and arrow, the quest tooltip and the reward links.
 -- If a reward function does not exist in the client, that part silently does nothing (see /qt debug).
+local ftpTimed = (type((select(2, ...))) == "table" and (select(2, ...)).timedFn) or function(_, f) return f end -- (Bootstrap.lua: slow handlers written down)
 local ADDON, root = ...; local ns = root.tracker
 if ns.disabled then return end
 local api = ns.api
@@ -1367,7 +1368,7 @@ ns.onLogin[#ns.onLogin + 1] = function()
 	db.ahValue = nil -- 3.0.1: auction house prices removed
 	local frame = CreateFrame("Frame")
 	for _, e in ipairs({ "QUEST_ACCEPTED", "QUEST_REMOVED" }) do pcall(frame.RegisterEvent, frame, e) end
-	frame:SetScript("OnEvent", function(_, _, questID)
+	frame:SetScript("OnEvent", ftpTimed("Tracker/Extras", function(_, _, questID)
 		api.forgetRep(type(questID) == "number" and questID or nil)
-	end)
+	end))
 end

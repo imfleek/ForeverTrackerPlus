@@ -8,6 +8,7 @@
 -- Nothing of SpecBisTooltip is copied. Read again when your talents change. Only what the game has loaded is read;
 -- the rest is asked for and read when it comes.
 -- Option: Dungeons > "Loot you want" (db.dungeonLoot, on by default).
+local ftpTimed = (type((select(2, ...))) == "table" and (select(2, ...)).timedFn) or function(_, f) return f end -- (Bootstrap.lua: slow handlers written down)
 local ADDON, root = ...; local ns = root.tracker
 if not ns or ns.disabled then return end
 local api = ns.api
@@ -138,12 +139,15 @@ for _, e in ipairs({ "CHARACTER_POINTS_CHANGED", "PLAYER_TALENT_UPDATE", "GET_IT
 	pcall(events.RegisterEvent, events, e)
 end
 local pending
-events:SetScript("OnEvent", function(_, event)
+events:SetScript("OnEvent", ftpTimed("Tracker/DungeonLoot", function(_, event)
 	if event ~= "GET_ITEM_INFO_RECEIVED" then wipe(verdicts) end
+	-- 3.2.2 (user's /ftp perf: the tracker laid out about once a second in the open world): item info comes all the
+	-- time (bags, tooltips, auction addons); the loot line is only on the dungeon card, so only there
+	if not (api.dungeonInstance and api.dungeonInstance()) then return end
 	if pending or not (C_Timer and C_Timer.After) then return end
 	pending = true
 	C_Timer.After(1, function()
 		pending = nil
 		if api.applyLayout and not (InCombatLockdown and InCombatLockdown()) then api.applyLayout() end
 	end)
-end)
+end))

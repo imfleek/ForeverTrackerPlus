@@ -13,7 +13,11 @@
 --   secrets  3.1.2 hidden toys, quests and mysteries (SECRETS below), with a found counter. 3.2: the Cozy Sleeping
 --            Bag chain is one of them, with its steps.
 -- Every achievement call is in pcall; a page whose data is not there says so.
+local ftpTimed = (type((select(2, ...))) == "table" and (select(2, ...)).timedFn) or function(_, f) return f end -- (Bootstrap.lua: slow handlers written down)
 local ADDON, root = ...; local ns = root.tracker
+-- (Bootstrap.lua's root.centreIcon; tests load this file without it)
+local centreIcon = root.centreIcon or function(t, p) t:SetTexture(p) end
+local iconShift = root.iconShift or function() return 0, 0 end
 if ns.disabled then return end
 local api = ns.api
 -- 3.2: the character key with the surname (Core.lua api.playerKey); without it (tests) "Name-Realm"
@@ -64,6 +68,7 @@ local function waypoint(map, x, y, label)
 	end
 	DEFAULT_CHAT_FRAME:AddMessage(("|cff33ff99ForeverTrackerPlus|r waypoint: %s (%.1f, %.1f)"):format(label or "", x * 100, y * 100))
 end
+api.guideWaypoint = waypoint -- 3.2.2: tracked Legacy steps (Own/Legacy.lua)
 
 ---------------------------------------------------------------------------------------------------------------------
 -- A clickable list in the settings window's look. rows() -> { { icon, text, right, color, onClick, tip = {lines},
@@ -144,7 +149,7 @@ local function rowList(rows, emptyText, maxRows)
 					r:SetPoint("TOPLEFT", holder, "TOPLEFT", 0, -y)
 					r:SetSize(width, rowH)
 					r.icon:SetShown(d[1] ~= nil)
-					r.icon:SetTexture(d[1])
+					centreIcon(r.icon, d[1]) -- 3.2.2: the game's "!" and "?" centred
 					r.icon:SetSize(is, is)
 					r.icon:ClearAllPoints()
 					-- 3.2: a fold row with an icon (a secret): the arrow first, the icon after it
@@ -517,7 +522,8 @@ end
 ---------------------------------------------------------------------------------------------------------------------
 local function itemCount(id)
 	if not id then return 0 end
-	local n = (C_Item and C_Item.GetItemCount and C_Item.GetItemCount(id)) or (GetItemCount and GetItemCount(id))
+	-- 3.2.2 (SecretChecklist's way, idea 7): the bank counts too (the game knows it after the bank was opened once)
+	local n = (C_Item and C_Item.GetItemCount and C_Item.GetItemCount(id, true)) or (GetItemCount and GetItemCount(id, true))
 	return tonumber(n) or 0
 end
 -- (refreshPage: declared at the top, set by declareGuidePages)
@@ -702,6 +708,10 @@ end
 --   for a mystery, its last step is done; unsolved = true: the community has not solved it yet.
 --   spots: a click on the step sets a waypoint at the next spot in turn (map is a uiMapID; x, y 0-1).
 --   faction: for only one faction (the other sees it grey, with no steps).
+--   accepted: a quest ID; the step is done once that quest is in your log or done (SecretChecklist's onQuestID).
+-- 3.2.2 (user picked idea 7, SecretChecklist 2.2.4, Calaglyn, GPL-3.0-or-later: its chain progress kept per
+--   character): a done step is kept (db.secretsProgress["Name-Realm"][id][step]), so it stays done when its item is
+--   used up or its quest leaves the log. Not for unsolved steps. Looked at only when the page draws or the counter runs.
 -- A secret found for the first time says so in the chat (db.secretsFound["Name-Realm"][id]; not in profiles).
 ---------------------------------------------------------------------------------------------------------------------
 local SECRETS = {
@@ -836,7 +846,7 @@ local SECRETS = {
 		steps = {
 			{ "Buy Nutritious Slime Sludge", item = 278265, tip = "From Boyle in the Undercity.",
 				spots = { { 1458, 0.555, 0.641, "Boyle" } } },
-			{ "/dance at an Excitable Slime in the canal", tip = "Do it again until chat says it wriggles. Stand on the edge, not in the sludge." },
+			{ "/dance at an Excitable Slime in the canal", accepted = 97583, tip = "Do it again until chat says it wriggles. Stand on the edge, not in the sludge." },
 			{ "WRIGGLE.", quest = 97583, item = 275682, tip = "Click the slime to take the quest, then turn it in for the pet." },
 		} },
 	-- 3.2.1 (user picked it from HandyNotes: Rares, Treasures & Secrets Forever 1.7.4; facts only, our own words)
@@ -857,7 +867,7 @@ local SECRETS = {
 	{ id = "egg", name = "Chicken Egg", kind = "Quest", quest = 3861, icon = 11110, faction = "Alliance",
 		about = "The CLUCK! quest. Alliance only.",
 		steps = {
-			{ "/chicken at a farm chicken until it offers CLUCK!", tip = "Keep doing /chicken at it. Hillsbrad farms work well.",
+			{ "/chicken at a farm chicken until it offers CLUCK!", accepted = 3861, tip = "Keep doing /chicken at it. Hillsbrad farms work well.",
 				spots = { { 1424, 0.504, 0.546, "Hillsbrad farms" } } },
 			{ "Buy Special Chicken Feed", item = 11109, tip = "From Farmer Saldean in Westfall.",
 				spots = { { 1436, 0.560, 0.312, "Farmer Saldean" } } },
@@ -895,17 +905,40 @@ local function playerFaction()
 	return type(f) == "string" and f or nil
 end
 
+-- 3.2.2: this character's kept steps for a secret (nil before login)
+local progressWho
+local function progressOf(id)
+	if type(db) ~= "table" then return nil end
+	if type(db.secretsProgress) ~= "table" then db.secretsProgress = {} end
+	progressWho = progressWho or playerKey(db.secretsProgress)
+	if not progressWho then return nil end
+	local mine = db.secretsProgress[progressWho]
+	if type(mine) ~= "table" then mine = {}; db.secretsProgress[progressWho] = mine end
+	local t = mine[id]
+	if type(t) ~= "table" then t = {}; mine[id] = t end
+	return t
+end
+
 -- every step: "done", "bag" (the item is here, the quest to turn in) or "open"
 local function secretState(e)
 	local states = {}
 	for i, s in ipairs(e.steps) do
 		local quests = s.quests or (s.quest and { s.quest })
-		if quests then
+		if s.accepted and (questInLog(s.accepted) or questDone(s.accepted)) then
+			states[i] = "done"
+		elseif quests then
 			states[i] = anyDone(quests) and "done" or itemsHeld(s) and "bag" or "open"
 		elseif stepItems(s) then
 			states[i] = itemsHeld(s) and "done" or "open"
 		else
 			states[i] = "open"
+		end
+	end
+	local kept = e.id and progressOf(e.id)
+	if kept then
+		for i, s in ipairs(e.steps) do
+			if states[i] == "done" then kept[i] = true
+			elseif kept[i] == true and not s.unsolved then states[i] = "done" end
 		end
 	end
 	local found
@@ -1150,17 +1183,17 @@ ns.onLogin[#ns.onLogin + 1] = function()
 	pcall(f.RegisterEvent, f, "ACHIEVEMENT_EARNED")
 	pcall(f.RegisterEvent, f, "CRITERIA_UPDATE")
 	pcall(f.RegisterEvent, f, "SKILL_LINES_CHANGED")
-	f:SetScript("OnEvent", function() legacyAt = -100 end)
+	f:SetScript("OnEvent", ftpTimed("Tracker/Guides", function() legacyAt = -100 end))
 	-- secrets: a found one says so in the chat (looked at a moment after a quest, a bag or a toy change)
 	local s = CreateFrame("Frame")
-	for _, e in ipairs({ "QUEST_TURNED_IN", "BAG_UPDATE_DELAYED", "TOYS_UPDATED", "NEW_TOY_ADDED" }) do pcall(s.RegisterEvent, s, e) end
+	for _, e in ipairs({ "QUEST_TURNED_IN", "QUEST_ACCEPTED", "BAG_UPDATE_DELAYED", "TOYS_UPDATED", "NEW_TOY_ADDED", "BANKFRAME_OPENED" }) do pcall(s.RegisterEvent, s, e) end
 	local after = C_Timer and C_Timer.After
 	if type(after) ~= "function" then return end
 	local pending = false
-	s:SetScript("OnEvent", function()
+	s:SetScript("OnEvent", ftpTimed("Tracker/Guides", function()
 		if pending then return end
 		pending = true
 		after(2, function() pending = false; pcall(announceFound) end)
-	end)
+	end))
 	after(8, function() pcall(announceFound) end)
 end

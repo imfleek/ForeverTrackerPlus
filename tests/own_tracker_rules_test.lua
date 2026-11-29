@@ -362,6 +362,14 @@ do
 	check("data: the super-tracked quest's zone stays open", d.groups[1].folded == false and d.groups[1].quests[1].superTracked)
 	super = nil
 	check("frame: zone groups drawn without errors", pcall(api.ownRebuild))
+	-- 3.2.2 (StutterAlert: QUEST_LOG_UPDATE stutters): a quest-log event with nothing new skips the layout
+	local skipped = api.ownSkipped or 0
+	api.ownRebuildQuiet()
+	check("speed: nothing new, the layout is skipped", (api.ownSkipped or 0) == skipped + 1)
+	api.ownRebuild()
+	check("speed: any other cause lays out in full", (api.ownSkipped or 0) == skipped + 1)
+	check("speed: other facts, another signature", api.ownSigOf({ a = { "x", 1 } }) ~= api.ownSigOf({ a = { "y", 1 } })
+		and api.ownSigOf({ a = { "x", 1 } }) == api.ownSigOf({ a = { "x", 1 } }))
 	do
 		local westfall
 		for _, fs in ipairs(api.ownRowsForTests()) do if fs.shown and fs.text and fs.text:find("Westfall", 1, true) then westfall = fs end end

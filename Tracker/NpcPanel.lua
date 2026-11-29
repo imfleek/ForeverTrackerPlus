@@ -17,6 +17,7 @@
 -- CONSTRAINT: Forever's PlayerModel declares SetCreature, SetPortraitZoom, SetCamDistanceScale, SetFacing and (Model)
 -- SetModel (wow-api-widget, forever); each call is guarded. The model turns from the panel's OnUpdate, which runs only
 -- while the panel is shown; while a quest is hovered, a 0.05 s check finds the line under the mouse.
+local ftpTimed = (type((select(2, ...))) == "table" and (select(2, ...)).timedFn) or function(_, f) return f end -- (Bootstrap.lua: slow handlers written down)
 local ADDON, root = ...; local ns = root.tracker
 if ns.disabled then return end
 local api = ns.api
@@ -212,12 +213,18 @@ local MIN_TYPO_LEN = 6
 local function maxTypos(low) return #low >= 10 and 2 or 1 end
 
 -- the one closest candidate ({ name, low, file }) to any of the names; nil when none is close or two models tie
+-- 3.2.2 (user's bug report: "script ran too long" in this search): at most TYPO_MS milliseconds; past that, no
+-- answer (the panel shows no model, and the "none" answer is kept a while: the search is not run again at once)
+local TYPO_MS = 25
 local function closest(names, candidates, accept)
 	local bestD, best, tie
+	local clock = type(debugprofilestop) == "function" and debugprofilestop or nil
+	local start = clock and clock()
 	for _, n in ipairs(names) do
 		local low = n:lower()
 		if #low >= MIN_TYPO_LEN then
-			for _, c in ipairs(candidates) do
+			for k, c in ipairs(candidates) do
+				if start and k % 100 == 0 and clock() - start > TYPO_MS then return nil end
 				local d = distance(low, c.low, maxTypos(low))
 				if d and (not bestD or d <= bestD) and (not accept or accept(c)) then
 					if not bestD or d < bestD then bestD, best, tie = d, c, false
@@ -1130,8 +1137,8 @@ ns.onLogin[#ns.onLogin + 1] = function()
 	f:RegisterEvent("PLAYER_TARGET_CHANGED")
 	f:RegisterEvent("UPDATE_MOUSEOVER_UNIT")
 	f:RegisterEvent("LOOT_OPENED")
-	f:SetScript("OnEvent", function(_, event)
+	f:SetScript("OnEvent", ftpTimed("Tracker/NpcPanel", function(_, event)
 		if event == "LOOT_OPENED" then pcall(api.npcPanelLearnLoot) return end
 		seen(event == "PLAYER_TARGET_CHANGED" and "target" or "mouseover")
-	end)
+	end))
 end

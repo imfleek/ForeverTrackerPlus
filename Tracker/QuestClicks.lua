@@ -84,10 +84,9 @@ local function shareQuest(id)
 	if old then C_QuestLog.SetSelectedQuest(old) end
 end
 local function showMenu(owner, id)
-	local MU = _G.MenuUtil
-	if not (MU and MU.CreateContextMenu) then return end
-	MU.CreateContextMenu(owner, function(_, root)
-		if root.SetTag then root:SetTag("MENU_QUEST_OBJECTIVE_TRACKER") end
+	-- 3.2.2: our own menu (Menu.lua), not Blizzard's (it can assert on Forever); the Wowhead line is added here
+	if not api.contextMenu then return end
+	api.contextMenu(owner, function(_, root)
 		local title = questTitle(id)
 		if title and root.CreateTitle then root:CreateTitle(title) end
 		local ST = C_SuperTrack
@@ -115,6 +114,7 @@ local function showMenu(owner, id)
 		local canAbandon = true
 		if C_QuestLog.CanAbandonQuest then canAbandon = C_QuestLog.CanAbandonQuest(id) and true or false end
 		if canAbandon then root:CreateButton(ABANDON_QUEST or "Abandon quest", function() askAbandon(id) end) end
+		if api.addWowheadMenuLine then api.addWowheadMenuLine(nil, root, id) end
 	end)
 end
 api.questMenu = showMenu

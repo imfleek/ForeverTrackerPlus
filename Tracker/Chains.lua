@@ -5,6 +5,8 @@
 --   Zone header (db.zoneExplored, Quest list > Zone headers): "Explored 7/12" after your zone's name (the zone's
 --     "Explore" achievement; 3.2: LegacyForever is no longer read, user); hover it for the areas not found yet (user). The Unexplored areas page is gone (user).
 -- Click a step: a waypoint to where it starts (Questie). Questie is needed for the class and profession pages.
+local ftpTimed = (type((select(2, ...))) == "table" and (select(2, ...)).timedFn) or function(_, f) return f end -- (Bootstrap.lua: slow handlers written down)
+local ftpTimedCall = (type((select(2, ...))) == "table" and (select(2, ...)).timedCall) or function(_, f, ...) return f(...) end
 local ADDON, root = ...; local ns = root.tracker
 if ns.disabled then return end
 local api = ns.api
@@ -358,14 +360,22 @@ local function refreshTag()
 		tag:SetShadowOffset(1, -1)
 		tag:SetShadowColor(0, 0, 0, 1)
 	end
+	-- 3.2.2 (StutterAlert, speed): this runs every 3 s; the font, text and place are set only when they changed
 	local file, size, flags = label:GetFont()
-	if file then tag:SetFont(file, math.max((size or 12) - 1, 8), flags) end
-	tag:SetParent(label:GetParent())
-	tag:SetDrawLayer("OVERLAY", 7)
-	tag:SetText(("|cffaaaaaaExplored %d/%d|r"):format(d, t))
-	tag:ClearAllPoints()
-	tag:SetPoint("BOTTOMLEFT", label, "BOTTOMLEFT", (label:GetStringWidth() or 0) + 8, 0)
-	tag:Show()
+	local text = ("|cffaaaaaaExplored %d/%d|r"):format(d, t)
+	local x = (label:GetStringWidth() or 0) + 8
+	local parent = label:GetParent()
+	local key = tostring(file) .. "|" .. tostring(size) .. "|" .. tostring(flags) .. "|" .. text .. "|" .. x
+	if key ~= tag.ftpKey or tag.ftpLabel ~= label or tag:GetParent() ~= parent or not tag:IsShown() then
+		tag.ftpKey, tag.ftpLabel = key, label
+		if file then tag:SetFont(file, math.max((size or 12) - 1, 8), flags) end
+		tag:SetParent(parent)
+		tag:SetDrawLayer("OVERLAY", 7)
+		tag:SetText(text)
+		tag:ClearAllPoints()
+		tag:SetPoint("BOTTOMLEFT", label, "BOTTOMLEFT", x, 0)
+		tag:Show()
+	end
 	-- a small frame of our own over the tag for the tooltip (on UIParent: nothing is added to Blizzard's frames)
 	if not hover then
 		hover = CreateFrame("Frame", nil, UIParent)
@@ -391,11 +401,11 @@ ns.onLogin[#ns.onLogin + 1] = function()
 	for _, e in ipairs({ "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "CRITERIA_UPDATE", "ACHIEVEMENT_EARNED", "QUEST_TURNED_IN" }) do
 		pcall(f.RegisterEvent, f, e)
 	end
-	f:SetScript("OnEvent", function(_, event)
+	f:SetScript("OnEvent", ftpTimed("Tracker/Chains", function(_, event)
 		if event == "QUEST_TURNED_IN" then classChains = nil end
 		C_Timer.After(0.5, function() pcall(refreshTag) end)
-	end)
-	if C_Timer and C_Timer.NewTicker then C_Timer.NewTicker(3, function() pcall(refreshTag) end) end
+	end))
+	if C_Timer and C_Timer.NewTicker then C_Timer.NewTicker(3, function() ftpTimedCall("Tracker/Chains Explored tag", pcall, refreshTag) end) end
 end
 
 ---------------------------------------------------------------------------------------------------------------------

@@ -127,6 +127,42 @@ clock = clock + 5
 fire("QUEST_LOG_UPDATE"); flush()
 check("party line for a step when on", sent[2] and sent[2][1] == "[RXPFT] Bear Trouble: Bears slain: 2/5")
 
+-- (user: "a slight delay popping up"): the game's progress line shows the big message at once, with the quest name;
+-- the quest log scan after it does not pop it again
+clock = clock + 5
+fire("UI_INFO_MESSAGE", 0, "Bears slain: 3/5")
+local t, main, at = api.questToastState()
+check("fast: the big message at once", main == "Bears slain: 3/5" and t.shown and t.main.text == "Bears slain: 3/5")
+check("fast: with its quest's name", t.sub.text == "Bear Trouble")
+clock = clock + 0.3
+log[2].boards[1][1] = "Bears slain: 3/5"
+fire("QUEST_LOG_UPDATE"); flush()
+local _, _, at2 = api.questToastState()
+check("fast: the scan does not pop it again", at2 == at)
+check("fast: other lines are left alone", api.questFastToast("You are too far away.") == false)
+-- (user: "Make the 8/8 message not show before Ready to turn in")
+log[2].boards[2] = { "Bear pelts: 0/3", "item", false }
+clock = clock + 5
+fire("QUEST_LOG_UPDATE"); flush()
+api.questFastToast("Bears slain: 5/5")
+t, main = api.questToastState()
+check("a step done, another still open: the 5/5 shows", main == "Bears slain: 5/5")
+log[2].boards[2] = nil
+log[2].boards[1] = { "Bears slain: 4/5", "monster", false }
+clock = clock + 5
+fire("QUEST_LOG_UPDATE"); flush()
+clock = clock + 5
+fire("UI_INFO_MESSAGE", 0, "Bears slain: 5/5")
+t, main, at = api.questToastState()
+check("the last step done: Ready to turn in at once, no 5/5", main == "Ready to turn in" and t.sub.text == "Bear Trouble")
+log[2].boards[1] = { "Bears slain: 5/5", "monster", true }
+log[2].complete = true
+clock = clock + 0.3
+fire("QUEST_LOG_UPDATE"); flush()
+_, main, at2 = api.questToastState()
+check("then the scan does not pop it again", main == "Ready to turn in" and at2 == at)
+log[2].complete = false
+
 -- the game's yellow progress line
 check("progress line recognised", api.isQuestProgressMessage("Verdant Leaves: 11/12"))
 check("kill line recognised", api.isQuestProgressMessage("Wolf slain: 3/8"))

@@ -78,7 +78,7 @@ check("track all: the closest zone's quests are the tracked ones (" .. table.con
 ns.db.trackMode = "manual"
 watches = { 11, 12 }
 sortWatches(true)
-check("manual tracking: only re-ordered, the same quests stay tracked", #watches == 2
+check("manual tracking: the watch list is not touched (3.2.2)", #watches == 2
 	and zoneOf[watches[1]] == "Badlands" and zoneOf[watches[2]] == "Badlands")
 
 -- R106-37: calmer sorting while moving: quests swap only when one is clearly (100 yd) closer, re-checked every 15 s
@@ -91,29 +91,32 @@ check("re-checked every 15 s while moving (was 4)", zsrc:find("local MOVE_CHECK 
 	and zsrc:find("C_Timer.NewTicker(MOVE_CHECK", 1, true) ~= nil)
 check("a new zone still sorts at once", zsrc:find('"ZONE_CHANGED_NEW_AREA" })', 1, true) ~= nil)
 
--- R106-38: the game's own sort (SortQuestWatches on QUEST_POI_UPDATE: opening the world map, a new zone) is put back
--- at once inside its post-hook, not 0.2 s later (its order showed for a moment: the jitter)
+-- 3.2.2 (StutterAlert: 457 ms, 50 watch changes on one frame): the watch order is never changed; the game's own sort
+-- is not hooked; "Track all quests" changes only the quests that leave or join
 do
-	local hooks, timers = {}, {}
+	local hooks, calls = {}, 0
+	_G.geterrorhandler = function() return print end
 	_G.hooksecurefunc = function(t, name, fn) if t == C_QuestLog then hooks[name] = fn end end
-	_G.C_Timer = { After = function(d, f) timers[#timers + 1] = f end, NewTicker = function() end }
-	_G.Constants = { QuestWatchConsts = { MAX_QUEST_WATCHES = 4 } }
-	C_QuestLog.SortQuestWatches = function() watches = { 11, 12, 21, 22 } end -- the game: its own order
+	_G.C_Timer = { After = function(d, f) f() end, NewTicker = function() end }
+	_G.Constants = { QuestWatchConsts = { MAX_QUEST_WATCHES = 2 } }
+	C_QuestLog.SortQuestWatches = function() end
+	local add, remove = C_QuestLog.AddQuestWatch, C_QuestLog.RemoveQuestWatch
+	C_QuestLog.AddQuestWatch = function(id) calls = calls + 1; add(id) end
+	C_QuestLog.RemoveQuestWatch = function(id) calls = calls + 1; remove(id) end
 	local api2 = {}
-	local ns2 = { api = api2, onLogin = {}, db = { zoneSort = true, enabled = true, trackMode = "manual" } }
+	local ns2 = { api = api2, onLogin = {}, db = { zoneSort = true, enabled = true, trackMode = "all" } }
 	assert(loadfile(dir .. "/Tracker/ZoneSort.lua"))("x", { tracker = ns2 })
 	ns2.onLogin[1]()
-	check("the game's sort is hooked", type(hooks.SortQuestWatches) == "function")
-	local allBack = true
-	for _ = 1, 6 do -- more than the 4 that other re-orders get in 10 s
-		C_QuestLog.SortQuestWatches()
-		hooks.SortQuestWatches()
-		if not (zoneOf[watches[1]] == "Tanaris" and zoneOf[watches[2]] == "Tanaris") then allBack = false end
-	end
-	check("the game's order is put back at once, before any timer runs (6 times in a row)", allBack)
-	local says = {}
-	api2.zoneDebug(function(s) says[#says + 1] = s end)
-	check("/qt debug counts the re-sorts", table.concat(says, "\n"):find("6 after the game's own sort", 1, true) ~= nil)
+	check("the game's sort is not hooked any more", hooks.SortQuestWatches == nil)
+	watches = { 22, 11 }
+	api2.sortNow()
+	check("track all: only the far quest leaves and the near one joins (2 changes, not 4)", calls == 2
+		and #watches == 2 and zoneOf[watches[1]] == "Tanaris" and zoneOf[watches[2]] == "Tanaris")
+	calls = 0
+	watches = { 22, 21 }
+	api2.sortNow()
+	check("the right quests in another order: nothing changed", calls == 0 and watches[1] == 22)
+	C_QuestLog.AddQuestWatch, C_QuestLog.RemoveQuestWatch = add, remove
 end
 
 -- R106-40: the place last found is kept for a moment when every source finds none (the arrows went away with the

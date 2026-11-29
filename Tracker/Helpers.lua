@@ -16,6 +16,7 @@
 --   tooltip line is rewritten with our time while that addon is loaded.
 -- CONSTRAINT: secure hooks only (hooksecurefunc runs after the game's function and cannot taint it); every event is
 -- registered in a pcall (an unknown event errors on Forever) and every global is checked before use.
+local ftpTimed = (type((select(2, ...))) == "table" and (select(2, ...)).timedFn) or function(_, f) return f end -- (Bootstrap.lua: slow handlers written down)
 local ADDON, root = ...; local ns = root.tracker
 if ns.disabled then return end
 local api = ns.api
@@ -116,10 +117,10 @@ local QUEST_SIGN = "Interface\\GossipFrame\\AvailableQuestIcon"
 local function onEvents(list, handler)
 	local f = CreateFrame("Frame")
 	for _, e in ipairs(list) do pcall(f.RegisterEvent, f, e) end
-	f:SetScript("OnEvent", function(_, event, ...)
+	f:SetScript("OnEvent", ftpTimed("Tracker/Helpers", function(_, event, ...)
 		local ok, err = pcall(handler, event, ...)
 		if not ok then geterrorhandler()(err) end
-	end)
+	end))
 	return f
 end
 

@@ -143,6 +143,13 @@ api.dbUntrackEntry(entry)
 check("shift-click a pin: only its thing goes", #api.dbTracked() == 1 and #api.dbPinsShown().points == 1
 	and not api.dbIsTracked("units", 1))
 api.dbCleanMap()
+-- 3.2.2 (StutterAlert: 319 ms in combat): in combat the map is not opened, the pins are still added
+wm.shown = false
+env.InCombatLockdown = function() return true end
+check("in combat: pins added, the map stays closed", api.dbShowOnMap("units", 1) and not wm.shown
+	and #api.dbPinsShown().points >= 1)
+env.InCombatLockdown = nil
+api.dbCleanMap()
 check("Clean Map: all go", #api.dbTracked() == 0)
 api.dbTrackPoints("items:npc", 201, "Red Defias Mask", api.dbPointsFor("units", 1))
 check("an item source icon is a thing of its own", #api.dbTracked() == 1)
@@ -206,6 +213,9 @@ local sh = api.dbShrinkPoints({ { x = 0, y = 0, s = 10 }, { x = 7, y = 0, s = 10
 check("zone map: touching pins smaller", math.abs(sh[1] - 0.7) < 1e-9 and math.abs(sh[2] - 0.7) < 1e-9)
 check("zone map: a lone pin full size", sh[3] == 1)
 check("zone map: never below 0.55x", sh[4] == 0.55 and sh[5] == 0.55)
+-- the zoom: only sizes change (with the touching-pins sizes worked out again), nothing is drawn again
+local okR, errR = pcall(api.dbResizePins)
+check("zoom: the pins resize without a redraw", okR or print(errR))
 check("item sources", #api.dbItemSources(201).npc == 2 and #api.dbItemSources(201).vendor == 0)
 check("main zone", api.dbMainZone("Npc", 1) == "Elwynn Forest")
 

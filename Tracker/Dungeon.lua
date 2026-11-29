@@ -14,6 +14,7 @@
 -- The deaths: DungeonJournal counts only the player's own; the card counts every party member's, from the units
 -- (dead or a ghost, not feigning) twice a second while inside, kept per run (DungeonJournal's run, else the
 -- instance) so a /reload keeps the count.
+local ftpTimed = (type((select(2, ...))) == "table" and (select(2, ...)).timedFn) or function(_, f) return f end -- (Bootstrap.lua: slow handlers written down)
 local ADDON, root = ...; local ns = root.tracker
 if ns.disabled then return end
 local api = ns.api
@@ -847,7 +848,7 @@ ns.onLogin[#ns.onLogin + 1] = function()
 		"PLAYER_ALIVE", "PLAYER_UNGHOST" }) do
 		pcall(frame.RegisterEvent, frame, e)
 	end
-	frame:SetScript("OnEvent", function(_, event)
+	frame:SetScript("OnEvent", ftpTimed("Tracker/Dungeon", function(_, event)
 		if event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA" then
 			if api.applyLayout then api.applyLayout() end
 		end
@@ -858,7 +859,7 @@ ns.onLogin[#ns.onLogin + 1] = function()
 			end
 			if deathText then deathText:SetText(tostring(api.dungeonDeaths())) end
 		end
-	end)
+	end))
 	-- twice a second while inside: the party's deaths
 	local ticker = CreateFrame("Frame")
 	local acc, capAcc = 0, 0

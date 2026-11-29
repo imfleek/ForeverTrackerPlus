@@ -81,6 +81,26 @@ function api.bugReportText()
 		lines[#lines + 1] = ("Errors (the last %d of ours):"):format(#list)
 		for _, e in ipairs(list) do lines[#lines + 1] = "```\n" .. e .. "\n```" end
 	end
+	-- 3.2.2 (idea 3, Diagnostics.lua): the journal (kept after a reload, with blocked and forbidden actions), the
+	-- debug capture and the speed table
+	if api.errorJournal then
+		local j = api.errorJournal(8)
+		if #j == 0 then
+			lines[#lines + 1] = "Journal: empty"
+		else
+			lines[#lines + 1] = "Journal (kept after a reload, newest first):"
+			for _, e in ipairs(j) do
+				lines[#lines + 1] = ("- [%s x%d%s] %s"):format(e.kind, e.n, e.thisSession and "" or ", earlier session", e.message)
+			end
+		end
+	end
+	if api.captureOn then
+		lines[#lines + 1] = api.captureOn() and "Debug capture: ON (add the files in the game's Logs folder)"
+			or "Debug capture: off (/ftp capture on, then make the problem happen)"
+	end
+	if api.speedLines then
+		for _, l in ipairs(api.speedLines()) do lines[#lines + 1] = l end
+	end
 	local changed = changedSettings()
 	lines[#lines + 1] = "Settings not at the default: " .. (#changed > 0 and table.concat(changed, ", ") or "none")
 	return table.concat(lines, "\n")

@@ -5,6 +5,7 @@
 --   Ok                          : seen; it opens again on the next update
 --   Do not show me changes ...  : db.whatsNewOff (also Settings > Basics), seen
 -- /qt news opens it by hand. db.whatsNewSeen and db.whatsNewOff are not in profiles.
+local ftpTimed = (type((select(2, ...))) == "table" and (select(2, ...)).timedFn) or function(_, f) return f end -- (Bootstrap.lua: slow handlers written down)
 local ADDON, root = ...; local ns = root.tracker
 if ns.disabled then return end
 local api = ns.api
@@ -16,6 +17,11 @@ local ICON = "Interface\\Icons\\"
 local NOTES = {
 	["3.2.2"] = {
 		{ "p", "A small update with fixes." },
+		{ "b", "Waypoint to rares: a silver star arrow points to a rare on your map. Close up, a silver star marker sits on the rare. Your quest waypoint stays." },
+		{ "b", "Right-click menus on the tracker now always open. They use our own menu, not Blizzard's (it could fail on WoW Forever)." },
+		{ "b", "Known spawn spots for 412 rares. Pins on the minimap for tracked things and your rare." },
+		{ "b", "Tracked recipes show their colour for your skill. Tracked Legacy steps in your zone come first; click one for a waypoint." },
+		{ "b", "Secrets keep done steps, and count your bank. Map pins are safe with a gamepad. Better bug reports (/ftp capture, /ftp perf)." },
 	},
 	["3.2.1"] = {
 		{ "p", "A big update: a database, a search bar on the world map and better map pins." },
@@ -220,7 +226,7 @@ function api.showWhatsNew(force)
 	if InCombatLockdown and InCombatLockdown() then
 		local wait = CreateFrame("Frame")
 		wait:RegisterEvent("PLAYER_REGEN_ENABLED")
-		wait:SetScript("OnEvent", function(self) self:UnregisterAllEvents(); api.showWhatsNew(force) end)
+		wait:SetScript("OnEvent", ftpTimed("Tracker/WhatsNew", function(self) self:UnregisterAllEvents(); api.showWhatsNew(force) end))
 		return
 	end
 	if not frame and not build() then return end

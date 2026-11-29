@@ -57,18 +57,22 @@ assert(loadfile(dir .. "/Tracker/ZoneSort.lua"))("x", { tracker = ns })
 ns.onLogin[1]()
 watches = { 1, 2, 3, 4, 5 }
 local function show(label) print(label, table.concat(watches, ",")) end
-api.sortNow(); flush(); show("sorted:")
-assert(table.concat(watches, ",") == "2,1,5,3,4", "expected 2,1,5,3,4 got " .. table.concat(watches, ","))
--- the game sorts its own way; ours comes back
-C_QuestLog.SortQuestWatches(); hooks.sort(); now = now + 11; flush(); show("after Blizzard sort:")
-assert(table.concat(watches, ",") == "2,1,5,3,4")
+-- 3.2.2: the watch list is not re-ordered any more (our tracker draws orderQuests' order)
+local function order()
+	local l = {}
+	for i, id in ipairs(watches) do l[i] = { id = id, zone = quests[id].zone, index = i } end
+	local o = {}
+	for i, q in ipairs(api.orderQuests(l)) do o[i] = q.id end
+	return table.concat(o, ",")
+end
+api.sortNow(); flush(); show("watches (untouched):")
+assert(table.concat(watches, ",") == "1,2,3,4,5", "the watch list was changed")
+print("our order:", order())
+assert(order() == "2,1,5,3,4", "expected 2,1,5,3,4 got " .. order())
 -- walk to the south-west of Tanaris: quest 5 becomes the closest
-px, py = 0.22, 0.22; now = now + 11; tickers[1](); flush(); show("after moving:")
-assert(watches[1] == 5, "quest 5 first")
--- tiny moves do not re-order
-local before = table.concat(watches, ",")
-px, py = 0.221, 0.221; now = now + 11; tickers[1](); flush()
-assert(table.concat(watches, ",") == before)
+px, py = 0.22, 0.22; now = now + 11; tickers[1](); flush()
+print("after moving:", order())
+assert(order():sub(1, 1) == "5", "quest 5 first")
 local all = {}
 for i = 1, 3 do all[i] = { id = ({ 3, 5, 1 })[i], zone = quests[({ 3, 5, 1 })[i]].zone, index = i } end
 local o = api.orderQuests(all); print("More quests order:", o[1].id, o[2].id, o[3].id)

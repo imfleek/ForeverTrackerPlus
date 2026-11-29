@@ -12,6 +12,7 @@
 --   zones     the game's area names (C_Map.GetAreaInfo), else Questie's own zone names (TrackerUtils)
 --   ready     Questie.API.isReady, else (an older or newer Questie without that API) as soon as its data answers
 --   caches    cleared when Questie reports ready and on Questie data reloads; nothing is remembered from before then
+local ftpTimed = (type((select(2, ...))) == "table" and (select(2, ...)).timedFn) or function(_, f) return f end -- (Bootstrap.lua: slow handlers written down)
 local ADDON, root = ...; local ns = root.tracker
 if ns.disabled then return end
 local api = ns.api
@@ -791,6 +792,113 @@ function api.questiePoints(id)
 	return pointCache[id]
 end
 
+-- 3.2.2 (user: the big quest item button showed at Flame Crest for "Egg Collection": "I'm not near this objective"):
+-- the places for the big quest item button (QuestAction.lua). As questiePoints, but (1) an objective the game says is
+-- finished is left out ("Collectronic Module 1/1": its place is the quest giver, where you stand), and (2) a place in
+-- a dungeon or raid is left out (the eggs are inside Blackrock Spire; the item does not work outside). Not cached:
+-- the finished objectives change; called only for tracked quests with an item.
+local function isSecret(v) return issecretvalue and issecretvalue(v) or false end
+local function isInstanceArea(area)
+	-- (user: the marker still under the ground on The Molten Span) Questie's own list of dungeon areas first: Questie can
+	-- tie a dungeon's area to the zone outside (a "Zone" map), so the map type alone missed Blackrock Depths
+	local zoneDB = module("ZoneDB")
+	if zoneDB and type(zoneDB.IsDungeonZone) == "function" then
+		local ok, yes = pcall(zoneDB.IsDungeonZone, area)
+		if ok and yes then return true end
+	end
+	local map = api.questieUiMap and api.questieUiMap(area)
+	if not map then return true end -- no game map for it: Questie's instance areas have none
+	local ok, info = pcall(C_Map.GetMapInfo, map)
+	local t = ok and type(info) == "table" and info.mapType
+	local enum = Enum and Enum.UIMapType
+	return type(t) == "number" and enum and enum.Dungeon and t >= enum.Dungeon or false
+end
+api.questieIsInstanceArea = isInstanceArea -- (tests)
+-- 3.2.2 (user's /ftp marker: quest 7201's only place was area 10074, the whole Eastern Kingdoms map): a place on a
+-- continent, the world or the cosmic map is a rough placeholder, not a real spot, so it does not count
+local function isRoughArea(area)
+	local map = api.questieUiMap and api.questieUiMap(area)
+	if not map then return false end
+	local ok, info = pcall(C_Map.GetMapInfo, map)
+	local t = ok and type(info) == "table" and info.mapType
+	local enum = Enum and Enum.UIMapType
+	return type(t) == "number" and enum and enum.Continent and t <= enum.Continent or false
+end
+api.questieIsRoughArea = isRoughArea -- (tests)
+local function finishedNames(id)
+	local done, open = {}, {}
+	local objs = C_QuestLog.GetQuestObjectives and C_QuestLog.GetQuestObjectives(id)
+	for _, o in ipairs(type(objs) == "table" and objs or {}) do
+		local text = o.text
+		if type(text) == "string" and not isSecret(text) then
+			if o.finished then done[#done + 1] = text:lower() else open[#open + 1] = text:lower() end
+		end
+	end
+	-- a name is finished when a finished objective names it and no open one does
+	return function(name)
+		if type(name) ~= "string" or isSecret(name) or name == "" then return false end
+		name = name:lower()
+		for _, t in ipairs(open) do if t:find(name, 1, true) then return false end end
+		for _, t in ipairs(done) do if t:find(name, 1, true) then return true end end
+		return false
+	end
+end
+-- nil: Questie knows no place for an open objective (the caller uses the quest's map marker then); an empty list:
+-- the open objectives are only inside dungeons (no button outside). Kept ACTION_KEEP seconds per quest.
+local ACTION_KEEP = 3
+local actionCache = {}
+local function computeActionPoints(id)
+	local out = {}
+	local objectives = get("Quest", id, "objectives")
+	if type(objectives) ~= "table" then return nil end
+	local finished = finishedNames(id)
+	local known = false
+	local function add(kind, thing)
+		if not thing then return end
+		local spawns = get(kind, thing, "spawns")
+		if type(spawns) ~= "table" or next(spawns) == nil then return end
+		known = true
+		local keep = {}
+		for area, list in pairs(spawns) do
+			if type(area) == "number" and not isInstanceArea(area) and not isRoughArea(area) then keep[area] = list end
+		end
+		addSpawns(out, keep)
+	end
+	for _, entry in ipairs(type(objectives[1]) == "table" and objectives[1] or {}) do
+		local npc = type(entry) == "table" and entry[1] or nil
+		if npc and not finished(get("Npc", npc, "name")) then add("Npc", npc) end
+	end
+	for _, entry in ipairs(type(objectives[2]) == "table" and objectives[2] or {}) do
+		local object = type(entry) == "table" and entry[1] or nil
+		if object and not finished(get("Object", object, "name")) then add("Object", object) end
+	end
+	for _, entry in ipairs(type(objectives[3]) == "table" and objectives[3] or {}) do
+		local item = type(entry) == "table" and entry[1] or nil
+		if item and not finished(get("Item", item, "name")) then
+			for _, npc in ipairs(type(get("Item", item, "npcDrops")) == "table" and get("Item", item, "npcDrops") or {}) do add("Npc", npc) end
+			for _, object in ipairs(type(get("Item", item, "objectDrops")) == "table" and get("Item", item, "objectDrops") or {}) do add("Object", object) end
+		end
+	end
+	for _, entry in ipairs(type(objectives[5]) == "table" and objectives[5] or {}) do
+		local ids = type(entry) == "table" and entry[1]
+		if not finished(type(entry) == "table" and entry[3] or nil) then
+			for _, npc in ipairs(type(ids) == "table" and ids or {}) do add("Npc", npc) end
+		end
+	end
+	if not known then return nil end
+	return out
+end
+function api.questieActionPoints(id)
+	if not (id and api.questieOn()) then return nil end
+	local now = GetTime and GetTime() or 0
+	local c = actionCache[id]
+	if c and now - c.at < ACTION_KEEP then return c.points or nil end
+	local ok, points = pcall(computeActionPoints, id)
+	if not ok then points = nil end
+	actionCache[id] = { at = now, points = points or false }
+	return points
+end
+
 -- the name of one of Questie's areas (the game's name for it, else Questie's)
 function api.questieZoneName(areaID) return zoneName(areaID) end
 
@@ -1384,7 +1492,7 @@ end
 
 clearCaches = function()
 	wipe(getters); wipe(zoneNames); wipe(zoneCache); wipe(zoneCacheComplete); wipe(pointCache); wipe(pointComplete); wipe(giverPlaces)
-	wipe(attuneCache)
+	wipe(attuneCache); wipe(actionCache)
 	attunementSet = nil
 end
 
@@ -1393,7 +1501,7 @@ ns.onLogin[#ns.onLogin + 1] = function()
 	local keys = CreateFrame("Frame")
 	keys:RegisterEvent("MODIFIER_STATE_CHANGED")
 	pcall(keys.RegisterEvent, keys, "GET_ITEM_INFO_RECEIVED")
-	keys:SetScript("OnEvent", function(_, event, key)
+	keys:SetScript("OnEvent", ftpTimed("Tracker/Questie", function(_, event, key)
 		if event == "GET_ITEM_INFO_RECEIVED" then
 			-- a chain reward item the tooltip waited for: drawn again in its colour (R106-75)
 			if waitingItems[key] then
@@ -1406,7 +1514,7 @@ ns.onLogin[#ns.onLogin + 1] = function()
 			and (ns.db.questieChain ~= false or ns.db.questieUnlocks ~= false) and api.refreshQuestTooltip then
 			api.refreshQuestTooltip()
 		end
-	end)
+	end))
 	local questie = _G.Questie
 	if C_AddOns.IsAddOnLoaded("Questie") and type(questie) == "table" and type(questie.API) == "table"
 		and type(questie.API.RegisterOnReady) == "function" then

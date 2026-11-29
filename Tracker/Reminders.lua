@@ -8,6 +8,7 @@
 -- info for each slot, after the bags change; once for each item a session.
 -- CONSTRAINT: the trainer functions (GetNumTrainerServices, GetTrainerServiceInfo, ...) are not in the Forever API
 -- ledger; each is checked at run time and a missing one means no trainer line. The trainer's filters are not changed.
+local ftpTimed = (type((select(2, ...))) == "table" and (select(2, ...)).timedFn) or function(_, f) return f end -- (Bootstrap.lua: slow handlers written down)
 local ADDON, root = ...; local ns = root.tracker
 if ns.disabled then return end
 local api = ns.api
@@ -267,7 +268,7 @@ api.remindersScanBags = scanBags -- (tests)
 ---------------------------------------------------------------------------------------------------------------------
 local events = CreateFrame("Frame")
 local bagsDirty = false
-events:SetScript("OnEvent", function(_, event)
+events:SetScript("OnEvent", ftpTimed("Tracker/Reminders", function(_, event)
 	if event == "TRAINER_SHOW" or event == "TRAINER_UPDATE" then
 		scanTrainer()
 	elseif event == "BAG_UPDATE_DELAYED" then
@@ -280,7 +281,7 @@ events:SetScript("OnEvent", function(_, event)
 	else -- level, talents, spells learned: the row may change
 		if api.applyLayout then api.applyLayout() end
 	end
-end)
+end))
 ns.onLogin[#ns.onLogin + 1] = function()
 	db = ns.db
 	for _, e in ipairs({ "TRAINER_SHOW", "TRAINER_UPDATE", "BAG_UPDATE_DELAYED", "PLAYER_LEVEL_UP",

@@ -56,9 +56,8 @@ api.dbSearch = function(key, text)
 end
 api.dbRowText = function(key, id) return key .. "#" .. id end
 
-map.hooks.OnShow()
 local box = api.mapSearchBox()
-check("the bar is made when the map opens", box ~= nil and box.kind == "EditBox")
+check("the bar is made when the map loads (closed; no OnShow hook)", box ~= nil and box.kind == "EditBox")
 check("above the World bar, at its left", box.points[1][1] == "BOTTOMLEFT" and box.points[1][2] == map.NavBar)
 check("a strata over the map's", api.mapSearchStrata("HIGH") == "DIALOG")
 
@@ -94,6 +93,17 @@ box.text = "Blood of"
 box.scripts.OnEnterPressed(box)
 check("Enter: the database opens with the text", opened == "Blood of")
 
+-- (user: "Beautify the database searchbar dropdown ... not alligned correctly")
+local nav = { GetLeft = function() return 50 end }
+check("right of the map's portrait", api.mapSearchLeftOffset({ BorderFrame = { PortraitContainer = { GetRight = function() return 100 end } } }, nav) == 54)
+check("no portrait: the old place", api.mapSearchLeftOffset({}, nav) == 6)
+local _, look, tint = api.mapSearchMark("units", 1)
+check("a unit row: a red dot, as its pins", look == "dot" and tint[1] > tint[3])
+_, look = api.mapSearchMark("quests", 5)
+check("a quest row: the ! icon", look == "plain")
+box.focus = true; box.text = "defias"; box.hooks.OnTextChanged()
+check("the last row: the line above it shows", rows[#found + 1].line.shown == true and not rows[1].line.shown)
+
 map.NavBar.shown = false
 api.applyMapSearch()
 check("no World bar: the map's top left", box.points[1][1] == "TOPLEFT" and box.points[1][2] == map)
@@ -114,12 +124,17 @@ for _, fn in ipairs(ns2.onLogin) do fn() end
 check("no map yet: not hooked", ns2.api.mapSearchHook() == false)
 local map2 = mock(); map2.BorderFrame = mock(); map2.NavBar = mock()
 env2.WorldMapFrame = map2
-check("the map loads: hooked", ns2.api.mapSearchHook() == true and map2.hooks.OnShow ~= nil)
-map2.hooks.OnShow()
+check("the map loads: hooked, no OnShow hook", ns2.api.mapSearchHook() == true and map2.hooks.OnShow == nil)
 check("and the bar is made", ns2.api.mapSearchBox() ~= nil)
 
 local toc = io.open(dir .. "/ForeverTrackerPlus.toc"):read("a")
 check("in the toc after Database.lua", toc:find("Tracker/Database.lua\r?\nTracker/MapSearch.lua") ~= nil)
 check("its switch", io.open(dir .. "/Tracker/Config.lua"):read("a"):find('"Database search on the world map"', 1, true) ~= nil)
 
+-- 3.2.2 (user: "I don't see the database searchbar on worldmap window again"): over OpenMap's art, worked out
+-- again when placed (OpenMap raises its art after the bar is made)
+check("level: over the map's border", api.mapSearchLevel(map) == 17)
+api.journalOpenMap = function() return { ArtTopLevel = function() return 40 end } end
+check("level: over OpenMap's art", api.mapSearchLevel(map) == 44)
+api.journalOpenMap = nil
 print(pass and "ALL OK" or "SOME FAILED")

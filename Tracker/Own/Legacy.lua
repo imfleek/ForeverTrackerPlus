@@ -12,6 +12,7 @@
 --   clicks    left: the Guides > Legacy page. Shift+left: stop tracking. Right: a menu with both.
 --
 -- RULE (tests/own_tracker_rules_test.lua): nothing here touches Blizzard's tracker; reads only.
+local ftpTimed = (type((select(2, ...))) == "table" and (select(2, ...)).timedFn) or function(_, f) return f end -- (Bootstrap.lua: slow handlers written down)
 local ADDON, root = ...; local ns = root.tracker
 if not ns or ns.disabled then return end
 -- 3.2: the character key with the surname (Core.lua api.playerKey); without it (tests) "Name-Realm"
@@ -71,7 +72,31 @@ local function try(fn, ...)
 	return pcall(fn, ...)
 end
 
--- { { id, name, desc, icon, have, need, lines = { { text, done } } } }; finished ones leave the list
+-- 3.2.2 (user picked idea 8): where a step is, from LegacyForever's data (Tracker/LegacySpots.lua, GPL-3.0-or-later,
+-- cjber). An open step with a place: the steps in your zone first, "(here)" after them; a click sets a waypoint to it.
+-- (speed) a step's place is found once (string.find) and kept; your map is read once per draw.
+local spotCache = {}
+local function spotOf(aid, cid)
+	if type(aid) ~= "number" or type(cid) ~= "number" or isSecret(cid) then return nil end
+	local key = aid * 1000000 + cid
+	local s = spotCache[key]
+	if s ~= nil then return s or nil end
+	s = false
+	local data = ns.legacySpots
+	if type(data) == "string" then
+		local m, x, y = data:match(";" .. aid .. ":" .. cid .. ":(%d+):(%d+):(%d+);")
+		if m then s = { map = tonumber(m), x = tonumber(x) / 1000, y = tonumber(y) / 1000 } end
+	end
+	spotCache[key] = s
+	return s or nil
+end
+api.legacySpotOf = spotOf -- (tests)
+local function playerMap()
+	local ok, m = try(C_Map and C_Map.GetBestMapForUnit, "player")
+	if ok and type(m) == "number" and not isSecret(m) then return m end
+end
+
+-- { { id, name, desc, icon, have, need, lines = { { text, spot } } } }; finished ones leave the list
 function api.ownLegacy()
 	local out = {}
 	local list = store()
@@ -87,24 +112,28 @@ function api.ownLegacy()
 				local a = { id = id, name = name, desc = type(desc) == "string" and desc or nil, icon = icon,
 					have = 0, need = 0, lines = {} }
 				local okN, n = try(GetAchievementNumCriteria, id)
-				local open = 0
+				local open, steps = 0, {}
+				local here = playerMap()
 				for k = 1, okN and tonumber(n) or 0 do
-					local okC, cname, _, cdone, qty, req = try(GetAchievementCriteriaInfo, id, k)
+					local okC, cname, _, cdone, qty, req, _, _, _, _, cid = try(GetAchievementCriteriaInfo, id, k)
 					if okC then
 						a.need = a.need + 1
 						if cdone then
 							a.have = a.have + 1
 						else
 							open = open + 1
-							if open <= MAX_LINES then
-								local text = (type(cname) == "string" and cname ~= "" and not isSecret(cname)) and cname or a.desc or "?"
-								qty, req = tonumber(qty), tonumber(req)
-								if req and req > 1 and qty then text = ("%d/%d %s"):format(math.min(qty, req), req, text) end
-								a.lines[#a.lines + 1] = { text = text }
-							end
+							local text = (type(cname) == "string" and cname ~= "" and not isSecret(cname)) and cname or a.desc or "?"
+							qty, req = tonumber(qty), tonumber(req)
+							if req and req > 1 and qty then text = ("%d/%d %s"):format(math.min(qty, req), req, text) end
+							local spot = spotOf(id, cid)
+							local near = spot and here and spot.map == here
+							steps[#steps + 1] = { text = near and (text .. " |cff999999(here)|r") or text, spot = spot, near = near, k = k }
 						end
 					end
 				end
+				-- the steps in your zone first, else in their own order
+				table.sort(steps, function(p, q) if p.near ~= q.near then return p.near == true end return p.k < q.k end)
+				for s = 1, math.min(#steps, MAX_LINES) do a.lines[s] = { text = steps[s].text, spot = steps[s].spot } end
 				if open > MAX_LINES then a.lines[#a.lines + 1] = { text = ("and %d more"):format(open - MAX_LINES), more = true } end
 				if a.need == 0 and a.desc then a.lines[1] = { text = a.desc } end
 				out[#out + 1] = a
@@ -122,12 +151,14 @@ end
 local function onClick(self, button)
 	if not self.legacyID then return end
 	if button == "LeftButton" then
-		if IsShiftKeyDown and IsShiftKeyDown() then api.legacySetTracked(self.legacyID, false) else openPage() end
+		if IsShiftKeyDown and IsShiftKeyDown() then api.legacySetTracked(self.legacyID, false)
+		elseif self.spot and api.guideWaypoint then api.guideWaypoint(self.spot.map, self.spot.x, self.spot.y, self.title)
+		else openPage() end
 		return
 	end
-	if button == "RightButton" and MenuUtil and MenuUtil.CreateContextMenu then
+	if button == "RightButton" and api.contextMenu then
 		local id, title = self.legacyID, self.title
-		MenuUtil.CreateContextMenu(self, function(_, menu)
+		api.contextMenu(self, function(_, menu) -- our own menu (Menu.lua)
 			menu:CreateTitle(title or "")
 			menu:CreateButton("Open Legacy Challenges", openPage)
 			menu:CreateButton("Stop tracking", function() api.legacySetTracked(id, false) end)
@@ -142,7 +173,8 @@ local function onEnter(self)
 	if self.need and self.need > 0 then
 		GameTooltip:AddLine(("%d of %d steps done."):format(self.have or 0, self.need), 0.85, 0.85, 0.85, true)
 	end
-	GameTooltip:AddLine("Click: open Legacy Challenges. Shift-click: stop tracking. Right-click: its menu.", 0.6, 0.6, 0.6, true)
+	GameTooltip:AddLine(self.spot and "Click: a waypoint to this step. Shift-click: stop tracking. Right-click: its menu."
+		or "Click: open Legacy Challenges. Shift-click: stop tracking. Right-click: its menu.", 0.6, 0.6, 0.6, true)
 	GameTooltip:Show()
 end
 local function onLeave(self)
@@ -150,7 +182,7 @@ local function onLeave(self)
 end
 
 local clickers, used = {}, 0
-function api.ownLegacyClicker(parent, fs, a)
+function api.ownLegacyClicker(parent, fs, a, spot)
 	used = used + 1
 	local b = clickers[used]
 	if not b then
@@ -161,7 +193,7 @@ function api.ownLegacyClicker(parent, fs, a)
 		b:SetScript("OnLeave", onLeave)
 		clickers[used] = b
 	end
-	b.legacyID, b.title, b.desc, b.have, b.need = a.id, a.name, a.desc, a.have, a.need
+	b.legacyID, b.title, b.desc, b.have, b.need, b.spot = a.id, a.name, a.desc, a.have, a.need, spot
 	b:ClearAllPoints()
 	b:SetPoint("TOPLEFT", fs, "TOPLEFT")
 	b:SetPoint("BOTTOMRIGHT", fs, "BOTTOMRIGHT")
@@ -240,7 +272,7 @@ api.legacyHookWindow = hookLegacyWindow -- for tests
 if not hookLegacyWindow() and CreateFrame then
 	local f = CreateFrame("Frame")
 	f:RegisterEvent("ADDON_LOADED")
-	f:SetScript("OnEvent", function(self, _, name)
+	f:SetScript("OnEvent", ftpTimed("Tracker/Own/Legacy", function(self, _, name)
 		if name == "Blizzard_LegacySystem" and hookLegacyWindow() then self:UnregisterEvent("ADDON_LOADED") end
-	end)
+	end))
 end

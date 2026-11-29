@@ -18,6 +18,7 @@
 -- keeps a row: it is kept by a key (the quest, or quest and objective), and every rebuild tells this file which row now
 -- shows that key (animBegin, animTitle, animLine, animBar, animEnd). One hidden frame runs the effects (OnUpdate only
 -- while one is running).
+local ftpTimed = (type((select(2, ...))) == "table" and (select(2, ...)).timedFn) or function(_, f) return f end -- (Bootstrap.lua: slow handlers written down)
 local ADDON, root = ...; local ns = root.tracker
 if not ns or ns.disabled then return end
 local api = ns.api
@@ -45,6 +46,7 @@ api.animKinds = {
 	{ key = "sparkle", label = "Item ready sparkle", sub = "a quest item sparkles when its cooldown ends" },
 	{ key = "questaction", label = "Big quest item glow", sub = "the light behind the big quest item button pulses" },
 	{ key = "rare", label = "New rare pulse", sub = "the rare's tag pulses on its zone header" },
+	{ key = "raremm", label = "Rare star pulse on the minimap", sub = "a soft silver glow pulses behind the rare's star on the minimap" },
 	{ key = "combatfade", label = "Combat fade", sub = "with \"In combat\" set to fade or hide, the tracker fades over half a second, not at once" },
 	{ key = "abandon", label = "Abandoned quests shake", sub = "a quest you abandon shakes before it fades" },
 	{ key = "failflash", label = "Failed quest flash", sub = "the screen's edges flash red when a quest fails" },
@@ -531,7 +533,7 @@ api.animAbandoning = function() return abandoning end -- (tests)
 local events = CreateFrame("Frame")
 events:RegisterEvent("QUEST_ACCEPTED")
 events:RegisterEvent("QUEST_REMOVED")
-events:SetScript("OnEvent", function(_, event, a, b)
+events:SetScript("OnEvent", ftpTimed("Tracker/Animations", function(_, event, a, b)
 	-- QUEST_ACCEPTED: (questID) on newer clients, (logIndex, questID) on older ones
 	local id = event == "QUEST_ACCEPTED" and (type(b) == "number" and b or a) or a
 	if type(id) ~= "number" then return end
@@ -544,7 +546,7 @@ events:SetScript("OnEvent", function(_, event, a, b)
 		if shaken then abandoning = nil end
 		if fs and fs:IsShown() and primed and (shaken or on("fadeout")) then pcall(ghost, fs, shaken) end
 	end
-end)
+end))
 
 ---------------------------------------------------------------------------------------------------------------------
 -- 6. The settings window (Config.lua)

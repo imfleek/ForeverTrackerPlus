@@ -68,3 +68,40 @@ Questie.API.isReady = false
 print("Questie not ready ->", tostring(api.questieZone(100)), "| option:", api.questieOn())
 Questie.API.isReady = true; ns.db.questie = false
 print("option off ->", tostring(api.questieZone(100)))
+
+-- 3.2.2 (user: the big quest item button at Flame Crest for "Egg Collection"): the item button's places leave out
+-- finished objectives and places inside a dungeon
+local pass = true
+local function check(l, c) print((c and "ok   " or "FAIL ") .. l); pass = pass and c end
+ns.db.questie = true; complete = false
+_G.GetTime = function() return 0 end
+_G.Enum = { UIMapType = { Dungeon = 4 } }
+api.questieUiMap = function(area) return ({ [440] = 71, [33] = 224, [1176] = 219 })[area] end
+_G.C_Map.GetMapInfo = function(map) return { mapType = map == 219 and 4 or 3 } end
+local objs = { { text = "Sandfury Troll slain: 2/2", finished = true }, { text = "Ritual Scroll: 0/1", finished = false } }
+_G.C_QuestLog.GetQuestObjectives = function() return objs end
+check("item button: a finished objective's places are left out", pts(api.questieActionPoints(100)) == "33:5,5")
+objs[1].finished = false
+_G.GetTime = function() return 10 end -- past the cache
+check("item button: a dungeon's places are left out", pts(api.questieActionPoints(100)) == "440:3,3 33:5,5")
+check("instance area: no game map, or a dungeon map", api.questieIsInstanceArea(1176) and api.questieIsInstanceArea(999)
+	and not api.questieIsInstanceArea(440))
+-- (user: still under the ground) Questie's own dungeon list: an area tied to a zone map still counts as a dungeon
+_G.QUESTIE_MODULES = _G.QUESTIE_MODULES or {}
+local hadZoneDB = _G.QUESTIE_MODULES.ZoneDB
+_G.QUESTIE_MODULES.ZoneDB = { IsDungeonZone = function(area) return area == 440 end }
+check("Questie's dungeon list: a dungeon even with a zone map", api.questieIsInstanceArea(440) == true)
+_G.GetTime = function() return 20 end
+check("item button: its places left out too", pts(api.questieActionPoints(100)) == "33:5,5")
+_G.QUESTIE_MODULES.ZoneDB = hadZoneDB
+-- (user's /ftp marker: quest 7201's only place was on the whole Eastern Kingdoms map) a continent-wide place is left out
+_G.Enum.UIMapType.Continent = 2
+local mapInfo = _G.C_Map.GetMapInfo
+_G.C_Map.GetMapInfo = function(map) return { mapType = map == 224 and 2 or mapInfo(map).mapType } end
+_G.GetTime = function() return 30 end
+check("item button: a continent-wide place is left out", pts(api.questieActionPoints(100)) == "440:3,3"
+	and api.questieIsRoughArea(33) and not api.questieIsRoughArea(440))
+_G.C_Map.GetMapInfo = mapInfo
+data.Quest[102] = { name = "Use it here", objectives = { nil, nil, { { 10, "Junk" } } } }
+check("item button: nothing known for an open objective: nil (the quest's map marker is used)", api.questieActionPoints(102) == nil)
+print(pass and "ALL OK" or "SOME FAILED")

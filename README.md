@@ -6,7 +6,7 @@
 
 [![Latest release](https://img.shields.io/github/v/release/imfleek/ForeverTrackerPlus?label=release&color=c9a24a)](https://github.com/imfleek/ForeverTrackerPlus/releases/latest)
 ![WoW Forever](https://img.shields.io/badge/WoW_Forever-16001-8b1a10)
-[![License: MIT](https://img.shields.io/badge/license-MIT-4c7a3d)](LICENSE)
+[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-4c7a3d)](LICENSE)
 
 </div>
 
@@ -168,3 +168,7 @@ Type `/ftp help` in game for this list.
 ## 🙏 Credits
 
 Some feature ideas come from the **QuestMaster** and **Questline** addons. All code here is our own. Quest data is read live from **Questie** when it is installed.
+
+## 📄 Licence
+
+Copyright (C) 2026 Fleeker. ForeverTrackerPlus is free software under the GNU General Public License, version 3 or (at your option) any later version (GPL-3.0-or-later). See [LICENSE](LICENSE). Before 3.2.2 it was MIT.

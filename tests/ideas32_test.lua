@@ -72,7 +72,24 @@ env.ForeverDungeonJournal_NS = {
 		{ name = "VanCleef", loot = { { 102, "Fav Sword" } } } } } },
 	IsFavouriteItem = function(id) return id == 102 end,
 }
+local madeFrames, realCF = {}, env.CreateFrame
+env.CreateFrame = function(...) local f = realCF(...); madeFrames[#madeFrames + 1] = f; return f end
 load("DungeonLoot.lua")
+env.CreateFrame = realCF
+-- 3.2.2 (user's /ftp perf: a tracker layout about once a second): item info outside a dungeon lays nothing out
+do
+	local onEvent
+	for _, f in ipairs(madeFrames) do if f.scripts.OnEvent then onEvent = f.scripts.OnEvent end end
+	local timers, realAfter = 0, env.C_Timer.After
+	env.C_Timer.After = function() timers = timers + 1 end
+	api.dungeonInstance = function() return false end
+	onEvent(nil, "GET_ITEM_INFO_RECEIVED", 5)
+	check("item info outside a dungeon: no layout asked for", timers == 0)
+	api.dungeonInstance = function() return true end
+	onEvent(nil, "GET_ITEM_INFO_RECEIVED", 5)
+	check("item info in a dungeon: one layout asked for", timers == 1)
+	api.dungeonInstance, env.C_Timer.After = nil, realAfter
+end
 check("SpecBisTooltip's green line for your spec: best in slot", api.dungeonLootReadSbt(101) == "bis")
 check("no SpecBisTooltip line: not wanted", api.dungeonLootReadSbt(100) == false)
 local list = api.dungeonWantedLoot("Deadmines")

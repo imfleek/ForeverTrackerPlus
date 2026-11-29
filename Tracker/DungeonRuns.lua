@@ -6,6 +6,7 @@
 -- "Copy for Discord" line. A run you go back into within 30 minutes is the same run: its record is updated.
 -- Statistics > Dungeon runs: each dungeon's best time, runs and average, then your last runs.
 -- Options: Dungeons > "Run summary when you leave" (db.runSummary), "Keep a run history" (db.runHistory).
+local ftpTimed = (type((select(2, ...))) == "table" and (select(2, ...)).timedFn) or function(_, f) return f end -- (Bootstrap.lua: slow handlers written down)
 local ADDON, root = ...; local ns = root.tracker
 if not ns or ns.disabled then return end
 local api = ns.api
@@ -192,7 +193,7 @@ end
 local function current() return api.dungeonRunForTests and api.dungeonRunForTests() end
 local events = CreateFrame("Frame")
 pcall(events.RegisterEvent, events, "PLAYER_XP_UPDATE")
-events:SetScript("OnEvent", function()
+events:SetScript("OnEvent", ftpTimed("Tracker/DungeonRuns", function()
 	local run = current()
 	if not run or run.left or not run.lastXP then return end
 	local xp, max = UnitXP("player") or 0, UnitXPMax("player") or 0
@@ -200,7 +201,7 @@ events:SetScript("OnEvent", function()
 	if gain < 0 then gain = (run.lastXPMax - run.lastXP) + xp end -- a level-up
 	if gain > 0 then run.xp = (run.xp or 0) + gain end
 	run.lastXP, run.lastXPMax = xp, max
-end)
+end))
 api.dungeonRunsXPEvent = events:GetScript("OnEvent") -- (tests)
 ns.onLogin[#ns.onLogin + 1] = function()
 	if C_Timer and C_Timer.NewTicker then

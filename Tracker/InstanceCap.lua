@@ -10,6 +10,7 @@
 -- instances per hour now"; it was 10).
 -- CONSTRAINT: GetNumSavedInstances / GetSavedInstanceInfo / RequestRaidInfo are the old global API (not in the
 -- generated Forever docs; NovaInstanceTracker calls them on Forever): each is type-checked and pcall'd.
+local ftpTimed = (type((select(2, ...))) == "table" and (select(2, ...)).timedFn) or function(_, f) return f end -- (Bootstrap.lua: slow handlers written down)
 local ADDON, root = ...; local ns = root.tracker
 if ns.disabled then return end
 local api = ns.api
@@ -177,7 +178,7 @@ ns.onLogin[#ns.onLogin + 1] = function()
 		"UPDATE_MOUSEOVER_UNIT", "NAME_PLATE_UNIT_ADDED", "UPDATE_INSTANCE_INFO" }) do
 		pcall(f.RegisterEvent, f, e)
 	end
-	f:SetScript("OnEvent", function(_, event, arg)
+	f:SetScript("OnEvent", ftpTimed("Tracker/InstanceCap", function(_, event, arg)
 		if event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA" then
 			onWorld()
 			if type(RequestRaidInfo) == "function" then pcall(RequestRaidInfo) end
@@ -189,5 +190,5 @@ ns.onLogin[#ns.onLogin + 1] = function()
 			local unit = event == "PLAYER_TARGET_CHANGED" and "target" or event == "UPDATE_MOUSEOVER_UNIT" and "mouseover" or arg
 			if unit and UnitExists(unit) then onCreature(UnitGUID(unit)) end
 		end
-	end)
+	end))
 end

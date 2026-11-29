@@ -165,6 +165,12 @@ local function foreverButton(header, size, normal, onClick, tip, heading)
 	local button = CreateFrame("Button", nil, header)
 	button:SetSize(size, size)
 	button:SetNormalTexture(normal)
+	-- 3.2.2: the game's "?" and "!" centred in the button
+	local nt = button.GetNormalTexture and button:GetNormalTexture()
+	if nt and root.iconShift then
+		local dx, dy = root.iconShift(normal)
+		nt:SetTexCoord(dx, 1 + dx, dy, 1 + dy)
+	end
 	button:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
 	button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	button:SetScript("OnClick", onClick)

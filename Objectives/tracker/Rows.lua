@@ -1,3 +1,4 @@
+local ftpTimed = (type((select(2, ...))) == "table" and (select(2, ...)).timedFn) or function(_, f) return f end -- (Bootstrap.lua: slow handlers written down)
 local _, root = ...; local ns = root.objectives
 if not ns.rxp then return end
 
@@ -254,7 +255,7 @@ local function watchItems()
 	if itemWatch or not CreateFrame then return end
 	itemWatch = CreateFrame("Frame")
 	pcall(itemWatch.RegisterEvent, itemWatch, "GET_ITEM_INFO_RECEIVED")
-	itemWatch:SetScript("OnEvent", function(self, _, got)
+	itemWatch:SetScript("OnEvent", ftpTimed("Objectives/tracker/Rows", function(self, _, got)
 		linkGeneration = linkGeneration + 1
 		if requested[got] == true then
 			requested[got] = "loaded"
@@ -263,7 +264,7 @@ local function watchItems()
 				C_Timer.After(0.3, function() self.pending = nil; if ns.relayout then ns.relayout() end end)
 			end
 		end
-	end)
+	end))
 end
 local function itemName(id)
 	local name = C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(id)

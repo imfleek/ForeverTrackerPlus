@@ -7,6 +7,69 @@ local ADDON, root = ...
 root.objectives, root.tracker = {}, {}
 root.BRAND = "ForeverTrackerPlus"
 
+-- 3.2.2 (user: "What about other icons? Are they also centered properly"): two game icons we use have their shape off
+-- the middle of their own picture (measured from the game files: tests/icon_centre.py). The gossip "?" (16 px) sits
+-- 1 px right; the gossip "!" sits half a pixel right and half a pixel up. root.centreIcon(tex, path) sets the texture
+-- and moves the picture by that much (texture coordinates), so the shape sits in the middle of where we put it. Any
+-- other path gets the full picture (0, 1, 0, 1), so a reused texture never keeps an old shift.
+local ICON_SHIFT = {
+	["interface\\gossipframe\\activequesticon"] = { 1 / 16, 0 },
+	["interface\\gossipframe\\availablequesticon"] = { 0.5 / 16, -0.5 / 16 },
+}
+function root.iconShift(path)
+	local s = type(path) == "string" and ICON_SHIFT[path:lower():gsub("/", "\\"):gsub("%.blp$", "")]
+	if s then return s[1], s[2] end
+	return 0, 0
+end
+function root.centreIcon(tex, path)
+	if not tex then return end
+	tex:SetTexture(path)
+	if tex.SetTexCoord then
+		local dx, dy = root.iconShift(path)
+		tex:SetTexCoord(dx, 1 + dx, dy, 1 + dy)
+	end
+end
+
+-- 3.2.2 (user's 4th StutterAlert report: it names the addon, not which part of it): every event handler of ours is
+-- wrapped by root.timedFn (each file: ftpTimed), and a few timers by root.timedCall. Two clock reads per call; a call
+-- of SLOW_MS or more is written down: root.slowLog (the last 30: name, event, ms, time, zone) and root.slowWorst
+-- (per name and event: count, worst ms). Shown by /ftp perf and in the bug report. Kept for this session only.
+local SLOW_MS, SLOW_KEEP = 15, 30
+root.slowLog, root.slowWorst = {}, {}
+local function noteSlow(name, event, ms)
+	local key = event and (name .. " " .. tostring(event)) or name
+	local w = root.slowWorst[key]
+	if not w then w = { n = 0, max = 0 }; root.slowWorst[key] = w end
+	w.n = w.n + 1
+	if ms > w.max then w.max = ms end
+	local log = root.slowLog
+	local zone = type(GetZoneText) == "function" and select(2, pcall(GetZoneText)) or nil
+	if type(zone) ~= "string" or (issecretvalue and issecretvalue(zone)) then zone = "?" end
+	log[#log + 1] = { key = key, ms = ms, at = type(date) == "function" and date("%H:%M:%S") or "", zone = zone,
+		combat = type(InCombatLockdown) == "function" and InCombatLockdown() and true or false }
+	if #log > SLOW_KEEP then table.remove(log, 1) end
+end
+root.noteSlowForTests = noteSlow
+function root.timedFn(name, fn)
+	if type(fn) ~= "function" then return fn end
+	return function(self, event, ...)
+		local clock = debugprofilestop
+		if type(clock) ~= "function" then return fn(self, event, ...) end
+		local t0 = clock()
+		fn(self, event, ...)
+		local ms = clock() - t0
+		if ms >= SLOW_MS then noteSlow(name, event, ms) end
+	end
+end
+function root.timedCall(name, fn, ...)
+	local clock = debugprofilestop
+	if type(clock) ~= "function" then return fn(...) end
+	local t0 = clock()
+	fn(...)
+	local ms = clock() - t0
+	if ms >= SLOW_MS then noteSlow(name, nil, ms) end
+end
+
 -- 3.2 (user): every sound of the addon goes through here, so one switch mutes them all (Settings: "Sounds",
 -- db.sounds; on by default). Called as (root.playSound or pcall)(PlaySound, id): the files work without it too.
 -- 3.2 (user's BugSack: "ForeverTrackerPlus tried to call the protected function" in SendChatMessage): text for the

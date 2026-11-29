@@ -84,6 +84,17 @@ api.journalDrawPath()
 local n = 0
 for _, d in ipairs(dots) do if d.core.shown then n = n + 1 end end
 check("touching beads thinned out", n == 2)
+-- 3.2.2 (user: "Make the beads smooth too"): zoom in: only the layout runs, and the left out beads come back
+api.dbScreenSize = function(px, fallback) return fallback * 0.1 end
+api.journalLayout()
+n = 0
+for _, d in ipairs(dots) do if d.core.shown then n = n + 1 end end
+check("zoomed in (layout only): the beads come back", n == 5)
+api.dbScreenSize = nil
+api.journalLayout()
+n = 0
+for _, d in ipairs(dots) do if d.core.shown then n = n + 1 end end
+check("zoomed out again: thinned again", n == 2)
 
 ns.db.pathMap = false
 api.journalDrawPath()

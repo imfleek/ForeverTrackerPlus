@@ -33,7 +33,7 @@ end
 
 local function run(withAnims)
 	local frames = {}
-	local nav, yards, clamped, quest, complete = nil, 500, false, 5, false
+	local nav, yards, clamped, quest, complete, fighting, wpType = nil, 500, false, 5, false, false, false
 	local game = { Icon = fake(), DistanceText = fake(), Time = fake() }
 	local env = setmetatable({
 		CreateFrame = function(_, name) local f = fake(withAnims); frames[#frames + 1] = f; if name then frames[name] = f end; return f end,
@@ -42,10 +42,11 @@ local function run(withAnims)
 			WasClampedToScreen = function() return clamped end },
 		C_SuperTrack = { GetSuperTrackedQuestID = function() return quest end, IsSuperTrackingUserWaypoint = function() return quest == 0 end },
 		C_QuestLog = { GetTitleForQuestID = function() return "Wolves" end, GetLogIndexForQuestID = function() return 1 end,
-			IsComplete = function() return complete end },
+			IsComplete = function() return complete end, GetNextWaypoint = function() return 1415 end },
+		C_Map = { GetMapInfo = function() return { mapType = wpType or 3 } end }, Enum = { UIMapType = { Continent = 2, Zone = 3, Dungeon = 4 } },
 		GetNumQuestLeaderBoards = function() return 1 end,
 		GetQuestLogLeaderBoard = function() return "Wolf Pelt: 2/6", "item", false end,
-		InCombatLockdown = function() return false end, geterrorhandler = function() return function(e) error(e, 0) end end,
+		InCombatLockdown = function() return fighting end, geterrorhandler = function() return function(e) error(e, 0) end end,
 		C_Timer = { NewTicker = function() return {} end, After = noop },
 	}, { __index = _G })
 	env._G = env
@@ -60,7 +61,7 @@ local function run(withAnims)
 	tick()
 	return { m = m, tick = tick, game = game, ns = ns,
 		set = function(k, v) if k == "yards" then yards = v elseif k == "clamped" then clamped = v
-			elseif k == "quest" then quest = v elseif k == "complete" then complete = v end end }
+			elseif k == "quest" then quest = v elseif k == "complete" then complete = v elseif k == "combat" then fighting = v elseif k == "wpType" then wpType = v end end }
 end
 
 for _, withAnims in ipairs({ true, false }) do
@@ -89,8 +90,20 @@ for _, withAnims in ipairs({ true, false }) do
 	t.ns.api.playerWorldPos, t.ns.api.questDirection = nil, nil
 	t.set("yards", 10); t.tick()
 	check("real yards again: shown" .. tag, m.alpha == 1)
+	-- 3.2.2 (user: the marker under the floor on The Molten Span; the quest is done inside Blackrock Depths)
+	t.ns.api.questieActionPoints = function() return {} end; t.tick()
+	check("open objectives only inside a dungeon, you outside: hidden" .. tag, m.alpha == 0)
+	t.ns.api.questieActionPoints = function() return { { 1, 2, 3 } } end; t.tick()
+	check("an open objective outside: shown" .. tag, m.alpha == 1)
+	t.ns.api.questieActionPoints = nil
+	-- 3.2.2 (user's /ftp marker: Questie had only a whole-continent place): the game's own next spot is on a dungeon map
+	t.set("wpType", 4); t.tick()
+	check("the game's next spot is on a dungeon map, you outside: hidden" .. tag, m.alpha == 0)
+	t.set("wpType", false); t.tick()
+	check("the game's next spot on a zone map: shown" .. tag, m.alpha == 1)
 	t.set("complete", true); t.tick()
 	check("turn in: a ? in the diamond" .. tag, m.mark.shown and not m.gem.shown and m.goal.text == "Turn in")
+	check("the ? is our own centred icon (MarkerQuestion), centred on the diamond" .. tag, (m.mark.tex or ""):find("MarkerQuestion", 1, true) ~= nil)
 	m.body.mouse = true; t.tick(6)
 	check("the mouse over it: it fades" .. tag, m.body.alpha <= 0.31)
 	m.body.mouse = false; t.tick(6)
@@ -99,7 +112,26 @@ for _, withAnims in ipairs({ true, false }) do
 	check("at the screen edge: ours hides, the game's icon is back" .. tag, m.alpha == 0 and t.game.Icon.alpha == 1)
 	t.set("clamped", false); t.set("quest", 0); t.tick()
 	check("a map waypoint: shown, blue" .. tag, m.alpha == 1 and m.title.text == "Waypoint" and m.glow.color[3] == 1 and m.glow.color[1] < 1)
+	-- 3.2.2 (user: "Waypoints should show in combat")
+	t.set("combat", true); t.ns.api.refreshWorldMarker(); t.tick()
+	check("in combat: still shown (the new default)" .. tag, m.alpha == 1)
+	t.ns.db.markerCombatHide = true; t.ns.api.refreshWorldMarker(); t.tick()
+	check("in combat with the switch on: hidden" .. tag, m.alpha == 0)
+	t.ns.db.markerCombatHide = nil; t.set("combat", false); t.ns.api.refreshWorldMarker(); t.tick()
 	t.ns.db.worldMarker = false; t.ns.api.refreshWorldMarker()
 	check("switched off: hidden, the game's icon is back" .. tag, m.alpha == 0 and t.game.Icon.alpha == 1)
+end
+-- 3.2.2 (user: "still isn't centered"): the "?" picture's shape sits in the exact middle of the image
+do
+	local d = io.open(dir .. "/Textures/MarkerQuestion.tga", "rb"):read("a"):sub(19)
+	local x0, x1, y0, y1 = 64, -1, 64, -1
+	for i = 0, 64 * 64 - 1 do
+		if d:byte(i * 4 + 4) > 20 then
+			local x, y = i % 64, i // 64
+			x0, x1, y0, y1 = math.min(x0, x), math.max(x1, x), math.min(y0, y), math.max(y1, y)
+		end
+	end
+	check("the ? shape is in the middle of its picture (within half a pixel)", math.abs((x0 + x1) / 2 - 31.5) <= 0.5
+		and math.abs((y0 + y1) / 2 - 31.5) <= 0.5)
 end
 print(pass and "ALL OK" or "SOME FAILED")

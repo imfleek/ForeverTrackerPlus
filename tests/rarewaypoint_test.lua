@@ -1,0 +1,179 @@
+-- 3.2.2 (user: "Add a waypoint on rare mobs ... silver, with a star icon", then "Can it be a fake waypoint? ... both a
+-- quest / regular waypoint and a rare waypoint active at same time", picked A): Rares.lua's silver star arrow (far)
+-- and the silver star marker on the rare's nameplate (close); the game's waypoint is never touched.
+local dir = arg[1]
+local pass = true
+local function check(l, c) print((c and "ok   " or "FAIL ") .. l); pass = pass and c end
+
+local handlers
+local named = {}
+local function frame(name)
+	local f = { points = {}, scripts = {}, shown = true }
+	local m = {
+		SetScript = function(self, k, fn) self.scripts[k] = fn; if not name and k == "OnEvent" then handlers = fn end end,
+		CreateFontString = function() return frame("fs") end,
+		CreateTexture = function() return frame("tex") end,
+		SetText = function(self, t) self.text = t end, GetText = function(self) return self.text end,
+		Show = function(self) self.shown = true end, Hide = function(self) self.shown = false end,
+		IsShown = function(self) return self.shown end,
+		SetParent = function(self, p) self.parent = p end, GetParent = function(self) return self.parent end,
+		SetPoint = function(self, ...) self.points[#self.points + 1] = { ... } end,
+		ClearAllPoints = function(self) self.points = {} end,
+		GetPoint = function() return "TOP", nil, "TOP", 10.2, -99.7 end,
+		GetFont = function() return "font", 12, "" end, GetFrameLevel = function() return 3 end,
+		GetStringWidth = function() return 80 end, GetStringHeight = function() return 12 end,
+	}
+	if name then named[name] = f end
+	return setmetatable(f, { __index = function(_, k) return m[k] or function() end end })
+end
+local now = 10
+local vignettes, plates, units = {}, {}, {}
+local touched = false
+local turned
+local ns = { api = {}, onLogin = {}, db = {} }
+-- (idea 1) known spawn spots, as RareSpots.lua makes them
+ns.rareSpots = { [1429] = { { 777, "Test Rare", 12, true, { 50005000, 20002000 } } } }
+ns.api.zoneLabelFor = function() return nil end
+ns.api.playerWorldPos = function() return { continent = 0, x = 0, y = 0 } end
+ns.api.turnTexture = function(_, a) turned = a end
+local markers = 0
+ns.api.newRareMarker = function() markers = markers + 1; return frame("rareMarker") end
+local env = setmetatable({
+	CreateFrame = function(_, name) return frame(name) end, UIParent = frame("UIParent"), GetTime = function() return now end,
+	GetPlayerFacing = function() return 0 end,
+	C_Map = {
+		GetBestMapForUnit = function() return 1429 end, GetMapInfo = function() return { name = "Elwynn Forest" } end,
+		GetWorldPosFromMapPos = function(_, v) return 0, { x = v.x * 1000, y = v.y * 1000 } end,
+		SetUserWaypoint = function() touched = true end,
+		GetPlayerMapPosition = function() return { x = 0.21, y = 0.21 } end,
+	},
+	C_SuperTrack = setmetatable({}, { __index = function() return function() touched = true end end }),
+	UiMapPoint = { CreateFromCoordinates = function(m, x, y) return { m = m, x = x, y = y } end },
+	CreateVector2D = function(x, y) return { x = x, y = y } end,
+	C_VignetteInfo = {
+		GetVignettes = function() local l = {} for g in pairs(vignettes) do l[#l + 1] = g end return l end,
+		GetVignetteInfo = function(g) return vignettes[g] end,
+		GetVignettePosition = function(g) return vignettes[g] and vignettes[g].pos end,
+	},
+	C_NamePlate = {
+		GetNamePlateForUnit = function(u) return plates[u] end,
+		GetNamePlates = function() local l = {} for u, p in pairs(plates) do p.namePlateUnitToken = u; l[#l + 1] = p end return l end,
+	},
+	GetRealZoneText = function() return "Elwynn Forest" end,
+	UnitExists = function(u) return units[u] ~= nil end, UnitIsPlayer = function() return false end,
+	UnitIsDead = function(u) return units[u] and units[u].dead end,
+	UnitClassification = function(u) return units[u] and units[u].class end,
+	UnitGUID = function(u) return units[u] and units[u].guid end,
+	UnitName = function(u) return units[u] and units[u].name end,
+	strsplit = function(sep, s) local out = {} for p in (s .. sep):gmatch("(.-)%" .. sep) do out[#out + 1] = p end return table.unpack(out) end,
+	wipe = function(t) for k in pairs(t) do t[k] = nil end return t end,
+	C_Timer = { NewTicker = function() return { Cancel = function() end } end },
+	GameTooltip = setmetatable({}, { __index = function() return function() end end }),
+}, { __index = _G })
+env._G = env
+assert(loadfile(dir .. "/Tracker/Rares.lua", "t", env))("ForeverTrackerPlus", { tracker = ns })
+local api = ns.api
+ns.onLogin[1]()
+local function fire(e, a) handlers(nil, e, a) end
+
+-- far: the arrow
+vignettes.v1 = { atlasName = "VignetteKill", objectGUID = "Creature-0-1-0-5-61-1", name = "Thuros Lightfingers",
+	pos = { x = 0, y = 0.3 } }
+fire("VIGNETTES_UPDATED")
+local arrow = api.rareArrow()
+check("a rare on the map: the silver star arrow shows", arrow and arrow.shown and arrow.name.text == "Thuros Lightfingers")
+arrow.scripts.OnUpdate(arrow, 1)
+check("it shows the yards", arrow.dist.text == "300 yd")
+check("it points west (to your left): a quarter turn", turned and math.abs(turned - math.pi / 2) < 0.001)
+check("the game's waypoint and super-track are never touched", touched == false)
+
+-- close: its nameplate shows, the marker sits on it, the arrow hides
+units.nameplate1 = { class = "rare", guid = "Creature-0-1-0-5-61-1", name = "Thuros Lightfingers" }
+plates.nameplate1 = frame("plate1")
+fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+local mk = named.rareMarker
+check("its nameplate: the silver marker on it", api.rarePlateUnit() == "nameplate1" and mk.shown and mk.points[1][2] == plates.nameplate1)
+check("and the arrow hides", not arrow.shown)
+plates.nameplate1 = nil
+fire("NAME_PLATE_UNIT_REMOVED", "nameplate1")
+check("the nameplate goes: the marker goes, the arrow comes back", api.rarePlateUnit() == nil and arrow.shown)
+plates.nameplate1 = nil
+
+-- a nameplate there before the rare was spotted
+units.nameplate2 = { class = "elite", guid = "Creature-0-1-0-5-70-1", name = "Not Rare" }
+plates.nameplate2 = frame("plate2")
+fire("VIGNETTES_UPDATED")
+check("a plain elite's nameplate: no marker", api.rarePlateUnit() == nil)
+units.nameplate3 = { class = "rare", guid = "Creature-0-1-0-5-61-1", name = "Thuros Lightfingers" }
+plates.nameplate3 = frame("plate3")
+fire("NAME_PLATE_UNIT_ADDED", "nameplate3")
+check("its nameplate comes again: the marker again", api.rarePlateUnit() == "nameplate3")
+check("one marker frame, reused", markers == 1)
+
+-- it dies
+fire("UNIT_DIED", "Creature-0-1-0-5-61-1")
+vignettes.v1 = nil
+fire("VIGNETTES_UPDATED")
+check("dead: marker and arrow go", api.rarePlateUnit() == nil and not arrow.shown)
+plates.nameplate3 = nil
+
+-- a rare spotted while its nameplate is already there: found by one look at the nameplates
+units.nameplate5 = { class = "rare", guid = "Creature-0-1-0-5-65-1", name = "Old Vicejaw" }
+plates.nameplate5 = frame("plate5")
+vignettes.v5 = { atlasName = "VignetteKill", objectGUID = "Creature-0-1-0-5-65-1", name = "Old Vicejaw", pos = { x = 0.1, y = 0.1 } }
+fire("VIGNETTES_UPDATED")
+check("a new rare's nameplate already there: found", api.rarePlateUnit() == "nameplate5")
+plates.nameplate5 = nil
+fire("NAME_PLATE_UNIT_REMOVED", "nameplate5")
+fire("UNIT_DIED", "Creature-0-1-0-5-65-1")
+vignettes.v5 = nil
+
+-- (speed) nameplates of plain mobs do nothing more than a look
+units.nameplate6 = { class = "normal", guid = "Creature-0-1-0-5-66-1", name = "Kobold" }
+plates.nameplate6 = frame("plate6")
+local scans = 0
+local gnp = env.C_NamePlate.GetNamePlates
+env.C_NamePlate.GetNamePlates = function() scans = scans + 1 return gnp() end
+for _ = 1, 20 do fire("NAME_PLATE_UNIT_ADDED", "nameplate6") end
+check("(speed) plain nameplates: no look at all the nameplates", scans == 0)
+plates.nameplate6 = nil
+
+-- right-click hides the arrow for that rare
+vignettes.v2 = { atlasName = "VignetteKill", objectGUID = "Creature-0-1-0-5-62-1", name = "Mother Fang", pos = { x = 0.2, y = 0 } }
+fire("VIGNETTES_UPDATED")
+check("a new rare: the arrow", arrow.shown and arrow.name.text == "Mother Fang")
+arrow.scripts.OnClick(arrow, "RightButton")
+fire("VIGNETTES_UPDATED")
+check("right-click: hidden for that rare", not arrow.shown)
+
+-- shift-drag saves its place
+arrow.scripts.OnDragStop(arrow)
+check("moved: its place is saved", ns.db.rareArrowPos and ns.db.rareArrowPos[1] == "TOP" and ns.db.rareArrowPos[2] == 10)
+
+-- (idea 1) a rare seen with no place on the map: its known spot nearest you
+units.target = { class = "rareelite", guid = "Creature-0-1-0-5-777-1", name = "Test Rare" }
+fire("PLAYER_TARGET_CHANGED")
+local m, x, y = api.rareNearestSpot(777)
+check("known spot: the one nearest you", m == 1429 and math.abs(x - 0.2) < 1e-9 and math.abs(y - 0.2) < 1e-9)
+check("known rares of the zone", #api.rareKnownHere(1429) == 1 and api.rareKnownHere(1411) == nil)
+local tr
+for _, e in ipairs(api.raresSpotted()) do if e.r.npcId == 777 then tr = e.r end end
+check("the rare gets that spot", tr and tr.known == true and math.abs(tr.x - 0.2) < 1e-9)
+fire("UNIT_DIED", "Creature-0-1-0-5-777-1")
+check("the data file credits HandyNotes_RaresTreasuresForever", io.open(dir .. "/Tracker/RareSpots.lua"):read("a"):find("HandyNotes_RaresTreasuresForever", 1, true) ~= nil)
+
+-- the switch
+vignettes.v3 = { atlasName = "VignetteKill", objectGUID = "Creature-0-1-0-5-63-1", name = "Gruff", pos = { x = 0.4, y = 0 } }
+fire("VIGNETTES_UPDATED")
+check("another rare: the arrow", arrow.shown and arrow.name.text == "Gruff")
+api.setRareWaypoint(false)
+check("switch off: hidden", not arrow.shown)
+api.setRareWaypoint(true)
+check("switch on: back", arrow.shown)
+check("still never touched the game's waypoint", touched == false)
+
+local marker = io.open(dir .. "/Tracker/WorldMarker.lua"):read("a")
+check("marker: the silver star look", marker:find('TEX .. "SilverStar"', 1, true) ~= nil and marker:find("m.star:SetShown(rare)", 1, true) ~= nil)
+check("marker: a frame for the rare's nameplate", marker:find("function api.newRareMarker()", 1, true) ~= nil)
+check("its switch", io.open(dir .. "/Tracker/Config.lua"):read("a"):find('"Waypoint to rares"', 1, true) ~= nil)
+print(pass and "ALL OK" or "SOME FAILED")

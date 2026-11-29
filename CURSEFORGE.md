@@ -2,18 +2,21 @@
 
 **A scrollable, smarter quest tracker for WoW Forever, with your RestedXP guide built right in.**
 
-## ✨ New in 3.2.1
+## ✨ New in 3.2.2
 
-- 🔎 **Database window** – search every unit, object, item and quest in Questie's data (**/ftp db** or **/db**); click a row to see it on the world map
-- 🗺️ **Search bar on the world map** – matches show as you type; click one to put it on the map
-- 📍 **Map pins** – track many things at once, round icons for herbs, ores, chests, fishing pools and more; shift-click a pin to take it off; pins that touch get smaller so farming spots stay apart
-- 🌫️ **Smooth combat fade** – the tracker fades out and in over half a second
-- ✨ **Done objectives strike out**, and a shine when your reputation reaches a new standing
-- 🏰 **Dungeon quest warnings** from DungeonJournal on the dungeon card
-- 🔍 **New secrets** – Excitable Slime and Bloody Map, plus better tips
-- 📣 **Newer version notice** – one chat line when someone in your group or guild has a newer version
-- 🛠️ **Fixes** – LayerSwap's mini bar stays hidden, and the world marker no longer sticks at the top of the screen
+- ⭐ **Waypoint to rares** – a silver arrow and marker to a rare on your map, plus 412 known rare spawn spots
+- 🧭 **Pins on the minimap** – your tracked database things and the rare you follow
+- 🎨 **Recipe colours** – tracked recipes in orange, yellow, green or grey for your skill
+- 🏆 **Legacy steps with a place** – steps in your zone first; click one for a waypoint
+- ⚔️ **The world marker shows in combat** (a switch can still hide it)
+- 🔎 **Nicer map search list**, smoother map pins and path beads when you zoom
+- 📋 **Own right-click menus** on the tracker, so they always open
+- 🚀 **Fewer stutters** – no more quest re-ordering spikes, less redrawing in cities and while you move
+- 🐞 **Better bug reports** – `/ftp bug`, `/ftp perf` with the slowest parts, `/ftp capture on`
+- 🛠️ **Fixes** – the quest item button only shows where it is useful, the world marker no longer sits under the ground outside a dungeon, and the "?" on the marker is centred
+- 📄 **New licence: GPL-3.0 or later**
 
+**Also new in 3.2.1:** a database window and map search bar, map pins, smooth combat fade and dungeon quest warnings.<br>
 **Also new in 3.2:** our own tracker, a big quest item button, animations, a corpse run helper, a dungeon run summary and a LayerSwap button.<br>
 **Also new in 3.1.2:** Secrets, a gold tracker, a Legacy Challenges filter and more run analysis.<br>
 **Also new in 3.1:** quest item bar, big progress messages, a world marker over your quest, and a Guides section.<br>

@@ -15,6 +15,7 @@
 -- CONSTRAINT: the item buttons are secure (SecureActionButtonTemplate, attribute type "item"); a secure button cannot be
 -- made, moved, shown, hidden or changed in combat, so every bar change waits for PLAYER_REGEN_ENABLED. Objective texts
 -- are checked with issecretvalue before use.
+local ftpTimed = (type((select(2, ...))) == "table" and (select(2, ...)).timedFn) or function(_, f) return f end -- (Bootstrap.lua: slow handlers written down)
 local ADDON, root = ...; local ns = root.tracker
 if ns.disabled then return end
 local api = ns.api
@@ -28,10 +29,10 @@ local function inCombat() return InCombatLockdown and InCombatLockdown() end
 local function onEvents(list, handler)
 	local f = CreateFrame("Frame")
 	for _, e in ipairs(list) do pcall(f.RegisterEvent, f, e) end
-	f:SetScript("OnEvent", function(_, event, ...)
+	f:SetScript("OnEvent", ftpTimed("Tracker/Questing", function(_, event, ...)
 		local ok, err = pcall(handler, event, ...)
 		if not ok then geterrorhandler()(err) end
-	end)
+	end))
 	return f
 end
 
@@ -263,7 +264,7 @@ local function buildToast()
 	toast.sub:SetTextColor(0.85, 0.8, 0.7)
 	local anim = toast:CreateAnimationGroup()
 	local fadeIn = anim:CreateAnimation("Alpha")
-	fadeIn:SetFromAlpha(0); fadeIn:SetToAlpha(1); fadeIn:SetDuration(0.2); fadeIn:SetOrder(1)
+	fadeIn:SetFromAlpha(0); fadeIn:SetToAlpha(1); fadeIn:SetDuration(0.08); fadeIn:SetOrder(1)
 	local hold = anim:CreateAnimation("Alpha")
 	hold:SetFromAlpha(1); hold:SetToAlpha(1); hold:SetDuration(2.2); hold:SetOrder(2)
 	local fadeOut = anim:CreateAnimation("Alpha")
@@ -273,8 +274,19 @@ local function buildToast()
 	toast:Hide()
 	return toast
 end
-local function showToast(main, sub, done)
+-- (user: "The big messages for quest objectives have a slight delay popping up"): the game's own progress line
+-- (UI_INFO_MESSAGE) comes before the quest log changes, so it shows the message at once (fast = true). When the scan
+-- then finds the same text, it only fills in the quest name: no second pop.
+local lastMain, lastAt = nil, -math.huge
+local function clock() return GetTime and GetTime() or 0 end
+local function showToast(main, sub, done, fromScan)
 	local t = buildToast()
+	if fromScan and main == lastMain and clock() - lastAt < 3 and t:IsShown() then
+		if sub and sub ~= "" then t.sub:SetText(sub) end
+		if done then t.main:SetTextColor(0.45, 0.95, 0.45) end
+		return
+	end
+	lastMain, lastAt = main, clock()
 	t.main:SetText(main)
 	if done then t.main:SetTextColor(0.45, 0.95, 0.45) else t.main:SetTextColor(1, 0.82, 0.25) end
 	t.sub:SetText(sub or "")
@@ -315,25 +327,55 @@ local function scanProgress()
 	for _, q in ipairs(logQuests()) do
 		local objs = objectives(q)
 		local complete = C_QuestLog.IsComplete and C_QuestLog.IsComplete(q.id) and true or false
-		local rec = { done = complete }
-		for j, o in ipairs(objs) do rec[j] = o.text end
+		local rec = { done = complete, fin = {} }
+		for j, o in ipairs(objs) do rec[j] = o.text; rec.fin[j] = o.finished end
 		now[q.id] = rec
 		local old = not first and seen[q.id]
 		if old then
 			for j, o in ipairs(objs) do
 				if old[j] and old[j] ~= o.text and (o.text:find("%d") or o.finished) then
-					if opt("toasts") and not complete then showToast(o.text, q.title, o.finished) end
+					if opt("toasts") and not complete then showToast(o.text, q.title, o.finished, true) end
 					if optOn("partyChatSteps") then party(q.title .. ": " .. o.text) end
 				end
 			end
 			if complete and not old.done then
-				if opt("toasts") then showToast("Ready to turn in", q.title, true) end
+				if opt("toasts") then showToast("Ready to turn in", q.title, true, true) end
 				if optOn("partyDone") then party(q.title .. " is ready to turn in") end
 			end
 		end
 	end
 	seen = now
 end
+
+-- the game's progress line ("Wolves slain: 3/8"): the big message at once, with the quest whose step has that name
+local function fastToast(message)
+	if not opt("toasts") or type(message) ~= "string" or isSecret(message) then return false end
+	local name, have, need = message:match("^(.+): (%d+)/(%d+)$")
+	if not name then return false end
+	local title, last = "", false
+	local finished = tonumber(have) >= tonumber(need)
+	for id, rec in pairs(seen or {}) do
+		for j, text in ipairs(rec) do
+			if text:sub(1, #name + 1) == name .. ":" then
+				title = C_QuestLog and C_QuestLog.GetTitleForQuestID and C_QuestLog.GetTitleForQuestID(id) or ""
+				if isSecret(title) or type(title) ~= "string" then title = "" end
+				-- (user: "Make the 8/8 message not show before Ready to turn in"): this step done and every other step
+				-- of the quest already done: the quest is ready, so that shows at once instead of the 8/8
+				if finished and type(rec.fin) == "table" then
+					last = true
+					for k = 1, #rec do if k ~= j and not rec.fin[k] then last = false end end
+				end
+				break
+			end
+		end
+		if title ~= "" then break end
+	end
+	if last then showToast("Ready to turn in", title, true) return true end
+	showToast(message, title, finished)
+	return true
+end
+api.questFastToast = fastToast -- (tests)
+api.questToastState = function() return toast, lastMain, lastAt end -- (tests)
 
 ---------------------------------------------------------------------------------------------------------------------
 -- The game's small yellow progress line
@@ -379,7 +421,7 @@ local function applyHideGame()
 		if not (UIErrorsFrame.IsEventRegistered and UIErrorsFrame:IsEventRegistered("UI_INFO_MESSAGE")) then return end
 		relay = relay or CreateFrame("Frame")
 		if not pcall(relay.RegisterEvent, relay, "UI_INFO_MESSAGE") then return end
-		relay:SetScript("OnEvent", onInfo)
+		relay:SetScript("OnEvent", ftpTimed("Tracker/Questing", onInfo))
 		UIErrorsFrame:UnregisterEvent("UI_INFO_MESSAGE")
 		takenOver = true
 	else
@@ -397,13 +439,17 @@ ns.onLogin[#ns.onLogin + 1] = function()
 	db = ns.db
 	applyHideGame()
 	local scanQueued, barQueued = false, false
+	onEvents({ "UI_INFO_MESSAGE" }, function(_, a, b)
+		if type(a) == "string" and b == nil then b = a end -- older payload: the text only
+		pcall(fastToast, b)
+	end)
 	onEvents({ "QUEST_LOG_UPDATE", "PLAYER_REGEN_ENABLED", "BAG_UPDATE_DELAYED", "SUPER_TRACKING_CHANGED",
 		"BAG_UPDATE_COOLDOWN", "PLAYER_ENTERING_WORLD" }, function(event)
 		if event == "BAG_UPDATE_COOLDOWN" then updateCooldowns() return end
 		if event == "PLAYER_REGEN_ENABLED" and not pending then return end
 		if event == "QUEST_LOG_UPDATE" and not scanQueued then
 			scanQueued = true
-			C_Timer.After(0.2, function() scanQueued = false; pcall(scanProgress) end)
+			C_Timer.After(0, function() scanQueued = false; pcall(scanProgress) end) -- next frame (was 0.2 s)
 		end
 		-- 3.1.1 speed: a burst of quest log and bag changes rebuilds the bar once, 0.2 s later
 		if event == "QUEST_LOG_UPDATE" or event == "BAG_UPDATE_DELAYED" then
@@ -463,7 +509,7 @@ function api.declareScreenPage(k)
 	k.check("Marker in the world", function() return db.worldMarker ~= false end,
 		function(v) db.worldMarker = v and true or false; if api.refreshWorldMarker then api.refreshWorldMarker() end end)
 	k.help("on your tracked quest's spot in the world: its name, next step, distance and a light beam")
-	k.check("Hide the marker in combat", function() return db.markerCombatHide ~= false end,
+	k.check("Hide the marker in combat", function() return db.markerCombatHide == true end,
 		function(v) db.markerCombatHide = v and true or false; if api.refreshWorldMarker then api.refreshWorldMarker() end end)
 	k.help("keeps your screen clear while you fight")
 	k.check("Track the nearest quest by itself", function() return db.markerAuto == true end,

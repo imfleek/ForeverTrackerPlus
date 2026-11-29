@@ -1,14 +1,13 @@
 -- Sort all quests by zone: the order (orderQuests) and the zone names (questZoneName) our own tracker groups by
--- (Tracker/Own/Data.lua), the quest distances and directions, and the game's watch list in the same order.
+-- (Tracker/Own/Data.lua), and the quest distances and directions.
 --
--- SORT: Blizzard lists tracked quests in the order they were watched. When the option is on, the watch list is
--- rebuilt (RemoveQuestWatch + AddQuestWatch, keeping each quest's watch type) whenever the order is wrong: zones by
--- their closest quest, quests inside a zone closest first, so the closest quest/objective is at the very top. Re-checked
--- every 15 s while you move and after the game's own SortQuestWatches; out of combat only, never while the order is
--- already right, at most 4 re-orders per 10 s (so it cannot loop). With "Track all quests" the rebuild also picks WHICH
--- quests are watched: the closest ones, up to the game's limit (the map shows them).
+-- WATCHES: with "Track all quests" the closest quests are the watched ones, up to the game's limit (the map shows
+-- them). Re-checked every 15 s while you move, on a new zone and on quest events; out of combat only, at most 4
+-- changes per 10 s. 3.2.2: the watch ORDER is never changed (see sortWatches).
 -- 3.2 (user: "Delete the old tracker's code"): the zone headers drawn on Blizzard's tracker were removed; our own
 -- tracker draws its own (Own/Frame.lua api.ownZoneLabelFor).
+local ftpTimed = (type((select(2, ...))) == "table" and (select(2, ...)).timedFn) or function(_, f) return f end -- (Bootstrap.lua: slow handlers written down)
+local ftpTimedCall = (type((select(2, ...))) == "table" and (select(2, ...)).timedCall) or function(_, f, ...) return f(...) end
 local ADDON, root = ...; local ns = root.tracker
 if ns.disabled then return end
 local api = ns.api
@@ -354,6 +353,36 @@ function api.questDirection(id, me)
 	if d and d < FAR then return math.sqrt(d), nil end
 end
 
+-- 3.2.2 (user: the big quest item button at Flame Crest for "Egg Collection", whose eggs are inside Blackrock Spire):
+-- the yards to the nearest place where the quest's item is still needed (Questie.lua api.questieActionPoints: open
+-- objectives only, no dungeon places). Only exact map positions: no "middle of the parent map" fallback (that put a
+-- dungeon's spawns in the middle of the zone outside). nil when none is known; without Questie: questDirection.
+function api.questActionDistance(id, me)
+	if not me then return nil end
+	local points = api.questieActionPoints and api.questieActionPoints(id)
+	if not points then return (api.questDirection(id, me)) end
+	local best
+	local maps = {}
+	for _, p in ipairs(points) do
+		local area = p[1]
+		if maps[area] == nil then maps[area] = api.questieUiMap and api.questieUiMap(area) or false end
+		local map = maps[area]
+		if map then
+			local ok, continent, pos = pcall(C_Map.GetWorldPosFromMapPos, map, CreateVector2D(p[2] / 100, p[3] / 100))
+			if ok and continent == me.continent and pos then
+				local px, py = pos.x, pos.y
+				if pos.GetXY then px, py = pos:GetXY() end
+				if type(px) == "number" and type(py) == "number" and not isSecret(px) then
+					local dx, dy = px - me.x, py - me.y
+					local d = dx * dx + dy * dy
+					if not best or d < best then best = d end
+				end
+			end
+		end
+	end
+	return best and math.sqrt(best) or nil
+end
+
 local lastSource = {}
 local function questDistance(id, zone, place)
 	-- in a dungeon its quests are the closest (ahead of every distance)
@@ -509,51 +538,37 @@ local function wantedWatches(list)
 end
 
 local busy = false
-local reversedAdd = false -- this client puts a newly watched quest first instead of last
-local recent = {}         -- times of our recent reorders
-local function sameOrder(a, b)
-	if #a ~= #b then return false end
-	for i = 1, #a do if a[i].id ~= b[i].id then return false end end
-	return true
-end
-local function rewatch(list, want, reverse)
-	for _, q in ipairs(list) do C_QuestLog.RemoveQuestWatch(q.id) end
-	local first, last, step = 1, #want, 1
-	if reverse then first, last, step = #want, 1, -1 end
-	for i = first, last, step do
-		local q = want[i]
-		if q.type ~= nil then C_QuestLog.AddQuestWatch(q.id, q.type) else C_QuestLog.AddQuestWatch(q.id) end
-	end
-end
--- afterGame: right after the game's own SortQuestWatches (opening the world map, a new zone: QUEST_POI_UPDATE). That
--- one is put back each time (up to 20 in 10 s); anything else that keeps re-ordering is fought at most 4 times.
-local sortCounts = { game = 0, ours = 0, held = 0 }
-local function sortWatches(force, afterGame)
-	if not db or not db.zoneSort or not db.enabled or InCombatLockdown() or busy then return end
+local recent = {}         -- times of our recent watch changes
+-- 3.2.2 (StutterAlert report: ForeverTrackerPlus 457 ms, QUEST_WATCH_LIST_CHANGED x50 on one frame): the watch list was
+-- re-ordered by removing every watched quest and adding them all back (2 x 25 watch changes, each one making the
+-- game update its own tracker and quest data). Our own tracker draws its own order (orderQuests), so the game's
+-- watch order no longer matters: nothing is re-ordered any more. Only "Track all quests" changes WHICH quests are
+-- watched (the closest ones, up to the game's limit): the ones to drop are removed and the new ones added, nothing
+-- else is touched. The game's own SortQuestWatches is left alone (it never changes which quests are watched).
+local changes = 0
+local function sortWatches()
+	if not db or not db.zoneSort or not db.enabled or db.trackMode ~= "all" or InCombatLockdown() or busy then return end
 	local now = GetTime()
 	local keep = {}
 	for _, t in ipairs(recent) do if now - t < 10 then keep[#keep + 1] = t end end
 	recent = keep
-	if #recent >= (afterGame and 20 or 4) then sortCounts.held = sortCounts.held + 1 return end
+	if #recent >= 4 then return end
 	local list = watched()
 	local want = wantedWatches(list)
-	if sameOrder(list, want) then return end
+	local wanted, have, drop, add = {}, {}, {}, {}
+	for _, q in ipairs(want) do wanted[q.id] = true end
+	for _, q in ipairs(list) do
+		have[q.id] = true
+		if not wanted[q.id] then drop[#drop + 1] = q.id end
+	end
+	for _, q in ipairs(want) do if not have[q.id] then add[#add + 1] = q.id end end
+	if #drop == 0 and #add == 0 then return end
 	recent[#recent + 1] = now
-	if afterGame then sortCounts.game = sortCounts.game + 1 else sortCounts.ours = sortCounts.ours + 1 end
+	changes = changes + #drop + #add
 	busy = true
-	for _, q in ipairs(want) do q.type = C_QuestLog.GetQuestWatchType(q.id) end
 	local ok, err = pcall(function()
-		rewatch(list, want, reversedAdd)
-		local got = watched()
-		if not sameOrder(got, want) then
-			-- the client added in the other direction: learn it and redo once
-			local reversed = #got == #want
-			for i = 1, #got do if got[i].id ~= want[#want - i + 1].id then reversed = false break end end
-			if reversed then
-				reversedAdd = not reversedAdd
-				rewatch(got, want, reversedAdd)
-			end
-		end
+		for _, id in ipairs(drop) do C_QuestLog.RemoveQuestWatch(id) end
+		for _, id in ipairs(add) do C_QuestLog.AddQuestWatch(id) end
 	end)
 	busy = false
 	if not ok then geterrorhandler()(err) end
@@ -574,7 +589,7 @@ local function schedule(delay, doSort)
 	C_Timer.After(delay or 0.3, function()
 		timer = nil
 		xpcall(function()
-			if sortRequested then sortRequested = false; sortWatches(true) end
+			if sortRequested then sortRequested = false; ftpTimedCall("Tracker/ZoneSort sort", sortWatches) end
 		end, geterrorhandler())
 	end)
 end
@@ -614,9 +629,7 @@ function api.zoneDebug(say)
 		say(("  %d. %s [%s] %s (%s)"):format(i, tostring(C_QuestLog.GetTitleForQuestID and C_QuestLog.GetTitleForQuestID(q.id) or q.id),
 			q.zone ~= "" and q.zone or "?", yards, tostring(lastSource[q.id])))
 	end
-	say(("watch insert reversed: %s"):format(tostring(reversedAdd)))
-	say(("re-sorts: %d after the game's own sort (at once), %d of ours, %d held back"):format(sortCounts.game,
-		sortCounts.ours, sortCounts.held))
+	say(("watch changes by \"Track all quests\": %d (the watch order is never changed)"):format(changes))
 end
 
 ns.onLogin[#ns.onLogin + 1] = function()
@@ -627,25 +640,20 @@ ns.onLogin[#ns.onLogin + 1] = function()
 		"ZONE_CHANGED_NEW_AREA" }) do
 		pcall(frame.RegisterEvent, frame, e)
 	end
-	frame:SetScript("OnEvent", function(_, event)
-		if event == "PLAYER_REGEN_ENABLED" or event == "ZONE_CHANGED_NEW_AREA" then wipe(worldCache) end
+	frame:SetScript("OnEvent", ftpTimed("Tracker/ZoneSort", function(_, event)
+		-- 3.2.2 (StutterAlert: stutters right after combat): the world places are no longer thrown away after each fight
+		-- (each entry is checked against Questie's points, so it is never stale); only on a new zone
+		-- (4th StutterAlert report: stutters as you cross into a new zone) not wiped on a new zone either: every
+		-- quest's places were worked out again then. A big cache (many quests come and go) is emptied instead.
+		if event == "ZONE_CHANGED_NEW_AREA" then
+			local n = 0
+			for _ in pairs(worldCache) do n = n + 1 end
+			if n > 150 then wipe(worldCache) end
+		end
 		-- entering or leaving a dungeon (a loading screen) or a new zone: read the player's place again
 		if event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA" then placeCache = nil end
 		schedule(1, true)
-	end)
-	-- the game's own proximity sort (C_QuestLog.SortQuestWatches, run by Blizzard's tracker) would undo ours: put
-	-- ours back right after it.
-	-- CONSTRAINT: at once, inside the post-hook, not 0.2 s later: the game sorts on QUEST_POI_UPDATE (opening the world
-	-- map, a new zone), and with the delay its order showed for a moment and then ours (user: the tracker jitters when
-	-- the map opens or the zone changes; icons flash, coins jump lines). Done before the tracker draws, only one order
-	-- is ever seen. The 0.1 s pass after still places the zone headers.
-	if C_QuestLog.SortQuestWatches then
-		hooksecurefunc(C_QuestLog, "SortQuestWatches", function()
-			if busy then return end
-			local ok, err = pcall(sortWatches, true, true)
-			if not ok then geterrorhandler()(err) end
-		end)
-	end
+	end))
 	-- you move: re-check every MOVE_CHECK s (15, was 4: "calmer sorting", user) and only re-orders when a different quest
 	-- has become clearly closer (BUCKET). Only after you moved 20 yards or more since the last check (or every 30 s at
 	-- the latest), so standing still costs nothing; a new zone and quest events re-sort on their own (above).

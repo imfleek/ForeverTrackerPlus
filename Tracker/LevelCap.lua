@@ -3,6 +3,7 @@
 -- already 60 and was never asked. Choices: disable RXPGuides (the UI reloads), "Not now" (asked again on the next
 -- login), "Don't ask again" (this character). Only while RXPGuides is loaded; never in combat (waits for its end).
 -- Without RXPGuides the RXP Tracker part of this addon has no guide to show; the quest tracker keeps working.
+local ftpTimed = (type((select(2, ...))) == "table" and (select(2, ...)).timedFn) or function(_, f) return f end -- (Bootstrap.lua: slow handlers written down)
 local _, root = ...; local ns = root.tracker
 -- 3.2: the character key with the surname (Core.lua api.playerKey); without it (tests) "Name-Realm"
 local function playerKey(...)
@@ -62,7 +63,7 @@ local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_ENTERING_WORLD")
 events:RegisterEvent("PLAYER_LEVEL_UP")
 events:RegisterEvent("PLAYER_REGEN_ENABLED")
-events:SetScript("OnEvent", function(self, event, arg1, arg2)
+events:SetScript("OnEvent", ftpTimed("Tracker/LevelCap", function(self, event, arg1, arg2)
 	if event == "PLAYER_LEVEL_UP" then
 		if tonumber(arg1) and tonumber(arg1) >= LEVEL_CAP then C_Timer.After(2, ask) end
 	elseif event == "PLAYER_REGEN_ENABLED" then
@@ -74,4 +75,4 @@ events:SetScript("OnEvent", function(self, event, arg1, arg2)
 			if type(level) == "number" and level >= LEVEL_CAP then ask() end
 		end)
 	end
-end)
+end))

@@ -1,3 +1,4 @@
+local ftpTimed = (type((select(2, ...))) == "table" and (select(2, ...)).timedFn) or function(_, f) return f end -- (Bootstrap.lua: slow handlers written down)
 local _, root = ...; local ns = root.objectives
 if not ns.rxp then return end
 
@@ -186,7 +187,7 @@ end
 for _, event in ipairs(QUEST_EVENTS) do watch(event) end
 watch("UNIT_QUEST_LOG_CHANGED", "player")
 watch("PLAYER_ENTERING_WORLD")
-watcher:SetScript("OnEvent", function(_, event, unit)
+watcher:SetScript("OnEvent", ftpTimed("Objectives/features/RxpAwake", function(_, event, unit)
 	if event == "PLAYER_ENTERING_WORLD" then
 		-- RestedXP sets isHidden again from its window on this event; ours may run first
 		C_Timer.After(0, sync)
@@ -195,7 +196,7 @@ watcher:SetScript("OnEvent", function(_, event, unit)
 	else
 		questChanged()
 	end
-end)
+end))
 
 -- RestedXP's window going away or coming back (its OnHide/OnShow scripts run first, HookScript after them)
 local frame = RXP.RXPFrame

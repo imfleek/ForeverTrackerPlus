@@ -11,6 +11,7 @@
 -- CONSTRAINT: EJ_GetEncounterInfoByIndex, EJ_GetEncounterInfo, EJ_GetSectionInfo and QuestLogPushQuest are old
 -- globals (not in the Forever ledger); C_EncounterJournal.GetInstanceForGameMap / GetSectionInfo are. All are
 -- checked at run time.
+local ftpTimed = (type((select(2, ...))) == "table" and (select(2, ...)).timedFn) or function(_, f) return f end -- (Bootstrap.lua: slow handlers written down)
 local ADDON, root = ...; local ns = root.tracker
 if ns.disabled then return end
 local api = ns.api
@@ -406,7 +407,7 @@ end
 ---------------------------------------------------------------------------------------------------------------------
 local events = CreateFrame("Frame")
 local layoutQueued = false
-events:SetScript("OnEvent", function(_, event, ...)
+events:SetScript("OnEvent", ftpTimed("Tracker/DungeonPlus", function(_, event, ...)
 	if event == "ENCOUNTER_END" then onEncounterEnd(...)
 	elseif event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA" then onEnter()
 	elseif event == "GROUP_ROSTER_UPDATE" or event == "QUEST_LOG_UPDATE" then
@@ -420,7 +421,7 @@ events:SetScript("OnEvent", function(_, event, ...)
 			if api.applyLayout and not (InCombatLockdown and InCombatLockdown()) then api.applyLayout() end
 		end)
 	end
-end)
+end))
 ns.onLogin[#ns.onLogin + 1] = function()
 	db = ns.db
 	for _, e in ipairs({ "ENCOUNTER_END", "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "GROUP_ROSTER_UPDATE" }) do

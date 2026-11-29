@@ -7,6 +7,8 @@
 #   Textures/MarkerBeam.tga    (32x256):  white light beam (the code tints it): a bright core in a soft halo, strong at
 #       the bottom and gone at the top.
 #   Textures/MarkerGlow.tga    (64x64):   white soft round glow (behind the diamond, and the spark that runs up the beam).
+#   Textures/MarkerQuestion.tga (64x64):  3.2.2 (user: "The waypoint's icon still isn't centered"): our own gold "?" for
+#       turn-ins, drawn so the middle of its shape is the middle of the image (the game's ActiveQuestIcon is not).
 # 4x4 supersampling for the shapes.
 import math, os, struct, sys
 
@@ -104,11 +106,42 @@ def glow():
             px.append((1, 1, 1, a))
     return px
 
+# ---------------------------------------------------------------- the "?" (a hook, a stem and a dot)
+Q_N = 64
+QC, QR, QW = (0.0, -8.0), 9.0, 3.3        # the hook's centre, radius, half stroke (shape units)
+Q_DOT, Q_DOTR = (0.0, 14.0), 3.7
+def _seg(px, py, ax, ay, bx, by):
+    vx, vy = bx - ax, by - ay
+    t = clamp(((px - ax) * vx + (py - ay) * vy) / (vx * vx + vy * vy))
+    return math.hypot(px - ax - vx * t, py - ay - vy * t)
+_END = (QC[0] + QR * math.cos(math.radians(45)), QC[1] + QR * math.sin(math.radians(45)))
+def qdist(x, y):
+    # the hook: from the left (180 deg) over the top to the lower right (405 deg); screen y goes down
+    a = math.degrees(math.atan2(y - QC[1], x - QC[0])) % 360
+    if a >= 180 or a <= 45: d = abs(math.hypot(x - QC[0], y - QC[1]) - QR)
+    else: d = min(math.hypot(x - QC[0] + QR, y - QC[1]), math.hypot(x - _END[0], y - _END[1]))
+    d = min(d, _seg(x, y, _END[0], _END[1], 0.0, 3.5), _seg(x, y, 0.0, 3.5, 0.0, 7.0)) - QW
+    return min(d, math.hypot(x - Q_DOT[0], y - Q_DOT[1]) - Q_DOTR)
+# the shape's own box (with its outline), measured, so it can be put in the exact middle
+_xs = [i / 10.0 for i in range(-250, 251)]
+_in = [(x, y) for x in _xs[::4] for y in _xs[::4] if qdist(x, y) <= 1.6]
+Q_OX = (min(p[0] for p in _in) + max(p[0] for p in _in)) / 2
+Q_OY = (min(p[1] for p in _in) + max(p[1] for p in _in)) / 2
+Q_SCALE = 44.0 / max(max(p[0] for p in _in) - min(p[0] for p in _in), max(p[1] for p in _in) - min(p[1] for p in _in))
+def question(x, y):
+    sx, sy = (x - Q_N / 2) / Q_SCALE + Q_OX, (y - Q_N / 2) / Q_SCALE + Q_OY
+    d = qdist(sx, sy)
+    if d > 1.6: return None
+    if d > 0: return EDGE
+    return mix((1.00, 0.95, 0.62), (0.95, 0.70, 0.20), clamp((sy + 20) / 38))
+
 D_PX, G_PX, B_PX, GL_PX = supersample(D_N, diamond), supersample(G_N, gem), beam(), glow()
 write_tga("Textures/MarkerDiamond.tga", D_N, D_N, D_PX)
 write_tga("Textures/MarkerGem.tga", G_N, G_N, G_PX)
 write_tga("Textures/MarkerBeam.tga", B_W, B_H, B_PX)
 write_tga("Textures/MarkerGlow.tga", GL_N, GL_N, GL_PX)
+Q_PX = supersample(Q_N, question)
+write_tga("Textures/MarkerQuestion.tga", Q_N, Q_N, Q_PX)
 
 if len(sys.argv) > 1:  # a preview of the whole marker, as the code puts it together, on a dusky background
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

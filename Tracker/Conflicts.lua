@@ -4,6 +4,7 @@
 -- RestedXP guide in it); an addon that replaces or hides it leaves nothing for this one to attach to, and both
 -- together hide or overlap each other. Choices: disable ForeverTrackerPlus, disable the other addon (for Questie: turn
 -- off only its tracker) (both reload the UI), or keep both (not asked again for that addon). Escape and the close button do nothing.
+local ftpTimed = (type((select(2, ...))) == "table" and (select(2, ...)).timedFn) or function(_, f) return f end -- (Bootstrap.lua: slow handlers written down)
 local ADDON, root = ...; local ns = root.tracker
 
 local DELAY = 8
@@ -98,7 +99,7 @@ end
 -- Runs even when the tracker half is off (no default tracker to attach to is exactly this case).
 local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_ENTERING_WORLD")
-events:SetScript("OnEvent", function(self, _, isLogin, isReload)
+events:SetScript("OnEvent", ftpTimed("Tracker/Conflicts", function(self, _, isLogin, isReload)
 	if isLogin == false and isReload == false then return end -- a zone change, not a login or reload
 	self:UnregisterEvent("PLAYER_ENTERING_WORLD")
 	C_Timer.After(DELAY, function()
@@ -108,4 +109,4 @@ events:SetScript("OnEvent", function(self, _, isLogin, isReload)
 		end
 		ask()
 	end)
-end)
+end))

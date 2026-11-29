@@ -5,6 +5,7 @@
 -- Party members without this addon: their progress as Questie shares it (Questie's party sync, QuestieComms
 -- remoteQuestLogs: objectives with fulfilled/required), when both of you run Questie. Only when neither shares counts
 -- does the line fall back to whether they are on the quest at all (C_QuestLog.IsUnitOnQuest).
+local ftpTimed = (type((select(2, ...))) == "table" and (select(2, ...)).timedFn) or function(_, f) return f end -- (Bootstrap.lua: slow handlers written down)
 local ADDON, root = ...; local ns = root.tracker
 if ns.disabled then return end
 local api = ns.api
@@ -280,7 +281,7 @@ ns.onLogin[#ns.onLogin + 1] = function()
 	for _, e in ipairs({ "CHAT_MSG_ADDON", "QUEST_LOG_UPDATE", "GROUP_ROSTER_UPDATE", "PLAYER_ENTERING_WORLD" }) do
 		pcall(frame.RegisterEvent, frame, e)
 	end
-	frame:SetScript("OnEvent", function(_, event, prefix, message, _, sender)
+	frame:SetScript("OnEvent", ftpTimed("Tracker/Party", function(_, event, prefix, message, _, sender)
 		if event == "CHAT_MSG_ADDON" then
 			if prefix == PREFIX and type(message) == "string" and not isSecret(message) then pcall(receive, sender, message) end
 		elseif event == "GROUP_ROSTER_UPDATE" then
@@ -293,5 +294,5 @@ ns.onLogin[#ns.onLogin + 1] = function()
 		else
 			scheduleSend(3)
 		end
-	end)
+	end))
 end

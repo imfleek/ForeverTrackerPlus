@@ -18,6 +18,8 @@
 -- RULE (tests/own_tracker_rules_test.lua): on Blizzard's tracker, its modules, blocks and headers this file calls
 -- only SetAlpha, EnableMouse(false), hooksecurefunc and reads. No Hide, Show, SetPoint, SetSize, SetScale, SetParent,
 -- field writes, Update or MarkDirty.
+local ftpTimed = (type((select(2, ...))) == "table" and (select(2, ...)).timedFn) or function(_, f) return f end -- (Bootstrap.lua: slow handlers written down)
+local ftpTimedCall = (type((select(2, ...))) == "table" and (select(2, ...)).timedCall) or function(_, f, ...) return f(...) end
 local ADDON, root = ...; local ns = root.tracker
 if not ns or ns.disabled then return end
 local api = ns.api
@@ -172,12 +174,12 @@ local function sweepSoon()
 	C_Timer.After(0, function() sweepQueued = false; sweep() end)
 end
 local regen = CreateFrame("Frame")
-regen:SetScript("OnEvent", function()
+regen:SetScript("OnEvent", ftpTimed("Tracker/Own/Frame", function()
 	local list = laterOff
 	laterOff = {}
 	for _, f in ipairs(list) do noMouse(f) end
 	sweep()
-end)
+end))
 local function startHiding()
 	if muted or not blizz then return end
 	muted = true
@@ -315,9 +317,59 @@ function api.ownZoneLabelFor(zone)
 	if fs and fs:IsShown() then return fs end
 end
 local markDirty, styleButton, makeHeader -- below
+-- 3.2.2 (performance, user: a stutter every ~30 s while moving): the zone groups and quest order as one string, so the
+-- 15 s move check (moveCheck) lays the list out again only when the distance sort really changed it
+local lastOrder
+local function orderKey(data)
+	local parts = {}
+	for _, g in ipairs(data.groups or {}) do
+		parts[#parts + 1] = tostring(g.zone) .. (g.folded and "-" or "+")
+		for _, q in ipairs(g.quests or {}) do parts[#parts + 1] = tostring(q.id) end
+	end
+	return table.concat(parts, ",")
+end
+api.ownOrderKey = orderKey -- for tests
+-- 3.2.2 (user's StutterAlert report: 53-74 ms stutters on QUEST_LOG_UPDATE): that event comes many times a minute,
+-- most often with nothing new in it. For it (and the other quest-log events) the list's facts are read first; when
+-- they are the same as at the last layout, the layout (the costly part) is skipped. Any other cause (settings, zone,
+-- super-tracking, an animation) lays out in full; a full layout also runs at least every FULL_EVERY seconds.
+local FULL_EVERY = 10
+local needFull, lastSig, lastFull = true, false, -math.huge
+local function sigOf(data)
+	local out, seen = {}, {}
+	local function walk(v, depth)
+		local t = type(v)
+		if t == "table" then
+			if seen[v] or depth > 5 then out[#out + 1] = "~" return end
+			seen[v] = true
+			out[#out + 1] = "{"
+			for k, x in pairs(v) do
+				out[#out + 1] = tostring(k)
+				out[#out + 1] = "="
+				walk(x, depth + 1)
+			end
+			out[#out + 1] = "}"
+		elseif t == "string" or t == "number" or t == "boolean" then
+			out[#out + 1] = tostring(v)
+			out[#out + 1] = ";"
+		end
+	end
+	walk(data, 0)
+	return table.concat(out)
+end
+api.ownSigOf = sigOf -- (tests)
 local function rebuild()
 	dirty = false
 	if not frame then return end
+	local data = api.ownBuild and api.ownBuild() or { groups = {}, count = 0 }
+	local okSig, sig = pcall(sigOf, data)
+	if not okSig then sig = false end
+	local now = GetTime and GetTime() or 0
+	if not needFull and sig and sig == lastSig and now - lastFull < FULL_EVERY then
+		api.ownSkipped = (api.ownSkipped or 0) + 1 -- (tests)
+		return
+	end
+	needFull, lastSig, lastFull = false, sig, now
 	local listW = width() - PAD * 2 + LEFT_ROOM
 	child:SetWidth(listW)
 	local n, y = 0, 0
@@ -372,7 +424,7 @@ local function rebuild()
 		y = y + fs:GetStringHeight() + ROW_GAP
 		return fs
 	end
-	local data = api.ownBuild and api.ownBuild() or { groups = {}, count = 0 }
+	lastOrder = orderKey(data)
 	updateCount()
 	local titleFont, lineFont, zoneFont = api.ownFont("title"), api.ownFont("line"), api.ownFont("zone")
 	local zx = tonumber(db.zoneHeaderX) or 4
@@ -531,13 +583,16 @@ local function rebuild()
 	if api.refreshExploredTag then pcall(api.refreshExploredTag) end
 	if api.refreshRares then pcall(api.refreshRares) end
 end
-api.ownRebuild = rebuild
+api.ownRebuild = function() needFull = true; rebuild() end -- (tests: always a full layout)
+api.ownRebuildQuiet = rebuild -- (tests: as a quest-log event)
 api.ownRowsForTests = function() return rows end
 
-function markDirty()
+-- quiet: only a quest-log event (the layout is skipped when the list's facts did not change)
+function markDirty(quiet)
+	if not quiet then needFull = true end
 	if dirty or not frame then return end
 	dirty = true
-	C_Timer.After(0, rebuild) -- one rebuild per frame, however many events came
+	C_Timer.After(0, function() ftpTimedCall("Tracker/Own/Frame layout", rebuild) end) -- one rebuild per frame, however many events came
 end
 api.ownMarkDirty = function() markDirty() end -- 3.2.1 (Animations.lua: a strike-out is done)
 
@@ -778,7 +833,7 @@ local function professionEntries()
 	local out = {}
 	for _, r in ipairs(api.ownRecipes and api.ownRecipes() or {}) do
 		local e = { title = r.recraft and (r.name .. " (" .. (PROFESSIONS_RECRAFTING or "Recrafting") .. ")") or r.name,
-			item = r, lines = {} }
+			item = r, lines = {}, color = r.difficulty and r.difficulty.color } -- 3.2.2: its colour for your skill (Recipes.lua)
 		for _, g in ipairs(r.reagents) do
 			e.lines[#e.lines + 1] = { text = ("%d/%d %s"):format(math.min(g.have, g.need), g.need, g.name),
 				dim = g.have >= g.need, extra = g.itemID }
@@ -792,7 +847,7 @@ local function legacyEntries()
 	for _, a in ipairs(api.ownLegacy and api.ownLegacy() or {}) do
 		local e = { title = a.need > 0 and ("%s (%d/%d)"):format(a.name, a.have, a.need) or a.name, item = a, lines = {},
 			icon = a.icon } -- 3.2 (user): the challenge's icon left of its name
-		for _, l in ipairs(a.lines) do e.lines[#e.lines + 1] = { text = l.text, more = l.more } end
+		for _, l in ipairs(a.lines) do e.lines[#e.lines + 1] = { text = l.text, more = l.more, extra = l.spot } end -- 3.2.2: a click: its waypoint
 		out[#out + 1] = e
 	end
 	return out
@@ -804,7 +859,7 @@ local blocks = {
 		reset = function() if api.ownRecipeClickersReset then api.ownRecipeClickersReset() end end,
 		done = function() if api.ownRecipeClickersDone then api.ownRecipeClickersDone() end end },
 	{ key = "ownLegacyCollapsed", frameName = "ForeverTrackerPlusOwnLegacy", name = "Legacy Challenges", read = legacyEntries,
-		clicker = function(parent, fs, item) if api.ownLegacyClicker then api.ownLegacyClicker(parent, fs, item) end end,
+		clicker = function(parent, fs, item, spot) if api.ownLegacyClicker then api.ownLegacyClicker(parent, fs, item, spot) end end,
 		reset = function() if api.ownLegacyClickersReset then api.ownLegacyClickersReset() end end,
 		done = function() if api.ownLegacyClickersDone then api.ownLegacyClickersDone() end end },
 	-- Battlegrounds (Battleground.lua, user): in a battleground, its timer bars (start, nodes, flags)
@@ -862,7 +917,8 @@ local function drawBlock(b, show)
 				local icon = e.icon
 				if icon ~= nil and (type(icon) ~= "number" and type(icon) ~= "string" or (issecretvalue and issecretvalue(icon))) then icon = nil end
 				local iconW = math.floor(14 * (tonumber(db.iconScale) or 1) + 0.5)
-				local fs = line(titleFont, PAD, e.title, 1, 0.82, 0)
+				local tc = e.color
+				local fs = line(titleFont, PAD, e.title, tc and tc[1] or 1, tc and tc[2] or 0.82, tc and tc[3] or 0)
 				if icon then
 					ic = ic + 1
 					local t = b.icons[ic]
@@ -1160,6 +1216,10 @@ local function moveCheck()
 	if type(x) == "table" then x, y = x.x, x.y end
 	if x and lastX and (x - lastX) ^ 2 + (y - lastY) ^ 2 < 400 then return end
 	lastX, lastY = x, y
+	-- only the order can change here: skip the full layout (the costly part) when it did not
+	if dirty or not api.ownBuild then return end
+	local ok, data = pcall(api.ownBuild)
+	if ok and type(data) == "table" and orderKey(data) == lastOrder then return end
 	markDirty()
 end
 local profQueued = false
@@ -1175,7 +1235,7 @@ end
 api.ownLegacyChanged = blocksSoon -- Legacy.lua: tracked or untracked
 api.ownBgChanged = blocksSoon -- Battleground.lua: into or out of a battleground, a timer started or ended
 local events = CreateFrame("Frame")
-events:SetScript("OnEvent", function(_, event)
+events:SetScript("OnEvent", ftpTimed("Tracker/Own/Frame", function(_, event)
 	if event == "PLAYER_REGEN_ENABLED" then
 		if pendingLayout then refresh() end
 		return
@@ -1200,8 +1260,11 @@ events:SetScript("OnEvent", function(_, event)
 	if (event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA") and api.ownGuideChanged then
 		api.ownGuideChanged()
 	end
-	markDirty()
-end)
+	-- 3.2.2 (third StutterAlert report: stutters in Undercity): ZONE_CHANGED (a new sub-zone: many in a city) is
+	-- quiet too; the zone filter and the folded zones are in the list's facts, so a real change still lays out
+	markDirty(event == "QUEST_LOG_UPDATE" or event == "UNIT_QUEST_LOG_CHANGED" or event == "QUEST_WATCH_LIST_CHANGED"
+		or event == "ZONE_CHANGED")
+end))
 
 -- Core's setters the settings window calls: after each, our frame takes the new values
 local SETTERS = { "applyLayout", "applyExtras", "applyZoneHeaders", "applyProgressBars", "setTrackerAlpha",

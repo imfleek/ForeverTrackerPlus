@@ -3,6 +3,7 @@
 -- profile (saved into it on logout and before another profile loads); "Default" is made from them on first use.
 -- Loading a profile writes its values into the settings and reloads the interface, which applies each of them.
 -- Export: "RXPFT1:" + base64 of a small text serialisation (no Lua code is ever run on an imported string).
+local ftpTimed = (type((select(2, ...))) == "table" and (select(2, ...)).timedFn) or function(_, f) return f end -- (Bootstrap.lua: slow handlers written down)
 local _, root = ...; local ns = root.tracker
 if not ns then return end
 local api = ns.api
@@ -310,7 +311,7 @@ end
 table.insert(ns.onLogin, ensure)
 local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_LOGOUT")
-events:SetScript("OnEvent", function() if trackerDB() then pcall(saveActive) end end)
+events:SetScript("OnEvent", ftpTimed("Tracker/Profiles", function() if trackerDB() then pcall(saveActive) end end))
 
 api.profileCodec = { serialise = function(v) local out = {} serialise(v, out, 0) return table.concat(out) end,
 	deserialise = deserialise, encode64 = encode64, decode64 = decode64 }

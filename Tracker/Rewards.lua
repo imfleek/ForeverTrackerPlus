@@ -9,6 +9,7 @@
 --     ("value") is taken for you. Shift held: you pick, as every automation.
 -- CONSTRAINT: GetNumQuestChoices, GetQuestItemLink and GetQuestReward are old globals (not in the Forever ledger):
 -- each is checked before use. An item whose data is not loaded yet makes the pick wait (asked again shortly).
+local ftpTimed = (type((select(2, ...))) == "table" and (select(2, ...)).timedFn) or function(_, f) return f end -- (Bootstrap.lua: slow handlers written down)
 local ADDON, root = ...; local ns = root.tracker
 if ns.disabled then return end
 local api = ns.api
@@ -220,14 +221,14 @@ end
 api.rewardMark = markRewards -- (tests)
 
 local events = CreateFrame("Frame")
-events:SetScript("OnEvent", function(_, event)
+events:SetScript("OnEvent", ftpTimed("Tracker/Rewards", function(_, event)
 	if event == "QUEST_COMPLETE" then
 		retries = 0
 		C_Timer.After(0.05, function() pcall(markRewards) end)
 	else
 		hideMarks()
 	end
-end)
+end))
 ns.onLogin[#ns.onLogin + 1] = function()
 	db = ns.db
 	for _, e in ipairs({ "QUEST_COMPLETE", "QUEST_FINISHED" }) do pcall(events.RegisterEvent, events, e) end

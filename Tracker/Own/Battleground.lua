@@ -25,6 +25,7 @@
 --   /qt bg         what the game reports here: instance, map, nodes with their art numbers, widgets, timers
 --
 -- RULE (tests/own_tracker_rules_test.lua): nothing here touches Blizzard's frames; reads and our own frames only.
+local ftpTimed = (type((select(2, ...))) == "table" and (select(2, ...)).timedFn) or function(_, f) return f end -- (Bootstrap.lua: slow handlers written down)
 local ADDON, root = ...; local ns = root.tracker
 if not ns or ns.disabled then return end
 local api = ns.api
@@ -847,7 +848,7 @@ for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "AREA_POI
 	"UPDATE_BATTLEFIELD_STATUS" }) do
 	pcall(events.RegisterEvent, events, e)
 end
-events:SetScript("OnEvent", function(_, event, a1, a2)
+events:SetScript("OnEvent", ftpTimed("Tracker/Own/Battleground", function(_, event, a1, a2)
 	if event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA" then
 		enter()
 	elseif event == "AREA_POIS_UPDATED" then
@@ -862,7 +863,7 @@ events:SetScript("OnEvent", function(_, event, a1, a2)
 	else
 		onSystem(event, a1)
 	end
-end)
+end))
 
 ---------------------------------------------------------------------------------------------------------------------
 -- /qt bg: what the game reports here (user: to learn a new battleground's numbers)

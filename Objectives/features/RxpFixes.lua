@@ -1,3 +1,4 @@
+local ftpTimed = (type((select(2, ...))) == "table" and (select(2, ...)).timedFn) or function(_, f) return f end -- (Bootstrap.lua: slow handlers written down)
 local _, root = ...; local ns = root.objectives
 if not ns.rxp then return end
 
@@ -53,7 +54,7 @@ if type(original) == "function" then
 		while frame do
 			if frame.GetScript and not (frame.IsForbidden and frame:IsForbidden()) then
 				local ok, script = pcall(frame.GetScript, frame, "OnEvent")
-				if ok and script == original then frame:SetScript("OnEvent", guarded) end
+				if ok and script == original then frame:SetScript("OnEvent", ftpTimed("Objectives/features/RxpFixes", guarded)) end
 			end
 			frame = EnumerateFrames(frame)
 		end

@@ -14,6 +14,7 @@
 -- PLAYER_REGEN_ENABLED. Ctrl+right-click is "rxpftnone" (no type), so a move never uses the item.
 -- PERFORMANCE: the quest list is read again only after a quest log or watch change; a timer (0.5 s) only measures
 -- the distance to those quests, and does nothing when none has an item.
+local ftpTimed = (type((select(2, ...))) == "table" and (select(2, ...)).timedFn) or function(_, f) return f end -- (Bootstrap.lua: slow handlers written down)
 local ADDON, root = ...; local ns = root.tracker
 if not ns or ns.disabled then return end
 local api = ns.api
@@ -205,10 +206,12 @@ local function pick()
 	if #candidates == 0 then return nil end
 	if UnitOnTaxi and UnitOnTaxi("player") then return nil end
 	local me = api.playerWorldPos and api.playerWorldPos()
-	if not (me and api.questDirection) then return nil end
+	local measure = api.questActionDistance or api.questDirection
+	if not (me and measure) then return nil end
 	local best, bestD
 	for _, c in ipairs(candidates) do
-		local ok, d = pcall(api.questDirection, c.id, me)
+		-- 3.2.2: only where the item is still needed (open objectives, not inside a dungeon: ZoneSort.lua)
+		local ok, d = pcall(measure, c.id, me)
 		if ok and type(d) == "number" and (not bestD or d < bestD) then best, bestD = c, d end
 	end
 	if best and bestD <= range() then return best, bestD end
@@ -278,7 +281,7 @@ end
 ---------------------------------------------------------------------------------------------------------------------
 -- Events and the timer
 local events = CreateFrame("Frame")
-events:SetScript("OnEvent", function(_, event)
+events:SetScript("OnEvent", ftpTimed("Tracker/QuestAction", function(_, event)
 	if event == "QUEST_LOG_UPDATE" or event == "QUEST_WATCH_LIST_CHANGED" or event == "PLAYER_ENTERING_WORLD" then
 		dirty = true
 	elseif event == "PLAYER_REGEN_ENABLED" then
@@ -286,7 +289,7 @@ events:SetScript("OnEvent", function(_, event)
 	else -- BAG_UPDATE_COOLDOWN, BAG_UPDATE_DELAYED
 		updateCount()
 	end
-end)
+end))
 ns.onLogin[#ns.onLogin + 1] = function()
 	db = ns.db
 	for _, e in ipairs({ "QUEST_LOG_UPDATE", "QUEST_WATCH_LIST_CHANGED", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED",

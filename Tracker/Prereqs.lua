@@ -1,7 +1,11 @@
 -- Prerequisite Journal (the book icon before the guide name, or Ctrl+right-click the RXP Tracker): the quests ahead in the current RestedXP guide that
 -- cannot be accepted yet because a prerequisite quest is not done, and step by step how to do those prerequisites.
 -- Data from Questie (Questie.lua api.prereqPlan); the look is the /qt window's (Config.lua api.themeKit).
+local ftpTimed = (type((select(2, ...))) == "table" and (select(2, ...)).timedFn) or function(_, f) return f end -- (Bootstrap.lua: slow handlers written down)
 local _, root = ...; local ns = root.tracker
+-- (Bootstrap.lua's root.centreIcon; tests load this file without it)
+local centreIcon = root.centreIcon or function(t, p) t:SetTexture(p) end
+local iconShift = root.iconShift or function() return 0, 0 end
 if not ns then return end
 local api = ns.api
 
@@ -498,7 +502,7 @@ local function addLine(style, text, indent, map, px, py, gap, icon)
 	local iconSize = math.floor(ICON_SIZE * textScale() + 0.5)
 	line.icon:SetShown(icon ~= nil)
 	line.icon:SetSize(iconSize, iconSize)
-	if icon then line.icon:SetTexture(icon) end
+	if icon then centreIcon(line.icon, icon) end -- 3.2.2: the "!" and "?" centred
 	local iconRoom = icon and iconSize + 4 or 0
 	line.text:ClearAllPoints()
 	line.text:SetPoint("TOPLEFT", iconRoom, 0)
@@ -1370,14 +1374,14 @@ local function build()
 	-- HookScript, not SetScript: SetScript would drop the earlier OnHide hook that closes the Guides dropdown (it
 	-- stayed open after the journal closed)
 	f:HookScript("OnHide", function() for _, e in ipairs(EVENTS) do pcall(f.UnregisterEvent, f, e) end end)
-	f:SetScript("OnEvent", function(_, event)
+	f:SetScript("OnEvent", ftpTimed("Tracker/Prereqs", function(_, event)
 		if event == "GET_ITEM_INFO_RECEIVED" then
 			if waitingItems then api.refreshPrereqs() end
 		else
 			cached = nil
 			api.refreshPrereqs()
 		end
-	end)
+	end))
 	f:Hide()
 end
 

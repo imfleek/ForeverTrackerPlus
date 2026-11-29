@@ -8,6 +8,7 @@
 -- CONSTRAINT: the game's bar is only made see-through and deaf to the mouse (alpha 0, EnableMouse false), never hidden
 -- or moved: the status bars sit in Blizzard's own layout (StatusTrackingBarManager in Retail-style clients,
 -- ReputationWatchBar in Classic-style ones), and hiding them from an addon fights that layout.
+local ftpTimed = (type((select(2, ...))) == "table" and (select(2, ...)).timedFn) or function(_, f) return f end -- (Bootstrap.lua: slow handlers written down)
 local ADDON, root = ...; local ns = root.tracker
 if ns.disabled then return end
 local api = ns.api
@@ -271,7 +272,7 @@ ns.onLogin[#ns.onLogin + 1] = function()
 	db = ns.db
 	local frame = CreateFrame("Frame")
 	for _, e in ipairs({ "UPDATE_FACTION", "PLAYER_ENTERING_WORLD" }) do pcall(frame.RegisterEvent, frame, e) end
-	frame:SetScript("OnEvent", function()
+	frame:SetScript("OnEvent", ftpTimed("Tracker/Reputation", function()
 		local w = enabled() and watched() or nil
 		if (w and w.name or false) ~= shownFor then
 			-- a faction watched or unwatched: the strip's height changes
@@ -280,7 +281,7 @@ ns.onLogin[#ns.onLogin + 1] = function()
 			fill(w)
 			hideGameBar(w ~= nil)
 		end
-	end)
+	end))
 	-- the game's bars laid out again: the reputation bar (or its container) see-through again if need be
 	local manager = _G.StatusTrackingBarManager
 	if manager and type(manager.UpdateBarsShown) == "function" then

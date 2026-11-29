@@ -13,6 +13,7 @@
 -- Sending to General and creating a listing need a real mouse click: both run straight from the click (the quest
 -- block's OnMouseUp, Extras.lua), never from a timer. In a group, only its leader can do this.
 -- Blizzard's own left-click opens the quest on the map; a Ctrl+left-click closes the map again when it was closed.
+local ftpTimed = (type((select(2, ...))) == "table" and (select(2, ...)).timedFn) or function(_, f) return f end -- (Bootstrap.lua: slow handlers written down)
 local ADDON, root = ...; local ns = root.tracker
 if ns.disabled then return end
 local api = ns.api
@@ -348,7 +349,7 @@ ns.onLogin[#ns.onLogin + 1] = function()
 		"ADDON_ACTION_FORBIDDEN" }) do
 		pcall(frame.RegisterEvent, frame, e)
 	end
-	frame:SetScript("OnEvent", function(_, event, a1, a2)
+	frame:SetScript("OnEvent", ftpTimed("Tracker/GroupFinder", function(_, event, a1, a2)
 		if event == "CHAT_MSG_WHISPER" then
 			if GetTime() > recruitUntil or isSecret(a1) or isSecret(a2) or type(a1) ~= "string" then return end
 			if a1:lower():match("^%s*(.-)%s*$") ~= "inv" or type(a2) ~= "string" then return end
@@ -363,5 +364,5 @@ ns.onLogin[#ns.onLogin + 1] = function()
 			pending = nil
 			say("the game did not allow the Looking For Group listing. Use the Looking For Group window.")
 		end
-	end)
+	end))
 end

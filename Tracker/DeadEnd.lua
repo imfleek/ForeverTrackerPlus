@@ -7,6 +7,7 @@
 -- It then gets a crossed icon in front of its title, a line in its tooltip, and a chat line when you accept it.
 -- Unknown (Questie off, its unlock index still building, rewards not read): not a dead end.
 -- Option: Quest titles > Lines, "Dead-end alert" (db.deadEnd, on by default).
+local ftpTimed = (type((select(2, ...))) == "table" and (select(2, ...)).timedFn) or function(_, f) return f end -- (Bootstrap.lua: slow handlers written down)
 local ADDON, root = ...; local ns = root.tracker
 if not ns or ns.disabled then return end
 local api = ns.api
@@ -80,7 +81,7 @@ end
 -- a chat line when you accept one
 local events = CreateFrame("Frame")
 pcall(events.RegisterEvent, events, "QUEST_ACCEPTED")
-events:SetScript("OnEvent", function(_, event, a, b)
+events:SetScript("OnEvent", ftpTimed("Tracker/DeadEnd", function(_, event, a, b)
 	local id = type(b) == "number" and b or a
 	if not (C_Timer and C_Timer.After) then return end
 	C_Timer.After(1, function()
@@ -90,5 +91,5 @@ events:SetScript("OnEvent", function(_, event, a, b)
 				tostring(title or id), api.deadEndReason(id)))
 		end
 	end)
-end)
+end))
 api.deadEndEventForTests = events:GetScript("OnEvent")

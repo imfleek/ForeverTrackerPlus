@@ -3,6 +3,7 @@
 -- or skipped on), a few seconds after login and out of combat; /qt setup and Settings > Basics open it again.
 -- The switches read and change the very settings the settings window shows, so the setup starts from what is set
 -- now and every choice applies at once. Nothing is changed by only opening or skipping it.
+local ftpTimed = (type((select(2, ...))) == "table" and (select(2, ...)).timedFn) or function(_, f) return f end -- (Bootstrap.lua: slow handlers written down)
 local ADDON, root = ...; local ns = root.tracker
 if ns.disabled then return end
 local api = ns.api
@@ -370,7 +371,7 @@ function api.showSetup(force)
 		if force then DEFAULT_CHAT_FRAME:AddMessage("|cff33ff99ForeverTrackerPlus|r the setup opens after combat.") end
 		local wait = CreateFrame("Frame")
 		wait:RegisterEvent("PLAYER_REGEN_ENABLED")
-		wait:SetScript("OnEvent", function(self) self:UnregisterAllEvents(); api.showSetup(force) end)
+		wait:SetScript("OnEvent", ftpTimed("Tracker/Setup", function(self) self:UnregisterAllEvents(); api.showSetup(force) end))
 		return
 	end
 	if not frame and not build() then return end

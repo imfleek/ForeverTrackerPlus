@@ -3,6 +3,7 @@
 --   all     every quest in the log is added to the tracker (up to the game's limit), also new ones and after login.
 --   manual  new quests are not tracked automatically: the game's autoQuestWatch setting is switched off (and restored
 --           when the mode ends). If the client has no such setting, a freshly accepted quest is un-tracked instead.
+local ftpTimed = (type((select(2, ...))) == "table" and (select(2, ...)).timedFn) or function(_, f) return f end -- (Bootstrap.lua: slow handlers written down)
 local ADDON, root = ...; local ns = root.tracker
 if ns.disabled then return end
 local api = ns.api
@@ -107,6 +108,6 @@ ns.onLogin[#ns.onLogin + 1] = function()
 	db = ns.db
 	local frame = CreateFrame("Frame")
 	for _, e in ipairs({ "QUEST_ACCEPTED", "QUEST_LOG_UPDATE", "PLAYER_ENTERING_WORLD" }) do pcall(frame.RegisterEvent, frame, e) end
-	frame:SetScript("OnEvent", function(_, event, questID) onEvent(event, questID) end)
+	frame:SetScript("OnEvent", ftpTimed("Tracker/Track", function(_, event, questID) onEvent(event, questID) end))
 	if db.trackMode == "all" or db.trackMode == "manual" then C_Timer.After(3, applyMode) else applyMode() end
 end

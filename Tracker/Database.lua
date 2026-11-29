@@ -11,13 +11,18 @@
 --            (!), end (?) and where the objectives are, on the map.
 -- The names are read once, the first time the window opens, a part each frame (no freeze); search is then instant.
 -- Map pins: our own layer on the world map (as the path's beads, Journal.lua), drawn again when the map changes.
+local ftpTimed = (type((select(2, ...))) == "table" and (select(2, ...)).timedFn) or function(_, f) return f end -- (Bootstrap.lua: slow handlers written down)
 local ADDON, root = ...; local ns = root.tracker
+-- (Bootstrap.lua's root.centreIcon; tests load this file without it)
+local centreIcon = root.centreIcon or function(t, p) t:SetTexture(p) end
+local iconShift = root.iconShift or function() return 0, 0 end
 if ns.disabled then return end
 local api = ns.api
 local db
 
 local LIMIT = 500          -- results per tab
 local PER_TICK = 2500      -- names read per frame while the index is built
+local TICK_MS = 6          -- and at most this many milliseconds per frame
 local MAX_PINS = 800
 local TEX = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\"
 
@@ -80,11 +85,16 @@ local function buildIndex(onDone, now)
 		total = total + #ids
 	end
 	local doneCount = 0
+	-- 3.2.2 (StutterAlert): also a time limit per frame (TICK_MS), checked every 100 names, so a slow PC never
+	-- gets a long frame while the names are read
+	local clock = type(debugprofilestop) == "function" and debugprofilestop or nil
 	local function step()
 		local budget = PER_TICK
+		local start = clock and clock()
 		for _, job in ipairs(jobs) do
 			local into = index[job.kind.key]
 			while job.i <= #job.ids and budget > 0 do
+				if start and budget % 100 == 0 and budget < PER_TICK and clock() - start > TICK_MS then budget = 0 break end
 				local id = job.ids[job.i]
 				local name = get(job.kind.q, id, "name")
 				if type(name) == "string" and name ~= "" and not isSecret(name) then
@@ -464,7 +474,9 @@ end
 local function pin(i)
 	local p = pins[i]
 	if p then return p end
-	p = CreateFrame("Button", nil, layer)
+	-- 3.2.2 (ForeverCore's MapCanvas rules, MapSafe.lua): a plain frame made with no parent, OnEnter/OnLeave only;
+	-- the shift-click is heard through MapSafe's mouse listener, so the gamepad does not read it as a button
+	p = api.mapFrameUnder and api.mapFrameUnder("Frame", layer) or CreateFrame("Frame", nil, layer)
 	p.shade = p:CreateTexture(nil, "BACKGROUND")
 	p.shade:SetTexture(TEX .. "CircleShadow")
 	p.shade:SetVertexColor(0, 0, 0, 0.75)
@@ -480,8 +492,7 @@ local function pin(i)
 	-- (user: "The icons don't look right"): the mask only, no crop of the icon (a crop and a mask together cut the
 	-- icon wrong)
 	if p.round.SetMask then pcall(p.round.SetMask, p.round, "Interface\\CharacterFrame\\TempPortraitAlphaMask") end
-	if p.RegisterForClicks then p:RegisterForClicks("LeftButtonUp") end
-	p:SetScript("OnEnter", function(self)
+	local function onEnter(self)
 		local d = self.data
 		if not d then return end
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -496,14 +507,21 @@ local function pin(i)
 		end
 		GameTooltip:AddLine("Shift-click: take it off the map", 0.4, 0.8, 1)
 		GameTooltip:Show()
-	end)
-	p:SetScript("OnLeave", function() GameTooltip:Hide() end)
-	p:SetScript("OnClick", function(self)
-		if self.data and self.data[7] and IsShiftKeyDown and IsShiftKeyDown() then
+	end
+	local function onLeave() GameTooltip:Hide() end
+	local function onClick(self, button)
+		if button == "LeftButton" and self.data and self.data[7] and IsShiftKeyDown and IsShiftKeyDown() then
 			GameTooltip:Hide()
 			untrack(self.data[7])
 		end
-	end)
+	end
+	p.ftpClick = onClick -- (tests)
+	if api.mapPinClicks then
+		api.mapPinClicks(p, onClick, onEnter, onLeave)
+	else
+		p:SetScript("OnEnter", onEnter)
+		p:SetScript("OnLeave", onLeave)
+	end
 	pins[i] = p
 	return p
 end
@@ -519,12 +537,33 @@ local function mapFactor(id)
 end
 api.dbMapFactor = mapFactor
 local function baseSize(w) return screenSize(PIN_PX, math.max(w / 85, 7)) * mapFactor() end
+-- (user: "Questie's map icons load so smoothly on world map and resize amazingly. Maybe we try that again."): as the
+-- map's own pins, ours only change size while you zoom (each frame the zoom moves); the map's canvas moves them. On
+-- zone maps the "touching pins get smaller" sizes are worked out again in the same step, from the places kept on
+-- each pin (p.cx, p.cy, p.tf), so they change smoothly with the zoom. Nothing is drawn again while you zoom.
+local shrinkPoints, growFor
+local drawPins
+local zoneMode = false
 local function resizePins()
 	local canvas = _G.WorldMapFrame and _G.WorldMapFrame.ScrollContainer and _G.WorldMapFrame.ScrollContainer.Child
 	if not canvas then return end
 	local size = baseSize(canvas:GetWidth() or 0)
-	for _, p in ipairs(pins) do if p.data then sizePin(p, size) end end
+	-- (3.2.2 speed) zone maps: each pin keeps its nearest neighbour's distance (drawPins), so a zoom step only
+	-- divides it by the new size. Zoomed out past the distance it was looked for up to: drawn again once.
+	if zoneMode then
+		for _, p in ipairs(pins) do
+			if type(p.data) == "table" and type(p.tf) == "number" and p.tf * size > (p.nearCap or 0) then
+				if drawPins then drawPins() end
+				return
+			end
+		end
+		for _, p in ipairs(pins) do
+			if type(p.data) == "table" and type(p.tf) == "number" and p.near then p.grow = growFor(p.near, p.tf * size) end
+		end
+	end
+	for _, p in ipairs(pins) do if type(p.data) == "table" then sizePin(p, size) end end
 end
+api.dbResizePins = resizePins -- (tests)
 -- the canvas's real (effective) scale: it changes when you zoom, also with OpenMap
 local function canvasScale(sc)
 	local c = sc.Child
@@ -569,58 +608,84 @@ api.dbClusterPoints = clusterPoints -- (tests)
 -- harder"): on zone maps every point keeps its own pin. A pin that would touch its nearest neighbour gets smaller
 -- (down to SHRINK_MIN), so they sit side by side. A pin with room stays full size. q.s is the pin's own size.
 local SHRINK_MIN = 0.55
-local function shrinkPoints(list)
-	local cellSize = 1
-	for _, q in ipairs(list) do if q.s > cellSize then cellSize = q.s end end
+-- (3.2.2 speed) each point's distance to its nearest other point, looked for up to cap (farther: math.huge). The
+-- places are canvas units, which do not change when you zoom: worked out once per draw, so a zoom step only divides.
+-- A grid of cap-sized cells with number keys (no strings, no tables per lookup).
+local function nearestPoints(list, cap)
 	local grid = {}
-	local function cell(v) return math.floor(v / cellSize) end
+	local inv = 1 / cap
 	for i, q in ipairs(list) do
-		local key = cell(q.x) .. ":" .. cell(q.y)
-		grid[key] = grid[key] or {}
-		table.insert(grid[key], i)
+		local key = math.floor(q.x * inv) * 1048576 + math.floor(q.y * inv)
+		local c = grid[key]
+		if c then c[#c + 1] = i else grid[key] = { i } end
 	end
 	local out = {}
+	local cap2 = cap * cap
 	for i, q in ipairs(list) do
-		local cx, cy = cell(q.x), cell(q.y)
-		local near = math.huge
+		local cx, cy = math.floor(q.x * inv), math.floor(q.y * inv)
+		local best = cap2
 		for gx = cx - 1, cx + 1 do
 			for gy = cy - 1, cy + 1 do
-				for _, j in ipairs(grid[gx .. ":" .. gy] or {}) do
-					if j ~= i then
-						local o = list[j]
-						local dist = math.sqrt((o.x - q.x) ^ 2 + (o.y - q.y) ^ 2)
-						if dist < near then near = dist end
+				local c = grid[gx * 1048576 + gy]
+				if c then
+					for k = 1, #c do
+						local j = c[k]
+						if j ~= i then
+							local o = list[j]
+							local dx, dy = o.x - q.x, o.y - q.y
+							local d2 = dx * dx + dy * dy
+							if d2 < best then best = d2 end
+						end
 					end
 				end
 			end
 		end
-		out[i] = math.max(SHRINK_MIN, math.min(1, near / q.s))
+		out[i] = best < cap2 and math.sqrt(best) or math.huge
 	end
+	return out
+end
+function growFor(near, s) return math.max(SHRINK_MIN, math.min(1, near / s)) end
+function shrinkPoints(list)
+	local cap = 1
+	for _, q in ipairs(list) do if q.s > cap then cap = q.s end end
+	local near = nearestPoints(list, cap)
+	local out = {}
+	for i, q in ipairs(list) do out[i] = growFor(near[i], q.s) end
 	return out
 end
 api.dbShrinkPoints = shrinkPoints -- (tests)
 
-local function drawPins()
+function drawPins()
 	local map = _G.WorldMapFrame
 	if not (map and map.ScrollContainer and map.ScrollContainer.Child) then return end
 	local canvas = map.ScrollContainer.Child
 	if not layer then
-		layer = CreateFrame("Frame", nil, canvas)
+		-- 3.2.2 (MapSafe.lua, ForeverCore's rules): made with no parent; no script on the map's show or close: the
+		-- layer's OnUpdate (it runs only while the map shows) sees the map open and change, and draws then
+		layer = api.mapFrameUnder and api.mapFrameUnder("Frame", canvas) or CreateFrame("Frame", nil, canvas)
 		layer:SetAllPoints(canvas)
-		-- the zoom changes the canvas scale over a few frames: draw again (the groups change), at most 10 times a
-		-- second, resizing in between
-		local lastDraw, pending = 0, false
-		layer:SetScript("OnUpdate", function()
+		-- the zoom changes the canvas scale over a few frames: each of those frames the pins only change size. On a
+		-- continent or the world (merged pins) they are drawn again once, when the zoom has stopped for 0.15 s
+		local lastChange, pending = -math.huge, false
+		local function tick(what)
+			if what ~= "frame" then
+				lastScale = canvasScale(map.ScrollContainer)
+				pending = false
+				drawPins()
+				return
+			end
 			local s = canvasScale(map.ScrollContainer)
 			local t = GetTime and GetTime() or 0
 			if s ~= lastScale then
 				lastScale = s
-				if t - lastDraw >= 0.1 then lastDraw = t; pending = false; drawPins() else pending = true; resizePins() end
-			elseif pending and t - lastDraw >= 0.1 then
-				lastDraw, pending = t, false
+				resizePins()
+				if not zoneMode then pending, lastChange = true, t end
+			elseif pending and t - lastChange >= 0.15 then
+				pending = false
 				drawPins()
 			end
-		end)
+		end
+		if api.mapWatch then api.mapWatch(layer, map, tick) else layer:SetScript("OnUpdate", function() tick("frame") end) end
 	end
 	local om = api.journalOpenMap and api.journalOpenMap()
 	local top = om and type(om.ArtTopLevel) == "function" and tonumber((select(2, pcall(om.ArtTopLevel)))) or 0
@@ -642,10 +707,17 @@ local function drawPins()
 		end
 		-- zone maps (and smaller): no merging, touching pins get smaller; continent and world maps: merge
 		local groups
-		if mapFactor(id) == 1 then
-			local grow = shrinkPoints(list)
+		zoneMode = mapFactor(id) == 1
+		if zoneMode then
+			-- the nearest neighbour, looked for up to 3 times the biggest pin (zooming out that far draws again)
+			local cap = 1
+			for _, q in ipairs(list) do if q.s > cap then cap = q.s end end
+			cap = cap * 3
+			local near = nearestPoints(list, cap)
 			groups = {}
-			for i, q in ipairs(list) do groups[i] = { d = q.d, x = q.x, y = q.y, n = 1, grow = grow[i] } end
+			for i, q in ipairs(list) do
+				groups[i] = { d = q.d, x = q.x, y = q.y, n = 1, grow = growFor(near[i], q.s), tf = q.s / size, near = near[i], cap = cap }
+			end
 		else
 			groups = clusterPoints(list, size * 1.8 * 1.3)
 		end
@@ -657,13 +729,15 @@ local function drawPins()
 				local st = STYLE[d[4]] or STYLE.unit
 				p.data = d
 				p.count = c.n
+				p.cx, p.cy, p.tf = c.x, c.y, c.tf or false -- kept for the zoom (resizePins)
+				p.near, p.nearCap = c.near or false, c.cap or 0
 				p.grow = c.grow or (c.n > 1 and math.min(1 + 0.1 * math.log(c.n) / math.log(2), 1.3)) or 1
 				sizePin(p, size)
 				if d[8] then
 					p.round:SetTexture(d[8]); p.round:Show(); p.ring:Show(); p.icon:Hide()
 				else
 					p.round:Hide(); p.ring:Hide(); p.icon:Show()
-					p.icon:SetTexture(st.tex)
+					centreIcon(p.icon, st.tex) -- 3.2.2: the "?" and "!" in the middle of the spot
 					if st.color then p.icon:SetVertexColor(st.color[1], st.color[2], st.color[3], 1) else p.icon:SetVertexColor(1, 1, 1, 1) end
 				end
 				p:SetFrameLevel(layer:GetFrameLevel() + ((st.big and 3) or (d[8] and 2) or 1))
@@ -673,12 +747,13 @@ local function drawPins()
 			end
 		end
 	end
-	for i = used + 1, #pins do pins[i]:Hide(); pins[i].data = nil end
+	for i = used + 1, #pins do pins[i]:Hide(); pins[i].data = false end
 end
 api.dbDrawPins = drawPins
 function api.dbPinsShown() return shown end -- (tests)
 function api.dbTracked() return tracked end
 
+local frame -- the window (below)
 -- all tracked things' points in one list (MAX_PINS each)
 local function rebuild()
 	local all = {}
@@ -687,7 +762,24 @@ local function rebuild()
 	end
 	shown.points = all
 	drawPins()
-	if api.dbRefresh then pcall(api.dbRefresh) end
+	-- 3.2.2 (idea 9, MinimapPins.lua): the same things on the minimap; each point's world place is worked out once
+	if api.minimapPinsSet then
+		local mm = {}
+		for _, d in ipairs(all) do
+			if d.mm == nil then
+				local c, x, y
+				if api.minimapWorld then c, x, y = api.minimapWorld(d[1], d[2], d[3]) end
+				local st = STYLE[d[4]] or STYLE.unit
+				d.mm = c and { c = c, x = x, y = y, tex = d[8] or st.tex, color = not d[8] and st.color or nil,
+					size = (st.big and 14) or (d[8] and 13) or 9, tip = d[5] } or false
+			end
+			if d.mm then mm[#mm + 1] = d.mm end
+		end
+		api.minimapPinsSet("database", mm)
+	end
+	-- 3.2.2 (user's StutterAlert report: 319 ms after a Database click): only the "(on map)" labels change, so the
+	-- rows are painted again; the search is not run again (it went through every name of all four tabs)
+	if frame and frame:IsShown() and frame.paint then pcall(frame.paint) end
 end
 local function findTracked(key, id)
 	for i, e in ipairs(tracked) do if e.key == key and e.id == id then return i, e end end
@@ -712,16 +804,24 @@ local function hookMap()
 	local map = _G.WorldMapFrame
 	if mapHooked or not map then return end
 	mapHooked = true
-	if map.HookScript then pcall(map.HookScript, map, "OnShow", drawPins) end
-	if type(map.OnMapChanged) == "function" then pcall(hooksecurefunc, map, "OnMapChanged", drawPins) end
+	-- (3.2.2, MapSafe.lua) no OnShow or OnMapChanged hook: the layer is made now, while the map is closed, and
+	-- its OnUpdate draws when the map opens or changes
+	drawPins()
 	local om = rawget(_G, "OpenMapAPI")
 	if type(om) == "table" and type(om.RegisterCallback) == "function" then
 		pcall(om.RegisterCallback, ADDON .. "Database", "OpenMap_StitchedChanged", function() if map:IsShown() then drawPins() end end)
 	end
 end
+-- 3.2.2 (user's StutterAlert report: 319 ms, in combat, with 22 blocked actions of OpenMap's): in combat the map is
+-- not opened for you (opening it there is slow, and OpenMap's map buttons are blocked then). The pins are added;
+-- the map shows them when you open it.
 local function openMapTo(mapID)
 	local wm = _G.WorldMapFrame
 	if not wm then return end
+	if not wm:IsShown() and InCombatLockdown and InCombatLockdown() then
+		say("added to the map. Open the map to see it (it does not open by itself in combat).")
+		return
+	end
 	if not wm:IsShown() then
 		if type(ToggleWorldMap) == "function" then pcall(ToggleWorldMap)
 		elseif type(ShowUIPanel) == "function" then pcall(ShowUIPanel, wm) end
@@ -841,7 +941,6 @@ end
 ---------------------------------------------------------------------------------------------------------------------
 -- The window
 ---------------------------------------------------------------------------------------------------------------------
-local frame
 local ROW_H, ROWS = 26, 16
 local GOLD = { 1, 0.82, 0 }
 
@@ -1018,7 +1117,12 @@ local function build()
 			local key = f.tab
 			if IsShiftKeyDown and IsShiftKeyDown() then
 				local link
-				if key == "items" then link = select(2, GetItemInfo(self.id)) end
+				-- 3.2.2 (user's bug report: "attempt to call a nil value"): no global GetItemInfo on Forever
+				local info = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+				if key == "items" and info then
+					local ok, _, l = pcall(info, self.id)
+					if ok and type(l) == "string" then link = l end
+				end
 				link = link or get(KIND[key].q, self.id, "name")
 				if link and ChatEdit_InsertLink then ChatEdit_InsertLink(link) end
 				return
@@ -1176,11 +1280,11 @@ local function build()
 	local events = CreateFrame("Frame")
 	events:RegisterEvent("GET_ITEM_INFO_RECEIVED")
 	local painting = false
-	events:SetScript("OnEvent", function()
+	events:SetScript("OnEvent", ftpTimed("Tracker/Database", function()
 		if not f:IsShown() or f.tab ~= "items" or painting then return end
 		painting = true
 		C_Timer.After(0.2, function() painting = false; if f:IsShown() then f.paint() end end)
-	end)
+	end))
 	return f
 end
 

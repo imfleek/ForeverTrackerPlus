@@ -2104,6 +2104,10 @@ local function declareItems(db)
 	check("Database search on the world map", function() return db.mapSearch ~= false end,
 		function(v) db.mapSearch = v and true or false; if api.applyMapSearch then api.applyMapSearch() end end)
 	help("a search bar left of the map's full screen button; Enter opens the database (/db) with your text. Needs Questie")
+	-- 3.2.2 (user picked idea 9): Tracker/MinimapPins.lua
+	check("Pins on the minimap", function() return db.minimapPins ~= false end,
+		function(v) db.minimapPins = v and true or false; if api.refreshMinimapPins then api.refreshMinimapPins() end end)
+	help("the database's tracked things and the rare you follow (a silver star, on the edge when far) on the minimap")
 	buttons("What's new", {
 		{ "What's new", function() if api.showWhatsNew then api.showWhatsNew(true) end end, 140,
 			glow = function() return api.whatsNewUnread and api.whatsNewUnread() end },
@@ -2120,7 +2124,7 @@ local function declareItems(db)
 	-- Animations (3.2, user: "an on/off dial for every animation we've added, and will add"): drawn from
 	-- api.animKinds (Animations.lua), so a new animation shows here by itself
 	page("animations", "window", "Animations")
-	check("All animations", function() return db.animations ~= false end, function(v) db.animations = v and true or false end)
+	check("All animations", function() return db.animations ~= false end, function(v) db.animations = v and true or false; if api.minimapPinsAnimChanged then api.minimapPinsAnimChanged() end end)
 	help("short effects, less than a second; never in combat. Off: none of the ones below")
 	local animsOn = function() return db.animations ~= false end
 	for _, k in ipairs(api.animKinds or {}) do
@@ -2132,6 +2136,7 @@ local function declareItems(db)
 				if type(db.animOff) ~= "table" then db.animOff = {} end
 				db.animOff[kind] = (not v) or nil
 				if not next(db.animOff) then db.animOff = nil end
+				if api.minimapPinsAnimChanged then api.minimapPinsAnimChanged() end -- 3.2.2: the minimap rare pulse
 			end, animsOn, 16, k.sub)
 		end
 		if k.area == "Statistics" then
@@ -2477,6 +2482,11 @@ local function declareItems(db)
 	check("Rares near your quests", function() return db.rareAlert ~= false end,
 		function(v) if api.setRareAlert then api.setRareAlert(v) end end, nil, nil,
 		"a rare in your zone shows on the zone header with its distance; hover: 3D model; click: waypoint")
+	-- 3.2.2 (user: "Add a waypoint on rare mobs"): Rares.lua, the world marker in silver with a star
+	check("Waypoint to rares", function() return db.rareWaypoint ~= false end,
+		function(v) if api.setRareWaypoint then api.setRareWaypoint(v) else db.rareWaypoint = v and true or false end end,
+		function() return db.rareAlert ~= false end, 1,
+		"a silver star arrow points to a rare on your map; close up, a silver star marker sits on it. Your own waypoints stay")
 	-- 3.2 (user)
 	check("Rare message on screen", function() return db.rareMessage ~= false end,
 		function(v) db.rareMessage = v and true or false end, function() return db.rareAlert ~= false end, 1,

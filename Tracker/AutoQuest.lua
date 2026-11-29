@@ -14,6 +14,7 @@
 -- SelectAvailableQuest / SelectOption. The quest window: QUEST_GREETING, QUEST_DETAIL, QUEST_PROGRESS,
 -- QUEST_COMPLETE with the old global functions (AcceptQuest, CompleteQuest, GetQuestReward, ...), each type-checked
 -- before use. None of them is protected.
+local ftpTimed = (type((select(2, ...))) == "table" and (select(2, ...)).timedFn) or function(_, f) return f end -- (Bootstrap.lua: slow handlers written down)
 local ADDON, root = ...; local ns = root.tracker
 if ns.disabled then return end
 local api = ns.api
@@ -163,12 +164,12 @@ ns.onLogin[#ns.onLogin + 1] = function()
 	db = ns.db
 	local f = CreateFrame("Frame")
 	for event in pairs(api.autoQuestHandlers) do pcall(f.RegisterEvent, f, event) end
-	f:SetScript("OnEvent", function(_, event)
+	f:SetScript("OnEvent", ftpTimed("Tracker/AutoQuest", function(_, event)
 		local fn = api.autoQuestHandlers[event]
 		if not fn then return end
 		local ok, err = pcall(fn)
 		if not ok then geterrorhandler()(err) end
-	end)
+	end))
 end
 
 ---------------------------------------------------------------------------------------------------------------------

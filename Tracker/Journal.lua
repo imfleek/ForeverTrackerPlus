@@ -7,6 +7,7 @@
 -- Path map (db.pathMap, on by default): ForeverTrackerPlusDB.pathLog["Name-Realm"][level] = { { map, x, y }, ... },
 --   a point when you moved far enough (every 3 s at most, at most 1500 points a level). The world map shows the
 --   points of this level on the map it shows, as small dots.
+local ftpTimed = (type((select(2, ...))) == "table" and (select(2, ...)).timedFn) or function(_, f) return f end -- (Bootstrap.lua: slow handlers written down)
 local ADDON, root = ...; local ns = root.tracker
 if ns.disabled then return end
 local api = ns.api
@@ -224,7 +225,7 @@ local function bead(i)
 	d.shade:SetTexture(TEX .. "CircleShadow")
 	d.shade:SetVertexColor(0, 0, 0, 0.7)
 	d.core:SetTexture(TEX .. "CircleHD")
-	function d:Hide() self.shade:Hide(); self.core:Hide() end
+	function d:Hide() self.ftpOn = false; self.shade:Hide(); self.core:Hide() end
 	dots[i] = d
 	return d
 end
@@ -232,7 +233,7 @@ local function thread(i)
 	local t = threads[i]
 	if t ~= nil then return t or nil end
 	t = layer.CreateLine and layer:CreateLine(nil, "BORDER") or false
-	if t then t:SetColorTexture(1, 1, 1, 1) end
+	if t then t:SetColorTexture(1, 1, 1, 1); t.ftpOn, t.ftpThick = 0, false end
 	threads[i] = t
 	return t or nil
 end
@@ -251,6 +252,57 @@ local function canvasScale(sc)
 	local ok, v = pcall(c.GetEffectiveScale, c)
 	return ok and v or nil
 end
+-- the sizes, the left out beads and the threads, from the places drawPath put down: run each frame the zoom moves
+local placed, placedN, gapNow = {}, 0, 3.5
+local function layout()
+	if not layer then return end
+	local size = beadSize(gapNow)
+	local lx, ly, last
+	for i = 1, placedN do
+		local q = placed[i]
+		local d = bead(i)
+		-- (user: "reduce clutter when so many pins or beads are near eachother"): a bead that would touch the one
+		-- shown before it is left out (the newest always shows); zoom in and they come back
+		local keep = not lx or i == placedN or (q.x - lx) ^ 2 + (q.y - ly) ^ 2 >= (size * 1.6) ^ 2
+		local t = thread(i)
+		-- (3.2.2 speed) each call only when its value changes: up to 1500 beads, each zoom frame
+		if keep then
+			local s = size * (0.65 + 0.45 * q.f)
+			if d.ftpSize ~= s then d.ftpSize = s; d.shade:SetSize(s * 1.9, s * 1.9); d.core:SetSize(s, s) end
+			if d.ftpOn ~= true then d.ftpOn = true; d.shade:Show(); d.core:Show() end
+			if t then
+				-- the thread back to the bead shown before, when it is near
+				if lx and math.abs(q.x - lx) + math.abs(q.y - ly) < gapNow * 8 then
+					if t.ftpFrom ~= last then t:SetStartPoint("TOPLEFT", layer, lx, ly); t.ftpFrom = last end
+					local th = math.max(s * 0.3, 1)
+					if t.ftpThick ~= th then t.ftpThick = th; t:SetThickness(th) end
+					if t.ftpOn ~= true then t.ftpOn = true; t:Show() end
+				elseif t.ftpOn ~= false then
+					t.ftpOn = false; t:Hide()
+				end
+			end
+			lx, ly, last = q.x, q.y, i
+		else
+			if d.ftpOn ~= false then d.ftpOn = false; d.shade:Hide(); d.core:Hide() end
+			if t and t.ftpOn ~= false then t.ftpOn = false; t:Hide() end
+		end
+	end
+	-- the newest point: a soft glow round it
+	if last then
+		if not glow then
+			glow = layer:CreateTexture(nil, "BACKGROUND")
+			glow:SetTexture(TEX .. "MarkerGlow")
+			glow:SetBlendMode("ADD")
+			glow:SetVertexColor(1, 0.8, 0.3, 0.8)
+		end
+		glow:SetSize(size * 5, size * 5)
+		glow:ClearAllPoints()
+		glow:SetPoint("CENTER", layer, "TOPLEFT", lx, ly)
+		glow:Show()
+	elseif glow then
+		glow:Hide()
+	end
+end
 local drawPath
 local lastScale
 function drawPath()
@@ -258,93 +310,71 @@ function drawPath()
 	if not (map and map.ScrollContainer and map.ScrollContainer.Child) then return end
 	local canvas = map.ScrollContainer.Child
 	if not layer then
-		layer = CreateFrame("Frame", nil, canvas)
+		-- 3.2.2 (MapSafe.lua, ForeverCore's rules): made with no parent; no script on the map's show or close: the
+		-- layer's OnUpdate (only while the map shows) puts the path down when the map opens or changes
+		layer = api.mapFrameUnder and api.mapFrameUnder("Frame", canvas) or CreateFrame("Frame", nil, canvas)
 		layer:SetAllPoints(canvas)
-		-- the zoom changes the canvas scale over a few frames: draw again when it does
-		layer:SetScript("OnUpdate", function()
+		-- the zoom changes the canvas scale over a few frames: each of those frames only the sizes and the left out
+		-- beads change (layout); the canvas moves the beads. Nothing is put down again.
+		local function tick(what)
+			if what ~= "frame" then drawPath() return end
 			local v = canvasScale(map.ScrollContainer)
-			if v ~= lastScale then lastScale = v; drawPath() end
-		end)
+			if v ~= lastScale then lastScale = v; layout() end
+		end
+		if api.mapWatch then api.mapWatch(layer, map, tick) else layer:SetScript("OnUpdate", function() tick("frame") end) end
 	end
 	local om = openMap()
 	local top = om and type(om.ArtTopLevel) == "function" and tonumber((select(2, pcall(om.ArtTopLevel)))) or 0
 	layer:SetFrameLevel(math.max((canvas:GetFrameLevel() or 1) + 5, top + 1))
-	local shown = 0
+	-- 3.2.2 (user: "Make the beads smooth too"): each point is put on the canvas once here (its place, its colour, its
+	-- thread's end); while you zoom only layout() runs: the sizes, which beads are left out and the threads' starts
+	placedN = 0
 	local id = map.GetMapID and map:GetMapID()
 	if db and db.pathMap ~= false and type(id) == "number" then
 		local w, h = canvas:GetWidth() or 0, canvas:GetHeight() or 0
-		local gapSize = math.max(w / 200, 3.5) -- the thread's "near" test: in map units, the same at every zoom
-		local size = beadSize(gapSize)
+		gapNow = math.max(w / 200, 3.5) -- the thread's "near" test: in map units, the same at every zoom
 		local path = api.journalPath()
 		local n = #path
-		local lx, ly
 		for i, p in ipairs(path) do
 			local px, py
 			if w > 0 then px, py = project(p[1], p[2], p[3], id, om) end
-			-- (user: "reduce clutter when so many pins or beads are near eachother"): a bead that would touch the one
-			-- drawn before it is left out (the newest always shows); zoom in and they come back
-			if px and lx and i < n and (px * w - lx) ^ 2 + (-py * h - ly) ^ 2 < (size * 1.6) ^ 2 then px = nil end
 			if px then
-				shown = shown + 1
+				placedN = placedN + 1
 				local f = n > 1 and (i - 1) / (n - 1) or 1 -- 0 the oldest, 1 the newest
-				local s = size * (0.65 + 0.45 * f)
 				local x, y = px * w, -py * h
-				local d = bead(shown)
-				d.shade:SetSize(s * 1.9, s * 1.9)
+				local q = placed[placedN] or {}
+				placed[placedN] = q
+				q.x, q.y, q.f = x, y, f
+				local d = bead(placedN)
 				d.shade:ClearAllPoints()
 				d.shade:SetPoint("CENTER", layer, "TOPLEFT", x, y)
-				d.shade:Show()
-				d.core:SetSize(s, s)
 				d.core:SetVertexColor(mix(GOLD_OLD[1], GOLD_NEW[1], f), mix(GOLD_OLD[2], GOLD_NEW[2], f),
 					mix(GOLD_OLD[3], GOLD_NEW[3], f), 0.45 + 0.5 * f)
 				d.core:ClearAllPoints()
 				d.core:SetPoint("CENTER", layer, "TOPLEFT", x, y)
-				d.core:Show()
-				-- the thread back to the point before, when it is near
-				local t = thread(shown)
+				local t = thread(placedN)
 				if t then
-					if lx and math.abs(x - lx) + math.abs(y - ly) < gapSize * 8 then
-						t:SetThickness(math.max(s * 0.3, 1))
-						t:SetVertexColor(1, 0.82, 0.3, 0.2 + 0.35 * f)
-						t:SetStartPoint("TOPLEFT", layer, lx, ly)
-						t:SetEndPoint("TOPLEFT", layer, x, y)
-						t:Show()
-					else
-						t:Hide()
-					end
+					t:SetVertexColor(1, 0.82, 0.3, 0.2 + 0.35 * f)
+					t:SetEndPoint("TOPLEFT", layer, x, y)
+					t.ftpFrom = false
 				end
-				lx, ly = x, y
 			end
-		end
-		-- the newest point: a soft glow round it
-		if shown > 0 then
-			if not glow then
-				glow = layer:CreateTexture(nil, "BACKGROUND")
-				glow:SetTexture(TEX .. "MarkerGlow")
-				glow:SetBlendMode("ADD")
-				glow:SetVertexColor(1, 0.8, 0.3, 0.8)
-			end
-			glow:SetSize(size * 5, size * 5)
-			glow:ClearAllPoints()
-			glow:SetPoint("CENTER", layer, "TOPLEFT", lx, ly)
-			glow:Show()
 		end
 	end
-	for i = shown + 1, #dots do dots[i]:Hide() end
-	for i = shown + 1, #threads do if threads[i] then threads[i]:Hide() end end
-	if glow and shown == 0 then glow:Hide() end
-	-- the first point has no thread back
-	if threads[1] then threads[1]:Hide() end
+	for i = placedN + 1, #dots do dots[i]:Hide() end
+	for i = placedN + 1, #threads do if threads[i] then threads[i].ftpOn = false; threads[i]:Hide() end end
+	layout()
 end
 api.journalPathParts = function() return dots, threads, glow end -- (tests)
 api.journalDrawPath = drawPath
+api.journalLayout = layout -- (tests: the zoom)
 local mapHooked = false
 local function hookMap()
 	local map = _G.WorldMapFrame
 	if mapHooked or not map then return end
 	mapHooked = true
-	if map.HookScript then pcall(map.HookScript, map, "OnShow", drawPath) end
-	if type(map.OnMapChanged) == "function" then pcall(hooksecurefunc, map, "OnMapChanged", drawPath) end
+	-- (3.2.2, MapSafe.lua) no OnShow or OnMapChanged hook: the layer is made now, while the map is closed
+	drawPath()
 	-- OpenMap switched between its stitched map and Blizzard's own: drawn again
 	local om = rawget(_G, "OpenMapAPI")
 	if type(om) == "table" and type(om.RegisterCallback) == "function" then
@@ -364,14 +394,14 @@ end
 -- Events, ticker
 ---------------------------------------------------------------------------------------------------------------------
 local events = CreateFrame("Frame")
-events:SetScript("OnEvent", function(_, event, a)
+events:SetScript("OnEvent", ftpTimed("Tracker/Journal", function(_, event, a)
 	if event == "UNIT_DIED" then
 		if type(a) == "string" and not isSecret(a) then countKill(a) end
 	elseif event == "PLAYER_TARGET_CHANGED" then look("target")
 	elseif event == "UPDATE_MOUSEOVER_UNIT" then look("mouseover")
 	elseif event == "PLAYER_LEVEL_UP" then lastMap = nil; if WorldMapFrame and WorldMapFrame:IsShown() then drawPath() end
 	end
-end)
+end))
 
 ns.onLogin[#ns.onLogin + 1] = function()
 	db = ns.db

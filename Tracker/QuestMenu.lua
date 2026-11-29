@@ -115,8 +115,9 @@ function api.showCopyURL(url, heading)
 end
 
 -- the menu line -------------------------------------------------------------------------------------------------------
-local function addWowhead(_, rootDescription)
-	local id = menuQuest()
+-- id: the quest, when our own menu (QuestClicks.lua) adds the line; else the quest the mouse went down on
+local function addWowhead(_, rootDescription, id)
+	id = questNumber(id) or menuQuest()
 	local url = api.wowheadQuestURL(id)
 	if not url or not rootDescription or not rootDescription.CreateButton then return end
 	rootDescription:CreateButton(GREEN .. "Wowhead URL|r", function()

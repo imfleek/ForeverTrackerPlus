@@ -4,6 +4,7 @@
 ## Version: 3.2.2
 ## Category: Quests
 ## X-Curse-Project-ID: 1801986
+## X-License: GPL-3.0-or-later
 ## IconTexture: Interface\AddOns\ForeverTrackerPlus\Textures\MapPin
 ## SavedVariables: ForeverTrackerPlusDB, ForeverTrackerPlusGuideDB
 ## AllowLoadGameType: camelot
@@ -47,6 +48,7 @@ Tracker/Own/Recipes.lua
 Tracker/Own/Legacy.lua
 Tracker/Own/Battleground.lua
 Tracker/Own/Frame.lua
+Tracker/Menu.lua
 Tracker/Animations.lua
 Tracker/LevelBanner.lua
 Tracker/Profiles.lua
@@ -65,6 +67,9 @@ Tracker/GroupFinder.lua
 Tracker/NpcPanel.lua
 Tracker/ObjectModels.lua
 Tracker/InstanceCap.lua
+Tracker/RareSpots.lua
+Tracker/RecipeBands.lua
+Tracker/LegacySpots.lua
 Tracker/Rares.lua
 Tracker/QuestClicks.lua
 Tracker/Stats.lua
@@ -74,6 +79,8 @@ Tracker/Questing.lua
 Tracker/AutoQuest.lua
 Tracker/WorldMarker.lua
 Tracker/Guides.lua
+Tracker/MapSafe.lua
+Tracker/MinimapPins.lua
 Tracker/Journal.lua
 Tracker/Reminders.lua
 Tracker/Rewards.lua
@@ -85,6 +92,7 @@ Tracker/MapSearch.lua
 Tracker/DungeonRuns.lua
 Tracker/QuestLogTags.lua
 Tracker/CorpseRun.lua
+Tracker/Diagnostics.lua
 Tracker/BugReport.lua
 Tracker/DeadEnd.lua
 Tracker/LayerSwapButton.lua

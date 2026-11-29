@@ -34,6 +34,7 @@
 -- CONSTRAINT: every Forever call is checked before use (RequestTimePlayed, UnitOnTaxi, GetUnitSpeed, UnitIsAFK,
 -- IsMounted, IsFalling, IsInInstance, C_UnitAuras.GetBuffDataByIndex, LOADING_SCREEN_ENABLED/DISABLED: Forever
 -- declares them, wow-api forever.json); a value that is secret counts as unknown.
+local ftpTimed = (type((select(2, ...))) == "table" and (select(2, ...)).timedFn) or function(_, f) return f end -- (Bootstrap.lua: slow handlers written down)
 local ADDON, root = ...; local ns = root.tracker
 if ns.disabled then return end
 local api = ns.api
@@ -1041,7 +1042,7 @@ end
 local events = CreateFrame("Frame")
 local EVENTS = { "TIME_PLAYED_MSG", "QUEST_ACCEPTED", "QUEST_TURNED_IN", "PLAYER_XP_UPDATE", "PLAYER_LEVEL_UP",
 	"PLAYER_DEAD", "PLAYER_MONEY", "LOOT_OPENED", "LOOT_CLOSED", "LOADING_SCREEN_ENABLED", "LOADING_SCREEN_DISABLED", "TRADE_CLOSED" }
-events:SetScript("OnEvent", function(_, event, a, b, c)
+events:SetScript("OnEvent", ftpTimed("Tracker/Stats", function(_, event, a, b, c)
 	if event == "TIME_PLAYED_MSG" then onPlayed(a, b)
 	elseif event == "QUEST_ACCEPTED" then onAccepted(a, b)
 	elseif event == "QUEST_TURNED_IN" then onTurnedIn(a, b, c)
@@ -1073,7 +1074,7 @@ events:SetScript("OnEvent", function(_, event, a, b, c)
 		local r = on() and ensure()
 		if r then r.lastSession = api.statsSessionSummary() end
 	end
-end)
+end))
 
 -- 3.2 session summary: this session so far (/qt session), kept at logout and shown at the next login
 function api.statsSessionSummary()

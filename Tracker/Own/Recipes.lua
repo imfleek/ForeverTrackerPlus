@@ -10,6 +10,7 @@
 --             Right: a menu with both. Hover a reagent: its item tooltip.
 --
 -- RULE (tests/own_tracker_rules_test.lua): nothing here touches Blizzard's tracker; reads only.
+local ftpTimed = (type((select(2, ...))) == "table" and (select(2, ...)).timedFn) or function(_, f) return f end -- (Bootstrap.lua: slow handlers written down)
 local ADDON, root = ...; local ns = root.tracker
 if not ns or ns.disabled then return end
 local api = ns.api
@@ -49,7 +50,83 @@ local function basicType()
 	return Enum and Enum.CraftingReagentType and Enum.CraftingReagentType.Basic or 1
 end
 
--- { { id, recraft, name, icon, reagents = { { itemID, name, have, need } } } }
+---------------------------------------------------------------------------------------------------------------------
+-- 3.2.2 (user picked idea 6): the recipe's colour for your skill (orange, yellow, green, grey; red: too high), as the
+-- profession window shows it, and the chance of a skill point. The bands are SkillUpForever's (when it is loaded, its
+-- live API; else our copy, Tracker/RecipeBands.lua, GPL-3.0-or-later, cjber). The chance is SkillUpForever's Model.Chance
+-- way: certain below yellow, then (grey - skill) / (grey - yellow), none from grey.
+-- (speed) a recipe's bands are found once (string.find) and kept; your skills are read once and kept until
+-- SKILL_LINES_CHANGED. Nothing runs with no tracked recipe.
+local COLORS = { red = { 1, 0.1, 0.1 }, orange = { 1, 0.5, 0.25 }, yellow = { 1, 1, 0 }, green = { 0.25, 0.75, 0.25 },
+	grey = { 0.5, 0.5, 0.5 } }
+local bandCache = {}
+local function bandsOf(id)
+	local b = bandCache[id]
+	if b ~= nil then return b or nil end
+	b = false
+	local data = ns.recipeBands
+	if type(id) == "number" and type(data) == "string" then
+		local sl, o, y, g, gr = data:match(";" .. id .. ":(%d+),(%d+),(%d+),(%d+),(%d+);")
+		if sl then b = { line = tonumber(sl), tonumber(o), tonumber(y), tonumber(g), tonumber(gr) } end
+	end
+	local su = rawget(_G, "SkillUpForever")
+	local fn = type(su) == "table" and type(su.API) == "table" and su.API.RecipeSkill
+	if b and type(fn) == "function" then
+		local ok, live = pcall(fn, id)
+		if ok and type(live) == "table" and type(live.grey) == "number" and type(live.yellow) == "number" then
+			b = { line = b.line, live.orange or b[1], live.yellow, live.green or b[3], live.grey }
+		end
+	end
+	bandCache[id] = b
+	return b or nil
+end
+local skills -- [skillLine] = your skill with its bonus
+local function skillFor(line)
+	if not skills then
+		skills = {}
+		local names = ns.recipeSkillLines or {}
+		if GetProfessions and GetProfessionInfo then
+			local list = { pcall(GetProfessions) }
+			for i = 2, #list + 1 do
+				local index = list[i]
+				if type(index) == "number" then
+					local ok, name, _, rank, _, _, _, _, modifier = pcall(GetProfessionInfo, index)
+					if ok and names[name] and type(rank) == "number" then
+						skills[names[name]] = rank + (type(modifier) == "number" and modifier or 0)
+					end
+				end
+			end
+		end
+	end
+	return skills[line]
+end
+api.recipeSkillsChanged = function() skills = nil end
+local function colorOf(b, skill)
+	if skill < b[1] then return "red" end
+	if skill < b[2] then return "orange" end
+	if skill < b[3] then return "yellow" end
+	if skill < b[4] then return "green" end
+	return "grey"
+end
+-- { band, color = { r, g, b }, chance (0..1), skill } or nil
+function api.recipeDifficulty(id)
+	local b = bandsOf(id)
+	if not b then return nil end
+	local skill = skillFor(b.line)
+	if not skill then return nil end
+	local band = colorOf(b, skill)
+	local chance = 0
+	if band == "orange" then chance = 1
+	elseif (band == "yellow" or band == "green") and b[4] > b[2] then chance = math.min(1, (b[4] - skill) / (b[4] - b[2])) end
+	return { band = band, color = COLORS[band], chance = chance, skill = skill, bands = b }
+end
+ns.onLogin[#ns.onLogin + 1] = function()
+	local f = CreateFrame("Frame")
+	pcall(f.RegisterEvent, f, "SKILL_LINES_CHANGED")
+	f:SetScript("OnEvent", ftpTimed("Tracker/Own/Recipes", function() skills = nil end))
+end
+
+-- { { id, recraft, name, icon, difficulty, reagents = { { itemID, name, have, need } } } }
 function api.ownRecipes()
 	local out = {}
 	local ui = C_TradeSkillUI
@@ -59,7 +136,8 @@ function api.ownRecipes()
 		for _, id in ipairs(ok and type(ids) == "table" and ids or {}) do
 			local okS, s = pcall(ui.GetRecipeSchematic, id, recraft)
 			if okS and type(s) == "table" then
-				local r = { id = id, recraft = recraft, name = s.name or ("Recipe " .. id), icon = s.icon, reagents = {} }
+				local r = { id = id, recraft = recraft, name = s.name or ("Recipe " .. id), icon = s.icon, reagents = {},
+					difficulty = api.recipeDifficulty(id) }
 				for _, slot in ipairs(s.reagentSlotSchematics or {}) do
 					if slot.reagentType == basicType() and type(slot.reagents) == "table" and slot.reagents[1] then
 						local have, first = 0, nil
@@ -98,8 +176,8 @@ local function onClick(self, button)
 		if IsShiftKeyDown and IsShiftKeyDown() then untrack(self) else open(self) end
 		return
 	end
-	if button == "RightButton" and MenuUtil and MenuUtil.CreateContextMenu then
-		MenuUtil.CreateContextMenu(self, function(_, root)
+	if button == "RightButton" and api.contextMenu then
+		api.contextMenu(self, function(_, root) -- our own menu (Menu.lua)
 			root:CreateTitle(self.title or "")
 			root:CreateButton(PROFESSIONS_OPEN_RECIPE or "Open recipe", function() open(self) end)
 			root:CreateButton(PROFESSIONS_UNTRACK_RECIPE or "Stop tracking", function() untrack(self) end)
@@ -113,6 +191,13 @@ local function onEnter(self)
 		GameTooltip:SetItemByID(self.itemID)
 	else
 		GameTooltip:SetText(self.title or "", 1, 1, 1, 1, true)
+		local d = self.difficulty
+		if d then
+			local c = d.color
+			GameTooltip:AddLine(("Your skill %d: %s (%d / %d / %d / %d)"):format(d.skill, d.band, d.bands[1], d.bands[2], d.bands[3],
+				d.bands[4]), c[1], c[2], c[3])
+			GameTooltip:AddLine(("Skill point chance: %d%%"):format(math.floor(d.chance * 100 + 0.5)), c[1], c[2], c[3])
+		end
 		GameTooltip:AddLine("Click: open the recipe. Shift-click: stop tracking. Right-click: its menu.", 0.6, 0.6, 0.6, true)
 	end
 	GameTooltip:Show()
@@ -134,7 +219,7 @@ function api.ownRecipeClicker(parent, fs, recipe, itemID)
 		b:SetScript("OnLeave", onLeave)
 		clickers[used] = b
 	end
-	b.recipeID, b.recraft, b.title, b.itemID = recipe.id, recipe.recraft, recipe.name, itemID
+	b.recipeID, b.recraft, b.title, b.itemID, b.difficulty = recipe.id, recipe.recraft, recipe.name, itemID, recipe.difficulty
 	b:ClearAllPoints()
 	b:SetPoint("TOPLEFT", fs, "TOPLEFT")
 	b:SetPoint("BOTTOMRIGHT", fs, "BOTTOMRIGHT")

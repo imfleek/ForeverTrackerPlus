@@ -5,6 +5,7 @@
 -- scrollbar, header strip, pinned Quests header, Professions box, step aside and battleground reload) was removed.
 -- Blizzard's tracker is never moved, sized or parented by us: Own/Frame.lua keeps it at opacity 0 with its mouse off.
 -- The setters below only save the value: our frame hooks each one (Own/Frame.lua SETTERS) and redraws.
+local ftpTimed = (type((select(2, ...))) == "table" and (select(2, ...)).timedFn) or function(_, f) return f end -- (Bootstrap.lua: slow handlers written down)
 local ADDON, root = ...; local ns = root.tracker
 ns.api, ns.onLogin = {}, {}
 -- 3.2 (user: "This addon should always show character surnames"): WoW Forever's characters have a surname.
@@ -203,7 +204,7 @@ do -- 3.2: re-apply the opacity when combat or the group changes
 	for _, e in ipairs({ "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "GROUP_ROSTER_UPDATE", "PLAYER_ENTERING_WORLD" }) do
 		pcall(watch.RegisterEvent, watch, e)
 	end
-	watch:SetScript("OnEvent", function(_, event)
+	watch:SetScript("OnEvent", ftpTimed("Tracker/Core", function(_, event)
 		local before = situationAlpha() -- what shows now, before combat or the group changes it
 		if event == "PLAYER_REGEN_DISABLED" then fighting = true
 		elseif event == "PLAYER_REGEN_ENABLED" then fighting = false end
@@ -212,7 +213,7 @@ do -- 3.2: re-apply the opacity when combat or the group changes
 			and (db.raidFade or "off") == "off" then return end
 		if (db.combatFade or "off") == "off" and (db.raidFade or "off") == "off" then return end
 		ns.api.fadeSituation(before)
-	end)
+	end))
 	-- 3.2.1 (user: "The tracker should smoothly fade in and out when enter combat. Not instantly."): the opacity goes
 	-- to its new value over half a second; each frame only the frame's alpha is set (api.fadeTick, Own/Frame.lua),
 	-- at the end everything once (setTrackerAlpha). Switch: Animations > "Combat fade" (animOff.combatfade).
@@ -447,7 +448,7 @@ end
 
 local frame = CreateFrame("Frame")
 frame:RegisterEvent("PLAYER_LOGIN")
-frame:SetScript("OnEvent", function(_, event)
+frame:SetScript("OnEvent", ftpTimed("Tracker/Core", function(_, event)
 	if event == "PLAYER_LOGIN" then
 		ForeverTrackerPlusDB = ForeverTrackerPlusDB or {}
 		db = ForeverTrackerPlusDB
@@ -475,4 +476,4 @@ frame:SetScript("OnEvent", function(_, event)
 		for _, fn in ipairs(ns.onLogin) do xpcall(fn, geterrorhandler()) end
 		-- the very first time the addon loads, the first-time setup opens (Setup.lua, on its own login hook)
 	end
-end)
+end))
