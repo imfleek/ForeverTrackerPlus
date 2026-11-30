@@ -593,9 +593,11 @@ local LIBRARIANS_60 = {
 	Alliance = { "Jennea Cannon", 1453, 0.386, 0.796, "Stormwind City" },
 	Horde = { "Oran Snakewrithe", 1458, 0.736, 0.326, "Undercity" },
 }
--- the reward quests at 10, 20 and 25 books
-local FRIEND_QUESTS = { { 78150, 10, "Friend of the Library" }, { 79536, 20, "Greater Friend of the Library" },
-	{ 82208, 25, "Greater Friend of the Library" } }
+-- the reward quests at 10, 20, 25 and 35 books (books, name, from this level)
+-- 3.2.4 (SecretChecklist 2.2.6: the Greater Friend quests are tiers at level 20, 35 and 50; user: "The greater friend
+-- of the library takes 35 books. I know because I did it."): the level 50 tier needs 35 books
+local FRIEND_QUESTS = { { 78150, 10, "Friend of the Library" }, { 79536, 20, "Greater Friend of the Library", 20 },
+	{ 82208, 25, "Greater Friend of the Library", 35 }, { 84394, 35, "Greater Friend of the Library", 50 } }
 
 local function bookNotInGame(quest)
 	for _, b in ipairs(BOOKS_NOT_IN_GAME) do if b[1] == quest then return true end end
@@ -644,7 +646,8 @@ local function turnInRow(lib, done, steps)
 	local nextStep
 	for _, step in ipairs(steps or {}) do
 		local got = questDone(step[1])
-		tip[#tip + 1] = { ("%s: %d books%s"):format(step[3], step[2], got and " (done)" or ""), got and GREEN[1] or 1,
+		tip[#tip + 1] = { ("%s: %d books%s%s"):format(step[3], step[2], step[4] and (", level %d+"):format(step[4]) or "",
+			got and " (done)" or ""), got and GREEN[1] or 1,
 			got and GREEN[2] or 1, got and GREEN[3] or 1 }
 		if not got and not nextStep then nextStep = step end
 	end
@@ -806,8 +809,8 @@ local SECRETS = {
 			{ "Narassin's Tome", item = 282404, tip = "Tower of Althalaxx: kill Narassin for the Azsharan Key, open the strongbox.",
 				spots = { { 1439, 0.564, 0.265, "Tower of Althalaxx" } } },
 			{ "Show the hilt, Eluvi'ana and the tome to Mordent Evenshade", quest = 98642,
-				tip = "Have Narassin's Tome in your bags when you speak with him.", spots = { { 2652, 0.3505, 0.4649, "Mordent Evenshade" } } },
-			{ "Star of Elune", item = 282548, unordered = true, tip = "Shen'dralar Vault, Feralas. Wear the ring to see it. Five players: four press the Ancient Switches at the same time, the fifth opens the vault.",
+				tip = "Have Narassin's Tome in your bags when you speak with him. Some players also needed the Befouled Water Globe in their bags.", spots = { { 2652, 0.3505, 0.4649, "Mordent Evenshade" } } },
+			{ "Star of Elune", item = 282548, unordered = true, tip = "Shen'dralar Vault, Feralas. Wear the ring to see it. Four players: each stands on an Ancient Switch and you press them at the same time. Then the vault opens. Level 50+ is best.",
 				spots = { { 1444, 0.585, 0.716, "Shen'dralar Vault" }, { 1444, 0.585, 0.710, "Switch 1 (2nd floor)" },
 					{ 1444, 0.573, 0.717, "Switch 2" }, { 1444, 0.597, 0.720, "Switch 3" }, { 1444, 0.611, 0.736, "Switch 4" } } },
 			{ "Abyssal Mote", item = 282547, unordered = true, tip = "An Abyssal Chest under the water in Azshara. Needs the chain that ends with Azsharite.",
@@ -816,10 +819,10 @@ local SECRETS = {
 				spots = { { 1452, 0.536, 0.432, "Lake Kel'theril" } } },
 			{ "Cleansed Water Globe", item = 282699, tip = "Shrine of Coalescence, Hyjal: bring the three items, use the globe from your bags. Then take it back to Mordent.",
 				spots = { { 2482, 0.727, 0.372, "Shrine of Coalescence" }, { 2652, 0.3505, 0.4649, "Mordent Evenshade" } } },
-			{ "Royal Seal of Eldre'Thalas in your bags", tip = "From your class book quest in Dire Maul. Without it, Prince Tortheldrin does not go on." },
-			{ "Speak to Prince Tortheldrin in Dire Maul", tip = "Carry the seal. He sends you to Lorekeeper Lydros." },
+			{ "Royal Seal of Eldre'Thalas in your bags", optional = true, tip = "From your class book quest in Dire Maul. Not needed to go on: it only gives a clue." },
+			{ "Speak to Prince Tortheldrin in Dire Maul", optional = true, tip = "Wear the seal. Not needed to go on: he only gives a clue and sends you to Lorekeeper Lydros." },
 			{ "Speak to Lorekeeper Lydros", tip = "He points you to the Libram of Binding." },
-			{ "Arcanum of Binding", item = 282707, tip = "Made from the Libram of Binding (Dire Maul): a Pristine Black Diamond, 2 Large Brilliant Shards and an Arcane Crystal." },
+			{ "Arcanum of Binding", item = 282707, tip = "First do Elven Legends (level 54+) to open the librams. The Dire Maul North library needs the Crescent Key from Pusillin (Dire Maul East). Bring the Libram of Binding, a Pristine Black Diamond, 2 Large Brilliant Shards and an Arcane Crystal to Lorekeeper Lydros." },
 			{ "Scrawled Note from Tortheldrin", item = 283387 },
 			{ "The hilt and Altairus", unsolved = true, tip = "Zephras Isle: put the Ancient Hilt down in front of Altairus. After his breath attack he flies away. Click the hilt with Eluvi'ana in your bags: a 10 second channel raises the blade. Nothing more is known yet." },
 		} },
@@ -841,13 +844,13 @@ local SECRETS = {
 				spots = { { 1453, 0.6720, 0.8253, "Stormwind note" } } },
 		} },
 	-- 3.2.1 (SecretChecklist 2.2.4's new entry, our own words): the Horde partner of the Chicken Egg
-	{ id = "slime", name = "Excitable Slime", kind = "Quest", quest = 97583, icon = 275682, faction = "Horde",
+	{ id = "slime", name = "Excitable Slime", kind = "Quest", quest = 97583, pet = 275682, icon = 275682, faction = "Horde",
 		about = "The WRIGGLE. quest in the Undercity. Horde only. Its reward is a slime pet.",
 		steps = {
 			{ "Buy Nutritious Slime Sludge", item = 278265, tip = "From Boyle in the Undercity.",
 				spots = { { 1458, 0.555, 0.641, "Boyle" } } },
 			{ "/dance at an Excitable Slime in the canal", accepted = 97583, tip = "Do it again until chat says it wriggles. Stand on the edge, not in the sludge." },
-			{ "WRIGGLE.", quest = 97583, item = 275682, tip = "Click the slime to take the quest, then turn it in for the pet." },
+			{ "WRIGGLE.", quest = 97583, pet = 275682, item = 275682, tip = "Click the slime to take the quest, then turn it in for the pet." },
 		} },
 	-- 3.2.1 (user picked it from HandyNotes: Rares, Treasures & Secrets Forever 1.7.4; facts only, our own words)
 	{ id = "bloodymap", name = "Bloody Map", kind = "Quest", quest = 95682, item = 271745, icon = 271745, faction = "Horde",
@@ -864,14 +867,14 @@ local SECRETS = {
 				spots = { { 1437, 0.514, 0.592, "Deathstalker Agent" } } },
 		} },
 	-- 3.2 (user): the Chicken Egg is the last entry
-	{ id = "egg", name = "Chicken Egg", kind = "Quest", quest = 3861, icon = 11110, faction = "Alliance",
+	{ id = "egg", name = "Chicken Egg", kind = "Quest", quest = 3861, pet = 11110, icon = 11110, faction = "Alliance",
 		about = "The CLUCK! quest. Alliance only.",
 		steps = {
-			{ "/chicken at a farm chicken until it offers CLUCK!", accepted = 3861, tip = "Keep doing /chicken at it. Hillsbrad farms work well.",
-				spots = { { 1424, 0.504, 0.546, "Hillsbrad farms" } } },
+			{ "/chicken at a farm chicken until it offers CLUCK!", accepted = 3861, tip = "Keep doing /chicken at it. It can take many tries. The chickens next to Farmer Saldean in Westfall work well: he sells the feed.",
+				spots = { { 1436, 0.562, 0.318, "Saldean's Farm chickens" } } },
 			{ "Buy Special Chicken Feed", item = 11109, tip = "From Farmer Saldean in Westfall.",
 				spots = { { 1436, 0.560, 0.312, "Farmer Saldean" } } },
-			{ "CLUCK!", quest = 3861, item = 11110, tip = "Give the feed to the chicken." },
+			{ "CLUCK!", quest = 3861, pet = 11110, item = 11110, tip = "Go back to the same chicken, /chicken again, then give it the feed. Done when you own the pet." },
 		} },
 }
 -- the counter also has the secret with a page of its own
@@ -900,6 +903,32 @@ local function hasToy(id)
 	end
 	return itemCount(id) > 0
 end
+-- 3.2.4 (SecretChecklist 2.2.5, GPL-3.0-or-later, Calaglyn; its IsPetFromItemOwned, our own code): CLUCK! and
+-- WRIGGLE. can be done again, so the game does not keep them done. Owning the pet the quest gives counts as done.
+-- The pet's species comes from its item (C_PetJournal), else the item's spell in the companion list.
+local function petOwned(itemID)
+	if type(itemID) ~= "number" then return false end
+	local pj = rawget(_G, "C_PetJournal")
+	if type(pj) == "table" and pj.GetPetInfoByItemID and pj.GetNumCollectedInfo then
+		local ok, species = pcall(function() return select(13, pj.GetPetInfoByItemID(itemID)) end)
+		if ok and type(species) == "number" and species > 0 then
+			local ok2, owned = pcall(pj.GetNumCollectedInfo, species)
+			if ok2 and type(owned) == "number" then return owned > 0 end
+		end
+	end
+	local num, info = rawget(_G, "GetNumCompanions"), rawget(_G, "GetCompanionInfo")
+	if type(num) == "function" and type(info) == "function" then
+		local getSpell = (C_Item and C_Item.GetItemSpell) or rawget(_G, "GetItemSpell")
+		local ok, spell = pcall(function() return getSpell and select(2, getSpell(itemID)) end)
+		if not (ok and spell) then return false end
+		for i = 1, num("CRITTER") or 0 do
+			local _, _, critterSpell = info("CRITTER", i)
+			if critterSpell == spell then return true end
+		end
+	end
+	return false
+end
+api.guidePetOwned = petOwned -- (tests)
 local function playerFaction()
 	local f = UnitFactionGroup and UnitFactionGroup("player")
 	return type(f) == "string" and f or nil
@@ -927,7 +956,7 @@ local function secretState(e)
 		if s.accepted and (questInLog(s.accepted) or questDone(s.accepted)) then
 			states[i] = "done"
 		elseif quests then
-			states[i] = anyDone(quests) and "done" or itemsHeld(s) and "bag" or "open"
+			states[i] = (anyDone(quests) or (s.pet and petOwned(s.pet))) and "done" or itemsHeld(s) and "bag" or "open"
 		elseif stepItems(s) then
 			states[i] = itemsHeld(s) and "done" or "open"
 		else
@@ -943,7 +972,7 @@ local function secretState(e)
 	end
 	local found
 	if e.toy then found = hasToy(e.toy)
-	elseif e.quest then found = questDone(e.quest) or (e.item and itemCount(e.item) > 0) or false
+	elseif e.quest then found = questDone(e.quest) or (e.pet and petOwned(e.pet)) or (e.item and itemCount(e.item) > 0) or false
 	elseif e.item then found = itemCount(e.item) > 0
 	else found = false end
 	-- a later done step: the ones before it are done (not optional ones, not unordered ones)

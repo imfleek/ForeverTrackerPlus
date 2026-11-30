@@ -33,8 +33,8 @@ end
 
 local function run(withAnims)
 	local frames = {}
-	local nav, yards, clamped, quest, complete, fighting, wpType = nil, 500, false, 5, false, false, false
-	local game = { Icon = fake(), DistanceText = fake(), Time = fake() }
+	local nav, yards, clamped, quest, complete, fighting, wpType, where = nil, 500, false, 5, false, false, false, "none"
+	local game = { Icon = fake(), DistanceText = fake(), Time = fake(), Arrow = fake() }
 	local env = setmetatable({
 		CreateFrame = function(_, name) local f = fake(withAnims); frames[#frames + 1] = f; if name then frames[name] = f end; return f end,
 		UIParent = fake(), SuperTrackedFrame = game,
@@ -46,6 +46,7 @@ local function run(withAnims)
 		C_Map = { GetMapInfo = function() return { mapType = wpType or 3 } end }, Enum = { UIMapType = { Continent = 2, Zone = 3, Dungeon = 4 } },
 		GetNumQuestLeaderBoards = function() return 1 end,
 		GetQuestLogLeaderBoard = function() return "Wolf Pelt: 2/6", "item", false end,
+		IsInInstance = function() return where ~= "none", where end,
 		InCombatLockdown = function() return fighting end, geterrorhandler = function() return function(e) error(e, 0) end end,
 		C_Timer = { NewTicker = function() return {} end, After = noop },
 	}, { __index = _G })
@@ -61,7 +62,7 @@ local function run(withAnims)
 	tick()
 	return { m = m, tick = tick, game = game, ns = ns,
 		set = function(k, v) if k == "yards" then yards = v elseif k == "clamped" then clamped = v
-			elseif k == "quest" then quest = v elseif k == "complete" then complete = v elseif k == "combat" then fighting = v elseif k == "wpType" then wpType = v end end }
+			elseif k == "quest" then quest = v elseif k == "complete" then complete = v elseif k == "combat" then fighting = v elseif k == "wpType" then wpType = v elseif k == "where" then where = v end end }
 end
 
 for _, withAnims in ipairs({ true, false }) do
@@ -101,6 +102,14 @@ for _, withAnims in ipairs({ true, false }) do
 	check("the game's next spot is on a dungeon map, you outside: hidden" .. tag, m.alpha == 0)
 	t.set("wpType", false); t.tick()
 	check("the game's next spot on a zone map: shown" .. tag, m.alpha == 1)
+	-- 3.2.4 (user: "Waypoints shouldn't show in battlegrounds")
+	t.set("where", "pvp"); t.tick()
+	check("in a battleground: ours hidden, the game's icon and arrow too" .. tag, m.alpha == 0 and t.game.Icon.alpha == 0
+		and t.game.Arrow.alpha == 0)
+	t.set("where", "arena"); t.tick()
+	check("in an arena: hidden" .. tag, m.alpha == 0 and t.game.Arrow.alpha == 0)
+	t.set("where", "none"); t.tick()
+	check("out again: shown, the game's arrow back" .. tag, m.alpha == 1 and t.game.Arrow.alpha == 1)
 	t.set("complete", true); t.tick()
 	check("turn in: a ? in the diamond" .. tag, m.mark.shown and not m.gem.shown and m.goal.text == "Turn in")
 	check("the ? is our own centred icon (MarkerQuestion), centred on the diamond" .. tag, (m.mark.tex or ""):find("MarkerQuestion", 1, true) ~= nil)

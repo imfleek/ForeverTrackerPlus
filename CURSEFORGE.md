@@ -2,12 +2,15 @@
 
 **A scrollable, smarter quest tracker for WoW Forever, with your RestedXP guide built right in.**
 
-## ✨ New in 3.2.3
+## ✨ New in 3.2.4
 
-- 📖 **Database tab on the quest log** – search every unit, object, item and quest right in the world map's quest log; click a match to show it on the map
-- ✨ **Tab glow** – a gold light runs down the Database and Quests tabs when you pick them
-- 🧹 **The search bar on the map is gone** – it could hide under a dungeon map; the tab replaces it
+- ✈️ **New flight timer bar** – the route, the time left in large numbers and a gold bar that fills as you fly, with the time flown and when you land
+- 🖱️ **Move the flight bar** – drag it where you want it; it comes back after a reload in the air
+- 💀 **New corpse run window** – the arrow in a round dial, large yards and a gold bar while you wait to come back
+- ⚔️ **Quiet in battlegrounds** – no corpse window and no waypoints in battlegrounds and arenas
+- 🔑 **Secrets fixes** – Chicken Egg and Excitable Slime count as found when you own the pet; Dawn Waker and CLUCK! tips fixed; the level 50 library quest needs 35 books
 
+**Also new in 3.2.3:** a Database tab on the quest log, and a gold glow on the Database and Quests tabs.<br>
 **Also new in 3.2.2:** waypoints to rares and their spawn spots, minimap pins, recipe colours, Legacy step places, fewer stutters and a new licence (GPL-3.0).<br>
 **Also new in 3.2.1:** a database window, map pins, smooth combat fade and dungeon quest warnings.<br>
 **Also new in 3.2:** our own tracker, a big quest item button, animations, a corpse run helper, a dungeon run summary and a LayerSwap button.<br>

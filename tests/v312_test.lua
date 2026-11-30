@@ -96,8 +96,10 @@ check("unlearnt professions box does nothing alone", names(api.guideLegacyRows()
 
 -- library books (3.2: a fixed list, the Library Books addon's findings; Questie only adds the book's item)
 local BOOKS, BOOKS_60, GONE, FRIENDS = api.guideBookLists()
-check("books: 30 library books, 8 level 60 books, 2 not in the game, 3 reward quests",
-	#BOOKS == 30 and #BOOKS_60 == 8 and #GONE == 2 and #FRIENDS == 3)
+check("books: 30 library books, 8 level 60 books, 2 not in the game, 4 reward quests",
+	#BOOKS == 30 and #BOOKS_60 == 8 and #GONE == 2 and #FRIENDS == 4)
+-- 3.2.4 (user: "The greater friend of the library takes 35 books"): the level 50 tier
+check("books: the level 50 Greater Friend quest needs 35 books", FRIENDS[4][1] == 84394 and FRIENDS[4][2] == 35 and FRIENDS[4][4] == 50)
 local seen, dup = {}, false
 for _, list in ipairs({ BOOKS, BOOKS_60, GONE }) do
 	for _, b in ipairs(list) do
@@ -185,6 +187,20 @@ bed = bedRows()
 check("bedroll: opened by hand, every step done", #bed == 8 and bed[7][3] == "done" and bed[8][3] ~= "done")
 ns.db.secretsClosed = nil
 done[79008], done[79192], done[79976] = nil, nil, nil
+
+-- 3.2.4 (SecretChecklist 2.2.5): CLUCK! can be done again, so owning the Chicken Egg pet counts as found
+local function eggRow()
+	for _, r in ipairs(api.guideSecretRows()) do if r[2] == "Chicken Egg" then return r end end
+end
+check("egg: no pet, not found", eggRow() and eggRow()[3] ~= "found")
+local owned = false
+env.C_PetJournal = { GetPetInfoByItemID = function(item) if item == 11110 then return nil, nil, nil, nil, nil, nil, nil,
+	nil, nil, nil, nil, nil, 4242 end end, GetNumCollectedInfo = function(sp) return (sp == 4242 and owned) and 1 or 0, 3 end }
+check("egg: the pet's species from its item, not owned", api.guidePetOwned(11110) == false)
+owned = true
+check("egg: you own the pet -> found", api.guidePetOwned(11110) == true and eggRow()[3] == "found")
+env.C_PetJournal = nil
+ns.db.secretsClosed = nil
 
 -- the pages
 local checks, notes, byPage, current = {}, {}, {}, nil

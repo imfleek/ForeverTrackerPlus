@@ -819,39 +819,165 @@ local function routeTime(index, from, to)
 	if t then return t, true end
 	return estimate(index)
 end
+-- 3.2.4 (user: "Show me a concept of a beautified flighttimer bar", then "Build this, with no soft shadow"): the
+-- settings window's look (api.themeKit): a dark brown window with a bronze edge; a round dial with a gold ring and the
+-- flight master icon; the route (start > end) and the time left in large white numbers; a gold bar that fills as you
+-- fly, with a light dot where you are; under it the time flown and when you land ("known time" or "estimate").
+-- With no time known, the bar stays empty and the big number counts the time flown.
+local FLIGHT_FALLBACK = { window = { 0.086, 0.071, 0.055 }, edge = { 0.29, 0.243, 0.184 },
+	headText = { 0.949, 0.902, 0.784 }, panel = { 0.059, 0.047, 0.039 }, subLabel = { 0.6, 0.573, 0.522 },
+	on = { 0.788, 0.635, 0.29 }, track = { 0.082, 0.067, 0.051 }, trackEdge = { 0.302, 0.255, 0.2 } }
+local FLIGHT_TEX = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\"
+local FLIGHT_ICON = "Interface\\Minimap\\Tracking\\FlightMaster"
+local FLIGHT_DIAL, FLIGHT_LEFT, FLIGHT_W, FLIGHT_H = 44, 64, 360, 66
+-- "Orgrimmar, Durotar" -> "Orgrimmar" (the map's own names have the zone after a comma)
+local function shortNode(name) return type(name) == "string" and (name:match("^([^,]+)") or name) or "?" end
+api.flightShortNode = shortNode -- (tests)
+local function flightDisc(f, layer, sub, size, c)
+	local t = f:CreateTexture(nil, layer, nil, sub)
+	if not pcall(t.SetTexture, t, FLIGHT_TEX .. "CircleHD", "CLAMP", "CLAMP", "TRILINEAR") then t:SetTexture(FLIGHT_TEX .. "CircleHD") end
+	t:SetSize(size, size)
+	t:SetVertexColor(c[1], c[2], c[3], 1)
+	t:SetPoint("CENTER")
+	return t
+end
+-- the texts for a flight: route, big time, left line, right line, how full (0..1, or nil: no time known)
+local function flightTexts(f, gone, clockNow)
+	local clock = api.statsClock or function(s) return tostring(math.floor(s)) end
+	local route = ("%s |cffc9a24a>|r %s"):format(shortNode(f.from), shortNode(f.to))
+	if not f.total then
+		return route, clock(gone), "flown", "no time known yet", nil
+	end
+	local left = math.max(f.total - gone, 0)
+	local lands = ""
+	if type(date) == "function" and type(clockNow) == "number" then lands = "lands at " .. date("%H:%M", clockNow + left) .. "  \194\183  " end
+	return route, clock(left), clock(gone) .. " flown", lands .. (f.close and "known time" or "estimate"),
+		math.min(1, math.max(0, gone / math.max(f.total, 1)))
+end
+api.flightBarTexts = flightTexts -- (tests)
 local function buildFlightBar()
 	if flightBar then return flightBar end
 	local kit = api.themeKit
-	flightBar = CreateFrame("Frame", nil, UIParent)
-	flightBar:SetSize(260, 26)
-	flightBar:SetPoint("TOP", UIParent, "TOP", 0, -80)
-	local bg = flightBar:CreateTexture(nil, "BACKGROUND")
-	bg:SetAllPoints()
-	if kit then kit.gradient(bg, kit.C.titleTop, kit.C.titleBottom); kit.border(flightBar, { 0.55, 0.43, 0.18 }, 1, "BORDER")
-	else bg:SetColorTexture(0, 0, 0, 0.6) end
-	flightBar.text = flightBar:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	flightBar.text:SetPoint("CENTER")
-	flightBar:SetScript("OnUpdate", function(self, elapsed)
+	local C = kit and kit.C or FLIGHT_FALLBACK
+	local f = CreateFrame("Frame", nil, UIParent)
+	flightBar = f
+	f:SetSize(FLIGHT_W, FLIGHT_H)
+	-- 3.2.4 (user: "Make it so you can move the flight bar like the corpse helper"): drag it with the left mouse
+	-- button; the spot is kept in db.flightBarPos (point, x, y from the screen's top), so it stays after a reload
+	local pos = db and type(db.flightBarPos) == "table" and db.flightBarPos
+	if pos and type(pos[2]) == "number" and type(pos[3]) == "number" then
+		f:SetPoint("TOP", UIParent, "BOTTOMLEFT", pos[2], pos[3])
+	else
+		f:SetPoint("TOP", UIParent, "TOP", 0, -80)
+	end
+	f:SetFrameStrata("MEDIUM")
+	f:EnableMouse(true)
+	f:SetMovable(true)
+	if f.SetClampedToScreen then f:SetClampedToScreen(true) end
+	f:RegisterForDrag("LeftButton")
+	f:SetScript("OnDragStart", f.StartMoving)
+	f:SetScript("OnDragStop", function(self)
+		self:StopMovingOrSizing()
+		-- keep the top middle of the bar, so it grows to both sides as before
+		local left, top, w = self:GetLeft(), self:GetTop(), self:GetWidth()
+		if db and type(left) == "number" and type(top) == "number" and type(w) == "number" then
+			db.flightBarPos = { "TOP", left + w / 2, top }
+			self:ClearAllPoints()
+			self:SetPoint("TOP", UIParent, "BOTTOMLEFT", left + w / 2, top)
+		end
+	end)
+	local body = f:CreateTexture(nil, "BACKGROUND")
+	body:SetAllPoints()
+	body:SetColorTexture(C.window[1], C.window[2], C.window[3], 0.94)
+	if kit and kit.border then kit.border(f, C.edge, 1, "BORDER") end
+	-- the dial: a gold ring, a bronze ring, the dark face, the flight master icon
+	f.dial = CreateFrame("Frame", nil, f)
+	f.dial:SetSize(FLIGHT_DIAL, FLIGHT_DIAL)
+	f.dial:SetPoint("LEFT", f, "LEFT", 10, 0)
+	flightDisc(f.dial, "BORDER", 0, FLIGHT_DIAL, C.on)
+	flightDisc(f.dial, "BORDER", 1, FLIGHT_DIAL - 3, C.edge)
+	flightDisc(f.dial, "ARTWORK", 0, FLIGHT_DIAL - 5, C.panel)
+	f.icon = f.dial:CreateTexture(nil, "OVERLAY")
+	f.icon:SetTexture(FLIGHT_ICON)
+	f.icon:SetSize(FLIGHT_DIAL - 18, FLIGHT_DIAL - 18)
+	f.icon:SetPoint("CENTER")
+	-- the route at the top left, the big time at the top right
+	f.time = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
+	f.time:SetPoint("TOPRIGHT", f, "TOPRIGHT", -12, -9)
+	f.time:SetJustifyH("RIGHT")
+	f.route = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	f.route:SetPoint("BOTTOMLEFT", f, "TOPLEFT", FLIGHT_LEFT, -24)
+	f.route:SetPoint("RIGHT", f.time, "LEFT", -8, 0)
+	f.route:SetJustifyH("LEFT")
+	f.route:SetTextColor(C.headText[1], C.headText[2], C.headText[3])
+	if f.route.SetWordWrap then f.route:SetWordWrap(false) end
+	-- the bar: a dark track with an edge, the gold fill, the dot
+	f.bar = CreateFrame("Frame", nil, f)
+	f.bar:SetHeight(6)
+	f.bar:SetPoint("TOPLEFT", f, "TOPLEFT", FLIGHT_LEFT, -32)
+	f.bar:SetPoint("RIGHT", f, "RIGHT", -12, 0)
+	local track = f.bar:CreateTexture(nil, "BACKGROUND")
+	track:SetAllPoints()
+	track:SetColorTexture(C.track[1], C.track[2], C.track[3], 1)
+	if kit and kit.border then kit.border(f.bar, C.trackEdge, 1, "BORDER") end
+	f.fill = f.bar:CreateTexture(nil, "ARTWORK")
+	f.fill:SetPoint("TOPLEFT")
+	f.fill:SetPoint("BOTTOMLEFT")
+	f.fill:SetWidth(1)
+	f.fill:SetColorTexture(C.on[1], C.on[2], C.on[3], 1)
+	f.dotRing = f.bar:CreateTexture(nil, "OVERLAY", nil, 0)
+	if not pcall(f.dotRing.SetTexture, f.dotRing, FLIGHT_TEX .. "CircleHD", "CLAMP", "CLAMP", "TRILINEAR") then f.dotRing:SetTexture(FLIGHT_TEX .. "CircleHD") end
+	f.dotRing:SetSize(11, 11)
+	f.dotRing:SetVertexColor(C.on[1], C.on[2], C.on[3], 1)
+	f.dot = f.bar:CreateTexture(nil, "OVERLAY", nil, 1)
+	if not pcall(f.dot.SetTexture, f.dot, FLIGHT_TEX .. "CircleHD", "CLAMP", "CLAMP", "TRILINEAR") then f.dot:SetTexture(FLIGHT_TEX .. "CircleHD") end
+	f.dot:SetSize(8, 8)
+	f.dot:SetVertexColor(1, 0.945, 0.784, 1)
+	f.dot:SetPoint("CENTER", f.dotRing, "CENTER")
+	-- the small grey line under the bar
+	f.leftText = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+	f.leftText:SetPoint("TOPLEFT", f.bar, "BOTTOMLEFT", 0, -6)
+	f.leftText:SetTextColor(C.subLabel[1], C.subLabel[2], C.subLabel[3])
+	f.rightText = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+	f.rightText:SetPoint("TOPRIGHT", f.bar, "BOTTOMRIGHT", 0, -6)
+	f.rightText:SetTextColor(C.subLabel[1], C.subLabel[2], C.subLabel[3])
+	f.text = f.route -- (older code and tests read flightBar.text)
+	f:SetScript("OnUpdate", function(self, elapsed)
 		self.wait = (self.wait or 0) + elapsed
-		if self.wait < 0.5 then return end
+		if self.wait < 0.25 then return end
 		self.wait = 0
 		if not flight or not flight.started then self:Hide() return end
 		local gone = GetTime() - flight.started
 		-- 3.2: landed (PLAYER_CONTROL_GAINED can come while UnitOnTaxi is still true): close
 		if gone > 3 and UnitOnTaxi and not UnitOnTaxi("player") then api.flightLanded() return end
-		local clock = api.statsClock or function(s) return tostring(math.floor(s)) end
-		local total = flight.total
-		if total then
-			self.text:SetText((flight.close and "Flight to %s: %s left" or "Flight to %s: about %s left"):format(flight.to,
-				clock(math.max(total - gone, 0))))
+		-- 3.2.4: the seconds flown, kept for a reload (only time in game counts)
+		local kept = db and db.flightNow
+		if type(kept) == "table" then kept.flown = gone end
+		local route, big, leftLine, rightLine, part = flightTexts(flight, gone, type(time) == "function" and time() or nil)
+		if self.route:GetText() ~= route then self.route:SetText(route) end
+		self.time:SetText(big)
+		self.leftText:SetText(leftLine)
+		self.rightText:SetText(rightLine)
+		local w = self.bar:GetWidth() or 0
+		if part then
+			self.fill:SetWidth(math.max(1, w * part))
+			self.fill:Show()
+			self.dotRing:ClearAllPoints()
+			self.dotRing:SetPoint("CENTER", self.bar, "LEFT", w * part, 0)
+			self.dotRing:Show(); self.dot:Show()
 		else
-			self.text:SetText(("Flight to %s: %s"):format(flight.to, clock(gone)))
+			self.fill:Hide(); self.dotRing:Hide(); self.dot:Hide()
 		end
-		self:SetWidth(math.max(260, (self.text:GetStringWidth() or 200) + 30))
+		-- as wide as the route and the time need (at least FLIGHT_W)
+		local function sw(fs) local v = fs.GetStringWidth and fs:GetStringWidth(); return type(v) == "number" and v or 0 end
+		local want = math.max(FLIGHT_W, math.ceil(FLIGHT_LEFT + sw(self.route) + 8 + sw(self.time) + 14),
+			math.ceil(FLIGHT_LEFT + sw(self.leftText) + 16 + sw(self.rightText) + 14))
+		if math.abs((self:GetWidth() or 0) - want) > 1 then self:SetWidth(want) end
 	end)
-	flightBar:Hide()
-	return flightBar
+	f:Hide()
+	return f
 end
+api.flightBarFrame = function() return flightBar end -- (tests)
 local function onTakeNode(index)
 	if not opt("flightTimes") then return end
 	local to, from = nodeName(index), currentNode()
@@ -910,13 +1036,51 @@ local function startDruidFlight()
 end
 -- the flight is over: learn its time (only a sane one: 10 s to 30 min, and within 0.6 to 1.6 times the path data
 -- estimate when there is one), close the bar
+-- 3.2.4 (user: "Is it possible to have the flight bar show after reloading?"): the flight in the air is kept in
+-- db.flightNow (who flies, the seconds flown, the route and times). After a reload or a login on the taxi, the bar
+-- comes back with the time already flown. Landed, or not on the taxi after the reload: cleared.
+-- (user: "It shouldn't record time while logged out or reloading as time flown"): the seconds flown are saved on
+-- each bar tick (flown), not the start time, so the time on the loading screen or logged out is not counted. Such a
+-- flight is not learned (its real time is not known): resumed.
+local KEEP = { "from", "to", "total", "close", "guess", "stops", "rxp", "early", "resumed" }
+local function whoFlies()
+	local g = UnitGUID and UnitGUID("player")
+	if type(g) == "string" and not isSecret(g) then return g end
+	local n = UnitName and UnitName("player")
+	return type(n) == "string" and n or "?"
+end
+local function saveFlight()
+	if not (db and flight and flight.started and type(time) == "function") then return end
+	local keep = { who = whoFlies(), flown = GetTime() - flight.started, at = time() }
+	for _, k in ipairs(KEEP) do keep[k] = flight[k] end
+	db.flightNow = keep
+end
+api.flightSave = saveFlight -- (tests)
+local function restoreFlight()
+	local s = db and db.flightNow
+	if type(s) ~= "table" then return end
+	db.flightNow = nil
+	if flight or s.who ~= whoFlies() or type(s.flown) ~= "number" then return end
+	if not (UnitOnTaxi and UnitOnTaxi("player")) then return end
+	local gone = s.flown
+	-- a bad or very old record (saved more than a day ago, or 30 minutes flown): not this flight
+	if gone < 0 or gone > 1800 then return end
+	if type(s.at) == "number" and type(time) == "function" and time() - s.at > 86400 then return end
+	flight = { chosen = GetTime() - gone, started = GetTime() - gone }
+	for _, k in ipairs(KEEP) do flight[k] = s[k] end
+	flight.resumed = true
+	db.flightNow = s
+	if opt("flightTimes") then buildFlightBar():Show() end
+end
+api.flightRestore = restoreFlight -- (tests)
 function api.flightLanded()
 	local f = flight
 	flight = nil
+	if db then db.flightNow = nil end
 	if flightBar then flightBar:Hide() end
 	if not (f and f.started and db) then return end
 	local took = (f.landed or GetTime()) - f.started
-	local sane = took > 10 and took < 1800 and not f.early
+	local sane = took > 10 and took < 1800 and not f.early and not f.resumed
 	if sane and f.guess then sane = took > f.guess * 0.6 and took < f.guess * 1.6 end
 	api.logFlight(f, took, sane)
 	if not sane then return end
@@ -968,6 +1132,7 @@ local function onFlightEvent(event)
 		C_Timer.After(0.5, function()
 			if flight and not flight.started and UnitOnTaxi and UnitOnTaxi("player") and GetTime() - flight.chosen < 15 then
 				flight.started = GetTime()
+				saveFlight()
 				if opt("flightTimes") then buildFlightBar():Show() end
 			end
 		end)
@@ -1086,6 +1251,8 @@ ns.onLogin[#ns.onLogin + 1] = function()
 	end)
 	onEvents({ "MIRROR_TIMER_START", "MIRROR_TIMER_PAUSE", "MIRROR_TIMER_STOP" }, onMirror)
 	onEvents({ "PLAYER_CONTROL_LOST", "PLAYER_CONTROL_GAINED", "GOSSIP_SHOW" }, onFlightEvent)
+	-- 3.2.4: back on the taxi after a reload: the flight bar again (1 s later: the taxi state is ready)
+	if C_Timer and C_Timer.After then C_Timer.After(1, function() pcall(restoreFlight) end) end
 	if hooksecurefunc then
 		if StaticPopup_Show then hooksecurefunc("StaticPopup_Show", function(which) pcall(onPopup, which) end) end
 		if type(rawget(_G, "QuestInfo_ShowRewards")) == "function" then hooksecurefunc("QuestInfo_ShowRewards", scheduleReward) end

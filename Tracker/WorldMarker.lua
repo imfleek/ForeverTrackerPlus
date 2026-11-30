@@ -200,6 +200,25 @@ local function gameParts(hide)
 	end
 	gameHidden = hide
 end
+-- 3.2.4 (user: "Waypoints shouldn't show in battlegrounds"): in a battleground or an arena, the game's own waypoint
+-- (its icon, yards, time and the edge arrow) is see-through too, not only ours
+local pvpHidden = false
+local function gameAll(hide)
+	local f = SuperTrackedFrame
+	if type(f) ~= "table" then return end
+	if pvpHidden ~= hide then
+		pvpHidden = hide
+		local arrow = f.Arrow
+		if type(arrow) == "table" and arrow.SetAlpha then pcall(arrow.SetAlpha, arrow, hide and 0 or 1) end
+	end
+	gameParts(hide) -- (it sets only what differs)
+end
+local function inPvp()
+	if not IsInInstance then return false end
+	local _, kind = IsInInstance()
+	return kind == "pvp" or kind == "arena"
+end
+api.worldMarkerInPvp = inPvp -- (tests)
 
 -- the super-tracked quest's next objective, or "Turn in"
 local function goalOf(questID)
@@ -296,6 +315,8 @@ local function update(self, elapsed)
 		marker.hasTarget = title and true or false
 		marker.quest = quest
 		marker.elsewhere = onlyInDungeon(quest)
+		marker.pvp = inPvp()
+		if not marker.pvp and pvpHidden then gameAll(false) end
 		if title then
 			setText(marker.title, "title", title)
 			setText(marker.goal, "goal", goal or "")
@@ -306,6 +327,11 @@ local function update(self, elapsed)
 				if marker.pop then call(marker.pop, "Stop"); call(marker.pop, "Play") end
 			end
 		end
+	end
+	if marker.pvp then
+		if marker:GetAlpha() ~= 0 then marker:SetAlpha(0) end
+		gameAll(true)
+		return
 	end
 	-- at the screen edge the game's arrow points the way; ours would only sit on the edge
 	if not marker.hasTarget or marker.elsewhere == true or try(C_Navigation.WasClampedToScreen) then hideMarker() return end

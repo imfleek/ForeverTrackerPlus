@@ -16,7 +16,15 @@ local ICON = "Interface\\Icons\\"
 -- a version's notes: { "h", icon, heading } a heading, { "b", text } a bullet, { "p", text } a line of text
 local NOTES = {
 	["3.2.4"] = {
-		{ "p", "A small update with fixes." },
+		{ "p", "A small update: a new flight timer bar and corpse run window." },
+		{ "h", ICON .. "INV_Misc_PocketWatch_01", "Flight timer bar" },
+		{ "b", "A new look: the route, the time left in large numbers, and a gold bar that fills as you fly. Under it: the time flown and when you land." },
+		{ "b", "Drag it where you want it. It comes back after a reload in the air." },
+		{ "h", ICON .. "Spell_Holy_Resurrection", "Corpse run window" },
+		{ "b", "A new look: the arrow in a round dial, large yards, and a gold bar while you wait to come back." },
+		{ "b", "No corpse window and no waypoints in battlegrounds and arenas." },
+		{ "h", ICON .. "INV_Misc_Key_03", "Secrets" },
+		{ "b", "Chicken Egg and Excitable Slime count as found when you own the pet. Dawn Waker and CLUCK! tips fixed. The level 50 library quest needs 35 books." },
 	},
 	["3.2.3"] = {
 		{ "p", "A small update: a Database tab on the world map's quest log." },

@@ -7,6 +7,16 @@ All notable changes to ForeverTrackerPlus (called RXP ForeverTracker before 3.1.
 ### Added
 
 ### Changed
+- **A nicer corpse run window.** It now has the settings window's look: a dark brown window with a bronze edge, a title strip with a skull, and the arrow in a round dial with a gold ring. The yards are large, with the time next to them. The status line is orange while you wait, and green when you are close enough. A gold bar runs down while you wait to come back.
+- **Chicken Egg and Excitable Slime count as found when you own the pet.** CLUCK! and WRIGGLE. can be done again, so the game does not keep them done.
+- **Dawn Waker:** the Star of Elune vault needs 4 players, not 5. Bring the Befouled Water Globe to Mordent Evenshade too. The Royal Seal and Prince Tortheldrin steps are optional: they only give a clue. The Arcanum of Binding tip says to do Elven Legends first and where to get the library key.
+- **CLUCK!:** the pin is now at the chickens next to Farmer Saldean in Westfall, who sells the feed.
+- **Library books:** the level 50 Greater Friend of the Library quest needs 35 books. The reward list shows the level of each quest.
+- **A nicer flight timer bar.** It has the same look as the settings window. A round gold dial holds the flight master icon. The top line shows where you fly from and to, and the time left in large numbers. A gold bar fills as you fly, with a light dot where you are. Under it you see the time flown and when you land ("known time" or "estimate"). No soft shadow.
+- **You can move the flight timer bar.** Drag it with the left mouse button, as the corpse run window. It stays where you put it, also after a reload.
+- **The flight timer bar comes back after a reload.** If you reload or log in while you fly, the bar shows again with the time already flown. Time on the loading screen or while logged out does not count as time flown.
+- **No corpse run window in battlegrounds and arenas.** They have their own spirit healers and timers.
+- **No waypoints in battlegrounds and arenas.** The world marker hides there, and so do the game's own waypoint icon, yards and edge arrow. They come back when you leave.
 
 ### Fixed
 

@@ -175,4 +175,48 @@ ns.db.flightHistoryOff = true
 api.logFlight({ from = "C", to = "D" }, 10, true)
 check("flight log off: nothing saved", ns.db.flightHistory[1].from == "A")
 
+-- 3.2.4: the new flight bar's texts (route, time left, flown, lands at, how full)
+check("short node name: the zone after the comma goes", api.flightShortNode("Orgrimmar, Durotar") == "Orgrimmar")
+local saveDate = date
+date = function(_, t) return ("T%d"):format(t) end
+local r, big, l1, r1, part = api.flightBarTexts({ from = "Orgrimmar, Durotar", to = "Crossroads, The Barrens", total = 100, close = true }, 25, 1000)
+check("bar texts: route, flown, lands at, known time, a quarter full", r:find("Orgrimmar", 1, true) and r:find("Crossroads", 1, true)
+	and l1:find("flown", 1, true) and r1:find("lands at T1075", 1, true) and r1:find("known time", 1, true) and math.abs(part - 0.25) < 0.001)
+local _, _, _, r2 = api.flightBarTexts({ from = "A", to = "B", total = 100 }, 10, 1000)
+check("bar texts: estimate when not known", r2:find("estimate", 1, true) ~= nil)
+local _, _, _, _, p3 = api.flightBarTexts({ from = "A", to = "B" }, 10, 1000)
+check("bar texts: no time known, no fill", p3 == nil)
+local _, _, _, _, p4 = api.flightBarTexts({ from = "A", to = "B", total = 10 }, 30, 1000)
+check("bar texts: late, full and no more", p4 == 1)
+date = saveDate
+local hsrc = io.open(dir .. "/Tracker/Helpers.lua"):read("a")
+local fb = hsrc:match("local function buildFlightBar%(%)(.-)\nend\n") or hsrc:match("local function buildFlightBar%(%)(.-)\r\nend\r\n") or ""
+check("flight bar: no soft shadow", fb ~= "" and not fb:lower():find("shadow", 1, true))
+-- 3.2.4: the bar comes back after a reload on the taxi
+ns.db.flightNow = { who = env.UnitGUID and env.UnitGUID("player") or (env.UnitName and env.UnitName("player")) or "?",
+	flown = 30, from = "Here", to = "Far", total = 100, close = true }
+local savedWho = ns.db.flightNow.who
+taxi = true
+env.time = os.time
+api.flightRestore()
+local back = api.flightNow()
+check("reload on the taxi: the flight comes back, 30 s flown", back and back.to == "Far" and math.abs((env.GetTime() - back.started) - 30) < 2
+	and back.total == 100 and back.resumed and ns.db.flightNow ~= nil)
+-- time on the loading screen or logged out is not flown: 30 s stays 30 s however long ago it was saved
+check("reload: only time in game counts", math.abs((env.GetTime() - back.started) - 30) < 0.01)
+taxi = false; api.flightLanded()
+check("landed: the kept flight is cleared", api.flightNow() == nil and ns.db.flightNow == nil)
+ns.db.flightNow = { who = savedWho, flown = 30, from = "Here", to = "Far", total = 100 }
+api.flightRestore()
+check("reload on the ground: no flight, cleared", api.flightNow() == nil and ns.db.flightNow == nil)
+ns.db.flightNow = { who = "someone else", flown = 30, from = "Here", to = "Far", total = 100 }
+taxi = true; api.flightRestore()
+check("another character's flight: not shown", api.flightNow() == nil)
+ns.db.flightNow = { who = savedWho, flown = 30, at = os.time() - 90000, from = "Here", to = "Far", total = 100 }
+api.flightRestore()
+check("a flight saved over a day ago: not shown", api.flightNow() == nil)
+taxi = false
+check("flight bar: you can drag it, and its spot is kept", fb:find('RegisterForDrag("LeftButton")', 1, true)
+	and fb:find("f:SetMovable(true)", 1, true) and fb:find("db.flightBarPos = {", 1, true) and fb:find("db.flightBarPos", 1, true))
+
 print(pass and "ALL OK" or "SOME FAILED")
