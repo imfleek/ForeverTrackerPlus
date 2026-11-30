@@ -15,6 +15,9 @@ ns.onLogin[#ns.onLogin + 1] = function() db = ns.db end
 local ICON = "Interface\\Icons\\"
 -- a version's notes: { "h", icon, heading } a heading, { "b", text } a bullet, { "p", text } a line of text
 local NOTES = {
+	["3.2.5"] = {
+		{ "p", "A small update with fixes." },
+	},
 	["3.2.4"] = {
 		{ "p", "A small update: a new flight timer bar and corpse run window." },
 		{ "h", ICON .. "INV_Misc_PocketWatch_01", "Flight timer bar" },
