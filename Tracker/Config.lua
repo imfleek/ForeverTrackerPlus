@@ -2100,10 +2100,11 @@ local function declareItems(db)
 	check("Tell me when a newer version is out", function() return not db.versionNoticeOff end,
 		function(v) db.versionNoticeOff = not v or nil end)
 	help("one chat line, once a session, when someone in your group or guild has a newer ForeverTrackerPlus. Off: your version is not sent either")
-	-- 3.2.1 (user: a database search bar on the world map; Tracker/MapSearch.lua)
-	check("Database search on the world map", function() return db.mapSearch ~= false end,
-		function(v) db.mapSearch = v and true or false; if api.applyMapSearch then api.applyMapSearch() end end)
-	help("a search bar left of the map's full screen button; Enter opens the database (/db) with your text. Needs Questie")
+	-- 3.2.3 (user: the map search bar was hidden on a dungeon map, then "Get rid of the database searchbar now that we
+	-- have tab"; Tracker/MapTab.lua)
+	check("Database tab on the quest log", function() return db.mapTab ~= false end,
+		function(v) db.mapTab = v and true or false; if api.applyMapTab then api.applyMapTab() end end)
+	help("a Database tab right of the world map's quest log: search and click a match to show it on the map. Needs Questie")
 	-- 3.2.2 (user picked idea 9): Tracker/MinimapPins.lua
 	check("Pins on the minimap", function() return db.minimapPins ~= false end,
 		function(v) db.minimapPins = v and true or false; if api.refreshMinimapPins then api.refreshMinimapPins() end end)

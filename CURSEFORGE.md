@@ -2,21 +2,14 @@
 
 **A scrollable, smarter quest tracker for WoW Forever, with your RestedXP guide built right in.**
 
-## ✨ New in 3.2.2
+## ✨ New in 3.2.3
 
-- ⭐ **Waypoint to rares** – a silver arrow and marker to a rare on your map, plus 412 known rare spawn spots
-- 🧭 **Pins on the minimap** – your tracked database things and the rare you follow
-- 🎨 **Recipe colours** – tracked recipes in orange, yellow, green or grey for your skill
-- 🏆 **Legacy steps with a place** – steps in your zone first; click one for a waypoint
-- ⚔️ **The world marker shows in combat** (a switch can still hide it)
-- 🔎 **Nicer map search list**, smoother map pins and path beads when you zoom
-- 📋 **Own right-click menus** on the tracker, so they always open
-- 🚀 **Fewer stutters** – no more quest re-ordering spikes, less redrawing in cities and while you move
-- 🐞 **Better bug reports** – `/ftp bug`, `/ftp perf` with the slowest parts, `/ftp capture on`
-- 🛠️ **Fixes** – the quest item button only shows where it is useful, the world marker no longer sits under the ground outside a dungeon, and the "?" on the marker is centred
-- 📄 **New licence: GPL-3.0 or later**
+- 📖 **Database tab on the quest log** – search every unit, object, item and quest right in the world map's quest log; click a match to show it on the map
+- ✨ **Tab glow** – a gold light runs down the Database and Quests tabs when you pick them
+- 🧹 **The search bar on the map is gone** – it could hide under a dungeon map; the tab replaces it
 
-**Also new in 3.2.1:** a database window and map search bar, map pins, smooth combat fade and dungeon quest warnings.<br>
+**Also new in 3.2.2:** waypoints to rares and their spawn spots, minimap pins, recipe colours, Legacy step places, fewer stutters and a new licence (GPL-3.0).<br>
+**Also new in 3.2.1:** a database window, map pins, smooth combat fade and dungeon quest warnings.<br>
 **Also new in 3.2:** our own tracker, a big quest item button, animations, a corpse run helper, a dungeon run summary and a LayerSwap button.<br>
 **Also new in 3.1.2:** Secrets, a gold tracker, a Legacy Challenges filter and more run analysis.<br>
 **Also new in 3.1:** quest item bar, big progress messages, a world marker over your quest, and a Guides section.<br>
@@ -54,7 +47,7 @@
 - 🗣️ **Talking to NPCs** (off by default) – accept quests, turn in finished ones and skip one-option chats; hold Shift to pause
 - 🫧 **Breath warning** – know when to come up for air
 - 🦅 **Flight times** – for every route, from the game's own flight path data
-- 🔎 **Database** – units, objects, items and quests on the world map, with a search bar on the map (needs Questie)
+- 🔎 **Database** – units, objects, items and quests on the world map, with a Database tab on the quest log (needs Questie)
 
 ## 📚 Guides
 

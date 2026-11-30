@@ -16,7 +16,10 @@ local ICON = "Interface\\Icons\\"
 -- a version's notes: { "h", icon, heading } a heading, { "b", text } a bullet, { "p", text } a line of text
 local NOTES = {
 	["3.2.3"] = {
-		{ "p", "A small update with fixes." },
+		{ "p", "A small update: a Database tab on the world map's quest log." },
+		{ "h", ICON .. "INV_Misc_Book_11", "Database tab" },
+		{ "b", "A Database tab right of the quest log. Click it to search every unit, object, item and quest; click a match to show it on the map. It replaces the search bar on the map, which could hide under a dungeon map." },
+		{ "b", "A gold light runs down the Database and Quests tabs when you pick them (GENERAL > Animations)." },
 	},
 	["3.2.2"] = {
 		{ "p", "A small update with fixes." },

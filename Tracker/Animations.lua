@@ -58,6 +58,7 @@ api.animKinds = {
 	{ key = "ticker", label = "Yards count down smoothly", sub = "the yards number counts, it does not jump" },
 	{ key = "arrive", label = "World marker arrival", sub = "a gold burst when you reach the marker" },
 	{ key = "corpse", label = "Corpse close glow", sub = "the corpse arrow glows when you are close enough to come back" },
+	{ key = "maptab", label = "Quest log tab glow", sub = "a gold light runs down the Database or Quests tab on the quest log when you pick it" },
 	{ key = "layerswap", label = "LayerSwap ready glow", sub = "the LayerSwap icon glows when a swap you waited for can be asked" },
 	{ area = "RestedXP" },
 	{ key = "steps", label = "Steps slide up", sub = "the step list slides up when a step is done" },
@@ -1672,6 +1673,30 @@ function api.animCountFrom(fs, from, to, fmt)
 	start("countfrom:" .. tostring(fs), { dur = 0.9,
 		apply = function(e, p) fs:SetText(fmt(math.floor(from + (to - from) * easeOut(p) + 0.5))) end,
 		finish = function() fs:SetText(fmt(to)) end })
+end
+
+-- 13. (3.2.2, user: "add that animation too") the Database tab on the quest log (MapTab.lua): a gold light runs down
+-- it once when its panel opens
+function api.animMapTab(tab)
+	if not (tab and tab.CreateTexture and on("maptab")) then return end
+	local t = type(tab.ftpTabGlint) == "table" and tab.ftpTabGlint or nil
+	if not t then
+		t = tab:CreateTexture(nil, "OVERLAY", nil, 7)
+		t:SetTexture(GLOW)
+		t:SetBlendMode("ADD")
+		t:SetVertexColor(GOLD[1], GOLD[2], GOLD[3], 1)
+		tab.ftpTabGlint = t
+	end
+	local w, h = tab:GetWidth() or 40, tab:GetHeight() or 50
+	start("maptab:" .. tostring(tab), { dur = 0.8,
+		apply = function(e, p)
+			t:ClearAllPoints()
+			t:SetPoint("CENTER", tab, "TOP", 0, -h * easeOut(p))
+			t:SetSize(w * 1.6, w)
+			t:SetAlpha(math.sin(math.pi * p))
+			t:Show()
+		end,
+		finish = function() t:Hide() end })
 end
 
 -- 12. the "Loot you want" line: a gold light runs along it once

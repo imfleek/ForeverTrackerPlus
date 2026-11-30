@@ -88,7 +88,7 @@ Tracker/DungeonPlus.lua
 Tracker/DungeonLoot.lua
 Tracker/DungeonWarnings.lua
 Tracker/Database.lua
-Tracker/MapSearch.lua
+Tracker/MapTab.lua
 Tracker/DungeonRuns.lua
 Tracker/QuestLogTags.lua
 Tracker/CorpseRun.lua

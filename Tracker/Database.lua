@@ -965,7 +965,7 @@ local function rowText(key, id)
 	end
 	return "|cffffffff" .. name .. "|r"
 end
-api.dbRowText = rowText -- (MapSearch.lua's results)
+api.dbRowText = rowText -- (MapTab.lua's results)
 api.dbKindQ = function(key) return KIND[key] and KIND[key].q end
 
 local function build()

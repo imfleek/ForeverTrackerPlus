@@ -77,7 +77,7 @@ local toc = io.open(dir .. "/ForeverTrackerPlus.toc"):read("a")
 check("in the toc before Journal.lua", toc:find("Tracker/MapSafe.lua\r?\nTracker/MinimapPins.lua\r?\nTracker/Journal.lua") ~= nil)
 local src = io.open(dir .. "/Tracker/MapSafe.lua"):read("a")
 check("credits ForeverCore (GPL-3.0-or-later)", src:find("cjber", 1, true) and src:find("GPL-3.0-or-later", 1, true))
-for _, file in ipairs({ "Database.lua", "Journal.lua", "MapSearch.lua" }) do
+for _, file in ipairs({ "Database.lua", "Journal.lua", "MapTab.lua" }) do
 	local s = io.open(dir .. "/Tracker/" .. file):read("a")
 	check(file .. ": no OnShow hook on the map", not s:find('map, "OnShow"', 1, true) and not s:find('map:HookScript("OnShow"', 1, true))
 end

@@ -5,8 +5,10 @@ All notable changes to ForeverTrackerPlus (called RXP ForeverTracker before 3.1.
 ## 3.2.3
 
 ### Added
+- **Database tab on the quest log.** A tab with a book icon on the right of the world map's quest log, in the look of the game's own side tabs. Click it: a search box and the matches of every kind show in the quest log's place. Click a match to show it on the map; the last row opens the database window. It replaces the search bar on the map, which could hide under a dungeon map's art. With ForeverCore loaded, the tab joins its column with the other Forever addons' tabs. A gold light runs down the tab when you open it, and down the Quests tab when you go back to it (switch: GENERAL > Animations > "Quest log tab glow"). Switch: Basics > Main > "Database tab on the quest log" (on by default). The way of ForeverCore's quest log tabs (GPL-3.0).
 
 ### Changed
+- **The database search bar on the world map is gone.** Use the Database tab on the quest log. Its switch ("Database search on the world map") is gone too.
 
 ### Fixed
 
