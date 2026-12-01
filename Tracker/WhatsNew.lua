@@ -16,7 +16,18 @@ local ICON = "Interface\\Icons\\"
 -- a version's notes: { "h", icon, heading } a heading, { "b", text } a bullet, { "p", text } a line of text
 local NOTES = {
 	["3.2.5"] = {
-		{ "p", "A small update with fixes." },
+		{ "p", "New in 3.2.5 and 3.2.4: a new flight timer bar, a new corpse run window and quest log tabs you can move." },
+		{ "h", ICON .. "INV_Misc_Book_11", "Quest log tabs" },
+		{ "b", "A Quests tab above the Database tab on the quest log, also when no other Forever addon is loaded. Click it to go back to your quests." },
+		{ "b", "Drag the Quests and Database tabs up or down. Right-click a tab to put them back." },
+		{ "h", ICON .. "INV_Misc_PocketWatch_01", "Flight timer bar (3.2.4)" },
+		{ "b", "A new look: the route, the time left in large numbers, and a gold bar that fills as you fly. Under it: the time flown and when you land." },
+		{ "b", "Drag it where you want it. It comes back after a reload in the air." },
+		{ "h", ICON .. "Spell_Holy_Resurrection", "Corpse run window (3.2.4)" },
+		{ "b", "A new look: the arrow in a round dial, large yards, and a gold bar while you wait to come back." },
+		{ "b", "No corpse window and no waypoints in battlegrounds and arenas." },
+		{ "h", ICON .. "INV_Misc_Key_03", "Secrets (3.2.4)" },
+		{ "b", "Chicken Egg and Excitable Slime count as found when you own the pet. Dawn Waker and CLUCK! tips fixed. The level 50 library quest needs 35 books." },
 	},
 	["3.2.4"] = {
 		{ "p", "A small update: a new flight timer bar and corpse run window." },

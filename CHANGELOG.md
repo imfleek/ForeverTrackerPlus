@@ -5,10 +5,10 @@ All notable changes to ForeverTrackerPlus (called RXP ForeverTracker before 3.1.
 ## 3.2.5
 
 ### Added
-
-### Changed
+- **Drag the quest log tabs, also without ForeverCore.** Drag the Quests or Database tab up or down the map's edge. They stay there. Right-click a tab to put them back.
 
 ### Fixed
+- **A Quests tab next to the Database tab, also without ForeverCore.** Without addons that bring ForeverCore (SkillUpForever, LegacyForever and others), the quest log had only our Database tab, and no tab back to your quests. Now our addon makes its own Quests tab there.
 
 ## 3.2.4
 

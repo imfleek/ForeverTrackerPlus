@@ -32,11 +32,13 @@ local function mock(kind)
 	end })
 end
 
-local function run(withCore)
+local cursorY, combat = 100, false
+local function run(withCore, stockHidden)
 	local qmf = mock()
 	qmf.QuestsTab, qmf.MapLegendTab = mock(), mock()
 	qmf.QuestsTab.displayMode, qmf.MapLegendTab.displayMode = "Quests", "MapLegend"
 	qmf.MapLegendTab.shown = false
+	if stockHidden then qmf.QuestsTab.shown = false end
 	qmf.displayMode = "Quests"
 	local quests, legend = mock(), mock()
 	quests.displayMode, legend.displayMode = "Quests", "MapLegend"
@@ -53,6 +55,7 @@ local function run(withCore)
 	local ns = { api = {}, onLogin = {}, db = {} }
 	local env = setmetatable({
 		QuestMapFrame = qmf, ForeverCore = core,
+		QuestMapFrameOverrides = stockHidden and { questTabHidden = true, GetQuestsTabAnchorOffset = function() return 0, -60 end } or nil,
 		CreateFrame = function(kind, name, parent, template)
 			local f = mock(kind)
 			if kind == "EditBox" then f.Instructions = mock() end
@@ -65,7 +68,9 @@ local function run(withCore)
 			local old = t[k]
 			rawset(t, k, function(...) local r = old(...); fn(...); return r end)
 		end,
-		InCombatLockdown = function() return false end,
+		InCombatLockdown = function() return combat end,
+		GetCursorPosition = function() return 0, cursorY end,
+		IsMouseButtonDown = function() return true end,
 		GameTooltip = mock(),
 		C_Timer = { After = function(_, fn) fn() end },
 	}, { __index = _G })
@@ -142,6 +147,55 @@ do
 	check("switched off: the tab hides", tab.shown == false)
 	t.ns.db.mapTab = nil; api.applyMapTab()
 	check("switched on: the tab is back", tab.shown == true)
+	check("the stock Quests tab shows: no Quests tab of ours", api.mapTabQuestsTab() == nil)
+end
+
+-- 3.2.5 (a player's screenshot): no ForeverCore and Forever hides the stock Quests tab: our own Quests tab
+do
+	local t = run(false, true)
+	local api, tab, panel, qt = t.api, t.api.mapTab(), t.api.mapTabPanel(), t.api.mapTabQuestsTab()
+	check("our Quests tab: made, at the client's offset, the quest atlases, checked", qt and qt.template == "LargeSideTabButtonTemplate"
+		and qt.points[1] and qt.points[1][2] == t.qmf and qt.activeAtlas == "questlog-tab-icon-quest" and qt.checked == true)
+	check("the Database tab sits under our Quests tab", tab.points[1] and tab.points[1][2] == qt)
+	api.mapTabSelect()
+	check("Database picked: our Quests tab unchecked, the panel shows", qt.checked == false and panel.shown == true)
+	qt.mouseUp(qt, "LeftButton", true)
+	check("a click on our Quests tab: back to the quest list", qt.checked == true and panel.shown == false and t.quests.shown == true)
+	qt.IsMouseOver = function() return true end
+	local before = t.glows()
+	qt.hooks.OnMouseUp(qt, "LeftButton")
+	check("our Quests tab glows when clicked", t.glows() == before + 1)
+	t.ns.db.mapTab = false; api.applyMapTab()
+	check("switched off: both tabs hide", tab.shown == false and qt.shown == false)
+	t.ns.db.mapTab = nil; api.applyMapTab()
+	-- 3.2.5 (user: "Make the tabs draggable without ForeverCore")
+	t.qmf.GetHeight = function() return 500 end
+	local checkedBefore = qt.checked
+	tab.hooks.OnMouseDown(tab, "LeftButton")
+	cursorY = 100; tab.scripts.OnDragStart(tab)
+	cursorY = 50; tab.scripts.OnUpdate(tab)
+	tab.scripts.OnDragStop(tab)
+	check("drag down 50: the tabs move 50 down, the place is kept", api.mapTabOffset() == -50 and t.ns.db.mapTabOffsetY == -50
+		and qt.points[1] and qt.points[1][2] == t.qmf)
+	tab.mouseUp(tab, "LeftButton", true)
+	check("letting go after a drag: no click", qt.checked == checkedBefore and panel.shown == false)
+	qt.hooks.OnMouseDown(qt, "LeftButton")
+	cursorY = 0; qt.scripts.OnDragStart(qt)
+	cursorY = 400; qt.scripts.OnUpdate(qt)
+	qt.scripts.OnDragStop(qt)
+	check("the Quests tab drags too, and the tabs stay inside the map (top: the map's top)", api.mapTabOffset() == 60)
+	qt.mouseUp(qt, "RightButton", true)
+	check("right-click: the tabs go back", api.mapTabOffset() == 0 and t.ns.db.mapTabOffsetY == nil)
+	combat = true
+	tab.hooks.OnMouseDown(tab, "LeftButton")
+	cursorY = 100; tab.scripts.OnDragStart(tab)
+	check("in combat: no drag", tab.scripts.OnUpdate == nil and api.mapTabOffset() == 0)
+	combat = false
+	t.ns.db.mapTabOffsetY = -30
+	local t2 = run(false, true)
+	t2.qmf.GetHeight = function() return 500 end
+	t2.ns.db.mapTabOffsetY = -30; t2.api.applyMapTab()
+	check("after a reload: the kept place", t2.api.mapTabOffset() == -30)
 end
 
 -- with ForeverCore: its shared column

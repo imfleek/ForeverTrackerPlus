@@ -23,6 +23,8 @@ local FALLBACK = { on = { 0.788, 0.635, 0.29 }, subLabel = { 0.6, 0.573, 0.522 }
 local function colours() return api.themeKit and api.themeKit.C or FALLBACK end
 
 local tab, panel, box, note
+local questsTab -- 3.2.5: our own Quests tab (no ForeverCore, and Forever hides the stock one)
+local questsBaseY = -40 -- the client's Quests tab offset from the map's top
 local rows = {}
 local viaCore = false -- the tab is ForeverCore's (its column), else ours
 local selected = false -- (our own tab only)
@@ -308,6 +310,7 @@ local function showQuests()
 	for _, t in ipairs(stockTabs(map)) do
 		if t.displayMode ~= nil and t.SetChecked then pcall(t.SetChecked, t, t.displayMode == map.displayMode) end
 	end
+	if questsTab then pcall(questsTab.SetChecked, questsTab, true) end
 	shown(false)
 end
 api.mapTabShowQuests = showQuests -- (tests)
@@ -318,17 +321,144 @@ local function openTab()
 	for _, f in ipairs(type(map.ContentFrames) == "table" and map.ContentFrames or {}) do f:Hide() end
 	for _, t in ipairs(stockTabs(map)) do if t.SetChecked then pcall(t.SetChecked, t, false) end end
 	pcall(tab.SetChecked, tab, true)
+	if questsTab then pcall(questsTab.SetChecked, questsTab, false) end
 	panel:Show()
 	shown(true)
 end
 api.mapTabSelect = openTab -- (tests)
 
-local function placeOwnTab(map)
+-- 3.2.5 (a player's screenshot: no Quests tab, so no way back to the quest list): without ForeverCore, Forever hides
+-- the stock Quests tab. We make our own, the way of ForeverCore's UI/QuestLogTabs.lua (GPL-3.0-or-later, cjber):
+-- a LargeSideTabButtonTemplate with the quest atlases, at the client's Quests tab offset, flush to the map's edge.
+local function stockQuestsHidden(map)
+	local o = rawget(_G, "QuestMapFrameOverrides")
+	if type(o) == "table" and o.questTabHidden then return true end
+	local qt = map.QuestsTab
+	return not (type(qt) == "table" and qt.IsShown and qt:IsShown())
+end
+local function makeQuestsTab(map)
+	if questsTab or not stockQuestsHidden(map) then return end
+	local ok, t = pcall(CreateFrame, "Button", "ForeverTrackerPlusQuestsTab", map, "LargeSideTabButtonTemplate")
+	if not ok or not t then return end
+	questsTab = t
+	t.tooltipText = rawget(_G, "QUESTS_LABEL") or "Quests"
+	t.activeAtlas = "questlog-tab-icon-quest"
+	t.inactiveAtlas = "questlog-tab-icon-quest-inactive"
+	local o = rawget(_G, "QuestMapFrameOverrides")
+	if type(o) == "table" and type(o.GetQuestsTabAnchorOffset) == "function" then
+		local ok2, _, y = pcall(o.GetQuestsTabAnchorOffset)
+		if ok2 and type(y) == "number" then questsBaseY = y end
+	end
+	pcall(t.SetChecked, t, not selected)
+	if not t:GetScript("OnEnter") and t.SetScript then
+		t:SetScript("OnEnter", function(self)
+			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+			GameTooltip:SetText(self.tooltipText or "Quests", 1, 0.82, 0)
+			GameTooltip:Show()
+		end)
+		t:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	end
+end
+api.mapTabQuestsTab = function() return questsTab end -- (tests)
+
+-- 3.2.5 (user: "Make the tabs draggable without ForeverCore"): drag our tabs up or down the map's edge, as
+-- ForeverCore's column does (UI/QuestLogTabs.lua, GPL-3.0-or-later, cjber). db.mapTabOffsetY keeps the place; it is
+-- kept inside the map; a right-click puts the tabs back.
+local TAB_GAP = 3
+local function savedOffset() return db and tonumber(db.mapTabOffsetY) or 0 end
+local function num(v) return type(v) == "number" and v or nil end
+-- the top of our column, from the map's top, with no drag
+local function defaultTop(map, stock)
+	if questsTab and questsTab:IsShown() then return questsBaseY end
+	local top, bottom = num(map.GetTop and map:GetTop()), stock and num(stock.GetBottom and stock:GetBottom())
+	if top and bottom then return bottom - top - TAB_GAP end
+	if stock then return nil end
+	return -40
+end
+local function clampOffset(map, stock, offset)
+	local base = defaultTop(map, stock)
+	local mapH = num(map.GetHeight and map:GetHeight())
+	if not base or not mapH then return offset end
+	local h = num(tab.GetHeight and tab:GetHeight()) or 0
+	if questsTab and questsTab:IsShown() then h = h + (num(questsTab:GetHeight()) or 0) + TAB_GAP end
+	return math.max(math.min(0, h - mapH), math.min(0, base + offset)) - base
+end
+local appliedOffset = 0
+local function placeOwnTab(map, dragOffset)
 	local stock = map.MapLegendTab and map.MapLegendTab.IsShown and map.MapLegendTab:IsShown() and map.MapLegendTab
 		or map.QuestsTab
+	if type(stock) ~= "table" then stock = nil end
+	local ownQuests = questsTab and questsTab:IsShown()
+	appliedOffset = dragOffset or savedOffset()
+	if appliedOffset ~= 0 then appliedOffset = clampOffset(map, (not ownQuests) and stock or nil, appliedOffset) end
 	tab:ClearAllPoints()
-	if stock then tab:SetPoint("TOP", stock, "BOTTOM", 0, -3)
-	else tab:SetPoint("TOPLEFT", map, "TOPRIGHT", 0, -40) end
+	if ownQuests then
+		questsTab:ClearAllPoints()
+		questsTab:SetPoint("TOPLEFT", map, "TOPRIGHT", 0, questsBaseY + appliedOffset)
+		tab:SetPoint("TOP", questsTab, "BOTTOM", 0, -TAB_GAP)
+	elseif stock then
+		tab:SetPoint("TOP", stock, "BOTTOM", 0, -TAB_GAP + appliedOffset)
+	else
+		tab:SetPoint("TOPLEFT", map, "TOPRIGHT", 0, -40 + appliedOffset)
+	end
+end
+api.mapTabOffset = function() return appliedOffset end -- (tests)
+
+-- a click (not a drag) runs onClick; a right-click puts the tabs back; the tooltip says they can be dragged
+local function inCombat() return InCombatLockdown and InCombatLockdown() or false end
+local function dragTab(t, onClick)
+	local dragged, cursorStart, offsetStart, lastY = false, nil, 0, nil
+	local function cursorY() local _, y = GetCursorPosition(); return y end
+	local function move()
+		local y = cursorY()
+		if y ~= lastY then
+			lastY = y
+			local scale = num(t.GetEffectiveScale and t:GetEffectiveScale()) or 1
+			placeOwnTab(_G.QuestMapFrame, offsetStart + (y - cursorStart) / scale)
+		end
+	end
+	local function stop()
+		if cursorStart and not inCombat() then move() end
+		if cursorStart and db then db.mapTabOffsetY = appliedOffset ~= 0 and appliedOffset or nil end
+		cursorStart = nil
+		t:SetScript("OnUpdate", nil)
+	end
+	if t.RegisterForDrag then t:RegisterForDrag("LeftButton") end
+	if t.HookScript then
+		t:HookScript("OnMouseDown", function(_, button) if button == "LeftButton" then dragged = false end end)
+	end
+	t:SetScript("OnDragStart", function()
+		dragged = true
+		if inCombat() or not GetCursorPosition then return end
+		cursorStart, offsetStart, lastY = cursorY(), appliedOffset, nil
+		t:SetScript("OnUpdate", function()
+			-- the map closed or combat came while the button was held: stop here
+			if inCombat() or (IsMouseButtonDown and not IsMouseButtonDown("LeftButton")) then stop() else move() end
+		end)
+	end)
+	t:SetScript("OnDragStop", stop)
+	local function up(button)
+		if button == "LeftButton" and not dragged then
+			onClick()
+		elseif button == "RightButton" and savedOffset() ~= 0 and not inCombat() then
+			if db then db.mapTabOffsetY = nil end
+			placeOwnTab(_G.QuestMapFrame)
+		end
+	end
+	if not (t.SetCustomOnMouseUpHandler and pcall(t.SetCustomOnMouseUpHandler, t, function(_, button, upInside)
+		if upInside ~= false then up(button) end
+	end)) then
+		if t.RegisterForClicks then t:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
+		t:SetScript("OnClick", function(_, button) up(button or "LeftButton") end)
+	end
+	if t.HookScript then
+		t:HookScript("OnEnter", function(self)
+			if GameTooltip.IsOwned and not GameTooltip:IsOwned(self) then return end
+			GameTooltip:AddLine("Drag to move the tabs.", 0.5, 0.5, 0.5)
+			if savedOffset() ~= 0 then GameTooltip:AddLine("Right-click to put them back.", 0.5, 0.5, 0.5) end
+			GameTooltip:Show()
+		end)
+	end
 end
 
 local function make()
@@ -349,14 +479,9 @@ local function make()
 		if not ok or not t then t = CreateFrame("Button", "ForeverTrackerPlusMapTab", map); t:SetSize(43, 55) end
 		tab = t
 		dressTab(tab)
+		makeQuestsTab(map)
 		placeOwnTab(map)
 		pcall(tab.SetChecked, tab, false)
-		local function click() if selected then showQuests() else openTab() end end
-		if not (tab.SetCustomOnMouseUpHandler and pcall(tab.SetCustomOnMouseUpHandler, tab, function(_, button, upInside)
-			if upInside ~= false and button == "LeftButton" then click() end
-		end)) then
-			tab:SetScript("OnClick", click)
-		end
 		-- the game switches the quest log (a stock tab, a quest's details): back to it
 		local reg = rawget(_G, "EventRegistry")
 		if type(reg) == "table" and reg.RegisterCallback then
@@ -376,8 +501,13 @@ local function make()
 		end)
 		tab:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	end
+	-- our own tabs (after their tooltips, so the drag line comes under the name)
+	if not viaCore then
+		dragTab(tab, function() if selected then showQuests() else openTab() end end)
+		if questsTab then dragTab(questsTab, showQuests) end
+	end
 	-- 3.2.3 (user: "Add the same animation when selecting the quests tab"): the Quests tab glows too when clicked:
-	-- ForeverCore's own Quests tab (it makes one when Forever hides the stock one), else the stock one
+	-- ForeverCore's own Quests tab (it makes one when Forever hides the stock one), else ours (3.2.5), else the stock one
 	local function glowOnClick(qt)
 		if type(qt) ~= "table" or not qt.HookScript or qt.ftpGlowHooked then return end
 		qt.ftpGlowHooked = true
@@ -389,6 +519,7 @@ local function make()
 	end
 	glowOnClick(rawget(_G, "ForeverQuestLogQuestsTab"))
 	glowOnClick(map.QuestsTab)
+	glowOnClick(questsTab)
 	return true
 end
 
@@ -403,6 +534,7 @@ local function refresh()
 	else
 		if not want then showQuests() end
 		tab:SetShown(want)
+		if questsTab then questsTab:SetShown(want) end
 		if want then placeOwnTab(_G.QuestMapFrame) end
 	end
 end
