@@ -15,6 +15,9 @@ ns.onLogin[#ns.onLogin + 1] = function() db = ns.db end
 local ICON = "Interface\\Icons\\"
 -- a version's notes: { "h", icon, heading } a heading, { "b", text } a bullet, { "p", text } a line of text
 local NOTES = {
+	["3.2.9"] = {
+		{ "p", "Small fixes." },
+	},
 	["3.2.8"] = {
 		{ "p", "Wowhead and Icy Veins lists in the Gear Finder, other classes, and more." },
 		{ "b", "Gear Finder: a Class dropdown shows another class's best in slot and alternatives. Your tooltips stay yours." },
