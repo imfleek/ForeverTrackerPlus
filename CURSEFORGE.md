@@ -2,14 +2,12 @@
 
 **A scrollable, smarter quest tracker for WoW Forever, with your RestedXP guide built right in.**
 
-## ✨ New in 3.2.6
+## ✨ New in 3.2.7
 
-- 🎒 **Gear Finder** – a character sheet with the best gear for each slot, your spec's best-in-slot lists (Feral Both for druids), where each item drops and the drop chance; open it with `/gf`
-- ⭐ **Best in slot on every gear tooltip** – spec icons, where it comes from, the drop chance, other specs and classes with Shift, and "You have N of M best in slot" on the character sheet
-- 🏰 **Our own dungeon card** – bosses with 3D portraits, run timer, gold, loot you want, boss tactics and abilities, and a run question in Stratholme, Blackrock Spire, Dire Maul, Scarlet Monastery and Maraudon
-- 📜 **Loot history and run log** – every boss drop of your runs, the party's rolls and a log of every run
-- 🔗 **New quest chain pages** – the whole tier 0.5 questline for your class, and every dungeon's quests
+- 🛠️ **No tooltip error on Shift** – pressing Shift over a player no longer gives an error
+- 🧸 **More boss portraits** – Mopes, Sabella No-Eyes and Umbra have a portrait and a 3D model on the dungeon card
 
+**Also new in 3.2.6:** the Gear Finder, best in slot on every gear tooltip, our own dungeon card, loot history, a run log and the whole tier 0.5 questline.<br>
 **Also new in 3.2.5:** our own Quests tab and quest log tabs you can drag.<br>
 **Also new in 3.2.4:** a new flight timer bar, a new corpse run window and quiet battlegrounds.<br>
 **Also new in 3.2.3:** a Database tab on the quest log, and a gold glow on the Database and Quests tabs.<br>

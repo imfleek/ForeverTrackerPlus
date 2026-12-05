@@ -70,8 +70,8 @@ local ADD = {
 		{ "Moontouched Wanderer", npc = 269104, d = 12235, lvl = 55, rare = true },
 		{ "Gortek the Apprentice", npc = 269111, d = 145808, lvl = 55 },
 		{ "Tunnelweb Matriarch", npc = 250034, d = 2424, lvl = 55 },
-		{ "Sabella No-Eyes", add = {280083,280084}, npc = 269151, new = true, rare = true, after = "Tunnelweb Matriarch" },
-		{ "Mopes", add = {280082,280081}, npc = 247412, new = true, rare = true, after = "Sabella No-Eyes" },
+		{ "Sabella No-Eyes", add = {280083,280084}, npc = 269151, d = 6829, new = true, rare = true, after = "Tunnelweb Matriarch" },
+		{ "Mopes", add = {280082,280081}, npc = 247412, d = 130499, new = true, rare = true, after = "Sabella No-Eyes" },
 		{ "Trash", add = {287031,287035} },
 	},
 	["TheCityOfDalaran"] = {
@@ -92,7 +92,7 @@ local ADD = {
 		{ "Gill", npc = 264177, d = 144023, rare = true },
 		{ "Primeval Elemental", npc = 263886, d = 129945 },
 		{ "Min'loth the Serpent", npc = 260243, d = 142286 },
-		{ "Umbra", npc = 264172 },
+		{ "Umbra", npc = 264172, d = 144022 },
 		{ "Pyromancer Braxton", npc = 260468, d = 142457 },
 	},
 	["TheHallOfThanes"] = {

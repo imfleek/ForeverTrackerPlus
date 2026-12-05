@@ -191,6 +191,18 @@ do
 	check("an item not loaded yet: Loading item ..., not item 50; redrawn when it arrives", t:find("Loading item ...", 1, true)
 		and not t:find("item 50", 1, true) and api.gearLoadingOn[50] == tip)
 	loaded = true
+	-- 3.2.7 (user's error: UnitPlayerControlled "Secret values"): a tooltip that shows a unit by now is not redrawn
+	local refreshed = 0
+	local rt = { IsShown = function() return true end, RefreshData = function() refreshed = refreshed + 1 end,
+		GetUnit = function() return "Someone", "mouseover" end, GetItem = function() return nil end }
+	api.gearRedraw(rt)
+	check("redraw: a unit tooltip is left alone", refreshed == 0)
+	rt.GetUnit = function() return nil end
+	api.gearRedraw(rt)
+	check("redraw: a tooltip with no item is left alone", refreshed == 0)
+	rt.GetItem = function() return "Item50", "[Item50]" end
+	api.gearRedraw(rt)
+	check("redraw: an item tooltip is drawn again", refreshed == 1)
 end
 -- 3.2.6 (user: "1, 2, 3, 4, 6(show as N / 75)")
 do

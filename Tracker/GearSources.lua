@@ -417,6 +417,17 @@ local function itemText(x, tip)
 end
 local function redraw(tip)
 	if not (tip and tip.IsShown and tip:IsShown()) then return end
+	-- 3.2.7 (user's error: "bad argument #1 to 'UnitPlayerControlled' ... Secret values"): the tooltip may show a unit
+	-- by now (Shift pressed over a player); a redraw from our code then breaks the game's unit tooltip. Only redraw
+	-- a tooltip that still shows an item and no unit.
+	if tip.GetUnit then
+		local okU, _, unit = pcall(tip.GetUnit, tip)
+		if not okU or type(unit) ~= "nil" then return end
+	end
+	if tip.GetItem then
+		local okI, _, link = pcall(tip.GetItem, tip)
+		if not okI or type(link) == "nil" then return end
+	end
 	-- (a character sheet slot, or no RefreshData: its owner's OnEnter draws it again, with our slot lines)
 	local owner = tip.GetOwner and tip:GetOwner()
 	local enter = owner and owner.GetScript and owner:GetScript("OnEnter")

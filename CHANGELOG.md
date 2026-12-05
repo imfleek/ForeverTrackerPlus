@@ -4,11 +4,9 @@ All notable changes to ForeverTrackerPlus (called RXP ForeverTracker before 3.1.
 
 ## 3.2.7
 
-### Added
-
-### Changed
-
 ### Fixed
+- **Mopes, Sabella No-Eyes and Umbra have a portrait and a 3D model** on the dungeon card. They had no model number, so they showed nothing until you had seen them.
+- **No tooltip error when you press Shift over a player.** The best in slot tooltip now redraws only a tooltip that still shows an item (it gave a "Secret values" error on unit tooltips).
 
 ## 3.2.6
 

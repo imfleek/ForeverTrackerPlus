@@ -17,6 +17,8 @@ local ICON = "Interface\\Icons\\"
 local NOTES = {
 	["3.2.7"] = {
 		{ "p", "A small update with fixes." },
+		{ "b", "Fixed: no tooltip error when you press Shift over a player." },
+		{ "b", "Fixed: Mopes, Sabella No-Eyes and Umbra have a portrait and a 3D model on the dungeon card." },
 	},
 	["3.2.6"] = {
 		{ "p", "Our own loot journal, a dungeon card without DungeonJournal, a new look, and fixes." },
