@@ -65,11 +65,13 @@ Tracker/Dungeon.lua
 Tracker/LootData.lua
 Tracker/LootForever.lua
 Tracker/BisData.lua
+Tracker/BisGuides.lua
 Tracker/DungeonQuestData.lua
 Tracker/RecipeSources.lua
 Tracker/DungeonInfo.lua
 Tracker/ItemClasses.lua
 Tracker/VendorData.lua
+Tracker/CraftReagents.lua
 Tracker/GearWeights.lua
 Tracker/BossSpells.lua
 Tracker/BossTactics.lua

@@ -5,10 +5,38 @@ All notable changes to ForeverTrackerPlus (called RXP ForeverTracker before 3.1.
 ## 3.2.8
 
 ### Added
+- **See other classes in the Gear Finder.** A new Class dropdown next to Spec shows another class's best in slot and alternatives (level-60 lists), with the spec you pick for it. It is view only: your tooltips and "Loot you want" stay yours, and nothing you own is hidden from that list.
+- **Choose where your best in slot lists come from: Wowhead or Icy Veins.** A new dropdown in the Gear Finder's top bar. Each guide's best in slot and its other good items are now in the lists for every class and spec (for example Iceblade Hacker for Protection Warriors). A spec a guide has no list for keeps our own list.
+- **The guides' own words.** The Gear Finder and tooltips say what the guide says, for example "Offensive BiS" or "Good", instead of only "Best in slot" or "Alternative".
+- **The guides' enchants.** The Gear Finder's enchants for a slot start with the chosen guide's picks, each with its label: "Defensive", "Offensive", "Utility", "AoE".
+- **Pick more than one spec.** The Spec dropdown has tick boxes: tick two or more specs to use their lists together. This replaces "Feral Both" (a saved Feral Both becomes Feral DPS + Feral Tank).
+- **Search by stat.** The search bar now finds items by stat: type "stamina, hit" or "agi crit". It ticks those stats in "Find items by stats" and opens it.
+- **More than one best in slot per slot.** When a guide calls several items best in slot ("BiS vs Undead"), all of them are in the best in slot part.
+- **Gear sheet sources say more.** Dungeon drops show the boss and the drop chance. Reputation items show the standing you need. Undermine Reals items show how many Reals they cost. PvP gear shows its honor cost and the rank it needs.
+- **Best in slot progress.** The Gear Finder says how many slots have a best in slot item, for example "You have best in slot in 9 of 17 slots".
+- **Auction prices from TSM or Auctionator.** A new setting on /qt > Main picks the price source. TSM is the default (Auctionator when TSM is not installed) and uses AuctionDB Recent Value. It uses Market Value when there is no Recent Value, or when Recent Value is below half of Market Value (a sign of price games). A source that is not loaded falls back to the other one. With neither addon, the setting says to install one.
+- **Craft cost.** Gear Finder rows of crafted items show what their reagents cost (auction price, else vendor price), next to the item's own auction price. A "+" means a reagent has no price yet.
+- **Still to do & buy.** The Gear Finder's bottom line adds what the shown items still cost together: Reals, honor, marks and gold, each as a number with its icon. It also names the PvP rank and the reputation standings you still need. Marks and hand-in items show how many you have, for example 3/10.
+- **List place on tooltips.** Gear tooltips say the item's word and place on your list, for example "Your spec: Great, #3 of 7 for Back". Turn the place off in /qt > Tooltips > Items.
+- **Chance per run.** The suggested dungeon shows the chance to get at least one list item in one run. The item count is on the line under it.
+- **Collected best in slot on the gear sheet.** A slot where you already have the best in slot item shows that item with a green check and "BiS Collected", instead of "Nothing better on our lists".
+- **Random suffixes.** When the guide names a suffix, the Gear Finder shows it, for example "Master's Boots of Shadow Wrath", and the tooltip shows that version's stats.
+- **Rings and trinkets count what you have.** With one of two best in slot rings (or trinkets), one place shows it as collected and the other the ring to get, with no alternative.
+- **Unused slots get a red X.** The off hand next to a two-hand weapon (shown or worn) says "Not used with a two-hand weapon" and is not suggested.
+- **Every item in a guide's cell.** When the Wowhead guide lists more than one item in a row ("Songstone of Ironforge (Alliance) or Eye of Orgrimmar (Horde), and Rune Band of Wizardry"), all of them are in the list now, with the row's word. Before, only the first one was.
+- **A stand-in best in slot.** When the game cannot show you a slot's best in slot item (not seen in WoW Forever yet, or only for the other faction), the next item you can get says "BiS".
+- **Back arrow in the Gear Finder.** In a slot's list or a search, an arrow at the top left takes you back to your gear sheet.
+- **A Tooltips section in /qt.** Under Animations, with every tooltip setting: General (tooltip look, kill counts), Quests and Items.
 
 ### Changed
+- **Only your faction's items.** Items the other faction gets are hidden in the Gear Finder, its enchants, tooltips and "Loot you want": for example Alliance reputation gear (Theramore Expeditionary Force) for a Horde player. When an item has a twin for your side, you see the twin. New twins: the Theramore Expeditionary Force and Darkspear Raiders items (for example Theramore Gloves and Raider Gloves), and the PvP set pieces of both sides, so a guide's item of the other faction becomes yours. The gear sheet names only your side's reputation, for example "Exalted with Warsong Outriders".
+- **Rank words next to item names.** Gear Finder rows show the guide's word ("Great", "BiS vs Undead") to the right of the name.
+- **Best in slot lists are always our own stored lists.** Nothing is read from another addon while you play, so the lists are the same with or without other addons, and tooltips no longer wait for "Reading items".
+- **Gear Finder top bar.** The "Future content" dial is replaced by the guide dropdown. The level dropdown now has "Current level" and "Level 60": Level 60 shows the level-60 lists and dungeons in the Gear Finder (your tooltips stay at your level).
+- **Tier 0.5 gear says "Quest: 0.5 Dungeon Chain"** as its source.
 
-### Fixed
+### Removed
+- **The "Show future content" setting.** WoW Forever does not show new items that nobody near you has seen or looted yet, so the setting could not work. What is not in WoW Forever yet is always hidden.
 
 ## 3.2.7
 

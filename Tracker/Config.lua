@@ -341,6 +341,10 @@ local SECTIONS = {
 	{ key = "look", group = "general", title = "Look", sub = "Text, size, background", icon = "Interface\\Icons\\INV_Misc_Gem_Pearl_04" },
 	-- 3.2 (user): every animation, each with its own switch
 	{ key = "animations", group = "general", title = "Animations", sub = "Every effect, on or off", icon = "Interface\\Icons\\Spell_Arcane_Blink" },
+	-- 3.2.8 (user: "Add a new tooltips section under "Animations" in /qt, and put all tooltip settings in that section";
+	-- "Tooltip settings that get added going forward should also be put in this section"): new ones are added with
+	-- api.tooltipRows (tab "general" or "items"; quest tooltips: the Quests tab below)
+	{ key = "tooltips", group = "general", title = "Tooltips", sub = "Every tooltip setting", icon = "Interface\\Icons\\INV_Misc_Note_05" },
 	{ key = "questlist", group = "quests", title = "Quest list", sub = "Scroll, count, headers", icon = "Interface\\Icons\\INV_Misc_Note_01" },
 	{ key = "questlines", group = "quests", title = "Quest lines", sub = "Distance, rewards, icons", icon = "Interface\\Icons\\INV_Scroll_03" },
 	{ key = "tracking", group = "quests", title = "Tracking", sub = "What shows, and in which order", icon = "Interface\\Icons\\INV_Misc_Map_01" },
@@ -378,7 +382,8 @@ local PAGE_SECTION = {
 	animations = "animations", -- 3.2 (user)
 	text = "look", sizing = "look", background = "look",
 	questlist = "questlist", zoneheaders = "questlist",
-	titles = "questlines", tooltips = "questlines", questlogtags = "questlines", -- 3.2
+	titles = "questlines", questlogtags = "questlines", -- 3.2
+	tooltipgeneral = "tooltips", tooltips = "tooltips", tooltipitems = "tooltips", -- 3.2.8 (user)
 	tracking = "tracking",
 	helpers = "helpers", onscreen = "helpers", automation = "helpers", world = "helpers",
 	reminders = "helpers", rewards = "helpers", itembar = "helpers", -- 3.2
@@ -2112,6 +2117,15 @@ local function declareItems(db)
 	check("Show the FTP Gear Finder minimap button", function() return not (type(db.minimapLoot) == "table" and db.minimapLoot.hide) end,
 		function(v) if api.setLootMinimapShown then api.setLootMinimapShown(v) end end)
 	help("click it to open the Gear Finder (also /ftp gear)")
+	-- 3.2.8 (user: "Add an option to choose between Auctionator or TSM Auction Price source.")
+	choice("Auction prices from", function()
+		return { { "tsm", "TSM (Recent Value, else Market Value)" }, { "auctionator", "Auctionator" } }
+	-- (user: "Default to Auctionator if the user doesn't have TSM installed"): no pick yet shows the source in use
+	end, function() return db.auctionSource or (api.auctionSource and api.auctionSource() == "Auctionator" and "auctionator") or "tsm" end, function(v) db.auctionSource = v; if api.lootChanged then api.lootChanged() end end)
+	-- (user: "If user doesnt have either addon, add a hint to install one of the addons."): checked when the window is built
+	help("for the auction and craft prices in the Gear Finder and the dungeon run values. A source that is not loaded falls back to the other one"
+		.. ((api.auctionSource and api.auctionSource()) and "" or
+			". |cffff7060No price addon found: install TSM (TradeSkillMaster) or Auctionator to see auction and craft prices|r"))
 	-- 3.2 (user): one switch for every sound of the addon (Bootstrap.lua root.playSound)
 	check("Sounds", function() return db.sounds ~= false end, function(v) db.sounds = v and true or false end)
 	help("off: the addon plays no sound at all - alerts (rares, battleground bases, low breath, layer swap ready, quest items, secrets) and clicks")
@@ -2431,7 +2445,7 @@ local function declareItems(db)
 		function(v) db.objectiveX = v; if api.applyExtras then api.applyExtras() end end)
 	pageByKey.titles.reset = resetQuests
 
-	page("tooltips", "quests", "Tooltips")
+	page("tooltips", "quests", "Quests")
 	check("Tooltips on quests", function() return db.tooltips end, function(v) db.tooltips = v end, nil, nil,
 		"overview, gold and rewards")
 	check("Show party progress", function() return db.partyProgress ~= false end, function(v) db.partyProgress = v end,
@@ -2875,6 +2889,13 @@ local function declareItems(db)
 	if api.declareAutoQuestPage then api.declareAutoQuestPage(declareKit) end
 	if api.declareGuidePages then api.declareGuidePages(declareKit) end
 	if api.declareStatsPages then api.declareStatsPages(declareKit) end
+	-- 3.2.8 (user): Tooltips > General and Items: every file's tooltip rows (api.tooltipRows)
+	page("tooltipgeneral", "window", "General")
+	for _, r in ipairs(api.tooltipRows or {}) do if r.tab == "general" then r.declare(declareKit) end end
+	pageByKey.tooltipgeneral.reset = resetQuests
+	page("tooltipitems", "window", "Items")
+	for _, r in ipairs(api.tooltipRows or {}) do if r.tab == "items" then r.declare(declareKit) end end
+	pageByKey.tooltipitems.reset = resetQuests
 	-- 3.2: pages of the newer files (Journal, Reminders, Rewards, DungeonPlus, Chains), in load order
 	for _, declarePages in ipairs(api.pageDeclarers or {}) do declarePages(declareKit) end
 

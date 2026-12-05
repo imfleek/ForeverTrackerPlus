@@ -16,7 +16,26 @@ local ICON = "Interface\\Icons\\"
 -- a version's notes: { "h", icon, heading } a heading, { "b", text } a bullet, { "p", text } a line of text
 local NOTES = {
 	["3.2.8"] = {
-		{ "p", "A small update with fixes." },
+		{ "p", "Wowhead and Icy Veins lists in the Gear Finder, other classes, and more." },
+		{ "b", "Gear Finder: a Class dropdown shows another class's best in slot and alternatives. Your tooltips stay yours." },
+		{ "b", "Pick TSM or Auctionator for auction prices (/qt > Main). TSM uses Recent Value, or Market Value when Recent Value is missing or far too low." },
+		{ "b", "Gear Finder: crafted items show what their reagents cost, next to the auction price." },
+		{ "b", "Gear Finder: your best in slot progress, what is still to buy and the chance per run of the suggested dungeon." },
+		{ "b", "Gear Finder: every item of a Wowhead row is in the lists, and random suffixes show, for example \"Master's Boots of Shadow Wrath\"." },
+		{ "b", "Gear sheet: a best in slot ring or trinket you have fills one place. The off hand next to a two-hand weapon gets a red X." },
+		{ "b", "Gear Finder: when the game cannot show a best in slot item, the next item you can get says BiS." },
+		{ "b", "Gear Finder: a back arrow from a list to your gear. A guide's item of the other faction becomes your faction's twin, for example Raider Gloves for Theramore Gloves." },
+		{ "b", "Gear sheet: a slot where you have the best in slot item shows it with a green check and \"BiS Collected\"." },
+		{ "b", "Gear tooltips: the item's place on your list. A new Tooltips section in /qt holds every tooltip setting." },
+		{ "b", "Only your faction's items: the other faction's gear, enchants and reputation items are hidden." },
+		{ "b", "Gear Finder: rank words next to item names, and every item a guide calls best in slot. The gear sheet shows bosses and drop chances, Reals and PvP costs, ranks and reputation." },
+		{ "b", "Gear Finder: choose Wowhead or Icy Veins for your best in slot lists. Their other good items are alternatives now." },
+		{ "b", "The guides' own words: \"Offensive BiS\", \"Good\" and more, on the Gear Finder and tooltips." },
+		{ "b", "The guides' enchants first in the Gear Finder, marked Defensive, Offensive, Utility or AoE." },
+		{ "b", "Spec dropdown: tick more than one spec to use their lists together (replaces Feral Both)." },
+		{ "b", "The search bar finds items by stat: type \"stamina, hit\"." },
+		{ "b", "Gear Finder level dropdown: Current level or Level 60. The \"Show future content\" setting is gone. Tier 0.5 gear says \"Quest: 0.5 Dungeon Chain\"." },
+		{ "b", "Best in slot lists are always our own stored lists: the same with or without other addons." },
 	},
 	["3.2.7"] = {
 		{ "p", "A small update with fixes." },

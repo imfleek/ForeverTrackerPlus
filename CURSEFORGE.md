@@ -2,11 +2,24 @@
 
 **A scrollable, smarter quest tracker for WoW Forever, with your RestedXP guide built right in.**
 
-## ✨ New in 3.2.7
+## 🏆 Top features
 
-- 🛠️ **No tooltip error on Shift** – pressing Shift over a player no longer gives an error
-- 🧸 **More boss portraits** – Mopes, Sabella No-Eyes and Umbra have a portrait and a 3D model on the dungeon card
+- 🎒 **Gear Finder** – your spec's best in slot from **Wowhead or Icy Veins**, where it drops, the drop chance and what it costs; only your faction's items
+- 🧭 **Our own quest tracker** – scrollable, sorted by zone, closest quest first; no "secret auras" errors in instances
+- 📜 **Your RestedXP guide in the tracker** – steps, item buttons, a waypoint arrow and "Why did guide skip?"
+- 🏰 **Dungeon card** – boss splits, party quests, loot you want, a run summary for Discord and loot history
+- ⭐ **Best in slot on every gear tooltip** – your list, the item's place on it and its source
+- 📊 **Statistics** – where your time went, time per level and level splits
 
+## ✨ New in 3.2.8
+
+- 📚 **Wowhead or Icy Veins** – pick where your best in slot lists come from, with the guides' own words ("Offensive BiS", "Great") and enchants
+- 👥 **Other classes and more specs** – look at another class's best in slot, or tick two specs to use their lists together
+- ✅ **A smarter gear sheet** – best in slot progress, "BiS Collected" checks, random suffixes, and only your faction's items
+- 💰 **Prices and costs** – TSM or Auctionator prices, craft costs, and a "Still to do & buy" line with Reals, honor, marks, gold, rank and reputation
+- 🔎 **Search by stat** – type "stamina, hit" in the search bar
+
+**Also new in 3.2.7:** no tooltip error on Shift over a player, and portraits for Mopes, Sabella No-Eyes and Umbra.<br>
 **Also new in 3.2.6:** the Gear Finder, best in slot on every gear tooltip, our own dungeon card, loot history, a run log and the whole tier 0.5 questline.<br>
 **Also new in 3.2.5:** our own Quests tab and quest log tabs you can drag.<br>
 **Also new in 3.2.4:** a new flight timer bar, a new corpse run window and quiet battlegrounds.<br>
@@ -23,6 +36,16 @@
 1. 📦 **Install** and log in.
 2. 🧭 **First-time setup** opens – turn each feature on or off.
 3. ⚙️ **/ftp** opens the settings any time – **/ftp setup** opens the setup again.
+
+## 🎒 Gear Finder
+
+- 📚 **Wowhead or Icy Veins lists** – best in slot and alternatives for every spec, with the guides' words ("Offensive BiS", "Great") and enchants
+- 👥 **Other classes and more specs** – look at another class, or tick two specs to use their lists together
+- 🧾 **Gear sheet** – what you still need, "BiS Collected" checks, best in slot progress and the suggested dungeon with its chance per run
+- 💰 **Costs** – auction price (TSM or Auctionator), craft cost, Reals, honor, marks, PvP rank and reputation, in one "Still to do & buy" line
+- 🔎 **Search by stat** – type "stamina, hit"
+- ⭐ **Best-in-slot tooltips** – on every gear tooltip: spec icons, your list place, sources, drop chance, and "Drops from" at the bottom
+- ⌨️ **/gf** or the minimap button opens it
 
 ## 📜 Quest tracker
 
@@ -50,8 +73,6 @@
 - 🗣️ **Talking to NPCs** (off by default) – accept quests, turn in finished ones and skip one-option chats; hold Shift to pause
 - 🫧 **Breath warning** – know when to come up for air
 - 🦅 **Flight times** – for every route, from the game's own flight path data
-- 🎒 **Gear Finder** – the best gear for each slot for your spec, where it drops and the drop chance; `/gf` or the minimap button
-- ⭐ **Best-in-slot tooltips** – on every gear tooltip: spec icons, sources, drop chance, and "Drops from" at the bottom
 - 📜 **Loot history and run log** – every boss drop of your runs, the party's rolls, and every run with its summary
 - 🔎 **Database** – units, objects, items and quests on the world map, with a Database tab on the quest log (needs Questie)
 
@@ -83,7 +104,7 @@
 - 🧭 **RestedXP Guides** – guide steps in the tracker
 - ❗ **Questie** – quest locations, chains, party progress, nearby quests, library books and the sleeping bag chain
 - 🏰 **DungeonJournal** – quest warnings on the dungeon card
-- 📈 **Pawn, TradeSkillMaster, Auctionator** – Pawn scores upgrades; the auction price of your loot
+- 📈 **Pawn, TradeSkillMaster, Auctionator** – Pawn scores upgrades; TSM or Auctionator give auction prices and craft costs
 
 ## ⌨️ Commands
 

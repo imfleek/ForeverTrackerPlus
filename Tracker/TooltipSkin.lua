@@ -119,10 +119,10 @@ ns.onLogin[#ns.onLogin + 1] = function()
 	hook(rawget(_G, "GameTooltip"))
 end
 
--- Settings > Helpers > On screen (Questing.lua api.declareScreenPage)
-function api.declareTooltipSettings(k)
-	k.heading("Tooltips")
+-- Settings > Tooltips > General (3.2.8: Config.lua api.tooltipRows; it was on Helpers > On screen)
+api.tooltipRows = api.tooltipRows or {}
+api.tooltipRows[#api.tooltipRows + 1] = { tab = "general", declare = function(k)
 	k.check("Our tooltip look", function() return on() end,
 		function(v) ns.db.tooltipSkin = v and true or false end)
 	k.help("this addon's tooltips get a dark body, a gold edge and blue click hints; other tooltips stay as they are")
-end
+end }

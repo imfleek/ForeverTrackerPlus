@@ -495,7 +495,6 @@ function api.declareScreenPage(k)
 	-- 3.2 (user): the big quest item button (QuestAction.lua)
 	if api.declareQuestActionSettings then api.declareQuestActionSettings(k) end
 	-- 3.2.6: our tooltip look (TooltipSkin.lua)
-	if api.declareTooltipSettings then api.declareTooltipSettings(k) end
 	k.heading("Progress")
 	k.check("Big progress messages", function() return db.toasts ~= false end,
 		function(v) db.toasts = v and true or false; applyHideGame() end)

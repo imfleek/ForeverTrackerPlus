@@ -57,8 +57,11 @@ check("option off: no skin", center == nil)
 
 local toc = io.open(A .. "/ForeverTrackerPlus.toc"):read("*a")
 check("in the toc", toc:find("Tracker/TooltipSkin.lua", 1, true) ~= nil)
-local q = io.open(A .. "/Tracker/Questing.lua"):read("*a")
-check("setting on the On screen page", q:find("api.declareTooltipSettings(k)", 1, true) ~= nil)
+-- 3.2.8 (user: "put all tooltip settings in that section"): the setting is on Tooltips > General
+local c = io.open(A .. "/Tracker/Config.lua"):read("*a")
+local sk = io.open(A .. "/Tracker/TooltipSkin.lua"):read("*a")
+check("setting on Tooltips > General", sk:find('tab = "general"', 1, true) ~= nil and c:find('page("tooltipgeneral"', 1, true) ~= nil
+	and c:find('key = "tooltips", group = "general"', 1, true) ~= nil)
 -- the rest of the beautified look
 local fr = io.open(A .. "/Tracker/Own/Frame.lua"):read("*a")
 check("zone headers gold by default", fr:find("db.zoneHeaderColor or { 0.94, 0.75, 0.38 }", 1, true) ~= nil)

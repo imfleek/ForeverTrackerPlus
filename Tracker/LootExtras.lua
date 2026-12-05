@@ -120,6 +120,56 @@ end
 -- data (Alliance / Horde groups of the PvP lists and reputations, "(Horde)" factions, one side's PvP sets), else from
 -- Questie: the quests that give it (none for your race: not yours) and the vendors that sell it (all of them friendly
 -- to the other side only: not yours). true: you can get it (or we do not know); false: the other side's
+-- 3.2.8 (user: "The gearfinder should show me "Raider Gloves" as BiS they're the horde equivalent to the BIS "Theramore
+-- Gloves""): the Theramore Expeditionary Force (Alliance) items and their Darkspear Raiders (Horde) twins, paired by
+-- the same price and standing at their vendors (PvpCosts.lua; all 43 pair one to one)
+local REP_TWINS = {
+	[271903] = 272061, [271904] = 272062, [271905] = 272059, [271906] = 272060, [271907] = 272076,
+	[271908] = 272065, [271909] = 272066, [271910] = 272067, [271913] = 272069, [271914] = 272070,
+	[271915] = 272071, [271917] = 272073, [271918] = 272074, [271919] = 272075, [271921] = 272077,
+	[271922] = 272078, [271924] = 272080, [271925] = 272081, [271926] = 272082, [271928] = 272084,
+	[271929] = 272085, [271930] = 272086, [271932] = 272088, [271933] = 272089, [271934] = 272090,
+	[271936] = 272092, [271937] = 272093, [271938] = 272094, [271940] = 272095, [271941] = 272096,
+	[271945] = 272097, [271946] = 272098, [271948] = 272099, [271949] = 272100, [271950] = 272101,
+	[271951] = 272102, [271953] = 272103, [271954] = 272104, [271955] = 272105, [271956] = 272106,
+	[271957] = 272107, [271959] = 272108, [272957] = 272958
+}
+-- 3.2.8 (user: "Apply this same concept for other classes, if a guide shows an alliance item, convert it to the horde
+-- equivalent if theyre horde." / "and vice versa"): the PvP set pieces of each side and their twins: sets of one class
+-- with the same honor, mark and rank costs, piece by piece (each piece's cost must match too). Two classes have more
+-- than one set of the same costs that could not be told apart (priest, shaman): those are left out, not guessed.
+local PVP_TWINS = {
+	[272657] = 272630, [272671] = 272643, [272701] = 272453, [272703] = 272455, [272704] = 272608,
+	[272708] = 272467, [272713] = 272496, [272715] = 272495, [272716] = 272477, [272717] = 272478,
+	[272718] = 274226, [272719] = 274227, [272722] = 272459, [272723] = 272458, [272724] = 272680,
+	[272725] = 272457, [272726] = 272473, [272727] = 272474, [272728] = 272476, [272729] = 272475,
+	[272734] = 272490, [272735] = 272492, [272736] = 272640, [272737] = 272491, [272738] = 272480,
+	[272739] = 272479, [272740] = 272481, [272741] = 272637, [272742] = 274230, [272743] = 274231,
+	[272744] = 274232, [272745] = 274233, [272746] = 272504, [272749] = 272505, [272750] = 272498,
+	[272751] = 272499, [272752] = 272500, [272753] = 272501, [272755] = 272523, [272757] = 272520,
+	[272758] = 272516, [272759] = 272517, [272760] = 272515, [272761] = 272514, [272762] = 272528,
+	[272763] = 272525, [272764] = 272526, [272765] = 272529, [272766] = 272527, [272768] = 272519,
+	[272771] = 272534, [272772] = 272536, [272774] = 272531, [272775] = 272530, [272776] = 272532,
+	[272777] = 272533, [272780] = 274236, [272781] = 274237, [272782] = 274238, [272783] = 274239,
+	[272784] = 274240, [272785] = 274241, [272786] = 272506, [272787] = 272507, [272788] = 272508,
+	[272789] = 272509, [272792] = 272510, [272793] = 272513, [272794] = 272552, [272796] = 272553,
+	[272800] = 272548, [272801] = 272549, [272802] = 272559, [272803] = 272561, [272804] = 272558,
+	[272805] = 272560, [272807] = 272554, [272808] = 272556, [272818] = 272575, [272819] = 272577,
+	[272820] = 272574, [272821] = 272576, [272823] = 272570, [272824] = 272572, [272852] = 274244,
+	[272853] = 274245, [272854] = 274246, [272855] = 274247, [273329] = 274250, [273330] = 274251,
+	[273331] = 274252, [273332] = 274253, [273333] = 274254, [273334] = 274255, [273363] = 274256,
+	[273365] = 274258, [273391] = 273411, [273392] = 273407, [273393] = 273408, [273394] = 273406,
+	[273395] = 273405, [273396] = 273410, [273399] = 273419, [273400] = 273415, [273401] = 273416,
+	[273402] = 273414, [273403] = 273413, [273404] = 273418, [273421] = 273434, [273422] = 273436,
+	[273423] = 273433, [273424] = 273435, [273426] = 273429, [273427] = 273431, [274176] = 272484,
+	[274177] = 272485, [274178] = 272486, [274179] = 272487, [274180] = 272488, [274181] = 272489,
+	[274183] = 272538, [274184] = 272539, [274187] = 272542, [274188] = 272543, [274189] = 272544,
+	[274190] = 272545, [274192] = 272609, [274193] = 272617, [274194] = 272625, [274195] = 272636,
+	[274196] = 272647, [274197] = 272648, [274198] = 273336, [274199] = 273337, [274202] = 273340,
+	[274203] = 273341, [274204] = 273342, [274205] = 273343, [274206] = 273344, [274207] = 273345,
+	[274210] = 273348, [274211] = 273349, [274212] = 273350, [274213] = 273351, [274217] = 273355,
+	[274218] = 273356, [274219] = 273357, [274220] = 273358, [274221] = 273359, [274222] = 273360
+}
 local sideOf, twinOf
 local function buildSides()
 	sideOf = {}
@@ -167,6 +217,14 @@ local function buildSides()
 			end
 		end
 	end
+	for x, y in pairs(PVP_TWINS) do
+		if not twinOf[x] and not twinOf[y] then twinOf[x], twinOf[y] = y, x end
+		sideOf[x], sideOf[y] = sideOf[x] or "Alliance", sideOf[y] or "Horde"
+	end
+	for x, y in pairs(REP_TWINS) do
+		twinOf[x], twinOf[y] = y, x
+		sideOf[x], sideOf[y] = "Alliance", "Horde"
+	end
 end
 -- the other side's twin of an item, or nil
 function api.lootFactionTwin(id)
@@ -195,6 +253,28 @@ local function maskSide(mask)
 	return "both"
 end
 api.lootMaskSide = maskSide -- (tests)
+-- 3.2.8 (user: "Don't show items that aren't available to the users faction." Theramore Pauldrons, "Requires Theramore
+-- Expeditionary Force - Exalted", showed for a Horde druid): reputations only one side can earn (game facts)
+local REP_SIDE = {
+	["Stormwind"] = "Alliance", ["Ironforge"] = "Alliance", ["Darnassus"] = "Alliance", ["Gnomeregan Exiles"] = "Alliance",
+	["Gnomeregan"] = "Alliance", ["Silverwing Sentinels"] = "Alliance", ["Stormpike Guard"] = "Alliance",
+	["The League of Arathor"] = "Alliance", ["Wildhammer Clan"] = "Alliance", ["Theramore Expeditionary Force"] = "Alliance",
+	["Orgrimmar"] = "Horde", ["Thunder Bluff"] = "Horde", ["Undercity"] = "Horde", ["Darkspear Trolls"] = "Horde",
+	["Darkspear Raiders"] = "Horde", ["Warsong Outriders"] = "Horde", ["Frostwolf Clan"] = "Horde", ["The Defilers"] = "Horde",
+	["Revantusk Trolls"] = "Horde",
+}
+-- the side an item's reputation belongs to: the vendor's known cost, else "<X Quartermaster>" in our list's source
+local function repSide(id)
+	local vc = api.vendorCost and api.vendorCost(id)
+	local side = vc and type(vc.rep) == "string" and REP_SIDE[vc.rep]
+	if side then return side end
+	local w = api.ourBisWhere and api.ourBisWhere(id)
+	local q = type(w) == "string" and w:match("<(.-) Quartermaster>")
+	return q and REP_SIDE[q] or nil
+end
+api.lootRepSide = repSide -- (tests)
+-- the side of a reputation by its name ("Stormwind"), or nil (both sides can earn it)
+function api.lootRepSideByName(name) return type(name) == "string" and REP_SIDE[name] or nil end
 function api.lootItemForMe(id)
 	if type(id) ~= "number" then return true end
 	if not sideOf then buildSides() end
@@ -205,6 +285,8 @@ function api.lootItemForMe(id)
 	if side == "both" then return true end
 	-- (one you wear or have is yours)
 	if api.lootOwned and api.lootOwned(id) then return true end
+	local rs = repSide(id)
+	if rs then return rs == fac end
 	if mySide[id] ~= nil then return mySide[id] end
 	local get = api.questieGet
 	if not (get and api.questieOn and api.questieOn()) then return true end
@@ -293,7 +375,7 @@ local function addSourceLines(tip, id, divider)
 	local list = api.lootSources(id) or {}
 	local shown = {}
 	for _, s in ipairs(list) do
-		-- 3.2.6: not a drop of an instance that is not in WoW Forever yet (Phases.lua; "Future content" shows them)
+		-- 3.2.6: not a drop of an instance that is not in WoW Forever yet (Phases.lua)
 		if not (s.key and api.contentLive and not api.contentLive(s.key)) then
 			local chance = s.npc and api.lootDropChance(s.npc, id)
 			shown[#shown + 1] = { s = s, chance = chance or 0 }

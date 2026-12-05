@@ -116,7 +116,7 @@ local function attunementRows()
 	local rows = { { nil, "The raids that need an attunement. Click a step for a waypoint to its giver (Questie).", note = true } }
 	local hidden = 0
 	for _, a in ipairs(ATTUNEMENTS) do
-		-- 3.2.6: a raid not in WoW Forever yet: hidden, unless future content is on (Onyxia's attunement is out now)
+		-- 3.2.6: a raid not in WoW Forever yet: hidden (Onyxia's attunement is out now)
 		local live = not a.phase or not api.contentLive or api.contentLive(a.phase)
 		if not live then hidden = hidden + 1 end
 		if live and (not a.faction or a.faction == faction) then
@@ -132,7 +132,7 @@ local function attunementRows()
 		end
 	end
 	if hidden > 0 then
-		rows[#rows + 1] = { nil, ("%d raid(s) not in WoW Forever yet are hidden. \"Show future content\" (Quest list > Dungeons) shows them."):format(hidden), note = true }
+		rows[#rows + 1] = { nil, ("%d raid(s) not in WoW Forever yet are hidden."):format(hidden), note = true }
 	end
 	return rows
 end
@@ -316,7 +316,7 @@ local function dungeonAreas()
 	if not d then return {} end
 	local by, out = {}, {}
 	for key, e in pairs(d.instances) do
-		-- 3.2.6: only what is in WoW Forever now, unless future content is on (Phases.lua)
+		-- 3.2.6: only what is in WoW Forever now (Phases.lua)
 		if type(e.area) == "number" and e.area > 0 and (not api.contentLive or api.contentLive(key)) then
 			local x = by[e.area]
 			if not x then
@@ -756,5 +756,3 @@ api.pageDeclarers[#api.pageDeclarers + 1] = function(k)
 		rowList(dungeonQuestRows, nil, 400), true)
 
 end
--- 3.2.6: future content on or off: the lists are made again
-if api.onShowFutureChanged then api.onShowFutureChanged(function() refreshPage() end) end

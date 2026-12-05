@@ -99,8 +99,13 @@ do
 	check("item not loaded yet: (loading), not the ID", api.dungeonLootItemName(103) == "(loading)")
 	env.GetItemInfo = real
 end
-check("SpecBisTooltip's green line for your spec: best in slot", api.dungeonLootReadSbt(101) == "bis")
-check("no SpecBisTooltip line: not wanted", api.dungeonLootReadSbt(100) == false)
+-- 3.2.8 (user: "store that data locally"): our own pick, nothing read live
+do
+	local old = api.ourBisPick
+	api.ourBisPick = function(id) return id == 101 end
+	check("your spec's pick in our lists: best in slot; another item: nothing", api.lootVerdict(101) == "bis" and api.lootVerdict(100) == nil)
+	api.ourBisPick = old
+end
 -- (user: "The dungeon card Loot you want should only show BIS for your character's chosen specialization, bis
 -- alternatives for that spec, or favorited items."): our lists for your spec (LootCore.lua api.ourListTier)
 api.ourListTier = function(id) if id == 101 then return "bis" elseif id == 100 then return "alt" end end

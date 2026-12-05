@@ -120,12 +120,45 @@ lastEnv.Auctionator = { API = { v1 = { GetAuctionPriceByItemID = function(caller
 local ahv, ahs = api.dungeonAuctionValue()
 check("Auctionator: 4 x 100 + 50000", ahv == 50400 and ahs == "Auctionator")
 lastEnv.TSM_API = { GetCustomPriceValue = function(src, item)
+	if src == "DBRecent" then return ({ ["i:2589"] = 150 })[item] end
 	if src ~= "DBMarket" then return nil end
 	return ({ ["i:2589"] = 200, ["i:5193"] = 60000 })[item] end }
 ahv, ahs = api.dungeonAuctionValue()
-check("TSM first (DBMarket): 4 x 200 + 60000", ahv == 60800 and ahs == "TSM")
+-- 3.2.8 (user: "TSM AuctionDB Recent Value, then Market Value as a backup")
+check("TSM by default: Recent Value, else Market Value: 4 x 150 + 60000", ahv == 60600 and ahs == "TSM")
+-- 3.2.8 (user: "Add an option to choose between Auctionator or TSM Auction Price source.")
+db.auctionSource = "auctionator"
+ahv, ahs = api.dungeonAuctionValue()
+check("Auctionator picked: its prices, with TSM loaded too", ahv == 50400 and ahs == "Auctionator")
+local oldAuc = lastEnv.Auctionator
+lastEnv.Auctionator = nil
+check("Auctionator picked but not loaded: TSM", api.auctionSource() == "TSM" and api.auctionPrice(5193) == 60000)
+lastEnv.Auctionator, db.auctionSource = oldAuc, nil
+-- 3.2.8 (user: "or the RecentValue is significantly lower showing market manipulation for scans")
+check("TSM: Recent Value below half the Market Value: Market Value", (function()
+	local old = lastEnv.TSM_API
+	lastEnv.TSM_API = { GetCustomPriceValue = function(src) return src == "DBRecent" and 20000 or 60000 end }
+	local low = api.auctionPrice(5193)
+	lastEnv.TSM_API = { GetCustomPriceValue = function(src) return src == "DBRecent" and 40000 or 60000 end }
+	local fair = api.auctionPrice(5193)
+	lastEnv.TSM_API = old
+	return low == 60000 and fair == 40000
+end)())
 lastEnv.TSM_API = { GetCustomPriceValue = function() error("TSM broke") end }
 check("TSM errors: Auctionator's price instead", api.auctionPrice(5193) == 50000)
+-- 3.2.8 (user: "If user doesnt have either addon, add a hint to install one of the addons.")
+do
+	local fh = assert(io.open((arg[1] or "..") .. "/Tracker/Config.lua", "r")); local c = fh:read("a"); fh:close()
+	check("settings: the install hint when neither price addon is loaded", c:find("No price addon found: install TSM (TradeSkillMaster) or Auctionator", 1, true) ~= nil
+		and c:find("api.auctionSource and api.auctionSource()) and \"\" or", 1, true) ~= nil)
+end
+-- 3.2.8 (user: "Default to Auctionator if the user doesn't have TSM installed")
+do
+	local old = lastEnv.TSM_API
+	lastEnv.TSM_API = nil
+	check("no pick, no TSM: Auctionator", db.auctionSource == nil and api.auctionSource() == "Auctionator" and api.auctionPrice(5193) == 50000)
+	lastEnv.TSM_API = old
+end
 -- 3.2.6 (user: "The currency counter should show notable drops of value in tooltip"): blue or better, or 1 gold each
 local oldGII = lastEnv.GetItemInfo
 lastEnv.GetItemInfo = function(id)

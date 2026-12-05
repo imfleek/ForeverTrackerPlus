@@ -422,11 +422,15 @@ end
 ---------------------------------------------------------------------------------------------------------------------
 -- Settings: Helpers > Reminders (the page itself is Reminders.lua's; these rows are added there)
 ---------------------------------------------------------------------------------------------------------------------
-function api.declareJournalRows(k)
-	k.heading("Kills and path")
+-- (3.2.8: the kill count row is on Tooltips > General, Config.lua api.tooltipRows)
+api.tooltipRows = api.tooltipRows or {}
+api.tooltipRows[#api.tooltipRows + 1] = { tab = "general", declare = function(k)
 	k.check("Kill count in mob tooltips", function() return db.killCounts ~= false end,
 		function(v) db.killCounts = v and true or false end)
 	k.help("hover a mob to see how many this character has killed (counted since 3.2)")
+end }
+function api.declareJournalRows(k)
+	k.heading("Path")
 	k.check("Your path on the world map", function() return db.pathMap ~= false end,
 		function(v) db.pathMap = v and true or false; drawPath() end)
 	k.help("a trail of gold beads where you went during this level")

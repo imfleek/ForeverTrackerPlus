@@ -12,6 +12,16 @@
 
 ---
 
+## 🚀 Top features
+
+- 🎒 **Gear Finder** (`/gf`): your spec's best in slot for every slot from **Wowhead or Icy Veins**, with the guides' own words and enchants. A gear sheet shows what you still need, where it drops, the drop chance and what it costs (auction price, craft cost, Reals, honor, marks, rank and reputation). Only your faction's items.
+- 🧭 **Our own quest tracker**: scrollable, sorted by zone with the closest quest first, with rewards, icons and distance arrows. Blizzard's tracker stays hidden, so no "secret auras" errors in instances.
+- 📜 **Your RestedXP guide in the tracker**: current and upcoming steps with item and spell buttons, a waypoint arrow, and "Why did guide skip?".
+- 🏰 **Dungeon card**: boss splits, your party's quests, loot you want, a run summary with **Copy for Discord**, loot history and a run log.
+- 🏷️ **Best in slot on every gear tooltip**: your spec's list, the item's place on it, and its source with the drop chance.
+- 📊 **Statistics and run analysis**: where your time went, time per level and level splits, for any character.
+- 🎯 **Big quest item button**, ✨ **animations** with a switch each, and a 👻 **corpse run helper**.
+
 ## 📦 How to Install
 
 1. Download **`ForeverTrackerPlus.zip`** from the [latest release](https://github.com/imfleek/ForeverTrackerPlus/releases/latest) or from [CurseForge](https://www.curseforge.com/wow/addons/forevertrackerplus).
@@ -23,24 +33,24 @@
 
 3. Log in. A short **first-time setup** walks you through every feature, with an on/off switch for each.
 
-## ✨ What's new in 3.2
+## ✨ What's new in 3.2.8
 
-- 🧭 **Our own tracker**: a new tracker in its own frame, now the only one. Blizzard's tracker is hidden and never touched, so no more "secret auras" errors in instances.
-- 🎯 **Big quest item button**: near the place your closest tracked quest's item is used, a big button with it shows at the bottom middle. Ctrl+right-drag moves it.
-- ✨ **Animations**: finished objectives flash, quests slide in and fade out, bars grow, a level-up banner, and more. Each one has its own switch.
-- 🏰 **Dungeons**: boss splits, a run summary with **Copy for Discord**, your party's quests, a share button and loot you want.
-- 👻 **Corpse run helper**: an arrow to your corpse, the yards and when you can come back.
-- 🔀 **Layer swap button** on the Quests header (with LayerSwap or Layer Anarchy installed).
-- 🎓 **Reminders**: new trainer spells and unspent talent points.
-- 🎁 **Better rewards**: an upgrade arrow, a disenchant icon and an optional auto pick.
-- 🔇 **One switch for all sounds**, and less lag.
-
-**Also new in 3.1:** quest item bar, big progress messages, a world marker and Guides. **Since 3.0:** a new settings window and statistics.
-
+- 📚 **Wowhead or Icy Veins** lists in the Gear Finder, with their rank words ("Offensive BiS", "Great") and enchants.
+- 👥 **Other classes and more specs**: look at another class's best in slot, or tick two specs to use their lists together.
+- ✅ **A smarter gear sheet**: best in slot progress, "BiS Collected" checks, random suffixes, rings and trinkets you have, and a red X on unused slots.
+- 💰 **Prices**: TSM or Auctionator, craft costs, and a "Still to do & buy" line.
+- 🔎 **Search by stat**: type "stamina, hit" in the search bar.
 
 See the [changelog](CHANGELOG.md) for everything.
 
 ## 🌟 Features
+
+### Gear Finder
+- 🎒 **Best in slot for your spec** from Wowhead or Icy Veins (or our own lists), then the alternatives, for every slot. Pick more than one spec, or look at another class.
+- 🧾 **Gear sheet**: what you still need, where it drops and the chance, best in slot progress, and the suggested dungeon with its chance per run.
+- 💰 **Costs**: auction price (TSM or Auctionator), craft cost, Reals, honor, marks, the PvP rank and the reputation you need.
+- 🔎 **Search by stat**, and enchants for each slot with the guides' picks first.
+- 🏷️ **Tooltips**: best in slot lines on every gear tooltip, with the item's place on your list.
 
 ### Quest tracker
 - 🖱️ **Our own scrollable tracker**, with an optional scrollbar. Long quest lists never run off the screen. Blizzard's tracker stays hidden.
@@ -147,6 +157,7 @@ Type `/ftp help` in game for this list.
 | `/ftp share` | Shares every quest you can with your party. |
 | `/ftp party` | Shows which party member has which quest. |
 | `/ftp runcard` | Shows the summary of your last dungeon run. |
+| `/gf` or `/ftp gear` | Opens the Gear Finder. |
 
 ### RestedXP guide (needs RestedXP Guides)
 
@@ -167,7 +178,7 @@ Type `/ftp help` in game for this list.
 
 ## 🙏 Credits
 
-Some feature ideas come from the **Questline** addon. All code here is our own. Quest data is read live from **Questie** when it is installed. The loot journal's data (dungeon and raid loot, drop chances, item sets, PvP gear, the Tarnished Undermine Reals vendor and reputation rewards) comes from **AtlasLootClassic** (Forever edition, GNU GPL). The dungeon maps' boss spots, ways in and the pictures of WoW Forever's own dungeons come from **ForeverDungeonJournal** (used with permission); the classic dungeons use the game's own maps. The boss abilities' spell names and text come from the game. The "My spec's weights" item score uses the stat weights of the **Geared Forever** addon by fistedwaffles05 (GNU GPL v3).
+Some feature ideas come from the **Questline** addon. All code here is our own. Quest data is read live from **Questie** when it is installed. The Gear Finder's data (dungeon and raid loot, drop chances, item sets, PvP gear, the Tarnished Undermine Reals vendor and reputation rewards) comes from **AtlasLootClassic** (Forever edition, GNU GPL). The dungeon maps' boss spots, ways in and the pictures of WoW Forever's own dungeons come from **ForeverDungeonJournal** (used with permission); the classic dungeons use the game's own maps. The boss abilities' spell names and text come from the game. The "My spec's weights" item score uses the stat weights of the **Geared Forever** addon by fistedwaffles05 (GNU GPL v3).
 
 ## 📄 Licence
 

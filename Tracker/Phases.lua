@@ -9,7 +9,9 @@
 -- Blackmaw Hold and Shaper's Terrace too), Tarnished Undermine Reals, Dungeon Set 2 (Tier 0.5), Onyxia attunement,
 -- the trade factions, the battlegrounds and the honor system; locked until 9 December 2026: Barrow Deeps, Hyjal
 -- Summit and Onyxia's Lair.
--- What is hidden (unless db.showFutureContent, "Future content" in the loot journal and on Quest list > Dungeons):
+-- 3.2.8 (user: "Remove the future content feature. Wow forever doesn't let us see new forever items that havent been
+-- seen or looted before."): no "Show future content" setting; what is not out yet is always hidden.
+-- What is hidden:
 --   the loot journal: the instances, sets and reputations below; its searches, the Gear finder and the quests of a
 --   hidden instance; the character sheet's better drops (GearSources.lua); "Drops from" on item tooltips
 --   (LootExtras.lua) for drops of a hidden instance.
@@ -73,21 +75,11 @@ function api.contentSoonText(key)
 	local d = api.contentOpens(key)
 	return d and ("Opens on " .. api.phaseDateText(d)) or "Not in WoW Forever yet"
 end
--- shown? out now, or future content is on
-function api.contentLive(key)
-	return api.contentOut(key) or api.showFuture()
-end
-function api.showFuture() return ns.db and ns.db.showFutureContent == true or false end
-local listeners = {}
-function api.onShowFutureChanged(fn) listeners[#listeners + 1] = fn end
-function api.setShowFuture(v)
-	if not ns.db then return end
-	ns.db.showFutureContent = v and true or nil
-	for _, fn in ipairs(listeners) do pcall(fn) end
-end
+-- shown? out now
+function api.contentLive(key) return api.contentOut(key) end
+ns.onLogin[#ns.onLogin + 1] = function() if ns.db then ns.db.showFutureContent = nil end end -- (the old setting)
 -- an item: does any of its drops show (no known drop: yes)
 function api.itemLive(id)
-	if api.showFuture() then return true end
 	local list = api.lootSources and api.lootSources(id)
 	if not list or #list == 0 then return true end
 	for _, s in ipairs(list) do

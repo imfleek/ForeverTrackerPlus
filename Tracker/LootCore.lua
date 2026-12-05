@@ -168,6 +168,25 @@ local function itemInfo(id)
 	return nil, okI and ic or nil
 end
 api.lootItemInfo = itemInfo
+-- 3.2.8 (user: "also show crafted costs for profession items"): what a crafted item's reagents cost together
+-- (CraftReagents.lua; each reagent's auction price, else its vendor price). Copper, and true when a reagent has no
+-- price; nil when the item is not crafted or no reagent has a price.
+function api.lootCraftCost(id)
+	local r = ns.craftReagents and ns.craftReagents[id]
+	if type(r) ~= "table" then return nil end
+	local total, missing, any = 0, false, false
+	for i = 2, #r - 1, 2 do
+		local rid, n = r[i], r[i + 1]
+		local p = api.auctionPrice and api.auctionPrice(rid)
+		if not p then
+			local vc = api.vendorCost and api.vendorCost(rid)
+			p = vc and not vc.c and tonumber(vc.m) and vc.m / (tonumber(vc.q) or 1) or nil
+		end
+		if p then total, any = total + p * n, true else missing = true end
+	end
+	if not any then return nil end
+	return math.floor(total + 0.5), missing
+end
 -- the slot and kind of an item, short: "Head, Plate", "Two-Hand, Sword", "Trinket"
 function api.lootItemKind(info)
 	if not info then return "" end
@@ -345,49 +364,146 @@ function api.ourTalentTree()
 	end
 	return class, pick
 end
--- 3.2.6 (user: "Add in the spec dropdown for druids, "Feral Both". Reorder the list From Talents, Balance, Resto, Feral
--- DPS, Feral Tank, Feral Both."): Feral Both is the Feral DPS and Feral Tank lists together (both picks are best in
--- slot; the level-60 lists take turns: DPS 1, Tank 1, DPS 2, ...)
-local SPEC_ORDER = { DRUID = { "Balance", "Restoration", "Feral DPS", "Feral Tank", "Feral Both" } }
-local BOTH = { DRUID = { "Feral Both", "Feral DPS", "Feral Tank" } }
-do
-	local function merge(src, a, b, pre)
-		local A, B = src[a], src[b]
-		if type(A) ~= "table" or type(B) ~= "table" then return nil end
-		local out = {}
-		local slots = {}
-		for k in pairs(A) do slots[k] = true end
-		for k in pairs(B) do slots[k] = true end
-		for k in pairs(slots) do
-			local la, lb = type(A[k]) == "table" and A[k] or {}, type(B[k]) == "table" and B[k] or {}
-			local list, seen = {}, {}
-			local function add(x)
-				local i = x < 0 and -x or x
-				if seen[i] then return end
-				seen[i] = true
-				list[#list + 1] = x
-			end
-			if pre then
-				-- (pre-raid lists: the picks of both first, then the rest of both)
-				for _, l in ipairs({ la, lb }) do for _, x in ipairs(l) do if x < 0 then add(x) end end end
-				for _, l in ipairs({ la, lb }) do for _, x in ipairs(l) do if x > 0 then add(x) end end end
-			else
-				for i = 1, math.max(#la, #lb) do
-					if la[i] then add(la[i]) end
-					if lb[i] then add(lb[i]) end
-				end
-			end
-			out[k] = list
-		end
-		return out
+-- 3.2.6: the druid spec order (From Talents, Balance, Resto, Feral DPS, Feral Tank).
+-- 3.2.8 (user: "Make it so in the spec dropdown you can select more than one at a time. Replace the "Feral Both" with
+-- this feature"): a spec of more than one list is named "A + B" (the parts in dropdown order). Its lists are the
+-- parts' lists together, made when first used: pre-raid: every part's picks first, then the rest; level 60: the
+-- parts take turns (A 1, B 1, A 2, ...). The old "Feral Both" is "Feral DPS + Feral Tank".
+local SPEC_ORDER = { DRUID = { "Balance", "Restoration", "Feral DPS", "Feral Tank" } }
+local COMBO_SEP = " + "
+local OLD_NAMES = { ["Feral Both"] = "Feral DPS + Feral Tank" }
+local function comboParts(name)
+	if type(name) ~= "string" or not name:find(COMBO_SEP, 1, true) then return nil end
+	local out = {}
+	for part in (name .. COMBO_SEP):gmatch("(.-)" .. COMBO_SEP:gsub("%+", "%%+")) do out[#out + 1] = part end
+	return #out > 1 and out or nil
+end
+api.ourBisComboParts = comboParts
+local function mergeLists(src, parts, pre)
+	local lists = {}
+	for i, nm in ipairs(parts) do
+		if type(src[nm]) ~= "table" then return nil end
+		lists[i] = src[nm]
 	end
-	local d = data()
-	for class, b in pairs(BOTH) do
-		for _, src in ipairs({ { d and type(d.bis) == "table" and d.bis[class], true },
-			{ ns.bisData and ns.bisData.lists and ns.bisData.lists[class], false } }) do
-			local t = src[1]
-			if type(t) == "table" and t[b[1]] == nil then t[b[1]] = merge(t, b[2], b[3], src[2]) end
+	local out, slots = {}, {}
+	for _, L in ipairs(lists) do for k in pairs(L) do slots[k] = true end end
+	for k in pairs(slots) do
+		local ls = {}
+		for i, L in ipairs(lists) do ls[i] = type(L[k]) == "table" and L[k] or {} end
+		local list, seen = {}, {}
+		local function add(x)
+			local i = x < 0 and -x or x
+			if seen[i] then return end
+			seen[i] = true
+			list[#list + 1] = x
 		end
+		if pre then
+			for _, l in ipairs(ls) do for _, x in ipairs(l) do if x < 0 then add(x) end end end
+			for _, l in ipairs(ls) do for _, x in ipairs(l) do if x > 0 then add(x) end end end
+		else
+			local most = 0
+			for _, l in ipairs(ls) do if #l > most then most = #l end end
+			for i = 1, most do for _, l in ipairs(ls) do if l[i] then add(l[i]) end end end
+		end
+		out[k] = list
+	end
+	return out
+end
+-- 3.2.8 (user: "add a dropdown in gearfinder to choose where you source BIS from; wowhead or icyveins"): the guide
+-- whose lists the Gear Finder, the tooltips and "Loot you want" use (db.gearBisSource; BisGuides.lua). A spec the
+-- guide has no list for (Shockadin on Wowhead) keeps our own lists.
+api.bisGuideOrder = { "wowhead", "icyveins" }
+api.bisGuideNames = { wowhead = "Wowhead", icyveins = "Icy Veins" }
+function api.bisGuide()
+	local s = ns.db and ns.db.gearBisSource
+	if s ~= "icyveins" then s = "wowhead" end
+	return s
+end
+local function guideSpec(class, spec)
+	local g = ns.bisGuides and ns.bisGuides[api.bisGuide()]
+	local t = g and class and spec and g[class] and g[class][spec]
+	return type(t) == "table" and t or nil
+end
+api.bisGuideSpec = guideSpec
+-- 3.2.8 (user: "Instead of just "BIS", can you write "Offensive BIS" for example. Or "Good" instead of alternative. Match
+-- how the guides do it."): the chosen guide's own word for an item of a spec ("Offensive BiS", "Good"), or nil. A spec
+-- of more than one: the first part that has a word; the other faction's twin counts.
+local function rankIn(guide, class, spec, id)
+	local R = ns.bisGuideRanks and ns.bisGuideRanks[guide]
+	R = R and class and R[class]
+	if not (R and spec and type(id) == "number") then return nil end
+	local twin = api.lootFactionTwin and api.lootFactionTwin(id)
+	for _, p in ipairs(comboParts(spec) or { spec }) do
+		local t = R[p]
+		local w = t and (t[id] or (twin and t[twin]))
+		if w then return w end
+	end
+	return nil
+end
+function api.bisGuideRank(class, spec, id) return rankIn(api.bisGuide(), class, spec, id) end
+-- 3.2.8 (user: "fix the bis enchants too"; "Add the classifying text for each enchant, example "Defensive",
+-- "Offensive", "Utility", "AoE""): the chosen guide's enchants for a slot of your spec: { { ref, label } }, ref > 0 an
+-- item (an arcanum, a scroll), < 0 an enchanting spell; nil: none. Slot names: head ... feet, weapon, offhand, ranged.
+function api.bisGuideEnchants(slotName)
+	local E = ns.bisGuideEnchants and ns.bisGuideEnchants[api.bisGuide()]
+	local class, spec = api.ourBisSpec()
+	E = E and class and E[class]
+	if not (E and spec and slotName) then return nil end
+	local out, seen = {}, {}
+	for _, p in ipairs(comboParts(spec) or { spec }) do
+		for _, x in ipairs(E[p] and E[p][slotName] or {}) do
+			if not seen[x[1]] then seen[x[1]] = true; out[#out + 1] = x end
+		end
+	end
+	return #out > 0 and out or nil
+end
+-- 3.2.8 (user: "multiple items can be in the bis list portion if the guide has multiple BIS, for example "BIS vs
+-- Undead""): is the guide's word a best in slot word? ("BiS vs Undead", "Offensive BiS": yes; "Near BiS",
+-- "Alternative BiS": no)
+local function bisWord(w)
+	return type(w) == "string" and w:find("BiS", 1, true) ~= nil and not w:find("^Near") and not w:find("^Alternative")
+end
+api.bisGuideBisWord = bisWord
+function api.bisGuideIsBis(class, spec, id) return bisWord(api.bisGuideRank(class, spec, id)) end
+-- the word for your spec (or the class the Gear Finder views)
+function api.ourBisRank(id)
+	local class, spec = api.ourBisSpec()
+	return api.bisGuideRank(class, spec, id)
+end
+-- 3.2.8 (user: "Our gearfinder should show gear suffixes"): the random suffix the chosen guide names for an item of your
+-- spec ("of Shadow Wrath"), or nil; and the item's link with that suffix (its bonus ID), for the tooltip
+function api.ourBisSuffix(id)
+	local S = ns.bisGuideSuffixes and ns.bisGuideSuffixes[api.bisGuide()]
+	local class, spec = api.ourBisSpec()
+	S = S and class and S[class]
+	if not (S and spec and type(id) == "number") then return nil end
+	for _, p in ipairs(comboParts(spec) or { spec }) do
+		local w = S[p] and S[p][id]
+		if w then return w end
+	end
+	return nil
+end
+function api.lootSuffixLink(id, sfx)
+	local b = sfx and ns.bisSuffixBonus and ns.bisSuffixBonus[sfx]
+	if b then return ("item:%d::::::::::::1:%d"):format(id, b) end
+	return "item:" .. tostring(id)
+end
+local function guideName(slot)
+	if slot == 11 or slot == 12 then return "finger" end
+	if slot == 13 or slot == 14 then return "trinket" end
+	return BIS_SLOT[slot]
+end
+-- make the lists of spec "A + B" of class (once)
+local function ensureCombo(class, name)
+	local parts = comboParts(name)
+	if not (class and parts) then return end
+	local d = data()
+	local srcs = { { d and type(d.bis) == "table" and d.bis[class], true },
+		{ ns.bisData and ns.bisData.lists and ns.bisData.lists[class], false } }
+	for _, g in pairs(ns.bisGuides or {}) do srcs[#srcs + 1] = { g[class], true } end
+	for _, src in ipairs(srcs) do
+		local t = src[1]
+		if type(t) == "table" and t[name] == nil then t[name] = mergeLists(t, parts, src[2]) or false end
 	end
 end
 -- your class's list name and your spec's: "DRUID", "Balance" (nil spec: no talent points yet)
@@ -406,29 +522,110 @@ function api.ourBisSpecsOf(class)
 	local more = {}
 	local d = data()
 	for _, src in ipairs({ d and type(d.bis) == "table" and d.bis[class], ns.bisData and ns.bisData.lists and ns.bisData.lists[class] }) do
-		for name in pairs(src or {}) do if not seen[name] then more[#more + 1] = name; seen[name] = true end end
+		for name in pairs(src or {}) do
+			if not seen[name] and not comboParts(name) and name ~= "Feral Both" then more[#more + 1] = name; seen[name] = true end
+		end
 	end
 	table.sort(more)
 	for _, name in ipairs(more) do out[#out + 1] = name end
 	return out
 end
+-- a spec name for class, checked: one of its specs, or "A + B" of its specs (put in dropdown order); else nil
+function api.ourBisSpecValid(class, want)
+	if type(want) ~= "string" then return nil end
+	want = OLD_NAMES[want] or want
+	local order = {}
+	for i, name in ipairs(api.ourBisSpecsOf(class)) do order[name] = i end
+	local parts = comboParts(want)
+	if not parts then return order[want] and want or nil end
+	local picked, seen = {}, {}
+	for _, p in ipairs(parts) do
+		if not order[p] then return nil end
+		if not seen[p] then seen[p] = true; picked[#picked + 1] = p end
+	end
+	table.sort(picked, function(x, y) return order[x] < order[y] end)
+	if #picked == 1 then return picked[1] end
+	return table.concat(picked, COMBO_SEP)
+end
 -- the spec you picked (db.lootSpec), when your class has it; nil: from your talents
 function api.ourBisSpecPicked()
-	local want = ns.db and ns.db.lootSpec
-	if type(want) ~= "string" then return nil end
-	for _, name in ipairs(api.ourBisSpecs()) do if name == want then return want end end
-	return nil
+	local ok, _, class = pcall(UnitClass, "player")
+	if not ok or type(class) ~= "string" or isSecret(class) then return nil end
+	return api.ourBisSpecValid(class, ns.db and ns.db.lootSpec)
+end
+-- the specs of a picked name: { "Feral DPS", "Feral Tank" } (one spec: { name }; nil: none)
+function api.ourBisSpecParts(name)
+	if type(name) ~= "string" then return nil end
+	return comboParts(name) or { name }
+end
+-- a spec name with one spec added or taken away (nil: none left)
+function api.ourBisSpecToggle(class, current, name)
+	local parts, out, had = api.ourBisSpecParts(current) or {}, {}, false
+	for _, p in ipairs(parts) do if p == name then had = true else out[#out + 1] = p end end
+	if not had then out[#out + 1] = name end
+	if #out == 0 then return nil end
+	return api.ourBisSpecValid(class, table.concat(out, COMBO_SEP))
+end
+-- 3.2.8 (user: "Add a dropdown in the gear finder of other classes, to view their BIS list, and alternatives"): the
+-- class the Gear Finder shows (db.lootClass; nil: yours) and its spec (db.lootViewSpec[class]; first spec when none).
+-- Only while the Gear Finder builds its lists (api.gearWithView): tooltips and "Loot you want" stay yours.
+local CLASS_NAMES = { WARRIOR = "Warrior", PALADIN = "Paladin", HUNTER = "Hunter", ROGUE = "Rogue", PRIEST = "Priest",
+	SHAMAN = "Shaman", MAGE = "Mage", WARLOCK = "Warlock", DRUID = "Druid" }
+api.lootClassOrder = { "DRUID", "HUNTER", "MAGE", "PALADIN", "PRIEST", "ROGUE", "SHAMAN", "WARLOCK", "WARRIOR" }
+function api.lootClassName(class)
+	local loc = rawget(_G, "LOCALIZED_CLASS_NAMES_MALE")
+	local n = type(loc) == "table" and loc[class]
+	return type(n) == "string" and not isSecret(n) and n or CLASS_NAMES[class] or tostring(class)
+end
+function api.gearViewClass()
+	local want = ns.db and ns.db.lootClass
+	if type(want) ~= "string" or not TREES[want] then return nil end
+	local ok, _, mine = pcall(UnitClass, "player")
+	if ok and type(mine) == "string" and not isSecret(mine) and mine == want then return nil end
+	return want
+end
+function api.gearViewSpec(class)
+	local t = ns.db and type(ns.db.lootViewSpec) == "table" and ns.db.lootViewSpec[class]
+	return api.ourBisSpecValid(class, t) or api.ourBisSpecsOf(class)[1]
+end
+local viewing -- the class viewed, while the Gear Finder builds its lists
+-- 3.2.8 (user: "I want the level dropdown to show Current Level or Level 60"): db.lootLevel60: the Gear Finder's lists
+-- are the level-60 ones (only while it builds them: tooltips and "Loot you want" stay at your level)
+local forced60 = false
+function api.gearViewing() return viewing end
+function api.gearAt60() return forced60 or viewing ~= nil end
+-- should the Gear Finder build its lists in a view (another class, or Level 60), and is it not in one yet?
+function api.gearScopeWanted()
+	if viewing or forced60 then return false end
+	return api.gearViewClass() ~= nil or (ns.db and ns.db.lootLevel60 == true) or false
+end
+function api.gearWithView(fn, ...)
+	if not api.gearScopeWanted() then return fn(...) end
+	viewing, forced60 = api.gearViewClass(), ns.db and ns.db.lootLevel60 == true or false
+	local res = (function(...) return { n = select("#", ...), ... } end)(pcall(fn, ...))
+	viewing, forced60 = nil, false
+	if not res[1] then error(res[2], 0) end
+	return (unpack or table.unpack)(res, 2, res.n)
 end
 function api.ourBisSpec()
+	if viewing then
+		local v = api.gearViewSpec(viewing)
+		ensureCombo(viewing, v)
+		return viewing, v
+	end
 	local class, tab = api.ourTalentTree()
 	if not class then return nil end
 	local picked = api.ourBisSpecPicked()
-	if picked then return class, picked end
+	if picked then
+		ensureCombo(class, picked)
+		return class, picked
+	end
 	return class, tab and TREES[class] and TREES[class][tab] or nil
 end
 -- 3.2.6 (user: "Update + 1"): at level 60, SpecBisTooltip's level-60 lists (BisData.lua, used with permission)
 local BIS60_SLOT = { [11] = "finger", [12] = "finger", [13] = "trinket", [14] = "trinket" }
 local function atMax()
+	if viewing or forced60 then return true end -- (another class, or Level 60 picked: the level-60 lists)
 	local ok, lv = pcall(UnitLevel, "player")
 	return ok and type(lv) == "number" and not isSecret(lv) and lv >= 60
 end
@@ -449,6 +646,19 @@ end
 -- your spec's list for an inventory slot: { item IDs, the best first }, or nil (no list); the second value says which
 -- list ("level-60 list", "pre-raid list")
 function api.ourBisFor(slot)
+	do
+		local class, spec = api.ourBisSpec()
+		local g = guideSpec(class, spec)
+		local list = g and g[guideName(slot)]
+		if type(list) == "table" then
+			local out = {}
+			for _, id in ipairs(list) do if id < 0 then out[#out + 1] = -id end end
+			for _, id in ipairs(list) do
+				if id > 0 and api.bisGuideIsBis(class, spec, id) then out[#out + 1] = id end
+			end
+			if #out > 0 then return out, api.bisGuideNames[api.bisGuide()] .. " list" end
+		end
+	end
 	if atMax() then
 		local l = list60(slot)
 		if l and #l > 0 then
@@ -478,11 +688,35 @@ function api.ourPreRaidTiers(slot)
 	local d = data()
 	local class, spec = api.ourBisSpec()
 	local s = d and type(d.bis) == "table" and class and spec and d.bis[class] and d.bis[class][spec]
-	if not s then return nil end
+	local g = guideSpec(class, spec)
+	if not (s or g) then return nil end
 	local names = { BIS_SLOT[slot] }
 	if slot == 11 or slot == 12 then names = { "finger1", "finger2" } end
 	if slot == 13 or slot == 14 then names = { "trinket1", "trinket2" } end
 	local picks, rest, seen = {}, {}, {}
+	-- (3.2.8: with a guide, its best in slot are the picks and its other items come first; then our own pre-raid list,
+	-- all of it as alternatives)
+	local gl = g and g[guideName(slot)]
+	if type(gl) == "table" then
+		-- (the guide's own picks first, then the other items it calls best in slot, "BiS vs Undead")
+		for _, id in ipairs(gl) do
+			if id < 0 and not seen[-id] then seen[-id] = true; picks[#picks + 1] = -id end
+		end
+		for _, id in ipairs(gl) do
+			if id > 0 and not seen[id] then
+				seen[id] = true
+				if api.bisGuideIsBis(class, spec, id) then picks[#picks + 1] = id else rest[#rest + 1] = id end
+			end
+		end
+		for _, nm in ipairs(s and names or {}) do
+			for _, id in ipairs(type(s[nm]) == "table" and s[nm] or {}) do
+				local x = id < 0 and -id or id
+				if not seen[x] then seen[x] = true; rest[#rest + 1] = x end
+			end
+		end
+		return picks, rest
+	end
+	if not s then return nil end
 	for _, nm in ipairs(names) do
 		for _, id in ipairs(type(s[nm]) == "table" and s[nm] or {}) do
 			local x = id < 0 and -id or id
@@ -511,16 +745,22 @@ function api.ourListTier(id)
 	local class, spec = api.ourBisSpec()
 	if not (class and spec) then return nil end
 	local max = atMax()
-	local key = class .. spec .. tostring(max)
+	local key = class .. spec .. tostring(max) .. api.bisGuide()
 	if key ~= tierKey then
 		tierOf, tierKey = {}, key
-		local b60 = max and ns.bisData and ns.bisData.lists[class] and ns.bisData.lists[class][spec]
+		local g = guideSpec(class, spec)
+		for _, list in pairs(g or {}) do
+			for _, x in ipairs(list) do
+				tierOf[x < 0 and -x or x] = (x < 0 or api.bisGuideIsBis(class, spec, x)) and "bis" or tierOf[x] or "alt"
+			end
+		end
+		local b60 = not g and max and ns.bisData and ns.bisData.lists[class] and ns.bisData.lists[class][spec]
 		if b60 then for _, list in pairs(b60) do for _, x in ipairs(list) do tierOf[x] = "bis" end end end
 		local pre = d and type(d.bis) == "table" and d.bis[class] and d.bis[class][spec]
 		for _, list in pairs(pre or {}) do
 			for _, x in ipairs(list) do
 				local i = x < 0 and -x or x
-				if not tierOf[i] then tierOf[i] = (x < 0 and not b60) and "bis" or "alt" end
+				if not tierOf[i] then tierOf[i] = (x < 0 and not b60 and not g) and "bis" or "alt" end
 			end
 		end
 	end
@@ -534,13 +774,20 @@ local bisPicks, bisKey = {}, nil
 function api.ourBisPick(id)
 	local d = data()
 	local class, spec = api.ourBisSpec()
-	if not (class and spec and d and type(d.bis) == "table" and d.bis[class] and d.bis[class][spec]) then return false end
+	local g = guideSpec(class, spec)
+	if not (class and spec and (g or (d and type(d.bis) == "table" and d.bis[class] and d.bis[class][spec]))) then return false end
 	local max = atMax()
-	local key = class .. spec .. tostring(max)
+	local key = class .. spec .. tostring(max) .. api.bisGuide()
 	if key ~= bisKey then
 		bisPicks, bisKey = {}, key
 		local b60 = max and ns.bisData and ns.bisData.lists[class] and ns.bisData.lists[class][spec]
-		if b60 then
+		if g then
+			for _, list in pairs(g) do
+				for _, x in ipairs(list) do
+					if x < 0 then bisPicks[-x] = true elseif api.bisGuideIsBis(class, spec, x) then bisPicks[x] = true end
+				end
+			end
+		elseif b60 then
 			for _, list in pairs(b60) do for _, x in ipairs(list) do bisPicks[x] = true end end
 		else
 			for _, list in pairs(d.bis[class][spec]) do

@@ -418,9 +418,9 @@ do
 	local at = rowText(api.chainsAttunementRows())
 	check("attunements: Molten Core, Blackwing Lair, Naxxramas hidden; Onyxia shown; a note", not at:find("Molten Core", 1, true)
 		and not at:find("Naxxramas", 1, true) and at:find("Onyxia", 1, true) and at:find("3 raid(s) not in WoW Forever yet", 1, true))
+	-- (3.2.8: no "Show future content" setting any more)
+	check("attunements: the note no longer names a future content setting", not at:find("future content", 1, true))
 	api.contentLive = function() return true end
-	at = rowText(api.chainsAttunementRows())
-	check("attunements: future content on: all shown", at:find("Molten Core", 1, true) and at:find("Naxxramas", 1, true))
 end
 -- 3.2.6: the "0.5 chain" and "Dungeon quests" pages
 do

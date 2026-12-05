@@ -67,10 +67,8 @@ check("level 60, no SpecBisTooltip: the better drops, raids too", (function()
 	for _, x in ipairs(api.gearSourcesFor(1)) do if x.inst == "Molten Core" then return true end end end)() == true)
 local worn = { [1] = 7 }
 env.GetInventoryItemID = function(_, slot) return worn[slot] end
-local probed
-api.sbtLoaded = function() return true end
-local probes = {}
-api.sbtBisFor = function(probe) probed = probed or probe; probes[probe] = true; return { 3, 7, 99 } end
+local oldOurBis = api.ourBisFor
+api.ourBisFor = function() return { 3, 7, 99 }, "level-60 list" end
 api.lootSources = function(id) if id == 3 then return { { boss = "Baron", inst = "Stratholme" } } end end
 lines = {}
 hooks.CharacterHeadSlot()
@@ -78,16 +76,8 @@ t = table.concat(lines, "\n")
 check("level 60: SpecBisTooltip's best items, where they drop, what you wear", t:find("Best in slot for your spec", 1, true)
 	and t:find("[Item3] | Source - Baron (Stratholme)", 1, true) and not t:find("(SpecBisTooltip)", 1, true) and t:find("[Item7] |TInterface\\TargetingFrame\\UI-RaidTargetingIcon_1:12:12:0:0|t | |cff5fd068You wear it", 1, true)
 	and t:find("source not known", 1, true) and not t:find("Better dungeon drops", 1, true) ~= nil)
-check("level 60: read with the item you wear in the slot", probed == 7)
 worn = {}
-probed = nil
-hooks.CharacterHeadSlot()
-check("level 60, empty slot: read with a drop for that slot", probed == 1)
-api.sbtBisFor = function() return nil end
-lines = {}
-hooks.CharacterHeadSlot()
-check("level 60: SpecBisTooltip still reading", table.concat(lines, "\n"):find("Reading items", 1, true) ~= nil)
-api.sbtLoaded, api.sbtBisFor = nil, nil
+api.ourBisFor = oldOurBis
 lines = {}
 level = 30
 api.gearSourcesForget()
@@ -106,13 +96,12 @@ check("gear list under 60: our pre-raid pick is the best in slot, then its alter
 	and gl[1].id == 2 and gl[1].tier == "bis" and gl[2].id == 6 and gl[2].tier == "alt" and gl[3].id == 3
 	and from == "pre-raid list")
 level = 60
-api.sbtLoaded = function() return true end
-api.sbtBisFor = function() return { 3, 7 } end
+api.ourBisFor = function() return { 3, 7 }, "level-60 list" end
 gl, from = api.gearListFor(1)
 check("gear list at 60: SpecBisTooltip's best in slot, then our pre-raid pick and list as alternatives", #gl == 4
 	and gl[1].id == 3 and gl[1].tier == "bis" and gl[2].id == 7 and gl[3].id == 2 and gl[3].tier == "alt"
 	and gl[4].id == 6 and from == "level-60 list")
-api.sbtLoaded, api.sbtBisFor, api.ourPreRaidTiers = nil, nil, nil
+api.ourBisFor, api.ourPreRaidTiers = oldOurBis, nil
 check("gear list: no lists: empty", #api.gearListFor(1) == 0)
 -- 3.2.6 (user: "These should be in all gear tooltips, not just in the character pane.")
 do
@@ -143,14 +132,14 @@ do
 	}
 	ns.bisData = { lists = { WARRIOR = { Fury = { trinket = { 50 } } } } }
 	api.ourBisSpecsOf = function(c)
-		return ({ DRUID = { "Balance", "Restoration", "Feral DPS", "Feral Tank", "Feral Both" }, ROGUE = { "Assassination", "Combat", "Subtlety" },
+		return ({ DRUID = { "Balance", "Restoration", "Feral DPS", "Feral Tank" }, ROGUE = { "Assassination", "Combat", "Subtlety" },
 			WARRIOR = { "Arms", "Fury", "Protection" } })[c] or {}
 	end
 	api.ourBisSpecs = function() return api.ourBisSpecsOf("DRUID") end
 	env.UnitClass = function() return "Druid", "DRUID", 11 end
 	api.ourBisSpec = function() return "DRUID", "Feral DPS" end
-	api.sbtBisFor = function() return { 50, 61, 62 } end
-	api.sbtLoaded, level = function() return true end, 60
+	api.ourBisFor = function() return { 50, 61, 62 }, "level-60 list" end
+	level = 60
 	api.gearSourcesForget()
 	env.GetInventoryItemID = function(_, slot) return slot == 13 and 70 or nil end
 	api.lootSources = function(id)
@@ -164,7 +153,7 @@ do
 	api.gearSourcesLines(tip, 13, 50)
 	local t = table.concat(lines, "\n")
 	check("tooltip: your spec's icon left of each item; Source - with the drop %", t:find("|T132115:16:16:0:0|t [Item50]", 1, true) and t:find("0:0|t | Source - Drakk (UBRS) 13%", 1, true) ~= nil)
-	check("tooltip: Tier 0.5 piece: Source - Quest: Lord Valthalak Laid to Rest", t:find("[Item61] | Source - Quest: Lord Valthalak Laid to Rest", 1, true) ~= nil)
+	check("tooltip: Tier 0.5 piece: Source - Quest: 0.5 Dungeon Chain", t:find("[Item61] | Source - Quest: 0.5 Dungeon Chain", 1, true) ~= nil)
 	check("tooltip: Reals: Source - Pix Xizzix: Tarnished Undermine Reals, the amount and an icon",
 		t:find("[Item62] | Source - Pix Xizzix: Tarnished Undermine Reals 30 |T", 1, true) ~= nil)
 	local a, b = t:find("Other specs that use this:", 1, true), t:find("Other classes that use this:", 1, true)
@@ -173,16 +162,16 @@ do
 		and t:find("|T132320:16:16:0:0|t Rogue | Subtlety - Alternative", 1, true)
 		and t:find("|T132347:16:16:0:0|t Warrior | Fury - BIS", 1, true) ~= nil)
 	check("tooltip: a blank line before each part", t:find(" \nOther specs", 1, true) and t:find(" \nOther classes", 1, true) ~= nil)
-	api.ourBisSpec = function() return "DRUID", "Feral Both" end
+	api.ourBisSpec = function() return "DRUID", "Feral DPS + Feral Tank" end
 	lines = {}
 	api.gearSourcesLines(tip, 13, 50)
 	t = table.concat(lines, "\n")
-	check("Feral Both: only the icon of the list it is best in slot on (an alternative on Feral Tank: no bear icon)",
+	check("Feral DPS + Feral Tank: only the icon of the list it is best in slot on (an alternative on Feral Tank: no bear icon)",
 		t:find("|T132115:16:16:0:0|t [Item50]", 1, true) and not t:find("|T132276:16:16:0:0|t [Item50]", 1, true)
 		and not t:find("Feral Tank |", 1, true) ~= nil)
 	-- (user: "On rings and trinkets, keep the specs together.")
-	local g = api.gearGroupBySpec({ { id = 52 }, { id = 50 }, { id = 53 } }, "DRUID", "Feral Both")
-	check("Feral Both: the Feral DPS items first, then the Feral Tank ones", g[1].id == 50 and g[2].id == 52 and g[3].id == 53)
+	local g = api.gearGroupBySpec({ { id = 52 }, { id = 50 }, { id = 53 } }, "DRUID", "Feral DPS + Feral Tank")
+	check("two specs: the Feral DPS items first, then the Feral Tank ones", g[1].id == 50 and g[2].id == 52 and g[3].id == 53)
 	-- (user: "Why does it say this sometimes on tooltip?" - "item 252484")
 	loaded = false
 	lines = {}
@@ -244,5 +233,47 @@ do
 	check("item tooltips: no owned count", not table.concat(lines, "|"):find("best in slot|", 1, true) and not table.concat(lines, "|"):find(" of %d+ best in slot"))
 	api.itemUpgradeGain = oldGain
 	api.lootOwned = function() return false end
+end
+-- 3.2.8 (user: "Reals should show amount of reals needed to buy. Remove "Tarnished""; "Dungeon drops should show the
+-- boss they drop from, and the drop %")
+do
+	local oldS, oldO, oldDrop = api.lootSources, api.lootOwned, api.lootDropChance
+	api.lootOwned = function() return false end
+	api.lootSources = function(id) if id == 1 then return { { reals = 75 } } end return { { boss = "Golem Lord", inst = "Blackrock Depths", npc = 5 } } end
+	api.lootDropChance = function() return 4 end
+	check("sheet: Reals with their cost, no \"Tarnished\"", api.gearWhereShort(1) == "Pix Xizzix: 75 Undermine Reals")
+	local w = api.gearWhereShort(2)
+	check("sheet: a drop says its boss and drop chance", w:find("Golem Lord (Blackrock Depths)", 1, true) and w:find("4%", 1, true))
+	local oldVC, oldVS = api.vendorCost, api.vendorCostShort
+	api.lootSources = function() return nil end
+	api.vendorCost = function() return { r = 3, c = { { n = 4500 } } } end
+	api.vendorCostShort = function() return "4500 H  rank 3" end
+	check("sheet: PvP gear says its rank and cost", api.gearWhereShort(3):find("Rank 3", 1, true) and api.gearWhereShort(3):find("4500 H", 1, true)
+		and not api.gearWhereShort(3):find("rank 3", 1, true))
+	api.vendorCost = function() return { st = 8, rep = "Argent Dawn" } end
+	local oldStd = api.vendorStanding
+	api.vendorStanding = api.vendorStanding or function() return "Exalted" end
+	check("sheet: a reputation item says the standing it needs", api.gearWhereShort(3) == "Exalted with Argent Dawn")
+	-- (user: "on sheet, show only your factions classifier")
+	local oldFac, oldBy = UnitFactionGroup, api.lootRepSideByName
+	UnitFactionGroup = function() return "Horde" end
+	api.lootRepSideByName = function(n) return n == "Silverwing Sentinels" and "Alliance" or n == "Warsong Outriders" and "Horde" or nil end
+	api.vendorCost = function() return { st = 8, rep = "Silverwing Sentinels / Warsong Outriders" } end
+	check("sheet: a reputation of both sides: only yours", api.gearWhereShort(3) == "Exalted with Warsong Outriders")
+	UnitFactionGroup, api.lootRepSideByName = oldFac, oldBy
+	api.vendorCost, api.vendorCostShort, api.vendorStanding = oldVC, oldVS, oldStd
+	api.lootSources, api.lootOwned, api.lootDropChance = oldS, oldO, oldDrop
+end
+-- 3.2.8 (user: "4, but with option to show/hide list place")
+do
+	local oldList, oldRank = api.gearListFor, api.ourBisRank
+	api.gearListFor = function() return { { id = 7, tier = "bis" }, { id = 8, tier = "alt" }, { id = 9, tier = "alt" } } end
+	api.ourBisRank = function(id) return id == 8 and "Great" or nil end
+	check("list place: \"Your spec: Great, #2 of 3 for Back\"", api.gearListPlaceText(15, 8) == "Your spec: Great, #2 of 3 for Back")
+	ns.db.gearTipListPlace = false
+	check("list place off: only the word", api.gearListPlaceText(15, 8) == "Your spec: Great")
+	ns.db.gearTipListPlace = nil
+	check("not on the list: no line", api.gearListPlaceText(15, 99) == nil)
+	api.gearListFor, api.ourBisRank = oldList, oldRank
 end
 print(pass and "PASS" or "FAILED")

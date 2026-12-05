@@ -470,31 +470,61 @@ local function patterns()
 end
 local function idOf(link) return type(link) == "string" and tonumber(link:match("item:(%d+)")) or nil end
 -- 3.2.6 (user: "show auction value too if TradeSkillMaster, or Auctionator is installed"): an item's auction price in
--- copper and the source's name, or nil. TSM first (its public TSM_API: DBMarket, else DBMinBuyout), then Auctionator
+-- copper and the source's name, or nil. TSM first (its public TSM_API), then Auctionator
 -- (its public Auctionator.API.v1, the last scanned price). Only their public APIs; nothing of theirs is copied.
-function api.auctionPrice(id)
-	if type(id) ~= "number" then return nil end
+-- 3.2.8 (user: "You can use TSM AuctionDB Recent Value, then Market Value as a backup as a auction price source. Add an
+-- option to choose between Auctionator or TSM Auction Price source."): TSM gives DBRecent, else DBMarket.
+-- (user: "The default choice the addon should use is TSM." / "Default to Auctionator if the user doesn't have TSM
+-- installed"): db.auctionSource "tsm" (the default) or "auctionator".
+-- A picked source that is not loaded, or that throws an error, falls back to the other one.
+local function tsmApi()
 	local tsm = rawget(_G, "TSM_API")
-	if type(tsm) == "table" and type(tsm.GetCustomPriceValue) == "function" then
-		for _, src in ipairs({ "DBMarket", "DBMinBuyout" }) do
-			local ok, v = pcall(tsm.GetCustomPriceValue, src, "i:" .. id)
-			if ok and type(v) == "number" and v > 0 then return v, "TSM" end
-		end
-	end
+	return type(tsm) == "table" and type(tsm.GetCustomPriceValue) == "function" and tsm or nil
+end
+local function aucApi()
 	local auc = rawget(_G, "Auctionator")
 	local v1 = type(auc) == "table" and type(auc.API) == "table" and auc.API.v1
-	if type(v1) == "table" and type(v1.GetAuctionPriceByItemID) == "function" then
-		local ok, v = pcall(v1.GetAuctionPriceByItemID, "ForeverTrackerPlus", id)
-		if ok and type(v) == "number" and v > 0 then return v, "Auctionator" end
-	end
-	return nil
+	return type(v1) == "table" and type(v1.GetAuctionPriceByItemID) == "function" and v1 or nil
 end
--- is a price source loaded (TSM or Auctionator)? its name, or nil
 function api.auctionSource()
-	local tsm = rawget(_G, "TSM_API")
-	if type(tsm) == "table" and type(tsm.GetCustomPriceValue) == "function" then return "TSM" end
-	local auc = rawget(_G, "Auctionator")
-	if type(auc) == "table" and type(auc.API) == "table" and type(auc.API.v1) == "table" then return "Auctionator" end
+	local want = ns.db and ns.db.auctionSource or "tsm"
+	local t, a = tsmApi() and "TSM" or nil, aucApi() and "Auctionator" or nil
+	if want == "auctionator" then return a or t end
+	return t or a
+end
+function api.auctionPrice(id)
+	if type(id) ~= "number" then return nil end
+	-- each source: its price, or nil; false when it threw an error
+	local function fromTsm()
+		local tsm = tsmApi()
+		if not tsm then return false end
+		-- (user: "Only use TSM MarketValue if no TSM RecentValue is available, or the RecentValue is significantly lower
+		-- showing market manipulation for scans."): Recent Value below half the Market Value counts as manipulated
+		local got = {}
+		for _, k in ipairs({ "DBRecent", "DBMarket" }) do
+			local ok, v = pcall(tsm.GetCustomPriceValue, k, "i:" .. id)
+			if not ok then return false end
+			if type(v) == "number" and v > 0 then got[k] = v end
+		end
+		local recent, market = got.DBRecent, got.DBMarket
+		if recent and market and recent < market * 0.5 then return market end
+		return recent or market
+	end
+	local function fromAuc()
+		local v1 = aucApi()
+		if not v1 then return false end
+		local ok, v = pcall(v1.GetAuctionPriceByItemID, "ForeverTrackerPlus", id)
+		if not ok then return false end
+		return type(v) == "number" and v > 0 and v or nil
+	end
+	local first, second, n1, n2 = fromTsm, fromAuc, "TSM", "Auctionator"
+	if api.auctionSource() == "Auctionator" then first, second, n1, n2 = fromAuc, fromTsm, "Auctionator", "TSM" end
+	local v = first()
+	if v then return v, n1 end
+	if v == false then
+		v = second()
+		if v then return v, n2 end
+	end
 	return nil
 end
 -- the auction value of the items looted this run (run.items: [itemID] = count); value, source; nil: no source
@@ -987,6 +1017,25 @@ end
 ---------------------------------------------------------------------------------------------------------------------
 -- Settings: Helpers > Dungeons
 ---------------------------------------------------------------------------------------------------------------------
+-- 3.2.8 (user: "Add a new tooltips section under "Animations" in /qt, and put all tooltip settings in that section"):
+-- the item tooltip rows are on Tooltips > Items (Config.lua api.tooltipRows)
+api.tooltipRows = api.tooltipRows or {}
+api.tooltipRows[#api.tooltipRows + 1] = { tab = "items", declare = function(k)
+	local db = ns.db
+	k.check("\"Drops from\" on item tooltips", function() return db.lootTooltip ~= false end,
+		function(v) db.lootTooltip = v and true or false end)
+	k.help("hover any item: the bosses that drop it (with the drop chance), or its cost at the Tarnished Undermine Reals vendor")
+	k.check("Best in slot and better drops on the character sheet", function() return db.gearSourcesTip ~= false end,
+		function(v) db.gearSourcesTip = v and true or false end)
+	k.help("hover a slot on the character sheet: your spec's best in slot (level 60) or the better dungeon drops for it")
+	-- 3.2.6: ours on item tooltips too (off: "Keep theirs" when another addon shows the same)
+	k.check("Also on item tooltips (bags, bank, loot, links)", function() return db.gearItemTip ~= false end,
+		function(v) db.gearItemTip = v and true or false; if v and api.checkAddonClashes then api.checkAddonClashes("gearItemTip") end end)
+	-- 3.2.8 (user: "4, but with option to show/hide list place")
+	k.check("Show the item's place on your list", function() return db.gearTipListPlace ~= false end,
+		function(v) db.gearTipListPlace = v and true or false end)
+	k.help("on: \"Your spec: Great, #3 of 7 for Back\" on gear tooltips; off: only \"Your spec: Great\"")
+end }
 api.pageDeclarers = api.pageDeclarers or {}
 api.pageDeclarers[#api.pageDeclarers + 1] = function(k)
 	local function relayout() if api.applyLayout then api.applyLayout() end end
@@ -1014,18 +1063,6 @@ api.pageDeclarers[#api.pageDeclarers + 1] = function(k)
 	k.buttons("Forget best times", { { "Forget best times", function() db.splitLog = nil end, 160 } })
 	-- 3.2.6: the loot window and the bosses (LootExtras.lua, DungeonBosses.lua)
 	k.heading("Loot and bosses")
-	k.check("\"Drops from\" on item tooltips", function() return db.lootTooltip ~= false end,
-		function(v) db.lootTooltip = v and true or false end)
-	k.help("hover any item: the bosses that drop it (with the drop chance), or its cost at the Tarnished Undermine Reals vendor")
-	k.check("Show future content", function() return db.showFutureContent == true end,
-		function(v) if api.setShowFuture then api.setShowFuture(v) else db.showFutureContent = v and true or nil end end)
-	k.help("off: only the dungeons, raids, reputations and gear that are in WoW Forever now (Gear Finder, character sheet, \"Drops from\"); on: also what is not out yet")
-	k.check("Best in slot and better drops on the character sheet", function() return db.gearSourcesTip ~= false end,
-		function(v) db.gearSourcesTip = v and true or false end)
-	k.help("hover a slot on the character sheet: your spec's best in slot (level 60) or the better dungeon drops for it")
-	-- 3.2.6: ours on item tooltips too (off: "Keep theirs" when another addon shows the same)
-	k.check("Also on item tooltips (bags, bank, loot, links)", function() return db.gearItemTip ~= false end,
-		function(v) db.gearItemTip = v and true or false; if v and api.checkAddonClashes then api.checkAddonClashes("gearItemTip") end end)
 	k.check("Alert when a favourite drops", function() return db.lootFavAlert ~= false end,
 		function(v) db.lootFavAlert = v and true or false end)
 	k.help("a sound and a chat line when an item you starred in the Gear Finder is in a loot window or a loot roll")

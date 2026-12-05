@@ -11,8 +11,8 @@
 -- Tarnished Undermine Reals: the cost of each item, how many Reals you have, the vendor and a waypoint to it.
 -- Open: the book on the dungeon card, shift-right-click a boss there, the "Loot you want" line, /ftp loot.
 -- 3.2.6 later (user picked, ideas from DungeonJournal; nothing of it copied):
---   a second bar: "Level: all / for me" (dungeons for your level; db.lootMyLevel) and "Slot" (one slot or kind;
---     db.lootSlot);
+--   a second bar: "Slot" (one slot or kind; 3.2.8: no level dropdown, the stats search is for your level)
+--     (db.lootSlot);
 --   per dungeon two more groups after the bosses: "Shared loot" (an item 3 or more of its bosses drop, taken off their
 --     lists) and "Recipes";
 --   pins: Alt-click an item: it stays at the top of that dungeon's every page (db.lootPins);
@@ -212,13 +212,12 @@ local function myLevel()
 	return type(l) == "number" and not isSecret(l) and l or 60
 end
 -- "for my level": from the level you may enter to the top of its range (the instance you are in always shows)
--- 3.2.6: in WoW Forever now, or future content is on (Phases.lua)
+-- 3.2.6: in WoW Forever now (Phases.lua)
 local function live(key) return not api.contentLive or api.contentLive(key) end
 local function levelOk(key, e, anyPhase)
 	if not anyPhase and not live(key) then return false end
-	if not db().lootMyLevel then return true end
 	if api.lootHere and api.lootHere() == key then return true end
-	local l = myLevel()
+	local l = db().lootLevel60 and 60 or myLevel() -- (3.2.8: the level dropdown: your level or level 60)
 	if not e.lvl then return l >= 60 end -- the raids (no range in the data): level 60
 	return l >= (e.lvl[1] or 0) and l <= (e.lvl[3] or 60)
 end
@@ -358,8 +357,43 @@ local function enchantRows(slotKey)
 		fighter = phys >= caster
 	end
 	local list, seen = {}, {}
+	-- 3.2.8 (user: "Don't show items that aren't available to the users faction. or enchants ..."): an enchant whose
+	-- item or reputation is the other side's is left out
+	local okF, fac = pcall(UnitFactionGroup or function() end, "player")
+	local function mine(o)
+		if o.i and api.lootItemForMe and not api.lootItemForMe(o.i) then return false end
+		local rs = api.lootRepSideByName and api.lootRepSideByName(type(o.src) == "string" and o.src:match("^(.-):") or nil)
+		return not (rs and okF and (fac == "Alliance" or fac == "Horde") and rs ~= fac)
+	end
+	-- 3.2.8 (user: "fix the bis enchants too"): the chosen guide's enchants for the slot first, each with the guide's
+	-- word for it ("Defensive", "Offensive", "AoE"); our own picks by your spec's stats after them
+	local guided = {}
+	local gslot = (slotKey == "onehand" or slotKey == "twohand") and "weapon" or slotKey
+	for _, x in ipairs(api.bisGuideEnchants and api.bisGuideEnchants(gslot) or {}) do
+		local ref, o = x[1], nil
+		for _, e in ipairs(d.enchants) do
+			if (ref > 0 and e.i == ref) or (ref < 0 and e.s == -ref) then o = e; break end
+		end
+		if not o then
+			local name
+			if ref > 0 then
+				local info = api.lootItemInfo and api.lootItemInfo(ref)
+				name = info and info.name
+			else
+				local fn = (C_Spell and C_Spell.GetSpellName) or rawget(_G, "GetSpellInfo")
+				local ok, nm = pcall(fn or function() end, -ref)
+				if ok and type(nm) == "string" and not isSecret(nm) then name = nm end
+			end
+			o = { n = name or (ref > 0 and ("Item " .. ref) or ("Spell " .. -ref)), i = ref > 0 and ref or nil, s = ref < 0 and -ref or nil }
+		end
+		if not seen[o.n] and mine(o) then
+			seen[o.n] = true
+			local st = o.e and d.enchantStats[o.e]
+			guided[#guided + 1] = { kind = "enchant", o = o, text = st and st[1] or "", label = x[2] }
+		end
+	end
 	for _, o in ipairs(d.enchants) do
-		if enchantFits(o, classID, subID, invNum) and not seen[o.n] then
+		if enchantFits(o, classID, subID, invNum) and not seen[o.n] and mine(o) then
 			local st = d.enchantStats[o.e]
 			local sc = st and not st[3] and score and score(st[2]) or nil
 			local keep = not score or (st and st[3] and fighter) or (sc and sc > 0)
@@ -376,11 +410,16 @@ local function enchantRows(slotKey)
 	end)
 	local best = list[1] and list[1].score or 0
 	local out = {}
+	for _, x in ipairs(guided) do out[#out + 1] = x end
 	for _, x in ipairs(list) do
-		if #out >= 8 then break end
+		if #out >= 8 + #guided then break end
 		if not (best > 0 and x.score and x.score < best * 0.2) then out[#out + 1] = x end
 	end
-	if #out > 0 then table.insert(out, 1, { kind = "head", text = "Enchants", sub = "for what you wear, best for your spec first" }) end
+	if #out > 0 then
+		table.insert(out, 1, { kind = "head", text = "Enchants", sub = #guided > 0
+			and (api.bisGuideNames[api.bisGuide()] .. "'s picks first, then the best for your spec")
+			or "for what you wear, best for your spec first" })
+	end
 	return out
 end
 api.lootEnchantRows = enchantRows -- (tests)
@@ -602,6 +641,39 @@ local function statPicks()
 	ns.db.lootStats = type(ns.db.lootStats) == "table" and ns.db.lootStats or {}
 	return ns.db.lootStats
 end
+-- 3.2.8 (user: "Replace the "Search items (everywhere)" searchbar with a searchbar that Searches for items by stat."):
+-- typed text to stats: "stam, hit" or "agi crit" or "fire res"; a word matches a stat whose name starts with it (or
+-- its short name: ap, sp, mp5, def). The longest run of words that matches one stat wins. { keys }, words not known
+local STAT_ALIAS = { ap = "ap", sp = "sp", ["spell power"] = "sp", spell = "sp", mp5 = "mp5", mana = "mp5", def = "def",
+	crit = "crit", heal = "heal", res = nil }
+local function statOfPhrase(ph)
+	if STAT_ALIAS[ph] then return STAT_ALIAS[ph] end
+	for _, st in ipairs(STATS) do
+		if st.key == ph or st.name:lower():sub(1, #ph) == ph then return st.key end
+	end
+	return nil
+end
+function api.lootParseStats(text)
+	local words = {}
+	for w in (text or ""):lower():gmatch("[^%s,%+/&]+") do if w ~= "and" then words[#words + 1] = w end end
+	local keys, unknown, i = {}, {}, 1
+	while i <= #words do
+		local hit, j = nil, #words
+		while j >= i do
+			hit = statOfPhrase(table.concat(words, " ", i, j))
+			if hit then break end
+			j = j - 1
+		end
+		if hit then
+			keys[#keys + 1] = hit
+			i = j + 1
+		else
+			unknown[#unknown + 1] = words[i]
+			i = i + 1
+		end
+	end
+	return keys, unknown
+end
 -- 3.2.6 (user: "Find items by stats is stuck at reading 23 items, and seems laggy."): an item's stats are read once
 -- (statKeys[id]: its stat names with a value); an item the game never sends (not in WoW Forever) is not waited for
 -- (LootCore.lua api.lootItemMissing)
@@ -653,6 +725,8 @@ local function itemRows()
 	local function keep(id)
 		-- 3.2.6 "Class only": only what your class can use (your armor type, your weapons; LootExtras.lua)
 		if not allClasses and api.lootUsable and not api.lootUsable(id) then return false end
+		-- 3.2.8 (user: "Don't show items that aren't available to the users faction. or enchants, gear, quest rewards etc")
+		if api.lootItemForMe and not api.lootItemForMe(id) then return false end
 		return slotOk(id) and matches(id)
 	end
 	local function addItem(id, cost, npc, drop)
@@ -668,8 +742,7 @@ local function itemRows()
 		for _, st in ipairs(STATS) do if mine[st.key] then picked[#picked + 1] = st; pk[#pk + 1] = st.key end end
 		if #picked == 0 then statsWaiting = 0; return {} end
 		-- (the same list while items still come in: built again once a second at most; when all came, kept)
-		local ck = table.concat({ table.concat(pk, ","), myLevel(), search, tostring(db().lootMyLevel),
-			tostring(db().lootSlot), tostring(allClasses), tostring(api.showFuture and api.showFuture()) }, "|")
+		local ck = table.concat({ table.concat(pk, ","), myLevel(), tostring(db().lootLevel60), search, tostring(db().lootSlot), tostring(allClasses) }, "|")
 		local now = GetTime and GetTime() or 0
 		if statsCache.key == ck and (statsCache.waiting == 0 or now - statsCache.at < 1) then
 			statsWaiting = statsCache.waiting
@@ -731,10 +804,14 @@ local function itemRows()
 	-- 3.2.6 (user: "The gear finder is very laggy. Also it should only show BIS for items that are for that player's
 	-- class and spec."): the list is kept 20 seconds (or until your gear, level, search or filters change), it is
 	-- always for your class, and with SpecBisTooltip it is your spec's best in slot (GearSources.lua api.gearBisFor)
+	if n.kind == "gear" and api.gearScopeWanted and api.gearScopeWanted() then
+		return api.gearWithView(itemRows)
+	end
 	if n.kind == "gear" then
 		statsWaiting = 0
-		local ck = table.concat({ tostring(g.key), myLevel(), search, tostring(db().lootMyLevel),
-			tostring(api.showFuture and api.showFuture()), tostring(api.sbtLoaded and api.sbtLoaded()),
+		local view = api.gearViewing and api.gearViewing()
+		local ck = table.concat({ tostring(g.key), myLevel(), search, tostring(api.gearAt60 and api.gearAt60()),
+			tostring(view), api.bisGuide and api.bisGuide() or "",
 			tostring(api.ourBisSpec and select(2, api.ourBisSpec())) }, "|")
 		local now = GetTime and GetTime() or 0
 		if gearCache.key == ck and now - gearCache.at < 20 then return gearCache.rows end
@@ -747,31 +824,44 @@ local function itemRows()
 		local list, from = {}, nil
 		if inv and api.gearListFor then list, from = api.gearListFor(inv) end
 		if list.reading then statsWaiting = statsWaiting + 1 end
-		local rows, heads, nAlt = {}, {}, 0
-		for _, x in ipairs(list) do
+		local rows, heads, nAlt, lost = {}, {}, 0, 0
+		for _, x0 in ipairs(list) do
+			local x = x0
+			-- (3.2.8: a best in slot item the game cannot show you: left out, the next item stands in for it)
+			if x.tier == "bis" and ((api.lootItemMissing and api.lootItemMissing(x.id))
+				or (not view and api.lootItemForMe and not api.lootItemForMe(x.id))) then
+				lost, x = lost + 1, { id = x.id, tier = "skip" }
+			end
 			local loc = instant(x.id)
 			-- (the off hand: a one-hand weapon too, when you can wear one there)
 			local fits = not loc or locs[loc] or (inv == 17 and (loc == "INVTYPE_WEAPON" or loc == "INVTYPE_WEAPONOFFHAND"))
 			-- (user: "In the gear finder, only show things available to the player's faction.")
-			if fits and (not api.lootUsableIn or api.lootUsableIn(x.id, inv)) and matches(x.id)
+			if fits and (view or not api.lootUsableIn or api.lootUsableIn(x.id, inv)) and matches(x.id)
 				and (not api.lootItemForMe or api.lootItemForMe(x.id))
 				-- (user: "The gear finder shouldn't recommend items you own"): worn, in your bags or in the bank
-				and not (api.lootOwned and api.lootOwned(x.id))
-				and (x.tier == "bis" or nAlt < 12) then
+				and (view or not (api.lootOwned and api.lootOwned(x.id)))
+				and x.tier ~= "skip" and (x.tier == "bis" or nAlt < 12) then
+				if x.tier ~= "bis" and lost > 0 then lost, x = lost - 1, { id = x.id, tier = "bis", standIn = true } end
 				if not heads[x.tier] then
 					heads[x.tier] = true
-					rows[#rows + 1] = x.tier == "bis" and { kind = "head", text = "Best in slot for your spec", sub = from or "pre-raid list" }
-						or { kind = "head", text = "Alternatives", sub = "our pre-raid list for your spec" }
+					local who = view and (select(2, api.ourBisSpec()) .. " " .. api.lootClassName(view)) or "your spec"
+					rows[#rows + 1] = x.tier == "bis" and { kind = "head", text = "Best in slot for " .. who, sub = from or "pre-raid list" }
+						or { kind = "head", text = "Alternatives", sub = ((from and (from:find("Wowhead", 1, true) or from:find("Icy Veins", 1, true)))
+							and (from:gsub(" list$", "") .. " and our pre-raid list for ") or "our pre-raid list for ") .. who }
 				end
 				if x.tier == "alt" then nAlt = nAlt + 1 end
 				local info = api.lootItemInfo(x.id)
 				if not info then statsWaiting = statsWaiting + 1 end
 				local where = api.gearWhere and api.gearWhere(x.id) or ""
 				local need = info and info.minLevel or 0
-				if need > myLevel() then where = ("|cffff7060Level %d|r  %s"):format(need, where) end
+				if need > myLevel() and not view then where = ("|cffff7060Level %d|r  %s"):format(need, where) end
 				local src = api.lootSources and api.lootSources(x.id)
 				src = src and src[1]
-				rows[#rows + 1] = { kind = "item", id = x.id, npc = src and src.npc, note = ("|cff9d9d9d%s|r"):format(where) }
+				-- 3.2.8 (user: "It should say classifiers to the right of item names, for example "Great""): the guide's word
+				local w = not x.standIn and api.ourBisRank and api.ourBisRank(x.id) or nil
+				local rank = x.tier == "bis" and ("|cffe8c860%s|r"):format(w or "BiS") or w and ("|cff9fc0e0%s|r"):format(w) or nil
+				rows[#rows + 1] = { kind = "item", id = x.id, npc = src and src.npc, rank = rank, note = ("|cff9d9d9d%s|r"):format(where),
+					sfx = api.ourBisSuffix and api.ourBisSuffix(x.id) }
 			end
 		end
 		if #rows == 0 then
@@ -1197,7 +1287,8 @@ local function itemRow(col, i)
 		end
 		if not self.id then return end
 		self.ftpTip = true; api.lootTipOwner(self)
-		if GameTooltip.SetItemByID then pcall(GameTooltip.SetItemByID, GameTooltip, self.id)
+		if self.sfx then pcall(GameTooltip.SetHyperlink, GameTooltip, api.lootSuffixLink(self.id, self.sfx))
+		elseif GameTooltip.SetItemByID then pcall(GameTooltip.SetItemByID, GameTooltip, self.id)
 		else pcall(GameTooltip.SetHyperlink, GameTooltip, "item:" .. self.id) end
 		GameTooltip:AddLine(" ")
 		if type(self.upGain) == "number" then GameTooltip:AddLine(("Upgrade for you (+%d)"):format(math.floor(self.upGain + 0.5)), 0.3, 1, 0.3) end
@@ -1398,7 +1489,7 @@ local function drawItems()
 			r.name:SetText("|cff5fd0ff" .. o.n .. "|r")
 			-- 3.2.6 (user: "Text is overlapping on enchants"): where it comes from goes on the wrapped line
 			local from = o.p and ("%s %d"):format(o.p, o.req or 0) or (o.src or "")
-			r.kind:SetText(e.text .. (e.score and e.score > 0 and ("  |cff5fd068+%d|r"):format(math.floor(e.score + 0.5)) or "")
+			r.kind:SetText((e.label and ("|cffe8c860%s|r  "):format(e.label) or "") .. e.text .. (e.score and e.score > 0 and ("  |cff5fd068+%d|r"):format(math.floor(e.score + 0.5)) or "")
 				.. (from ~= "" and ("  |cff9d9d9d%s|r"):format(from) or ""))
 			r.extra:SetText("")
 			for _, k in ipairs({ "icon", "iconBorder", "name", "kind", "extra" }) do r[k]:Show() end
@@ -1435,7 +1526,10 @@ local function drawItems()
 			r.icon:SetTexture(info and info.icon or icon or "Interface\\Icons\\INV_Misc_QuestionMark")
 			local hex = Q[q] or "ffffff"
 			r.iconBorder:SetColorTexture(tonumber(hex:sub(1, 2), 16) / 255, tonumber(hex:sub(3, 4), 16) / 255, tonumber(hex:sub(5, 6), 16) / 255, 0.9)
-			r.name:SetText(info and ("|cff%s%s|r"):format(hex, info.name) or ("|cff9d9d9dItem %d (loading)|r"):format(e.id))
+			-- (3.2.8: the guide's random suffix after the name, "Master's Boots of Shadow Wrath")
+			r.sfx = e.sfx or false
+			r.name:SetText((info and ("|cff%s%s%s|r"):format(hex, info.name, e.sfx and (" " .. e.sfx) or "") or ("|cff9d9d9dItem %d (loading)|r"):format(e.id))
+				.. (e.rank and ("  " .. e.rank) or ""))
 			local kind = api.lootItemKind(info)
 			if info and info.minLevel and info.minLevel > 1 then kind = kind ~= "" and (kind .. ", level " .. info.minLevel) or ("Level " .. info.minLevel) end
 			-- 3.2.6 (user: "Add auction value to the loot window too"): with TradeSkillMaster or Auctionator, the item's
@@ -1443,6 +1537,14 @@ local function drawItems()
 			local ah = api.auctionPrice and api.auctionPrice(e.id)
 			if ah then
 				local price = ("|cffe8c860AH %s|r"):format(api.lootShortCoins(ah))
+				kind = kind ~= "" and (kind .. "  " .. price) or price
+			end
+			-- 3.2.8 (user: "also show crafted costs for profession items. Show both if it's BOE and a profession item."):
+			-- what its reagents cost ("+": a reagent has no price)
+			local cc, ccMiss = nil, false
+			if api.lootCraftCost then cc, ccMiss = api.lootCraftCost(e.id) end
+			if cc then
+				local price = ("|cffe8c860Craft %s%s|r"):format(api.lootShortCoins(cc), ccMiss and "+" or "")
 				kind = kind ~= "" and (kind .. "  " .. price) or price
 			end
 			-- 3.2.6 (user: "Add item's honor, gold, or mark costs to PVP." / "vendor buy prices and items required to
@@ -1512,7 +1614,7 @@ local function drawItems()
 	scrollBar(col, itemOffset, #rows)
 	win.empty:SetShown(#rows == 0)
 	local nav = navEntry()
-	local emptyText = search ~= "" and "No item here has that name. Press Enter to search every dungeon." or "No items."
+	local emptyText = "No items."
 	local curG = groups()[sel.sub]
 	if nav and nav.kind == "inst" and curG and curG.pseudo == "quests" then
 		emptyText = questWhy == "questie" and "The quests come from Questie: install or turn on Questie to see them."
@@ -1559,14 +1661,14 @@ local function drawTitle()
 		win.way:SetShown(wayTarget ~= nil)
 	elseif n and n.kind == "stats" then
 		footer = statsWaiting > 0 and ("Still reading %d items: the list grows as they come in."):format(statsWaiting)
-			or "Click a stat to tick it or untick it. Your level, slot and class filters count too."
+			or "Click a stat to tick it or untick it. Your level (or level 60), slot and class filters count too."
 		win.way:Hide()
 	elseif n and n.kind == "allsearch" then
-		footer = "Every dungeon, raid and collection. The class and slot filters count; the level filter does not."
+		footer = "Every dungeon, raid and collection. The class and slot filters count."
 		win.way:Hide()
 	elseif n and n.kind == "gear" then
 		footer = statsWaiting > 0 and ("Still reading %d items: the list grows as they come in."):format(statsWaiting)
-			or ("Better than what you wear, by %s (Quests > Rewards). Up to 5 levels above yours."):format(api.upgradeScoreName and api.upgradeScoreName() or "the reward arrows' score")
+			or "" -- (3.2.8, user: "Remove this line in the gear finder list")
 		win.way:Hide()
 	elseif n and n.kind == "history" then
 		footer = "Boss drops seen in your runs (all characters). Green: you got it. Hover: the party's rolls."
@@ -1616,7 +1718,9 @@ local function drawTitle()
 	-- 3.2.6: a dungeon shows its abilities in the middle column, so no Abilities button
 	if n and n.kind == "inst" then abil, abilitiesMode = nil, false end
 	if isHome() then
-		footer = sel.tab ~= "instances" and "Click a tile to open it."
+		-- 3.2.8 (user: "Move "Click a tile to open it." to and replace "Best in slot first, then the alternatives, from our
+		-- lists" text."): the footer keeps only the still to do & buy line
+		footer = sel.tab ~= "instances" and ((api.lootShopText and api.lootShopText() or ""):gsub("^%s+", ""))
 			or sel.raids and "Click a raid: its bosses and loot." or "Click a dungeon: its bosses and loot."
 		win.way:Hide()
 	end
@@ -1645,16 +1749,22 @@ local function drawTitle()
 	win.reverse:SetShown(not isHome() and (db().lootSort or "") ~= "")
 	win.spec.redraw()
 	win.spec:SetShown(sel.tab == "gear")
+	win.class.redraw()
+	win.class:SetShown(sel.tab == "gear")
+	local back = sel.tab == "gear" and not isHome()
+	win.back:SetShown(back)
+	win.book:SetShown(not back)
 	-- 3.2.6 (user: "Top bar"): the shown dropdowns in one row, right to left from the dials, no gap for a hidden one
-	local right = win.future
-	for _, x in ipairs({ { win.reverse, 14 }, { win.sort, 4 }, { win.slot, 8 }, { win.level, 8 }, { win.spec, 8 } }) do
+	local right = win.source
+	for _, x in ipairs({ { win.reverse, 14 }, { win.sort, 4 }, { win.slot, 8 }, { win.level, 8 }, { win.spec, 8 }, { win.class, 8 } }) do
 		local b = x[1]
 		if b:IsShown() then
 			b:ClearAllPoints()
-			b:SetPoint("RIGHT", right, "LEFT", right == win.future and -18 or -x[2], 0)
+			b:SetPoint("RIGHT", right, "LEFT", right == win.source and -18 or -x[2], 0)
 			right = b
 		end
 	end
+	win.title:SetPoint("RIGHT", right, "LEFT", -8, 0)
 end
 
 -- 3.2.6: the home page: a tile per instance -------------------------------------------------------------------------
@@ -1770,8 +1880,12 @@ end
 api.lootJournalName = journalName -- (tests)
 
 local function sheetTag(x)
-	if x.tier == "bis" then return "|cffe8c860Best in slot|r" end
-	return "|cff9fc0e0Alternative|r"
+	if x.collected then return "|cff5fd068BiS Collected|r" end
+	if x.standIn then return "|cffe8c860BiS|r" end
+	-- (3.2.8: the guide's own word, "Offensive BiS" or "Good", when it has one)
+	local w = x.id and api.ourBisRank and api.gearWithView(api.ourBisRank, x.id)
+	if x.tier == "bis" then return "|cffe8c860" .. (w or "Best in slot") .. "|r" end
+	return "|cff9fc0e0" .. (w or "Alternative") .. "|r"
 end
 -- 3.2.6 (user: "If for example Feralheart Legguards are your BIS, and you haven't acquired them or completed the 0.5 quest
 -- chain, show in the suggested dungeons to acquire Wildheart Kilt"): the Tier 0 piece a Tier 0.5 piece is made from
@@ -1793,19 +1907,46 @@ function api.t05Needs(id)
 	end
 	return t0
 end
+-- 3.2.8 (user: "5"): the chance in percent of at least one of a dungeon's list items in one run (each item's drop
+-- chance), or nil when no chance is known
+function api.lootRunChance(list)
+	local miss, any = 1, false
+	for _, x in ipairs(list or {}) do
+		local c = tonumber(x[5])
+		if c and c > 0 then any = true; miss = miss * (1 - math.min(c, 100) / 100) end
+	end
+	if not any then return nil end
+	return math.floor((1 - miss) * 100 + 0.5)
+end
 local function gearSheet()
 	local d = data()
 	if not (d and api.gearListFor) then return { slots = {}, dungeons = {}, waiting = 0 } end
-	local ck = table.concat({ myLevel(), tostring(api.sbtLoaded and api.sbtLoaded()),
+	-- 3.2.8 (user: other classes): another class's lists: built in its view, nothing of yours counts (worn, owned, level)
+	if api.gearScopeWanted and api.gearScopeWanted() then return api.gearWithView(gearSheet) end
+	local view = api.gearViewing and api.gearViewing()
+	local at60 = api.gearAt60 and api.gearAt60()
+	local ck = table.concat({ myLevel(), tostring(view), tostring(at60),
 		tostring(api.ourBisSpec and select(2, api.ourBisSpec())) }, "|")
 	local now = GetTime and GetTime() or 0
 	if sheetCache.key == ck and now - sheetCache.at < 60 then return sheetCache.res end
 	local res = { slots = {}, dungeons = {}, waiting = 0 }
-	local top, perInst, done = myLevel() + 5, {}, {}
-	local wearing = api.gearWearing or function() return false end
+	local top, perInst, done = (view or at60) and 60 or myLevel() + 5, {}, {}
+	local wearing = (not view and api.gearWearing) or function() return false end
 	for _, slot in ipairs({ SHEET_LEFT, SHEET_RIGHT, { SHEET_RANGED } }) do
 		for _, sl in ipairs(slot) do
 			local sk, inv = sl[1], sl[2]
+			-- 3.2.8 (user: "add an X similar to the checkmark over slots that arent used. An off-hand cant be suggested if
+			-- a 2 handed weapon is being suggested/worn for example."): the main hand shows a two-hand weapon, or shows
+			-- nothing and you wear one: the off hand is not used
+			if sk == "offhand" and not done[sk] then
+				local mh = res.slots.mainhand and res.slots.mainhand[1]
+				local two = mh and instant(mh.id) == "INVTYPE_2HWEAPON"
+				if not mh and not view and GetInventoryItemID then
+					local okW, w = pcall(GetInventoryItemID, "player", 16)
+					two = okW and type(w) == "number" and not isSecret(w) and instant(w) == "INVTYPE_2HWEAPON"
+				end
+				if two then done[sk] = true; res.unused = res.unused or {}; res.unused.offhand = true end
+			end
 			if not done[sk] then
 				done[sk] = true
 				local pairsSlot = sk == "finger" or sk == "trinket"
@@ -1816,33 +1957,51 @@ local function gearSheet()
 				-- counts what you own per list (api.gearSpecGroup): owning the Feral DPS head no longer hides the Feral
 				-- Tank one
 				local out, worn, limit = {}, {}, pairsSlot and 2 or 1
+				local got = {} -- (3.2.8: best in slot items you wear or have)
+				-- 3.2.8 (user: ""Defiler's Leather Shoulders" should say BIS, as the alliance BIS is not available to
+				-- me."): a best in slot item the game cannot show you (not seen in WoW Forever yet, or not for your side):
+				-- the next item you can get stands in as best in slot
+				local lost = {}
+				local outN = {} -- (items shown, per list)
 				local groupOf = api.gearSpecGroup or function() return 1 end
 				for _, x in ipairs(list) do
 					local g = groupOf(x.id)
 					local loc = instant(x.id)
 					-- (user: "The gear finder shouldn't recommend items you own"): one in your bags or the bank counts as
 					-- worn: never suggested, and nothing below it either
-					if (worn[g] or 0) >= limit then
+					-- (3.2.8 user: "I have 1 of 2 bis rings for feral dps, don julio's band equipped, so it should mark one
+					-- slot in sheet to complete, and not offer me an alternative. This should work the same for trinkets."):
+					-- the items shown and the ones you have together fill the slot's places
+					if (worn[g] or 0) + (outN[g] or 0) >= limit then
 						-- (this list is done)
-					elseif wearing(x.id) or (api.lootOwned and api.lootOwned(x.id)) then worn[g] = (worn[g] or 0) + 1
+					elseif wearing(x.id) or (not view and api.lootOwned and api.lootOwned(x.id)) then
+						worn[g] = (worn[g] or 0) + 1
+						if x.tier == "bis" then got[#got + 1] = x end
 					-- (a one-hand weapon in the off hand: when you can wear one there, LootExtras.lua api.lootUsableIn)
+					elseif x.tier == "bis" and ((api.lootItemForMe and not api.lootItemForMe(x.id))
+						or (api.lootItemMissing and not api.lootItemInfo(x.id) and api.lootItemMissing(x.id))) then
+						lost[g] = (lost[g] or 0) + 1
 					elseif (not loc or SHEET_OF_LOC[loc] == sk or (sk == "offhand" and loc == "INVTYPE_WEAPON"))
-						and (not api.lootUsableIn or api.lootUsableIn(x.id, inv))
+						and (view or not api.lootUsableIn or api.lootUsableIn(x.id, inv))
 						and (not api.lootItemForMe or api.lootItemForMe(x.id)) then
 						local info = api.lootItemInfo(x.id)
 						if not info then
-							if not (api.lootItemMissing and api.lootItemMissing(x.id)) then res.waiting = res.waiting + 1 end
+							if not (api.lootItemMissing and api.lootItemMissing(x.id)) then res.waiting = res.waiting + 1
+							elseif x.tier == "bis" then lost[g] = (lost[g] or 0) + 1 end
 						elseif (info.minLevel or 0) <= top then
+							local tier, standIn = x.tier, nil
+							if tier ~= "bis" and (lost[g] or 0) > 0 then tier, standIn, lost[g] = "bis", true, lost[g] - 1 end
 							local src = api.lootSources and api.lootSources(x.id)
 							src = src and src[1]
 							local key = src and src.key
-							out[#out + 1] = { id = x.id, tier = x.tier, inst = key, boss = src and src.boss, npc = src and src.npc, g = g,
+							out[#out + 1] = { id = x.id, tier = tier, standIn = standIn, inst = key, boss = src and src.boss, npc = src and src.npc, g = g,
 								instName = src and (src.inst or (src.reals and "Pix Xizzix: Tarnished Undermine Reals"))
-									or (api.gearWhere and api.gearWhere(x.id)) or "" }
+									or (api.gearWhere and api.gearWhere(x.id)) or "",
+								where = api.gearWhereShort and api.gearWhereShort(x.id), sfx = api.ourBisSuffix and api.ourBisSuffix(x.id) }
+							outN[g] = (outN[g] or 0) + 1
 						end
 					end
 				end
-				if #out > 0 then res.slots[sk] = out end
 				-- the dungeons: the items each slot shows (two for rings and trinkets; per list for a spec of two lists)
 				local taken = {}
 				for _, x in ipairs(out) do
@@ -1865,6 +2024,16 @@ local function gearSheet()
 					end
 				  end
 				end
+				-- 3.2.8 (user: "For slots with "Nothing better on our lists", instead show the BIS item, with a green
+				-- checkmark on the item picture, and replace "BiS" with "BiS Collected" in green."): a slot (or a ring or
+				-- trinket place) with nothing to get shows the best in slot item you have
+				for _, x in ipairs(got) do
+					if #out >= limit then break end
+					out[#out + 1] = { id = x.id, tier = "bis", collected = true, g = x.g, sfx = api.ourBisSuffix and api.ourBisSuffix(x.id),
+						instName = api.gearWhere and api.gearWhere(x.id) or "",
+						where = api.gearWhereShort and api.gearWhereShort(x.id) }
+				end
+				if #out > 0 then res.slots[sk] = out end
 			end
 		end
 	end
@@ -1887,6 +2056,98 @@ local function gearSheet()
 	return res
 end
 api.lootGearSheet = gearSheet -- (tests)
+-- 3.2.8 (user: "2(after "Click a tile to open it.")"): what the items the sheet shows still cost, together: Reals (and
+-- how many you have), honor, marks and other tokens, and gold (the vendor's price, else the auction price). "" if none.
+function api.lootShopText()
+	local res = gearSheet()
+	local reals, gold, toks, order = 0, 0, {}, {}
+	-- (user: "Add to that line if you need a certain reputation level and if you need a certain pvp rank still"):
+	-- the highest standing each reputation still needs, and the highest PvP rank still needed
+	local needRep, repOrder, needRank = {}, {}, 0
+	local okF, fac = pcall(UnitFactionGroup or function() end, "player")
+	local myRank = 0
+	local okR, rid = pcall(rawget(_G, "UnitPVPRank") or function() end, "player")
+	if okR and type(rid) == "number" and not isSecret(rid) then
+		local okI, _, num = pcall(rawget(_G, "GetPVPRankInfo") or function() end, rid)
+		myRank = (okI and type(num) == "number" and not isSecret(num)) and num or math.max(0, rid - 4)
+	end
+	local function needs(vc)
+		if type(vc.r) == "number" and vc.r > myRank and vc.r > needRank then needRank = vc.r end
+		if type(vc.st) == "number" and vc.rep then
+			local rep = tostring(vc.rep)
+			if rep:find(" / ", 1, true) then
+				for part in (rep .. " / "):gmatch("(.-) / ") do
+					if okF and api.lootRepSideByName and api.lootRepSideByName(part) == fac then rep = part end
+				end
+			end
+			local have = api.lootFactionStanding and api.lootFactionStanding(0, rep)
+			if not (type(have) == "number" and have >= vc.st) then
+				if not needRep[rep] then repOrder[#repOrder + 1] = rep end
+				if (needRep[rep] or 0) < vc.st then needRep[rep] = vc.st end
+			end
+		end
+	end
+	local function count(x)
+		if not x then return end
+		local src = api.lootSources and api.lootSources(x.id)
+		src = src and src[1]
+		if src and type(src.reals) == "number" then reals = reals + src.reals; return end
+		local vc = api.vendorCost and api.vendorCost(x.id)
+		if vc then needs(vc) end
+		if vc and (vc.m or vc.c) then
+			gold = gold + (tonumber(vc.m) or 0)
+			for _, t in ipairs(vc.c or {}) do
+				local k = t.id or t.name or "?"
+				if not toks[k] then toks[k] = { n = 0, t = t }; order[#order + 1] = k end
+				toks[k].n = toks[k].n + (tonumber(t.n) or 0)
+			end
+			return
+		end
+		local ah = api.auctionPrice and api.auctionPrice(x.id)
+		if type(ah) == "number" then gold = gold + ah end
+	end
+	for _, list in ipairs({ SHEET_LEFT, SHEET_RIGHT, { SHEET_RANGED } }) do
+		for _, sl in ipairs(list) do
+			local items = res.slots[sl[1]]
+			count(items and items[sl[4] or 1])
+		end
+	end
+	local parts = {}
+	if reals > 0 then
+		local ic = currencyIcon()
+		parts[#parts + 1] = ("%d %s"):format(reals, ic and ("|T%s:14|t"):format(ic) or "Reals")
+	end
+	-- (user: "Still to buy: N/reals ICON  N/honor ICON MARK N/gold"): Reals, then honor, then marks and other tokens, then gold
+	local sorted = {}
+	for _, k in ipairs(order) do if toks[k].t.name == "Honor" then sorted[#sorted + 1] = k end end
+	for _, k in ipairs(order) do if toks[k].t.name ~= "Honor" then sorted[#sorted + 1] = k end end
+	for _, k in ipairs(sorted) do
+		local e = toks[k]
+		local ic = e.t.icon
+		if not ic and e.t.id and C_Item and C_Item.GetItemIconByID then
+			local ok, v = pcall(C_Item.GetItemIconByID, e.t.id)
+			if ok and not isSecret(v) then ic = v end
+		end
+		-- (user: "for pvp marks and handins N/10"): an item cost (marks, hand-in items) shows "have/need"
+		local num = tostring(e.n)
+		local fn = e.t.id and ((C_Item and C_Item.GetItemCount) or rawget(_G, "GetItemCount"))
+		if fn then
+			local ok, have = pcall(fn, e.t.id, true)
+			if ok and type(have) == "number" and not isSecret(have) then num = ("%d/%d"):format(have, e.n) end
+		end
+		parts[#parts + 1] = ic and ("%s |T%s:14|t"):format(num, tostring(ic)) or ("%s %s"):format(num, tostring(e.t.name or "tokens"))
+	end
+	-- (user: "gold icon after N/gold"): whole gold, rounded up, then the gold coin
+	if gold > 0 then parts[#parts + 1] = ("%d |TInterface\\MoneyFrame\\UI-GoldIcon:14|t"):format(math.ceil(gold / 10000)) end
+	if needRank > 0 then parts[#parts + 1] = ("Rank %d"):format(needRank) end
+	for _, r in ipairs(repOrder) do
+		local STAND = { "Hated", "Hostile", "Unfriendly", "Neutral", "Friendly", "Honored", "Revered", "Exalted" }
+		parts[#parts + 1] = ("%s with %s"):format(api.vendorStanding and api.vendorStanding(needRep[r]) or STAND[needRep[r]] or tostring(needRep[r]), r)
+	end
+	if #parts == 0 then return "" end
+	-- (user: "Change line to "Still to do:"" / ""Still to do & buy:"")
+	return "  |cffe8c860Still to do & buy: " .. table.concat(parts, "  ") .. "|r"
+end
 -- open the Gear finder's list of a sheet slot
 local function openSheetSlot(sk, id)
 	local want = SHEET_LIST[sk] or sk
@@ -1911,6 +2172,18 @@ local function sheetCell(parent, right)
 	c.icon:SetPoint("TOPLEFT", c.iconBg, "TOPLEFT", 2, -2)
 	c.icon:SetPoint("BOTTOMRIGHT", c.iconBg, "BOTTOMRIGHT", -2, 2)
 	c.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+	-- (3.2.8: a best in slot item you have: a green check on its picture)
+	c.check = c:CreateTexture(nil, "OVERLAY")
+	c.check:SetSize(18, 18)
+	c.check:SetPoint("BOTTOMRIGHT", c.iconBg, "BOTTOMRIGHT", 2, -2)
+	c.check:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
+	c.check:Hide()
+	-- (3.2.8: a slot that is not used, as the off hand next to a two-hand weapon: a red X)
+	c.cross = c:CreateTexture(nil, "OVERLAY")
+	c.cross:SetSize(18, 18)
+	c.cross:SetPoint("BOTTOMRIGHT", c.iconBg, "BOTTOMRIGHT", 2, -2)
+	c.cross:SetTexture("Interface\\RaidFrame\\ReadyCheck-NotReady")
+	c.cross:Hide()
 	c.name = makeText(c, "GameFontNormal", 13)
 	c.sub = makeText(c, "GameFontHighlightSmall", 11, { 0.85, 0.85, 0.85 })
 	for _, t in ipairs({ c.name, c.sub }) do
@@ -1931,14 +2204,20 @@ local function sheetCell(parent, right)
 	c:SetScript("OnEnter", function(self)
 		self.ftpTip = true; api.lootTipOwner(self)
 		if self.item then
-			pcall(GameTooltip.SetHyperlink, GameTooltip, "item:" .. self.item.id)
+			pcall(GameTooltip.SetHyperlink, GameTooltip, api.lootSuffixLink(self.item.id, self.item.sfx))
 			GameTooltip:AddLine(" ")
-			GameTooltip:AddLine(("%s, %s"):format(tostring(self.item.boss), tostring(self.item.instName)), 0.85, 0.85, 0.85)
+			if self.item.collected then
+				GameTooltip:AddLine("Best in slot: you have it", 0.37, 0.82, 0.41)
+			else
+				GameTooltip:AddLine(self.item.boss and ("%s, %s"):format(tostring(self.item.boss), tostring(self.item.instName))
+					or tostring(self.item.instName), 0.85, 0.85, 0.85)
+			end
 			GameTooltip:AddLine(("Click: every upgrade for your %s"):format(self.slotName:lower()), 0.56, 0.75, 0.94)
 			GameTooltip:AddLine("Shift-click: link it", 0.56, 0.75, 0.94)
 		else
 			GameTooltip:SetText(self.slotName, 1, 0.82, 0)
-			GameTooltip:AddLine("No drop for your level is better than what you wear.", 0.85, 0.85, 0.85, true)
+			GameTooltip:AddLine(self.unused and "Not used: the main hand is a two-hand weapon."
+				or "No drop for your level is better than what you wear.", 0.85, 0.85, 0.85, true)
 			GameTooltip:AddLine("Click: this slot's list", 0.56, 0.75, 0.94)
 		end
 		GameTooltip:Show()
@@ -1954,6 +2233,8 @@ local function sheetCell(parent, right)
 end
 local function paintCell(c, slot, x)
 	c.key, c.slotName, c.item = slot[1], slot[3], x
+	c.check:SetShown(x and x.collected and true or false)
+	c.cross:SetShown(c.unused and true or false)
 	local info, icon = x and api.lootItemInfo(x.id)
 	if x then
 		local q = info and info.quality or 1
@@ -1962,8 +2243,8 @@ local function paintCell(c, slot, x)
 		c.icon:SetDesaturated(false)
 		c.icon:SetAlpha(1)
 		c.border:SetColorTexture(tonumber(hex:sub(1, 2), 16) / 255, tonumber(hex:sub(3, 4), 16) / 255, tonumber(hex:sub(5, 6), 16) / 255, 0.9)
-		c.name:SetText(info and ("|cff%s%s|r"):format(hex, info.name) or ("|cff9d9d9dItem %d|r"):format(x.id))
-		local where = ("|cffd8d0c0%s|r"):format(tostring(x.instName))
+		c.name:SetText(info and ("|cff%s%s%s|r"):format(hex, info.name, x.sfx and (" " .. x.sfx) or "") or ("|cff9d9d9dItem %d|r"):format(x.id))
+		local where = ("|cffd8d0c0%s|r"):format(tostring(x.where or x.instName))
 		c.sub:SetText(c.right and (sheetTag(x) .. "  " .. where) or (where .. "  " .. sheetTag(x)))
 	else
 		local tex = "Interface\\PaperDoll\\UI-PaperDoll-Slot-" .. (SLOT_ART[slot[1]] or "Chest")
@@ -1972,7 +2253,7 @@ local function paintCell(c, slot, x)
 		c.icon:SetAlpha(0.6)
 		c.border:SetColorTexture(0.25, 0.22, 0.18, 0.9)
 		c.name:SetText(("|cff8a8070%s|r"):format(slot[3]))
-		c.sub:SetText("|cff6f675cNothing better on our lists|r")
+		c.sub:SetText(c.unused and "|cff6f675cNot used with a two-hand weapon|r" or "|cff6f675cNothing better on our lists|r")
 	end
 end
 local function makeSheet()
@@ -2064,8 +2345,12 @@ local function makeSheet()
 	sd.tile:SetScript("OnClick", function(self)
 		if self.key then api.lootOpenInJournal(self.dname or "", self.firstItem) end
 	end)
-	sd.count = makeText(sd, "GameFontNormal", 14, { 0.37, 0.82, 0.41 })
-	sd.count:SetPoint("TOP", sd.tile, "BOTTOM", 0, -8)
+	-- 3.2.8 (user: "5(move "N list items here" down a line, and put in that place"): the chance of at least one list
+	-- item in one run, then the count
+	sd.chance = makeText(sd, "GameFontNormal", 14, { 0.37, 0.82, 0.41 })
+	sd.chance:SetPoint("TOP", sd.tile, "BOTTOM", 0, -8)
+	sd.count = makeText(sd, "GameFontHighlightSmall", 12, { 0.85, 0.85, 0.85 })
+	sd.count:SetPoint("TOP", sd.chance, "BOTTOM", 0, -3)
 	-- 3.2.6 (user: "List what specific items under the suggested dungeon ... Wordwrap them."): a row per item: its
 	-- name (wrapped), its slot and Best in slot or Alternative under it; hover: the item
 	sd.rows = {}
@@ -2073,8 +2358,8 @@ local function makeSheet()
 		local r = CreateFrame("Button", nil, sd)
 		r:SetHeight(20)
 		if i == 1 then
-			r:SetPoint("TOPLEFT", sd.tile, "BOTTOMLEFT", 0, -28)
-			r:SetPoint("TOPRIGHT", sd.tile, "BOTTOMRIGHT", 0, -28)
+			r:SetPoint("TOPLEFT", sd.tile, "BOTTOMLEFT", 0, -46)
+			r:SetPoint("TOPRIGHT", sd.tile, "BOTTOMRIGHT", 0, -46)
 		else
 			r:SetPoint("TOPLEFT", sd.rows[i - 1], "BOTTOMLEFT", 0, -1)
 			r:SetPoint("TOPRIGHT", sd.rows[i - 1], "BOTTOMRIGHT", 0, -1)
@@ -2122,7 +2407,7 @@ local function makeSheet()
 			sheetPage = sheetPage + (i == 1 and -1 or 1)
 			if api.lootWindowRefresh then api.lootWindowRefresh() end
 			if api.animSheetSlide then
-				local parts = { sd.tile, sd.count }
+				local parts = { sd.tile, sd.chance, sd.count }
 				for _, r in ipairs(sd.rows) do parts[#parts + 1] = r end
 				api.animSheetSlide(sd.place, parts, i == 1 and -1 or 1)
 			end
@@ -2158,18 +2443,27 @@ local function drawSheet()
 	for i, slot in ipairs(SHEET_LEFT) do
 		local c = s.cells[i]
 		place(c, i, false)
+		c.unused = res.unused and res.unused[slot[1]] or false
 		paintCell(c, slot, res.slots[slot[1]] and res.slots[slot[1]][1])
 	end
 	for i, slot in ipairs(SHEET_RIGHT) do
 		local c = s.cells[#SHEET_LEFT + i]
 		place(c, i, true)
+		c.unused = res.unused and res.unused[slot[1]] or false
 		paintCell(c, slot, res.slots[slot[1]] and res.slots[slot[1]][slot[4] or 1])
 	end
+	s.ranged.unused = false
 	paintCell(s.ranged, SHEET_RANGED, res.slots.ranged and res.slots.ranged[1])
-	local spec = api.ourBisSpec and select(2, api.ourBisSpec())
-	s.scoring:SetText(spec and ("Lists for: |cffffd100%s|r"):format(spec) or "|cffff7060Pick a spec (top right): the lists are per spec|r")
+	local view = api.gearViewClass and api.gearViewClass()
+	local spec = view and api.gearViewSpec(view) or (api.ourBisSpec and select(2, api.ourBisSpec()))
+	s.scoring:SetText(spec and ("Lists for: |cffffd100%s%s|r"):format(spec, view and (" " .. api.lootClassName(view)) or "")
+		or "|cffff7060Pick a spec (top right): the lists are per spec|r")
+	-- 3.2.8 (user: "1" - BiS progress): how many slots have a best in slot item (yours only, not another class's view)
+	local have, total = 0, 0
+	if not view and api.gearSheetBisOwned then have, total = api.gearSheetBisOwned() end
 	s.looking:SetText(res.waiting > 0 and ("Reading %d items ..."):format(res.waiting)
-		or "Best in slot first, then the alternatives, from our lists.")
+		or total > 0 and ("Click a tile to open it.  |cff5fd068You have best in slot in %d of %d slots|r"):format(have, total)
+		or "Click a tile to open it.")
 	-- the side panel
 	local sd = s.side
 	local n = #res.dungeons
@@ -2177,6 +2471,7 @@ local function drawSheet()
 	local p = res.dungeons[sheetPage]
 	sd.tile:SetShown(p ~= nil)
 	sd.count:SetShown(p ~= nil)
+	sd.chance:SetShown(p ~= nil)
 	sd.prev:SetShown(n > 1); sd.next:SetShown(n > 1); sd.page:SetShown(n > 1)
 	sd.empty:SetShown(p == nil)
 	sd.empty:SetText(res.waiting > 0 and "Reading items ..." or "No dungeon drops an item from our lists for you.")
@@ -2188,12 +2483,14 @@ local function drawSheet()
 		sd.tile.lvl:SetText(inst and inst.lvl and ("%d-%d"):format(inst.lvl[2], inst.lvl[3]) or "")
 		paintArt(sd.tile, p.key)
 		sd.count:SetText(p.count == 1 and "1 list item here" or ("%d list items here"):format(p.count))
+		local c = api.lootRunChance(p.list)
+		sd.chance:SetText(c and ("%d%% chance per run"):format(c) or "Drop chance not known")
 		sd.page:SetText(("%d of %d"):format(sheetPage, n))
 		if sd.prev.SetEnabled then sd.prev:SetEnabled(sheetPage > 1); sd.next:SetEnabled(sheetPage < n) end
 		sd.prev.arrow:SetDesaturated(sheetPage <= 1); sd.next.arrow:SetDesaturated(sheetPage >= n)
 	end
 	-- (rows that fit above the pager)
-	local room = (sd:GetHeight() or 400) - 30 - 102 - 28 - 40 - 8 - 14 - 22 - 6
+	local room = (sd:GetHeight() or 400) - 30 - 102 - 46 - 40 - 8 - 14 - 22 - 6
 	local textW = math.max(math.floor((sd.tile:GetWidth() or 204) - 12), 60)
 	local used, full = 0, false
 	for i, r in ipairs(sd.rows) do
@@ -2354,7 +2651,7 @@ refresh = function()
 	drawTitle()
 	drawCrumbs()
 	drawTabs()
-	win.future.redraw()
+	win.source.redraw()
 end
 -- a tab picked: its home page, or its first entry (or the last one picked there)
 local function pickTab(key)
@@ -2436,7 +2733,12 @@ local function goldButton(parent, label, w, onClick)
 end
 api.lootGoldButton = goldButton -- (tests)
 local openMenu
-local function dropdown(w, options, get, set)
+-- (3.2.8, user: "in the spec dropdown you can select more than one at a time"): multi = { checked(value),
+-- toggle(value), label(value) }: rows get a tick box, a click ticks or unticks and the menu stays open; the value ""
+-- still picks and closes; label names a value that is not one of the rows (more than one ticked)
+local CHECK_ON = "|TInterface\\Buttons\\UI-CheckBox-Check:14:14:0:0|t"
+local CHECK_OFF = "|TInterface\\Buttons\\UI-CheckBox-Up:14:14:0:0|t"
+local function dropdown(w, options, get, set, multi)
 	local C = kit.C
 	local b = CreateFrame("Button", nil, win)
 	b:SetSize(w, 22)
@@ -2478,11 +2780,23 @@ local function dropdown(w, options, get, set)
 				rh:SetColorTexture(1, 0.9, 0.6, 0.12)
 				r.text = makeText(r, "GameFontHighlightSmall", 12)
 				r.text:SetPoint("LEFT", 6, 0)
-				r:SetScript("OnClick", function(self) close(); set(self.value) end)
+				r:SetScript("OnClick", function(self)
+					if multi and self.value ~= "" then
+						multi.toggle(self.value)
+						open() -- (stays open: the ticks drawn again)
+						return
+					end
+					close(); set(self.value)
+				end)
 				menu.rows[i] = r
 			end
 			r.value = o[1]
-			r.text:SetText(o[1] == get() and ("|cffffd100" .. o[2] .. "|r") or o[2])
+			if multi and o[1] ~= "" then
+				local on = multi.checked(o[1])
+				r.text:SetText((on and CHECK_ON or CHECK_OFF) .. " " .. (on and ("|cffffd100" .. o[2] .. "|r") or o[2]))
+			else
+				r.text:SetText(o[1] == get() and ("|cffffd100" .. o[2] .. "|r") or o[2])
+			end
 			r:Show()
 		end
 		for i = #list + 1, #menu.rows do menu.rows[i]:Hide() end
@@ -2496,8 +2810,9 @@ local function dropdown(w, options, get, set)
 	b:SetScript("OnClick", function() if menu and menu:IsShown() then close() else open() end end)
 	b:SetScript("OnHide", close)
 	function b.redraw()
-		local v = get()
-		for _, o in ipairs(options()) do if o[1] == v then b.text:SetText(o[2]) end end
+		local v, found = get(), false
+		for _, o in ipairs(options()) do if o[1] == v then b.text:SetText(o[2]); found = true end end
+		if not found and multi and multi.label then b.text:SetText(multi.label(v)) end
 	end
 	b.open = open -- (tests)
 	return b
@@ -2540,6 +2855,31 @@ local function build()
 	book:SetSize(22, 22)
 	book:SetPoint("TOPLEFT", 12, -10)
 	book:SetTexture("Interface\\AddOns\\" .. ADDON .. "\\Textures\\Book")
+	f.book = book
+	-- 3.2.8 (user: "Add an arrow when searching item list that will bring you back to the character pane of the
+	-- gearfinder."): in a slot's list or a search, an arrow in the book's place goes back to the gear sheet
+	f.back = CreateFrame("Button", nil, f)
+	f.back:SetSize(24, 24)
+	f.back:SetPoint("TOPLEFT", 11, -9)
+	f.back.t = f.back:CreateTexture(nil, "ARTWORK")
+	f.back.t:SetAllPoints()
+	f.back.t:SetTexture("Interface\\Buttons\\UI-SpellbookIcon-PrevPage-Up")
+	f.back.hl = f.back:CreateTexture(nil, "HIGHLIGHT")
+	f.back.hl:SetAllPoints()
+	f.back.hl:SetTexture("Interface\\Buttons\\ButtonHilight-Square")
+	f.back.hl:SetBlendMode("ADD")
+	f.back:SetScript("OnEnter", function(self)
+		self.ftpTip = true; api.lootTipOwner(self)
+		GameTooltip:SetText("Back to your gear", 1, 0.82, 0)
+		GameTooltip:Show()
+	end)
+	f.back:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	f.back:SetScript("OnClick", function()
+		sel.home = true
+		if api.animLootTab then api.animLootTab(nil, win.page) end
+		refresh()
+	end)
+	f.back:Hide()
 	f.title = makeText(f, "GameFontNormalLarge", 15, C.gold)
 	f.title:SetPoint("TOPLEFT", 40, -13)
 	f.title:SetPoint("RIGHT", f, "RIGHT", -460, 0) -- (moved left of the dropdowns once they exist)
@@ -2553,16 +2893,30 @@ local function build()
 	-- 3.2.6 (user: "Remove class only dial."): only what your class can use, always
 	allClasses = false
 	if ns.db then ns.db.lootAllClasses = nil end
-	-- 3.2.6: future content (user: "Add a checkbox to show future content"; Phases.lua)
-	f.future = toggle("Future content", function() return api.showFuture and api.showFuture() or false end, function(v)
-		if api.setShowFuture then api.setShowFuture(v) end
+	-- 3.2.8 (user: "add a dropdown in gearfinder to choose where you source BIS from; wowhead or icyveins"; "Replace the
+	-- future content dial with that new dropdown."): the guide whose lists are used (LootCore.lua api.bisGuide; 3.2.8:
+	-- no future content setting at all)
+	f.source = dropdown(130, function()
+		local out = {}
+		for _, k in ipairs(api.bisGuideOrder or {}) do out[#out + 1] = { k, "BIS: " .. api.bisGuideNames[k] } end
+		return out
+	end, function() return api.bisGuide and api.bisGuide() or "wowhead" end,
+	function(v)
+		if ns.db then ns.db.gearBisSource = v ~= "wowhead" and v or nil end
+		api.lootGearForget()
+		if api.gearSourcesForget then api.gearSourcesForget() end
 		refresh()
-	end, { "Future content", function()
-		return "Off: only the dungeons, raids, reputations and gear that are in WoW Forever now. On: also what is not out yet (grey)."
-			.. (api.foreverPhaseText and ("\n\n" .. api.foreverPhaseText()) or "")
-	end })
-	f.future:SetPoint("TOPRIGHT", f, "TOPRIGHT", -40, -10)
-	-- the search box: items by name in this list
+		if api.applyLayout and not (InCombatLockdown and InCombatLockdown()) then pcall(api.applyLayout) end
+	end)
+	f.source:SetPoint("TOPRIGHT", f, "TOPRIGHT", -40, -10)
+	f.source:HookScript("OnEnter", function(self)
+		self.ftpTip = true; api.lootTipOwner(self)
+		GameTooltip:SetText("Best in slot lists from", 1, 0.82, 0)
+		GameTooltip:AddLine("The guide whose best in slot and other good items the Gear Finder, the gear tooltips and \"Loot you want\" use. A spec the guide has no list for keeps our own list.", 0.85, 0.85, 0.85, true)
+		GameTooltip:Show()
+	end)
+	f.source:HookScript("OnLeave", function() GameTooltip:Hide() end)
+	-- the search box: items by stat (3.2.8; it ticks the stats of "Find items by stats" and opens that page)
 	local box = CreateFrame("EditBox", nil, f)
 	box:SetSize(190, 22)
 	box:SetPoint("TOPRIGHT", f, "TOPRIGHT", -12, -42)
@@ -2579,24 +2933,30 @@ local function build()
 	glass:SetTexture("Interface\\Common\\UI-Searchbox-Icon")
 	box.hint = makeText(box, "GameFontDisableSmall")
 	box.hint:SetPoint("LEFT", 22, 0)
-	box.hint:SetText("Search items (Enter: everywhere)")
-	box:SetScript("OnTextChanged", function(self)
-		search = (self:GetText() or ""):lower()
-		self.hint:SetShown(search == "")
+	box.hint:SetText("Search by stat: stamina, hit ...")
+	box:SetScript("OnTextChanged", function(self, user)
+		local text = self:GetText() or ""
+		self.hint:SetShown(text == "")
+		if text == "" then return end
+		local keys = api.lootParseStats(text)
+		if #keys == 0 then return end
+		if ns.db then
+			ns.db.lootStats = {}
+			for _, k in ipairs(keys) do ns.db.lootStats[k] = true end
+		end
 		itemOffset = 0
-		if sel.nav == "allsearch" then sel.sub, subOffset = 1, 0 end
+		if sel.nav ~= "statsearch" then goTo("statsearch"); abilitiesMode = false end
 		refresh()
 	end)
 	box:SetScript("OnEscapePressed", function(self) self:SetText(""); self:ClearFocus() end)
-	-- 3.2.6: Enter searches every dungeon
-	box:SetScript("OnEnterPressed", function(self)
-		self:ClearFocus()
-		if search ~= "" and sel.nav ~= "allsearch" then
-			goTo("allsearch")
-			abilitiesMode = false
-			refresh()
-		end
+	box:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+	box:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+		GameTooltip:SetText("Search by stat", 1, 0.82, 0)
+		GameTooltip:AddLine("Type one or more stats, for example \"stamina, hit\" or \"agi crit\". Items with all of them show, under the boss that drops them. Short names work: str, agi, sta, int, spi, ap, sp, heal, crit, hit, mp5, def, fire res.", 0.85, 0.85, 0.85, true)
+		GameTooltip:Show()
 	end)
+	box:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	f.search = box
 	f.crumbs = {}
 	local prev
@@ -2638,20 +2998,21 @@ local function build()
 		f.crumbs[i] = c
 		prev = c
 	end
-	-- the level dropdown: dungeons for your level, or all
-	f.level = dropdown(110, function() return { { false, "All levels" }, { true, "My level" } } end,
-		function() return db().lootMyLevel == true end,
+	-- 3.2.8 (user: "I want the level dropdown to show Current Level or Level 60"): the Gear Finder's lists and "Find items
+	-- by stats" for your level, or for level 60 (db.lootLevel60; LootCore.lua api.gearWithView)
+	f.level = dropdown(110, function() return { { false, "Current level" }, { true, "Level 60" } } end,
+		function() return db().lootLevel60 == true end,
 		function(v)
-			if ns.db then ns.db.lootMyLevel = v or nil end
-			navList = nil
+			if ns.db then ns.db.lootLevel60 = v or nil end
+			api.lootGearForget()
+			if api.gearSourcesForget then api.gearSourcesForget() end
 			refresh()
 		end)
-	-- 3.2.6 (user: "Top bar"): the dropdowns sit in the title bar, left of the dials (drawTitle sets their places)
-	f.level:SetPoint("RIGHT", f.future, "LEFT", -14, 0)
+	f.level:SetPoint("RIGHT", f.source, "LEFT", -14, 0)
 	f.level:HookScript("OnEnter", function(self)
 		self.ftpTip = true; api.lootTipOwner(self)
-		GameTooltip:SetText("Dungeons for your level", 1, 0.82, 0)
-		GameTooltip:AddLine("My level: only the dungeons and raids you can enter at your level and have not outgrown. The one you are in always shows.", 0.85, 0.85, 0.85, true)
+		GameTooltip:SetText("Lists for which level", 1, 0.82, 0)
+		GameTooltip:AddLine("Current level: gear and dungeons for your level now. Level 60: the level-60 best in slot lists and dungeons. Your tooltips stay at your level.", 0.85, 0.85, 0.85, true)
 		GameTooltip:Show()
 	end)
 	f.level:HookScript("OnLeave", function() GameTooltip:Hide() end)
@@ -2665,7 +3026,7 @@ local function build()
 			itemOffset = 0
 			refresh()
 		end)
-	f.slot:SetPoint("RIGHT", f.future, "LEFT", -14, 0)
+	f.slot:SetPoint("RIGHT", f.source, "LEFT", -14, 0)
 	f.sort = dropdown(110, function() return SORTS end,
 		function() return db().lootSort or "" end,
 		function(v)
@@ -2673,33 +3034,99 @@ local function build()
 			itemOffset = 0
 			refresh()
 		end)
-	f.sort:SetPoint("RIGHT", f.future, "LEFT", -14, 0)
+	f.sort:SetPoint("RIGHT", f.source, "LEFT", -14, 0)
 	-- 3.2.6 (user: "Add a dropdown in the gear finder tab for you to choose a spec."): the spec whose lists the Gear Finder
 	-- and "Loot you want" use (db.lootSpec; "From talents": your talent tree with the most points)
+	-- 3.2.8 (user: "you can select more than one at a time. Replace the "Feral Both" with this feature"): tick more
+	-- than one spec; their lists are used together (LootCore.lua, "A + B")
+	local function specValue()
+		local view = api.gearViewClass and api.gearViewClass()
+		if view then return api.gearViewSpec(view) or "" end
+		return api.ourBisSpecPicked and api.ourBisSpecPicked() or ""
+	end
+	local setSpec
 	f.spec = dropdown(150, function()
+		local view = api.gearViewClass and api.gearViewClass()
+		if view then
+			local out = {}
+			for _, name in ipairs(api.ourBisSpecsOf(view)) do out[#out + 1] = { name, "Spec: " .. name } end
+			return out
+		end
 		local out = { { "", "Spec: from talents" } }
 		for _, name in ipairs(api.ourBisSpecs and api.ourBisSpecs() or {}) do out[#out + 1] = { name, "Spec: " .. name } end
 		return out
-	end, function() return api.ourBisSpecPicked and api.ourBisSpecPicked() or "" end,
-	function(v)
+	end, specValue,
+	function(v) setSpec(v) end, {
+		checked = function(name)
+			for _, p in ipairs(api.ourBisSpecParts(specValue()) or {}) do if p == name then return true end end
+			return false
+		end,
+		toggle = function(name)
+			local view = api.gearViewClass and api.gearViewClass()
+			local class = view or select(2, UnitClass("player"))
+			local cur = specValue()
+			local nextV = api.ourBisSpecToggle(class, cur ~= "" and cur or nil, name)
+			-- (a viewed class always has a spec: the last one stays ticked)
+			if view and not nextV then return end
+			setSpec(nextV or "")
+			f.spec.redraw()
+		end,
+		label = function(v)
+			local parts = api.ourBisSpecParts(v) or {}
+			return ("Specs: %s"):format(table.concat(parts, " + "))
+		end,
+	})
+	setSpec = function(v)
+		local view = api.gearViewClass and api.gearViewClass()
+		if view then
+			if ns.db then
+				ns.db.lootViewSpec = type(ns.db.lootViewSpec) == "table" and ns.db.lootViewSpec or {}
+				ns.db.lootViewSpec[view] = v ~= "" and v or nil
+			end
+			api.lootGearForget()
+			refresh()
+			return
+		end
 		if ns.db then ns.db.lootSpec = v ~= "" and v or nil end
 		api.lootGearForget()
 		if api.gearSourcesForget then api.gearSourcesForget() end
 		refresh()
 		if api.applyLayout and not (InCombatLockdown and InCombatLockdown()) then pcall(api.applyLayout) end
-	end)
-	f.spec:SetPoint("RIGHT", f.future, "LEFT", -14, 0)
+	end
+	f.spec:SetPoint("RIGHT", f.source, "LEFT", -14, 0)
 	f.spec:HookScript("OnEnter", function(self)
 		self.ftpTip = true; api.lootTipOwner(self)
 		GameTooltip:SetText("Spec for the lists", 1, 0.82, 0)
 		GameTooltip:AddLine("The Gear Finder and the dungeon card's \"Loot you want\" use the best in slot and alternative lists of this spec.", 0.85, 0.85, 0.85, true)
+		GameTooltip:AddLine("Tick more than one spec to use their lists together.", 0.85, 0.85, 0.85, true)
+		local parts = api.ourBisSpecParts(specValue())
+		if parts and #parts > 1 then GameTooltip:AddLine("Now: " .. table.concat(parts, ", "), 1, 1, 1, true) end
 		GameTooltip:Show()
 	end)
 	f.spec:HookScript("OnLeave", function() GameTooltip:Hide() end)
+	-- 3.2.8 (user: "Add a dropdown in the gear finder of other classes, to view their BIS list, and alternatives")
+	f.class = dropdown(130, function()
+		local out = { { "", "Class: yours" } }
+		for _, c in ipairs(api.lootClassOrder) do out[#out + 1] = { c, "Class: " .. api.lootClassName(c) } end
+		return out
+	end, function() return api.gearViewClass and api.gearViewClass() or "" end,
+	function(v)
+		if ns.db then ns.db.lootClass = v ~= "" and v or nil end
+		api.lootGearForget()
+		refresh()
+	end)
+	f.class:SetPoint("RIGHT", f.source, "LEFT", -14, 0)
+	f.class:HookScript("OnEnter", function(self)
+		self.ftpTip = true; api.lootTipOwner(self)
+		GameTooltip:SetText("Class for the lists", 1, 0.82, 0)
+		GameTooltip:AddLine("Look at another class's best in slot and alternatives (level-60 lists). Your tooltips and \"Loot you want\" stay yours.", 0.85, 0.85, 0.85, true)
+		GameTooltip:Show()
+	end)
+	f.class:HookScript("OnLeave", function() GameTooltip:Hide() end)
 	-- the reverse order button (3.2.6, user: "Top bar": a small arrow; down: list order, up: reversed)
 	local rv = CreateFrame("Button", nil, f)
 	rv:SetSize(22, 22)
-	rv:SetPoint("RIGHT", f.future, "LEFT", -14, 0)
+	rv:SetPoint("RIGHT", f.source, "LEFT", -14, 0)
 	kit.solid(rv, "BACKGROUND", { 0.05, 0.04, 0.03 }, 1):SetAllPoints()
 	kit.border(rv, C.titleLine, 1, "BORDER")
 	local rvHl = rv:CreateTexture(nil, "HIGHLIGHT")
@@ -2728,7 +3155,7 @@ local function build()
 	end)
 	rv:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	f.reverse = rv
-	f.title:SetPoint("RIGHT", f.level, "LEFT", -8, 0)
+	f.title:SetPoint("RIGHT", f.class, "LEFT", -8, 0)
 	-- the page (3.2.6: it fades in when you change tabs): the columns, or the home page's tiles
 	f.page = CreateFrame("Frame", nil, f)
 	f.page:SetAllPoints(f)
@@ -3177,22 +3604,6 @@ end
 ns.onLogin[#ns.onLogin + 1] = function() api.lootDropShiftJ() end
 
 if api.onLootChanged then api.onLootChanged(function() if win and win:IsShown() then refresh() end end) end
--- 3.2.6: future content on or off: the lists are made again
-if api.onShowFutureChanged then
-	api.onShowFutureChanged(function()
-		navList, tabCache = nil, nil
-		searchCache.text = nil
-		if win and win:IsShown() then
-			navList = buildNav()
-			if not isHome() then
-				local ok = false
-				for _, e in ipairs(tabList()) do if e.key == sel.nav then ok = true end end
-				if not ok then pickTab(sel.tab) end
-			end
-			refresh()
-		end
-	end)
-end
 if api.addSlash then
 	api.addSlash("gear", "open the Gear Finder: the best items for your spec, slot by slot (Key Bindings > AddOns: a key for it); also /gf", function()
 		api.toggleLootWindow()
