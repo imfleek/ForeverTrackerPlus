@@ -94,7 +94,7 @@ check("only mine + unlearnt professions: the profession one back", names(api.gui
 ns.db.legacyOnlyMine = false
 check("unlearnt professions box does nothing alone", names(api.guideLegacyRows()):find("Other Side", 1, true) ~= nil)
 
--- library books (3.2: a fixed list, the Library Books addon's findings; Questie only adds the book's item)
+-- library books (3.2: a fixed list, facts used with permission; Questie only adds the book's item)
 local BOOKS, BOOKS_60, GONE, FRIENDS = api.guideBookLists()
 check("books: 30 library books, 8 level 60 books, 2 not in the game, 4 reward quests",
 	#BOOKS == 30 and #BOOKS_60 == 8 and #GONE == 2 and #FRIENDS == 4)

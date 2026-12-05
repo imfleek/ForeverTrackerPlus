@@ -741,6 +741,7 @@ local function questTooltip(owner, id, fallbackTitle, extra, redraw)
 		return true
 	end
 	lastTip = { owner, id, fallbackTitle, extra }
+	if type(owner) == "table" then owner.ftpTip = true end -- (TooltipSkin.lua: our look)
 	tip:SetOwner(owner, "ANCHOR_LEFT")
 	if tip.SetMinimumWidth then pcall(tip.SetMinimumWidth, tip, MIN_DEFAULT) end
 	if api.chainTooltip and api.chainTooltip(id) and api.setChainCtrl then
@@ -1002,7 +1003,7 @@ local function distanceText(yards)
 end
 api.distanceText = distanceText
 
--- 3.2 "Time to arrive" (db.distanceEta, off by default; an idea from TomTom and WaypointUI): the time to walk there at
+-- 3.2 "Time to arrive" (db.distanceEta, off by default): the time to walk there at
 -- your speed now, or at your run (or mount) speed while you stand. GetUnitSpeed: current, run, flight, swim (yards/s).
 local function etaText(yards)
 	if not (db and db.distanceEta) or type(yards) ~= "number" or type(GetUnitSpeed) ~= "function" then return nil end

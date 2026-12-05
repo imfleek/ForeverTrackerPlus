@@ -28,12 +28,26 @@ local function errors()
 	if type(bg) ~= "table" or type(bg.GetDB) ~= "function" then return nil end
 	local ok, list = pcall(bg.GetDB, bg)
 	if not ok or type(list) ~= "table" then return nil end
+	-- 3.2.6 (user: a report with errors from old builds, their line numbers no longer right): each error says when it
+	-- was, from BugGrabber's own session number ("this session", "3 sessions ago") and time
+	local okS, now = pcall(function() return bg.GetSessionId and bg:GetSessionId() end)
+	now = okS and tonumber(now) or nil
+	local function when(e)
+		local s = tonumber(e.session)
+		local parts = {}
+		if s and now then
+			local ago = now - s
+			parts[#parts + 1] = ago <= 0 and "this session" or ago == 1 and "last session" or (ago .. " sessions ago")
+		end
+		if type(e.time) == "string" and e.time ~= "" then parts[#parts + 1] = e.time end
+		return #parts > 0 and ("  (" .. table.concat(parts, ", ") .. ")") or ""
+	end
 	local out = {}
 	for i = #list, 1, -1 do
 		local e = list[i]
 		local text = type(e) == "table" and (tostring(e.message or "") .. "\n" .. tostring(e.stack or "")) or ""
 		if text:find(ADDON, 1, true) then
-			out[#out + 1] = ("x%d  %s\n%s"):format(tonumber(e.counter) or 1, tostring(e.message or "?"),
+			out[#out + 1] = ("x%d%s  %s\n%s"):format(tonumber(e.counter) or 1, when(e), tostring(e.message or "?"),
 				tostring(e.stack or ""):sub(1, 900))
 			if #out >= MAX_ERRORS then break end
 		end

@@ -1,0 +1,638 @@
+-- ForeverTrackerPlus 3.2.6: our own dungeon loot, without DungeonJournal (user: "No DJ, own loot window").
+-- The data is LootData.lua (from AtlasLootClassic, GPL; tests/make_lootdata.lua). This file is what the loot window
+-- (LootWindow.lua), the dungeon card's bosses (DungeonBosses.lua) and "Loot you want" (DungeonLoot.lua) share:
+--   which instance of the data you are in (by the game's instance ID, else by its name; a dungeon with wings that share
+--   one ID, like Scarlet Monastery, by a kill in the run, else the wing you picked, else the first),
+--   your favourite items (db.lootFavourites[itemID] = true),
+--   item names, links, quality and icons (asked for once; GET_ITEM_INFO_RECEIVED redraws what shows them).
+local ADDON, root = ...; local ns = root.tracker
+if not ns or ns.disabled then return end
+local api = ns.api
+
+local function isSecret(v) return issecretvalue and issecretvalue(v) or false end
+local function data() return ns.lootData end
+
+-- 3.2.6 (user: "Remove duplicate Onyxia's Lair raid."): one Onyxia's Lair, WoW Forever's (opens 9 December 2026,
+-- Phases.lua). While its own loot is not known, it shows the old one's boss, loot and IDs.
+do
+	local d = data()
+	local old, new = d and d.instances.Onyxia, d and d.instances.OnyxiasLairNew
+	if old and new then
+		local known = false
+		for _, b in ipairs(new.bosses or {}) do
+			for _, it in ipairs(b.items or {}) do if type(it) == "number" and it > 0 then known = true end end
+		end
+		if not known then new.bosses = old.bosses end
+		new.map, new.inst, new.area = new.map or old.map, new.inst or old.inst, new.area or old.area
+		d.instances.Onyxia = nil
+	end
+end
+
+-- 3.2.6 (user: "Dungeons should only show keys related to that dungeon."): AtlasLoot gives every dungeon the same
+-- list of keys; each one keeps the keys used or made there (game facts)
+local KEY_HOME = {
+	[16309] = { "OnyxiasLairNew", "UpperBlackrockSpire" }, -- Drakefire Amulet
+	[12344] = { "UpperBlackrockSpire", "LowerBlackrockSpire" }, -- Seal of Ascension
+	[17191] = { "Maraudon" }, -- Scepter of Celebras
+	[7146] = { "ScarletMonasteryLibrary", "ScarletMonasteryArmory", "ScarletMonasteryCathedral" }, -- The Scarlet Key
+	[12382] = { "Stratholme" }, -- Key to the City
+	[6893] = { "Gnomeregan" }, -- Workshop Key
+	[11000] = { "BlackrockDepths" }, [11140] = { "BlackrockDepths" }, [11197] = { "BlackrockDepths" },
+	[18249] = { "DireMaulEast", "DireMaulWest", "DireMaulNorth" }, -- Crescent Key
+	[13704] = { "Scholomance" }, [13873] = { "Scholomance" }, [13523] = { "Scholomance" }, -- Skeleton, Viewing Room, Blood
+	[18746] = { "Scholomance" }, [18663] = { "Scholomance" }, -- Divination Scryer, J'eevee's Jar
+	[18266] = { "DireMaulNorth" }, [18268] = { "DireMaulNorth" }, [18250] = { "DireMaulNorth" }, -- Gordok keys
+	[19931] = { "Zul'Gurub" }, [19974] = { "Zul'Gurub" }, -- Gurubashi Mojo Madness, Mudskunk Lure
+	[9240] = { "Zul'Farrak" }, -- Mallet of Zul'Farrak
+	[17333] = { "MoltenCore" }, [22754] = { "MoltenCore" }, -- Aqual and Eternal Quintessence
+	[7733] = { "Uldaman" }, -- Staff of Prehistoria
+	[10818] = { "TheTempleOfAtal'Hakkar" }, -- Yeh'kinya's Scroll
+	[22057] = { "Scholomance", "Stratholme", "LowerBlackrockSpire", "UpperBlackrockSpire", "DireMaulEast" }, -- Brazier
+	[21986] = { "BlackrockDepths" }, -- Banner of Provocation
+}
+api.lootKeyHome = KEY_HOME -- (tests)
+-- 3.2.6 (user: "Loot journal fills"): WoW Forever's own dungeon keys (game facts), in a Keys group of their dungeon
+local FOREVER_KEYS = {
+	TheCityOfDalaran = { 277507 }, -- Dalaran Sewer Key: needed (quest Heart of Disruption)
+	TheKrolDokStronghold = { 267089 }, -- Krol'dok Compound Key: not needed to enter (made from the Krol'dok Mould)
+}
+api.lootForeverKeys = FOREVER_KEYS -- (tests)
+do
+	local d = data()
+	for key, ids in pairs(FOREVER_KEYS) do
+		local e = d and d.instances[key]
+		if e then
+			local keys
+			for _, b in ipairs(e.bosses) do if b.name == "Keys" then keys = b end end
+			if not keys then keys = { name = "Keys", notBoss = true, items = { { "h", "Key" } } }; e.bosses[#e.bosses + 1] = keys end
+			for _, id in ipairs(ids) do
+				KEY_HOME[id] = KEY_HOME[id] or { key }
+				keys.items[#keys.items + 1] = id
+			end
+		end
+	end
+end
+do
+	local d = data()
+	for key, e in pairs(d and d.instances or {}) do
+		for i = #e.bosses, 1, -1 do
+			local b = e.bosses[i]
+			if b.name == "Keys" then
+				local out, head = {}, nil
+				for _, it in ipairs(b.items or {}) do
+					if type(it) == "table" and it[1] == "h" then head = it
+					elseif type(it) == "number" then
+						local home, ok = KEY_HOME[it], false
+						for _, k in ipairs(home or {}) do if k == key then ok = true end end
+						if ok then
+							if head then out[#out + 1] = head; head = nil end
+							out[#out + 1] = it
+						end
+					end
+				end
+				if #out == 0 then table.remove(e.bosses, i) else b.items = out end
+			end
+		end
+	end
+	-- 3.2.6 (user: "Remove Atiesh as a boss."; "Remove Darkstone Tablet as a boss."): Atiesh (the greatsword's quest
+	-- NPC in Stratholme) and the Darkstone Tablet (a quest item in Upper Blackrock Spire) are no bosses: kept for their
+	-- items in the loot journal (with Trash, Keys ...), not on the dungeon card
+	local NOT_BOSS = { ["Atiesh"] = true, ["Darkstone Tablet"] = true }
+	for _, e in pairs(d and d.instances or {}) do
+		for _, b in ipairs(e.bosses) do if NOT_BOSS[b.name] then b.notBoss = true end end
+	end
+	-- 3.2.6 (user: "Remove Honor sets, Honor armor, Honor weapons from PvP"): the old honor gear is not in WoW Forever
+	-- (its own honor gear is: the Forever sets, armor and weapons)
+	if d and d.collections then d.collections.pvpClassSets, d.collections.pvpArmor, d.collections.pvpWeapons = nil, nil, nil end
+end
+
+-- something changed (an item's info came, a favourite): the window and the card redraw, once per moment
+local listeners = {}
+function api.onLootChanged(fn) listeners[#listeners + 1] = fn end
+local queued = false
+local function changed()
+	if queued then return end
+	queued = true
+	local function run()
+		queued = false
+		for _, fn in ipairs(listeners) do pcall(fn) end
+	end
+	if C_Timer and C_Timer.After then C_Timer.After(0.15, run) else run() end
+end
+api.lootChanged = changed
+
+-- favourites -----------------------------------------------------------------------------------------------------
+local function favs()
+	local db = ns.db
+	if not db then return {} end
+	db.lootFavourites = type(db.lootFavourites) == "table" and db.lootFavourites or {}
+	return db.lootFavourites
+end
+function api.lootFav(id) return type(id) == "number" and favs()[id] == true end
+function api.lootSetFav(id, on)
+	if type(id) ~= "number" then return end
+	favs()[id] = on and true or nil
+	changed()
+end
+function api.lootFavCount() local n = 0 for _ in pairs(favs()) do n = n + 1 end return n end
+
+-- items ----------------------------------------------------------------------------------------------------------
+local asked = {}
+-- 3.2.6 (user: "Find items by stats is stuck at reading 23 items"): an item the game says it does not have (the event's
+-- success false), or that did not come in 10 seconds, is missing (not in WoW Forever): lists stop waiting for it
+local missing, waitSince = {}, {}
+local function now() return GetTime and GetTime() or 0 end
+function api.lootItemMissing(id)
+	if missing[id] then return true end
+	local t = waitSince[id]
+	if t and now() - t >= 10 then missing[id] = true; return true end
+	return false
+end
+local function itemInfo(id)
+	local fn = (C_Item and C_Item.GetItemInfo) or rawget(_G, "GetItemInfo")
+	if not fn then return nil end
+	local ok, name, link, quality, ilvl, minLevel, itemType, subType, _, equipLoc, icon = pcall(fn, id)
+	if ok and name and not isSecret(name) then
+		waitSince[id], missing[id] = nil, nil
+		return { name = name, link = link, quality = quality, ilvl = ilvl, minLevel = minLevel, type = itemType,
+			sub = subType, slot = equipLoc, icon = icon }
+	end
+	if not asked[id] then
+		asked[id] = true
+		waitSince[id] = now()
+		if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
+	end
+	-- the icon is known at once (the name comes later)
+	local iconFn = (C_Item and C_Item.GetItemIconByID) or rawget(_G, "GetItemIcon")
+	local okI, ic = pcall(iconFn or function() end, id)
+	return nil, okI and ic or nil
+end
+api.lootItemInfo = itemInfo
+-- the slot and kind of an item, short: "Head, Plate", "Two-Hand, Sword", "Trinket"
+function api.lootItemKind(info)
+	if not info then return "" end
+	local slot = info.slot and info.slot ~= "" and rawget(_G, info.slot) or nil
+	-- 3.2.6 (user: "Remove the . before item type"): a slot with an empty name (INVTYPE_NON_EQUIP_IGNORE) is no slot
+	if type(slot) ~= "string" or slot == "" then slot = nil end
+	local sub = info.sub
+	if type(sub) ~= "string" or sub == "" then sub = nil end
+	if slot and sub and sub ~= "" and sub ~= _G.MISCELLANEOUS and sub ~= slot then return slot .. ", " .. sub end
+	return slot or sub or info.type or ""
+end
+local function owned(id)
+	local fn = (C_Item and C_Item.GetItemCount) or rawget(_G, "GetItemCount")
+	if not fn then return false end
+	local ok, n = pcall(fn, id, true)
+	if ok and type(n) == "number" and n > 0 then return true end
+	-- (worn: counted too, in case the count leaves out what you wear)
+	local eq = (C_Item and C_Item.IsEquippedItem) or rawget(_G, "IsEquippedItem")
+	local okE, worn = false, false
+	if eq then okE, worn = pcall(eq, id) end
+	return okE and worn == true
+end
+api.lootOwned = owned
+
+-- the instance you are in -----------------------------------------------------------------------------------------
+local function norm(s) return type(s) == "string" and s:lower():gsub("[^%w]", "") or "" end
+-- every data instance that is this game instance (several: wings)
+local function candidates(id, name)
+	local d = data()
+	if not d then return {} end
+	local list = {}
+	if type(id) == "number" then
+		for key, e in pairs(d.instances) do if e.inst == id then list[#list + 1] = key end end
+	end
+	if #list == 0 and type(name) == "string" then
+		local n = norm(name)
+		for key, e in pairs(d.instances) do
+			local en = norm(e.name)
+			if en == n or norm(key) == n or (n ~= "" and en:find(n, 1, true) == 1) then list[#list + 1] = key end
+		end
+	end
+	table.sort(list)
+	return list
+end
+api.lootCandidates = candidates
+
+local function killedIn(key)
+	local e = data() and data().instances[key]
+	if not e or not api.dungeonRunKilled then return 0 end
+	local n = 0
+	for _, b in ipairs(e.bosses) do if api.dungeonRunKilled(b.name, b.npc) then n = n + 1 end end
+	return n
+end
+-- the data instance here (key, entry) or nil
+function api.lootHere()
+	local kind, name, id = (api.dungeonInstance or function() end)()
+	if not kind then return nil end
+	local list = candidates(id, name)
+	if #list == 0 then return nil end
+	local d = data()
+	if #list == 1 then return list[1], d.instances[list[1]] end
+	-- 3.2.6: the wing picked for this run (Blackrock Spire: LBRS or UBRS, DungeonPlus.lua)
+	local runWing = api.dungeonRunWing and api.dungeonRunWing()
+	if runWing then for _, key in ipairs(list) do if key == runWing then return key, d.instances[key], list end end end
+	-- wings: a boss killed this run, else the wing picked on the card, else the first
+	local best, most = nil, 0
+	for _, key in ipairs(list) do
+		local k = killedIn(key)
+		if k > most then best, most = key, k end
+	end
+	local picked = ns.db and type(ns.db.lootWing) == "table" and ns.db.lootWing[tostring(id or name)]
+	if not best and picked then for _, key in ipairs(list) do if key == picked then best = key end end end
+	best = best or list[1]
+	return best, d.instances[best], list
+end
+-- the card's name click: the next wing
+function api.lootNextWing()
+	local kind, name, id = (api.dungeonInstance or function() end)()
+	if not kind then return end
+	local key, _, list = api.lootHere()
+	if not list then return end
+	local nextKey = list[1]
+	for i, k in ipairs(list) do if k == key then nextKey = list[i % #list + 1] end end
+	ns.db.lootWing = type(ns.db.lootWing) == "table" and ns.db.lootWing or {}
+	ns.db.lootWing[tostring(id or name)] = nextKey
+	changed()
+	if api.applyLayout then api.applyLayout() end
+end
+-- the boss in this instance with that NPC ID (for kills seen in the combat log)
+-- 3.2.6 fix (user: Jed Runewatcher in UBRS not checked): wings share an instance ID (LBRS and UBRS), so the other wings
+-- are searched too; a kill there turns the card to that wing
+function api.lootBossByNpc(npc)
+	local _, e, list = api.lootHere()
+	if not (e and type(npc) == "number") then return nil end
+	for _, b in ipairs(e.bosses) do if b.npc == npc then return b end end
+	local d = data()
+	for _, key in ipairs(list or {}) do
+		local w = d.instances[key]
+		if w and w ~= e then for _, b in ipairs(w.bosses) do if b.npc == npc then return b end end end
+	end
+	return nil
+end
+-- the drop chance of an item from a boss, in percent (AtlasLoot's numbers) or nil
+-- 3.2.6 (user: "Loot journal fills"): drop, a boss's own chances when it has no NPC ID (Trash; LootForever.lua b.drop)
+function api.lootDropChance(npc, id, drop)
+	local d = data()
+	local t = d and type(npc) == "number" and d.drop[npc]
+	local c = t and t[id] or nil
+	if c == nil and type(drop) == "table" then c = drop[id] end
+	return c
+end
+
+-- the classes that can wear a set (AtlasLoot's bit per class ID: 1 warrior, 2 paladin, 4 hunter, ...)
+-- 3.2.6 (user: "Shadowcraft doesn't belong to druids."; "I see the Shadowcraft set with My class enabled as a druid."):
+-- each item set's classes (class bits: 2 ^ (classID - 1)), facts used with permission; WoW Forever's client has no
+-- "Classes:" line on the dungeon sets. Sets not listed are for any class.
+local SET_CLASSES = {
+	[181] = 128, [182] = 16, [183] = 256, [184] = 8, [185] = 1024, [186] = 4, [187] = 64, [188] = 2, [189] = 1,
+	[201] = 128, [202] = 16, [203] = 256, [204] = 8, [205] = 1024, [206] = 4, [207] = 64, [208] = 2, [209] = 1,
+	[210] = 128, [211] = 16, [212] = 256, [213] = 8, [214] = 1024, [215] = 4, [216] = 64, [217] = 2, [218] = 1,
+	[281] = 1, [282] = 1, [301] = 64, [343] = 128, [344] = 16, [345] = 256, [346] = 256, [348] = 8, [361] = 4,
+	[362] = 4, [381] = 1024, [382] = 1024, [383] = 1, [384] = 1, [386] = 64, [387] = 128, [388] = 128, [389] = 16,
+	[390] = 16, [391] = 256, [392] = 256, [393] = 8, [394] = 8, [395] = 4, [396] = 4, [397] = 1024, [398] = 1024,
+	[401] = 2, [402] = 2, [461] = 64, [474] = 1, [475] = 2, [476] = 64, [477] = 4, [478] = 8, [479] = 1024,
+	[480] = 16, [481] = 256, [482] = 128, [493] = 1024, [494] = 1024, [495] = 1, [496] = 1, [497] = 8, [498] = 8,
+	[499] = 256, [500] = 256, [501] = 64, [502] = 64, [503] = 128, [504] = 128, [505] = 2, [506] = 2, [507] = 16,
+	[508] = 16, [509] = 4, [510] = 4, [511] = 1, [512] = 8, [513] = 1024, [514] = 16, [515] = 4, [516] = 2,
+	[517] = 128, [518] = 256, [519] = 64, [521] = 1024, [522] = 8, [523] = 1, [524] = 8, [525] = 16, [526] = 128,
+	[527] = 64, [528] = 2, [529] = 256, [530] = 4, [537] = 1, [538] = 64, [539] = 1024, [540] = 16, [541] = 256,
+	[542] = 128, [543] = 4, [544] = 2, [545] = 1, [546] = 128, [547] = 256, [548] = 8, [549] = 16, [550] = 4,
+	[551] = 1024, [2072] = 16, [2073] = 16, [2074] = 16, [2075] = 16, [2076] = 1024, [2077] = 1024, [2078] = 1024,
+	[2079] = 1024, [2080] = 1024, [2081] = 1024, [2082] = 2, [2083] = 2, [2084] = 2, [2085] = 2, [2086] = 2,
+	[2087] = 2, [2088] = 64, [2089] = 64, [2090] = 64, [2091] = 64, [2092] = 64, [2093] = 64, [2094] = 64,
+	[2095] = 64, [2096] = 64, [2097] = 64,
+}
+-- 3.2.6 (user: "Add the sets"): the classes of the sets LootForever.lua adds (one-class sets only)
+do
+	local d = data()
+	for sid, bits in pairs(d and d.setClasses or {}) do if not SET_CLASSES[sid] then SET_CLASSES[sid] = bits end end
+end
+api.lootSetClasses = SET_CLASSES -- (tests)
+
+-- 3.2.6 (user: the data compare, "6"): our own pre-raid best-in-slot lists (LootForever.lua D.bis), for when
+-- SpecBisTooltip is not loaded. Your spec: the talent tree with the most points (counted from GetTalentInfo's ranks,
+-- so it works in every language); a druid's Feral tree is "Feral DPS".
+local TREES = {
+	WARRIOR = { "Arms", "Fury", "Protection" }, PALADIN = { "Holy", "Protection", "Retribution" },
+	HUNTER = { "Beast Mastery", "Marksmanship", "Survival" }, ROGUE = { "Assassination", "Combat", "Subtlety" },
+	PRIEST = { "Discipline", "Holy", "Shadow" }, SHAMAN = { "Elemental", "Enhancement", "Restoration" },
+	MAGE = { "Arcane", "Fire", "Frost" }, WARLOCK = { "Affliction", "Demonology", "Destruction" },
+	DRUID = { "Balance", "Feral DPS", "Restoration" },
+}
+local BIS_SLOT = { [1] = "head", [2] = "neck", [3] = "shoulder", [15] = "back", [5] = "chest", [9] = "wrist",
+	[10] = "hands", [6] = "waist", [7] = "legs", [8] = "feet", [11] = "finger1", [12] = "finger2", [13] = "trinket1",
+	[14] = "trinket2", [16] = "weapon", [17] = "offhand", [18] = "ranged" }
+local function treePoints(tab)
+	local n, total = 0, 0
+	local okN, count = pcall(GetNumTalents, tab)
+	if okN and type(count) == "number" and not isSecret(count) then n = count end
+	for i = 1, n do
+		local ok, _, _, _, _, rank = pcall(GetTalentInfo, tab, i)
+		if ok and type(rank) == "number" and not isSecret(rank) then total = total + rank end
+	end
+	return total
+end
+-- your class ("DRUID") and the talent tree with the most points (1-3; nil: no talent points yet)
+function api.ourTalentTree()
+	local ok, _, class = pcall(UnitClass, "player")
+	if not ok or type(class) ~= "string" or isSecret(class) then return nil end
+	if not (GetNumTalents and GetTalentInfo) then return class, nil end
+	local best, pick = 0, nil
+	for tab = 1, 3 do
+		local p = treePoints(tab)
+		if p > best then best, pick = p, tab end
+	end
+	return class, pick
+end
+-- 3.2.6 (user: "Add in the spec dropdown for druids, "Feral Both". Reorder the list From Talents, Balance, Resto, Feral
+-- DPS, Feral Tank, Feral Both."): Feral Both is the Feral DPS and Feral Tank lists together (both picks are best in
+-- slot; the level-60 lists take turns: DPS 1, Tank 1, DPS 2, ...)
+local SPEC_ORDER = { DRUID = { "Balance", "Restoration", "Feral DPS", "Feral Tank", "Feral Both" } }
+local BOTH = { DRUID = { "Feral Both", "Feral DPS", "Feral Tank" } }
+do
+	local function merge(src, a, b, pre)
+		local A, B = src[a], src[b]
+		if type(A) ~= "table" or type(B) ~= "table" then return nil end
+		local out = {}
+		local slots = {}
+		for k in pairs(A) do slots[k] = true end
+		for k in pairs(B) do slots[k] = true end
+		for k in pairs(slots) do
+			local la, lb = type(A[k]) == "table" and A[k] or {}, type(B[k]) == "table" and B[k] or {}
+			local list, seen = {}, {}
+			local function add(x)
+				local i = x < 0 and -x or x
+				if seen[i] then return end
+				seen[i] = true
+				list[#list + 1] = x
+			end
+			if pre then
+				-- (pre-raid lists: the picks of both first, then the rest of both)
+				for _, l in ipairs({ la, lb }) do for _, x in ipairs(l) do if x < 0 then add(x) end end end
+				for _, l in ipairs({ la, lb }) do for _, x in ipairs(l) do if x > 0 then add(x) end end end
+			else
+				for i = 1, math.max(#la, #lb) do
+					if la[i] then add(la[i]) end
+					if lb[i] then add(lb[i]) end
+				end
+			end
+			out[k] = list
+		end
+		return out
+	end
+	local d = data()
+	for class, b in pairs(BOTH) do
+		for _, src in ipairs({ { d and type(d.bis) == "table" and d.bis[class], true },
+			{ ns.bisData and ns.bisData.lists and ns.bisData.lists[class], false } }) do
+			local t = src[1]
+			if type(t) == "table" and t[b[1]] == nil then t[b[1]] = merge(t, b[2], b[3], src[2]) end
+		end
+	end
+end
+-- your class's list name and your spec's: "DRUID", "Balance" (nil spec: no talent points yet)
+-- 3.2.6 (user: "Add a dropdown in the gear finder tab for you to choose a spec."): the specs our lists have for your
+-- class (the talent trees first, then others such as Feral Tank)
+function api.ourBisSpecs()
+	local ok, _, class = pcall(UnitClass, "player")
+	if not ok or type(class) ~= "string" or isSecret(class) then return {} end
+	return api.ourBisSpecsOf(class)
+end
+-- the specs our lists have for any class ("PALADIN"), in the same order
+function api.ourBisSpecsOf(class)
+	local out, seen = {}, {}
+	local function add(name) if name and not seen[name] then seen[name] = true; out[#out + 1] = name end end
+	for _, name in ipairs(SPEC_ORDER[class] or TREES[class] or {}) do add(name) end
+	local more = {}
+	local d = data()
+	for _, src in ipairs({ d and type(d.bis) == "table" and d.bis[class], ns.bisData and ns.bisData.lists and ns.bisData.lists[class] }) do
+		for name in pairs(src or {}) do if not seen[name] then more[#more + 1] = name; seen[name] = true end end
+	end
+	table.sort(more)
+	for _, name in ipairs(more) do out[#out + 1] = name end
+	return out
+end
+-- the spec you picked (db.lootSpec), when your class has it; nil: from your talents
+function api.ourBisSpecPicked()
+	local want = ns.db and ns.db.lootSpec
+	if type(want) ~= "string" then return nil end
+	for _, name in ipairs(api.ourBisSpecs()) do if name == want then return want end end
+	return nil
+end
+function api.ourBisSpec()
+	local class, tab = api.ourTalentTree()
+	if not class then return nil end
+	local picked = api.ourBisSpecPicked()
+	if picked then return class, picked end
+	return class, tab and TREES[class] and TREES[class][tab] or nil
+end
+-- 3.2.6 (user: "Update + 1"): at level 60, SpecBisTooltip's level-60 lists (BisData.lua, used with permission)
+local BIS60_SLOT = { [11] = "finger", [12] = "finger", [13] = "trinket", [14] = "trinket" }
+local function atMax()
+	local ok, lv = pcall(UnitLevel, "player")
+	return ok and type(lv) == "number" and not isSecret(lv) and lv >= 60
+end
+local function list60(slot)
+	local b = ns.bisData and ns.bisData.lists
+	local class, spec = api.ourBisSpec()
+	local s = b and class and spec and b[class] and b[class][spec]
+	local name = BIS60_SLOT[slot] or BIS_SLOT[slot]
+	if not (s and name) then return nil end
+	if name == "weapon" and slot == 16 and not s.weapon then return nil end
+	return s[name]
+end
+api.ourBis60For = list60 -- (tests)
+-- where a level-60 list item is from ("Drop: General Drakkisath (Blackrock Spire)"), or nil
+function api.ourBisWhere(id)
+	return ns.bisData and ns.bisData.where and ns.bisData.where[id] or nil
+end
+-- your spec's list for an inventory slot: { item IDs, the best first }, or nil (no list); the second value says which
+-- list ("level-60 list", "pre-raid list")
+function api.ourBisFor(slot)
+	if atMax() then
+		local l = list60(slot)
+		if l and #l > 0 then
+			local out = {}
+			for i, id in ipairs(l) do out[i] = id end
+			return out, "level-60 list"
+		end
+	end
+	local d = data()
+	local name = BIS_SLOT[slot]
+	if not (d and type(d.bis) == "table" and name) then return nil end
+	local class, spec = api.ourBisSpec()
+	local list = class and spec and d.bis[class] and d.bis[class][spec] and d.bis[class][spec][name]
+	if type(list) ~= "table" then return nil end
+	-- (the picks first: Feral Both has two)
+	local out, picks = {}, {}
+	for _, id in ipairs(list) do
+		if id < 0 then picks[#picks + 1] = -id else out[#out + 1] = id end
+	end
+	for i = #picks, 1, -1 do table.insert(out, 1, picks[i]) end
+	return out, "pre-raid list"
+end
+-- 3.2.6 (user: "Our gearfinder should show some preraid alternatives for each piece."): your spec's pre-raid list for a
+-- slot at any level (both ring or trinket slots together): { item IDs, the pick first }, or nil
+-- (also api.ourPreRaidTiers: the picks and the rest apart)
+function api.ourPreRaidTiers(slot)
+	local d = data()
+	local class, spec = api.ourBisSpec()
+	local s = d and type(d.bis) == "table" and class and spec and d.bis[class] and d.bis[class][spec]
+	if not s then return nil end
+	local names = { BIS_SLOT[slot] }
+	if slot == 11 or slot == 12 then names = { "finger1", "finger2" } end
+	if slot == 13 or slot == 14 then names = { "trinket1", "trinket2" } end
+	local picks, rest, seen = {}, {}, {}
+	for _, nm in ipairs(names) do
+		for _, id in ipairs(type(s[nm]) == "table" and s[nm] or {}) do
+			local x = id < 0 and -id or id
+			if not seen[x] then
+				seen[x] = true
+				if id < 0 then picks[#picks + 1] = x else rest[#rest + 1] = x end
+			end
+		end
+	end
+	return picks, rest
+end
+function api.ourPreRaidFor(slot)
+	local picks, rest = api.ourPreRaidTiers(slot)
+	if not picks then return nil end
+	local out = {}
+	for _, x in ipairs(picks) do out[#out + 1] = x end
+	for _, x in ipairs(rest) do out[#out + 1] = x end
+	return #out > 0 and out or nil
+end
+-- (user: "The dungeon card Loot you want should only show BIS for your character's chosen specialization, bis
+-- alternatives for that spec, or favorited items."): an item's place on your spec's lists: "bis" (level 60: the
+-- level-60 list; else the pre-raid pick), "alt" (the rest of the pre-raid list; at 60 its pick too), or nil
+local tierOf, tierKey = {}, nil
+function api.ourListTier(id)
+	local d = data()
+	local class, spec = api.ourBisSpec()
+	if not (class and spec) then return nil end
+	local max = atMax()
+	local key = class .. spec .. tostring(max)
+	if key ~= tierKey then
+		tierOf, tierKey = {}, key
+		local b60 = max and ns.bisData and ns.bisData.lists[class] and ns.bisData.lists[class][spec]
+		if b60 then for _, list in pairs(b60) do for _, x in ipairs(list) do tierOf[x] = "bis" end end end
+		local pre = d and type(d.bis) == "table" and d.bis[class] and d.bis[class][spec]
+		for _, list in pairs(pre or {}) do
+			for _, x in ipairs(list) do
+				local i = x < 0 and -x or x
+				if not tierOf[i] then tierOf[i] = (x < 0 and not b60) and "bis" or "alt" end
+			end
+		end
+	end
+	-- (an item of your side whose twin is on the list: the same place)
+	if tierOf[id] then return tierOf[id] end
+	local twin = api.lootFactionTwin and api.lootFactionTwin(id)
+	return twin and tierOf[twin] or nil
+end
+-- is the item your spec's best-in-slot pick (any slot)?
+local bisPicks, bisKey = {}, nil
+function api.ourBisPick(id)
+	local d = data()
+	local class, spec = api.ourBisSpec()
+	if not (class and spec and d and type(d.bis) == "table" and d.bis[class] and d.bis[class][spec]) then return false end
+	local max = atMax()
+	local key = class .. spec .. tostring(max)
+	if key ~= bisKey then
+		bisPicks, bisKey = {}, key
+		local b60 = max and ns.bisData and ns.bisData.lists[class] and ns.bisData.lists[class][spec]
+		if b60 then
+			for _, list in pairs(b60) do for _, x in ipairs(list) do bisPicks[x] = true end end
+		else
+			for _, list in pairs(d.bis[class][spec]) do
+				for _, x in ipairs(list) do if x < 0 then bisPicks[-x] = true end end
+			end
+		end
+	end
+	return bisPicks[id] == true
+end
+-- each set item's class bits
+local itemSetBits = {}
+do
+	local d = data()
+	for _, list in ipairs({ d and d.sets or {}, d and d.pvpSets or {} }) do
+		for sid, items in pairs(list) do
+			local bits = SET_CLASSES[sid]
+			if bits then for _, id in ipairs(items) do if type(id) == "number" then itemSetBits[id] = bits end end end
+		end
+	end
+end
+local function hasBit(bits, classID) return math.floor(bits / 2 ^ (classID - 1)) % 2 == 1 end
+-- 3.2.6 (user: "Shadowcraft doesn't belong to druids."): the classes an item is for, from its tooltip's "Classes:"
+-- line (the game's ITEM_CLASSES_ALLOWED and class names, so other languages work): { [classID] = true }, false (any
+-- class), or nil (its data is not here yet)
+local itemClasses = {}
+local function classesOf(id)
+	if type(id) ~= "number" then return false end
+	if itemClasses[id] ~= nil then return itemClasses[id] end
+	-- 3.2.6 (user: "Yes, add both"): the game's item data first (ItemClasses.lua): right at once, also for an item the
+	-- game has not loaded yet
+	local bits = ns.itemClassBits and ns.itemClassBits[id]
+	if type(bits) == "number" then
+		local out = {}
+		for cid = 1, 12 do if hasBit(bits, cid) then out[cid] = true end end
+		itemClasses[id] = next(out) and out or false
+		return itemClasses[id]
+	end
+	local fn = C_TooltipInfo and C_TooltipInfo.GetItemByID
+	if not (fn and GetClassInfo) then itemClasses[id] = false; return false end
+	local ok, tip = pcall(fn, id)
+	if not ok or type(tip) ~= "table" or type(tip.lines) ~= "table" or #tip.lines < 2 then return nil end
+	local fmt = type(rawget(_G, "ITEM_CLASSES_ALLOWED")) == "string" and ITEM_CLASSES_ALLOWED or "Classes: %s"
+	local pat = "^" .. fmt:gsub("([%(%)%.%+%-%*%?%[%]%^%$])", "%%%1"):gsub("%%s", "(.+)") .. "$"
+	for _, l in ipairs(tip.lines) do
+		local t = type(l) == "table" and l.leftText
+		local list = type(t) == "string" and not isSecret(t) and t:match(pat)
+		if list then
+			local out = {}
+			for i = 1, (GetNumClasses and GetNumClasses() or 12) do
+				local okC, name, _, cid = pcall(GetClassInfo, i)
+				if okC and type(name) == "string" and type(cid) == "number" and list:find(name, 1, true) then out[cid] = true end
+			end
+			itemClasses[id] = next(out) and out or false
+			return itemClasses[id]
+		end
+	end
+	itemClasses[id] = false
+	return false
+end
+api.lootItemClasses = classesOf -- (tests)
+function api.lootSetForMe(set, sid)
+	if type(set) ~= "table" then return true end
+	local _, _, classID = UnitClass("player")
+	if type(classID) ~= "number" or isSecret(classID) then return true end
+	local c = tonumber(set.c)
+	if c and c ~= 0 then
+		local bit = 2 ^ (classID - 1)
+		return math.floor(c / bit) % 2 == 1
+	end
+	-- no class bits in the data: the first item's "Classes:" line
+	if sid and SET_CLASSES[sid] then return hasBit(SET_CLASSES[sid], classID) end
+	local first = set[1]
+	if itemSetBits[first] then return hasBit(itemSetBits[first], classID) end
+	local cl = classesOf(first)
+	if type(cl) == "table" then return cl[classID] == true end
+	return true
+end
+-- an item of a set for some classes only: yours (true), not yours (false), or nil (no such set)
+function api.lootItemSetForMe(id)
+	local bits = itemSetBits[id]
+	if not bits then return nil end
+	local _, _, classID = UnitClass("player")
+	if type(classID) ~= "number" or isSecret(classID) then return nil end
+	return hasBit(bits, classID)
+end
+
+-- events: item info came in
+local f = CreateFrame("Frame")
+pcall(f.RegisterEvent, f, "GET_ITEM_INFO_RECEIVED")
+f:SetScript("OnEvent", function(_, _, id, success)
+	if type(id) == "number" and asked[id] then
+		if success == false then missing[id] = true end
+		changed()
+	end
+end)

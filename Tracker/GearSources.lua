@@ -1,0 +1,580 @@
+-- ForeverTrackerPlus 3.2.6: gear sources on the character sheet (user: "Gear sources on the character sheet (disabled
+-- at level 60)", from the list of what the journal addons have; ideas only, nothing of theirs is copied).
+-- Hover a slot on the character sheet: the best dungeon drops for that slot that are better than what you wear (the
+-- reward arrows' score, Rewards.lua api.itemUpgradeGain), with the boss and the dungeon. Empty slots too.
+-- Only dungeons you can go to soon (lowest level at most yours + 3; no raids) and items you can wear within 5 levels.
+-- At level 60 (user: "don't turn it off at level 60. It should read SpecBisTooltip at level 60"): your spec's best
+-- items for the slot, read live from SpecBisTooltip (DungeonLoot.lua api.sbtBisFor), each with where it drops in our
+-- loot data, or "You wear it"; without SpecBisTooltip, the better drops as below (raids too).
+-- Off with db.gearSourcesTip == false (Quest list > Dungeons > Loot and bosses).
+-- The list per slot is kept 30 seconds, or until your gear or level changes; while item data loads, it is not kept.
+local ADDON, root = ...; local ns = root.tracker
+if not ns or ns.disabled then return end
+local api = ns.api
+
+local MAX_LEVEL, SHOW = 60, 3 -- MAX_LEVEL: SpecBisTooltip from here
+local SLOT_BUTTONS = {
+	CharacterHeadSlot = 1, CharacterNeckSlot = 2, CharacterShoulderSlot = 3, CharacterBackSlot = 15,
+	CharacterChestSlot = 5, CharacterWristSlot = 9, CharacterHandsSlot = 10, CharacterWaistSlot = 6,
+	CharacterLegsSlot = 7, CharacterFeetSlot = 8, CharacterFinger0Slot = 11, CharacterFinger1Slot = 12,
+	CharacterTrinket0Slot = 13, CharacterTrinket1Slot = 14, CharacterMainHandSlot = 16,
+	CharacterSecondaryHandSlot = 17, CharacterRangedSlot = 18,
+}
+local function set(list) local t = {} for _, v in ipairs(list) do t[v] = true end return t end
+local SLOT_LOCS = {
+	[1] = set({ "INVTYPE_HEAD" }), [2] = set({ "INVTYPE_NECK" }), [3] = set({ "INVTYPE_SHOULDER" }),
+	[15] = set({ "INVTYPE_CLOAK" }), [5] = set({ "INVTYPE_CHEST", "INVTYPE_ROBE" }), [9] = set({ "INVTYPE_WRIST" }),
+	[10] = set({ "INVTYPE_HAND" }), [6] = set({ "INVTYPE_WAIST" }), [7] = set({ "INVTYPE_LEGS" }),
+	[8] = set({ "INVTYPE_FEET" }), [11] = set({ "INVTYPE_FINGER" }), [12] = set({ "INVTYPE_FINGER" }),
+	[13] = set({ "INVTYPE_TRINKET" }), [14] = set({ "INVTYPE_TRINKET" }),
+	[16] = set({ "INVTYPE_WEAPON", "INVTYPE_2HWEAPON", "INVTYPE_WEAPONMAINHAND" }),
+	[17] = set({ "INVTYPE_SHIELD", "INVTYPE_HOLDABLE", "INVTYPE_WEAPONOFFHAND" }),
+	[18] = set({ "INVTYPE_RANGED", "INVTYPE_RANGEDRIGHT", "INVTYPE_THROWN", "INVTYPE_RELIC" }),
+}
+api.gearSlotLocs = SLOT_LOCS -- (tests)
+
+local function isSecret(v) return issecretvalue and issecretvalue(v) or false end
+local function myLevel()
+	local ok, l = pcall(UnitLevel, "player")
+	return ok and not isSecret(l) and tonumber(l) or 1
+end
+local function equipLoc(id)
+	local fn = (C_Item and C_Item.GetItemInfoInstant) or rawget(_G, "GetItemInfoInstant")
+	if not fn then return nil end
+	local ok, _, _, _, loc = pcall(fn, id)
+	return ok and type(loc) == "string" and loc or nil
+end
+
+local cache, cachedAt = {}, {} -- [slot] = list, GetTime()
+-- the better drops for a slot: { { id, link, name, gain, boss, inst } } best first; pending: item data still loading
+function api.gearSourcesFor(slot)
+	local locs = SLOT_LOCS[slot]
+	local d = ns.lootData
+	if not (locs and d and api.itemUpgradeGain and api.lootItemInfo) then return {}, false end
+	local now = GetTime and GetTime() or 0
+	if cache[slot] and now - (cachedAt[slot] or 0) < 30 then return cache[slot], false end
+	local level = myLevel()
+	local out, seen, pending = {}, {}, false
+	for key, e in pairs(d.instances) do
+		-- 3.2.6: only what is in WoW Forever now, unless future content is on (Phases.lua)
+		local live = not api.contentLive or api.contentLive(key)
+		if live and ((type(e.lvl) == "table" and (e.lvl[1] or 0) <= level + 3) or (not e.lvl and level >= MAX_LEVEL)) then
+			for _, b in ipairs(e.bosses) do
+				for _, it in ipairs(b.items or {}) do
+					if type(it) == "number" and not seen[it] and locs[equipLoc(it) or ""] then
+						seen[it] = true
+						local info = api.lootItemInfo(it)
+						if not info then pending = true
+						elseif (info.minLevel or 0) <= level + 5 and (not api.lootUsable or api.lootUsable(it)) then
+							local gain, wait = api.itemUpgradeGain(info.link or ("item:" .. it))
+							if wait then pending = true
+							elseif gain and gain > 0.5 then
+								out[#out + 1] = { id = it, link = info.link, name = info.name, gain = gain, boss = b.name, inst = e.name }
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+	table.sort(out, function(a, b) if a.gain ~= b.gain then return a.gain > b.gain end return a.id < b.id end)
+	if not pending then cache[slot], cachedAt[slot] = out, now end
+	return out, pending
+end
+function api.gearSourcesForget() for k in pairs(cache) do cache[k] = nil end; if api.gearBisOwnedForget then api.gearBisOwnedForget() end end
+
+local function on() return ns.db and ns.db.gearSourcesTip ~= false end
+
+local probeCache = {} -- [slot] = a loot data item for an empty slot
+-- an item SpecBisTooltip can read for a slot: what you wear there, else a drop of our loot data that fits
+local function probeFor(slot)
+	local okI, worn = pcall(GetInventoryItemID, "player", slot)
+	if okI and type(worn) == "number" and not isSecret(worn) then return worn end
+	if probeCache[slot] then return probeCache[slot] end
+	local locs, d = SLOT_LOCS[slot], ns.lootData
+	if not (locs and d) then return nil end
+	local best
+	for _, e in pairs(d.instances) do
+		for _, b in ipairs(e.bosses) do
+			for _, it in ipairs(b.items or {}) do
+				if type(it) == "number" and locs[equipLoc(it) or ""] and (not best or it < best) then best = it end
+			end
+		end
+	end
+	probeCache[slot] = best
+	return best
+end
+local function wearing(id)
+	for slot = 1, 19 do
+		local ok, w = pcall(GetInventoryItemID, "player", slot)
+		if ok and w == id then return true end
+	end
+	return false
+end
+-- level 60: SpecBisTooltip's best items for the slot: { { id, link, where } }, or nil and why ("none", "reading")
+-- 3.2.6 (user: the data compare, "6"): without SpecBisTooltip, our own pre-raid lists (LootCore.lua api.ourBisFor);
+-- the third value says whose list it is
+function api.gearBisFor(slot)
+	local ids, from
+	-- (a spec you picked in the Gear Finder: our lists for it; SpecBisTooltip reads your talents)
+	if api.sbtBisFor and api.sbtLoaded and api.sbtLoaded() and not (api.ourBisSpecPicked and api.ourBisSpecPicked()) then
+		local probe = probeFor(slot)
+		if not probe then return nil, "none" end
+		ids, from = api.sbtBisFor(probe), "level-60 list"
+		if ids == nil then return nil, "reading" end
+		if not ids then return nil, "none" end
+	else
+		if api.ourBisFor then ids, from = api.ourBisFor(slot) end
+		if not ids then return nil, "none" end
+	end
+	local out, seen = {}, {}
+	for _, id in ipairs(ids) do
+		-- (user: "I have the Defiler's Talisman, but it's saying to get Talisman of Arathor"): the other side's item
+		-- becomes your side's twin (LootExtras.lua api.lootForMySide); one with no twin is left out
+		id = api.lootForMySide and api.lootForMySide(id) or (not api.lootForMySide and id) or nil
+		if id and not seen[id] then
+			seen[id] = true
+			local info = api.lootItemInfo and api.lootItemInfo(id)
+			out[#out + 1] = { id = id, link = info and info.link or ("item " .. id), where = api.gearWhere(id), loaded = info ~= nil }
+		end
+	end
+	return out, nil, from
+end
+local T05_QUEST = "Quest: Lord Valthalak Laid to Rest"
+-- where an item comes from, or that you wear or have it
+function api.gearWhere(id)
+	if wearing(id) then return "|cff5fd068You wear it|r" end
+	if api.lootOwned and api.lootOwned(id) then return "|cff5fd068You have it|r" end
+	local s = api.lootSources and api.lootSources(id)
+	s = s and s[1]
+	if s and s.reals then return "Pix Xizzix: Tarnished Undermine Reals" end
+	-- 3.2.6 (user: "0.5 tier bis should show "Quest: Lord Valthalak Laid to Rest" as a source, not "Sold by Mokvar"")
+	if ns.t05Prereq and ns.t05Prereq[id] then return T05_QUEST end
+	if s then
+		local where = ("%s (%s)"):format(s.boss, s.inst)
+		if s.key and api.contentOut and not api.contentOut(s.key) then where = where .. " |cff9d9d9d- not in WoW Forever yet|r" end
+		return where
+	end
+	-- 3.2.6 (user: "Not a dungeon or raid drop" well state where it's from instead)
+	local o = api.itemOrigin and api.itemOrigin(id)
+	return o or (api.ourBisWhere and api.ourBisWhere(id)) or "|cff9d9d9dsource not known|r"
+end
+api.gearWearing = wearing
+-- (user: "I don't see bis alternatives in the gear finder, only the BIS. The gear finder should source upgrades from
+-- our bis lists, then our bis alternative lists; not stat weights."): a slot's items in list order: the best in slot
+-- (level 60: SpecBisTooltip's or our level-60 list; under 60, or with no such list: our pre-raid pick), then the
+-- alternatives (the rest of our pre-raid list; at 60 its pick too). { { id, tier = "bis" or "alt" } }, whose list
+-- the best is ("SpecBisTooltip", "level-60 list", "pre-raid list"); .reading: SpecBisTooltip is still reading
+function api.gearListFor(slot)
+	local out, seen, from = {}, {}, nil
+	local hasBis = false
+	local function add(id, tier)
+		if type(id) == "number" and api.lootForMySide then id = api.lootForMySide(id) end
+		if type(id) ~= "number" or seen[id] then return end
+		seen[id] = true
+		if tier == "bis" then hasBis = true end
+		out[#out + 1] = { id = id, tier = tier }
+	end
+	if myLevel() >= MAX_LEVEL then
+		local bis, why, f = api.gearBisFor(slot)
+		if why == "reading" then out.reading = true end
+		for _, x in ipairs(bis or {}) do add(x.id, "bis") end
+		if hasBis then from = f end
+	end
+	local picks, rest
+	if api.ourPreRaidTiers then picks, rest = api.ourPreRaidTiers(slot) end
+	local pickTier = hasBis and "alt" or "bis"
+	for _, id in ipairs(picks or {}) do add(id, pickTier) end
+	if not from and hasBis then from = "pre-raid list" end
+	for _, id in ipairs(rest or {}) do add(id, "alt") end
+	return out, from
+end
+
+
+-- 3.2.6 (user: "Add icons to the left of each item signifying which spec that item is for."): each spec's icon (the
+-- game's talent tree icons; Feral Tank: bear form)
+local SPEC_ICON = {
+	DRUID = { Balance = 136096, ["Feral DPS"] = 132115, ["Feral Tank"] = 132276, Restoration = 136041 },
+	HUNTER = { ["Beast Mastery"] = 132164, Marksmanship = 132222, Survival = 132215, ["Survival Melee"] = 132215 },
+	MAGE = { Arcane = 135932, Fire = 135812, Frost = 135846 },
+	PALADIN = { Holy = 135920, Protection = 135893, Retribution = 135873, Shockadin = 135920 },
+	PRIEST = { Discipline = 135940, Holy = 135920, Shadow = 136207 },
+	ROGUE = { Assassination = 136189, Combat = 132282, Subtlety = 132320 },
+	SHAMAN = { Elemental = 136048, Enhancement = 132314, Restoration = 136043 },
+	WARLOCK = { Affliction = 136145, Demonology = 136172, Destruction = 136186 },
+	WARRIOR = { Arms = 132292, Fury = 132347, Protection = 134952 },
+}
+-- (a spec made of others: LootCore.lua's Feral Both)
+local PARTS = { ["Feral Both"] = { "Feral DPS", "Feral Tank" } }
+local CLASS_ORDER = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }
+local function specIcon(class, spec)
+	local i = SPEC_ICON[class] and SPEC_ICON[class][spec]
+	return i and ("|T%s:16:16:0:0|t"):format(i) or ""
+end
+api.gearSpecIcon = specIcon -- (tests)
+-- every list an item is on: index[id] = { [class] = { [spec] = "bis" or "alt" } } (our pre-raid lists: the pick is
+-- best in slot; the level-60 lists: all best in slot)
+local index
+local function buildIndex()
+	index = {}
+	local function put(id, class, spec, tier)
+		if type(id) ~= "number" or PARTS[spec] then return end
+		local c = index[id] or {}
+		index[id] = c
+		c[class] = c[class] or {}
+		if c[class][spec] ~= "bis" then c[class][spec] = tier end
+	end
+	local d = ns.lootData
+	for class, specs in pairs(d and type(d.bis) == "table" and d.bis or {}) do
+		for spec, slots in pairs(specs) do
+			for _, list in pairs(slots) do
+				for _, x in ipairs(list) do if x < 0 then put(-x, class, spec, "bis") else put(x, class, spec, "alt") end end
+			end
+		end
+	end
+	for class, specs in pairs(ns.bisData and ns.bisData.lists or {}) do
+		for spec, slots in pairs(specs) do
+			for _, list in pairs(slots) do for _, x in ipairs(list) do put(x, class, spec, "bis") end end
+		end
+	end
+end
+-- the lists an item (or its other faction's twin) is on
+local function listsOf(id)
+	if not index then buildIndex() end
+	local t = index[id]
+	if not t and api.lootFactionTwin then
+		local tw = api.lootFactionTwin(id)
+		t = tw and index[tw]
+	end
+	return t or {}
+end
+api.gearListsOf = listsOf -- (tests)
+-- 3.2.6 (user: "would it cost a lot to always have these specific items loaded?" then "Yes, preload."): 5 s after
+-- login, every item on your class's lists that the game has not loaded yet is asked for, 10 every quarter second,
+-- so the best in slot lines rarely say "Loading item ..."
+local function preloadIds()
+	local ok, _, class = pcall(UnitClass, "player")
+	if not ok or type(class) ~= "string" or isSecret(class) then return {} end
+	if not index then buildIndex() end
+	local ids = {}
+	for id, t in pairs(index) do if t[class] then ids[#ids + 1] = id end end
+	table.sort(ids)
+	return ids
+end
+api.gearPreloadIds = preloadIds -- (tests)
+local function preload()
+	local ask = C_Item and C_Item.RequestLoadItemDataByID
+	if type(ask) ~= "function" or not (C_Timer and C_Timer.NewTicker) then return end
+	local ids, i = preloadIds(), 0
+	if #ids == 0 then return end
+	local info = (C_Item and C_Item.GetItemInfo) or rawget(_G, "GetItemInfo")
+	C_Timer.NewTicker(0.25, function()
+		for _ = 1, 10 do
+			i = i + 1
+			local id = ids[i]
+			if not id then return end
+			local okI, name = pcall(info or function() end, id)
+			if not (okI and name) then pcall(ask, id) end
+		end
+	end, math.ceil(#ids / 10))
+end
+api.gearPreload = preload -- (tests)
+ns.onLogin[#ns.onLogin + 1] = function() if C_Timer and C_Timer.After then C_Timer.After(5, function() pcall(preload) end) end end
+local function myClass()
+	local ok, _, class = pcall(UnitClass, "player")
+	return ok and type(class) == "string" and not isSecret(class) and class or nil
+end
+-- the specs an item of your list is for: your spec, or (Feral Both) the parts whose lists have it
+local function itemSpecIcons(id, class, spec)
+	if not (class and spec) then return "" end
+	local parts = PARTS[spec]
+	if not parts then return specIcon(class, spec) end
+	-- (user: "Don't show a spec icon, if it's because it's an alternative option"): only the lists it is best in slot on
+	local on, out = listsOf(id)[class] or {}, ""
+	for _, p in ipairs(parts) do if on[p] == "bis" then out = out .. specIcon(class, p) end end
+	return out
+end
+local function realsHave()
+	local C = rawget(_G, "C_CurrencyInfo")
+	if not (C and type(C.GetCurrencyInfo) == "function") then return nil end
+	local ok, t = pcall(C.GetCurrencyInfo, 3469)
+	local q = ok and type(t) == "table" and t.quantity
+	return type(q) == "number" and not isSecret(q) and q or nil
+end
+local function realsIcon()
+	local C = rawget(_G, "C_CurrencyInfo")
+	if C and type(C.GetCurrencyInfo) == "function" then
+		local ok, t = pcall(C.GetCurrencyInfo, 3469)
+		if ok and type(t) == "table" and t.iconFileID and not isSecret(t.iconFileID) then return t.iconFileID end
+	end
+	return "Interface\\Icons\\INV_Misc_Coin_17"
+end
+-- (user: "Add "Source - " infront of all sources in tooltip, unless you have it." and "Add a drop % after the
+-- (Dungeon)."; "tarnished reals bis should show "Pix Xizzix: Tarnished Undermine Reals", an icon and amount of reals
+-- required.")
+function api.gearTipSource(id)
+	if wearing(id) then return "|cff5fd068You wear it|r" end
+	if api.lootOwned and api.lootOwned(id) then return "|cff5fd068You have it|r" end
+	local s = api.lootSources and api.lootSources(id)
+	s = s and s[1]
+	if s and s.reals then
+		-- (user: "6(show as N / 75)"): how many Reals you have, of the cost; green when you have enough
+		local have = realsHave()
+		local amount = have and ("%s%d / %d|r"):format(have >= s.reals and "|cff5fd068" or "|cffffffff", have, s.reals) or tostring(s.reals)
+		return ("Source - Pix Xizzix: Tarnished Undermine Reals %s |T%s:14:14:0:0|t"):format(amount, tostring(realsIcon()))
+	end
+	if ns.t05Prereq and ns.t05Prereq[id] then return "Source - " .. T05_QUEST end
+	if s then
+		local where = ("%s (%s)"):format(s.boss, s.inst)
+		local c = s.npc and api.lootDropChance and api.lootDropChance(s.npc, id)
+		if c then where = where .. (" %s%%"):format(c >= 10 and math.floor(c + 0.5) or c) end
+		if s.key and api.contentOut and not api.contentOut(s.key) then where = where .. " |cff9d9d9d- not in WoW Forever yet|r" end
+		return "Source - " .. where
+	end
+	local o = api.itemOrigin and api.itemOrigin(id)
+	o = o or (api.ourBisWhere and api.ourBisWhere(id))
+	return o and ("Source - " .. o) or "|cff9d9d9dsource not known|r"
+end
+local GOLD = { 0.94, 0.75, 0.38 }
+-- (user: "Add a space, then show other specializations that use this, then a space, then show other classes it's BIS
+-- for."): for the item hovered
+local function otherLines(tip, hid, class, spec)
+	if type(hid) ~= "number" or not class then return end
+	local on = listsOf(hid)
+	local skip = { [spec or ""] = true }
+	for _, p in ipairs(PARTS[spec] or {}) do skip[p] = true end
+	tip:AddLine(" ")
+	tip:AddLine("Other specs that use this:", GOLD[1], GOLD[2], GOLD[3])
+	local n = 0
+	for _, name in ipairs(api.ourBisSpecs and api.ourBisSpecs() or {}) do
+		local tier = not skip[name] and on[class] and on[class][name]
+		if tier then
+			n = n + 1
+			tip:AddDoubleLine(specIcon(class, name) .. " " .. name, tier == "bis" and "BIS" or "Alternative",
+				1, 1, 1, 0.8, 0.8, 0.8)
+		end
+	end
+	if n == 0 then tip:AddLine("None", 0.6, 0.6, 0.6) end
+	tip:AddLine(" ")
+	-- (user: "Change "Other classes it's best in slot for:" to "Other classes that use this:" and show if it's "BIS" or
+	-- "Alternative" example "Protection - Alternative""): one line per spec, its class in class colour
+	tip:AddLine("Other classes that use this:", GOLD[1], GOLD[2], GOLD[3])
+	n = 0
+	for _, c in ipairs(CLASS_ORDER) do
+		if c ~= class and on[c] then
+			local col = RAID_CLASS_COLORS and RAID_CLASS_COLORS[c]
+			local cname = (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[c]) or (c:sub(1, 1) .. c:sub(2):lower())
+			for _, name in ipairs(api.ourBisSpecsOf and api.ourBisSpecsOf(c) or {}) do
+				local tier = on[c][name]
+				if tier then
+					n = n + 1
+					tip:AddDoubleLine(specIcon(c, name) .. " " .. cname, ("%s - %s"):format(name, tier == "bis" and "BIS" or "Alternative"),
+						col and col.r or 1, col and col.g or 1, col and col.b or 1, 0.8, 0.8, 0.8)
+				end
+			end
+		end
+	end
+	if n == 0 then tip:AddLine("None", 0.6, 0.6, 0.6) end
+end
+-- (user: "On rings and trinkets, keep the specs together."): with Feral Both, the Feral DPS items first, then the Feral
+-- Tank ones (each in list order)
+local function groupBySpec(list, class, spec)
+	local parts = PARTS[spec]
+	if not (parts and class) then return list end
+	local keyed = {}
+	for i, x in ipairs(list) do
+		local on, g = listsOf(x.id)[class] or {}, #parts + 1
+		for k, p in ipairs(parts) do if on[p] == "bis" then g = k break end end
+		keyed[i] = { x = x, g = g, i = i }
+	end
+	table.sort(keyed, function(a, b) if a.g ~= b.g then return a.g < b.g end return a.i < b.i end)
+	local out = {}
+	for i, k in ipairs(keyed) do out[i] = k.x end
+	return out
+end
+api.gearGroupBySpec = function(...) return groupBySpec(...) end -- (tests)
+-- which list of your spec an item is on: 1 (a spec of one list), or for Feral Both the first part it is best in slot
+-- on, else the first part it is on (the Gear Finder counts what you own per list)
+function api.gearSpecGroup(id)
+	local class = myClass()
+	local spec = api.ourBisSpec and select(2, api.ourBisSpec())
+	local parts = PARTS[spec]
+	if not (parts and class) then return 1 end
+	local on = listsOf(id)[class] or {}
+	for k, p in ipairs(parts) do if on[p] == "bis" then return k end end
+	for k, p in ipairs(parts) do if on[p] then return k end end
+	return #parts + 1
+end
+-- (user: "Why does it say this sometimes on tooltip?" - "item 252484"): an item the game has not loaded yet says
+-- "Loading item ..."; when it arrives (GET_ITEM_INFO_RECEIVED) the tooltip is drawn again
+local loadingOn = {}
+local lastTip -- (the tooltip of the last best in slot lines: redrawn when Shift changes)
+local function itemText(x, tip)
+	if x.loaded ~= false then return x.link end
+	if api.lootItemMissing and api.lootItemMissing(x.id) then return ("|cff9d9d9dItem %d|r"):format(x.id) end
+	loadingOn[x.id] = tip
+	return "|cff9d9d9dLoading item ...|r"
+end
+local function redraw(tip)
+	if not (tip and tip.IsShown and tip:IsShown()) then return end
+	-- (a character sheet slot, or no RefreshData: its owner's OnEnter draws it again, with our slot lines)
+	local owner = tip.GetOwner and tip:GetOwner()
+	local enter = owner and owner.GetScript and owner:GetScript("OnEnter")
+	if enter and (api.gearIsSlotOwner(tip) or type(tip.RefreshData) ~= "function") then pcall(enter, owner)
+	elseif type(tip.RefreshData) == "function" then pcall(tip.RefreshData, tip) end
+end
+api.gearRedraw = redraw -- (tests)
+local loadFrame = CreateFrame("Frame")
+pcall(loadFrame.RegisterEvent, loadFrame, "GET_ITEM_INFO_RECEIVED")
+pcall(loadFrame.RegisterEvent, loadFrame, "MODIFIER_STATE_CHANGED")
+loadFrame:SetScript("OnEvent", function(_, event, a)
+	if event == "MODIFIER_STATE_CHANGED" then
+		-- (Shift: other specs and classes shown or hidden)
+		if type(a) == "string" and a:find("SHIFT", 1, true) and lastTip then redraw(lastTip) end
+		return
+	end
+	local tip = type(a) == "number" and loadingOn[a]
+	if not tip then return end
+	for k in pairs(loadingOn) do loadingOn[k] = nil end
+	redraw(tip)
+end)
+api.gearLoadingOn = loadingOn -- (tests)
+-- (user: "Remove upgrade arrow.": the heading alone)
+local function heading(tip, text)
+	tip:AddLine(" ")
+	tip:AddLine(text, GOLD[1], GOLD[2], GOLD[3])
+end
+-- (user: "3" - a "this item" marker): the line of the item hovered (or its other faction's twin)
+local function isThis(id, hid)
+	if type(hid) ~= "number" then return false end
+	if id == hid then return true end
+	return api.lootFactionTwin and api.lootFactionTwin(id) == hid or false
+end
+local THIS = " |TInterface\\TargetingFrame\\UI-RaidTargetingIcon_1:12:12:0:0|t" -- (user: "Remove \"this\" from beside the star icon")
+-- (user: "2" - Shift for more): other specs and classes only while Shift is down; it redraws when Shift changes
+local function shiftDown() return type(IsShiftKeyDown) == "function" and IsShiftKeyDown() and true or false end
+local function others(tip, hid, class, spec)
+	if type(hid) ~= "number" or not class then return end
+	lastTip = tip
+	if shiftDown() then otherLines(tip, hid, class, spec)
+	else tip:AddLine("Hold Shift: other specs and classes", 0.5, 0.5, 0.5) end
+end
+-- (user: "4" - a missing slots summary): on the character sheet, how many of your best in slot items you have
+-- (rings and trinkets: two each; a slot with no list does not count). Kept until your gear changes or 10 s.
+local OWN_SLOTS = { { 1 }, { 2 }, { 3 }, { 15 }, { 5 }, { 9 }, { 10 }, { 6 }, { 7 }, { 8 }, { 11, 12 }, { 13, 14 }, { 16 }, { 17 }, { 18 } }
+local ownCache
+function api.gearBisOwned()
+	local now = GetTime and GetTime() or 0
+	if ownCache and now - ownCache.at < 10 then return ownCache.have, ownCache.total end
+	local have, total, reading = 0, 0, false
+	for _, g in ipairs(OWN_SLOTS) do
+		local bis, why = api.gearBisFor(g[1])
+		if why == "reading" then reading = true end
+		if bis and #bis > 0 then
+			local n = 0
+			for _, x in ipairs(bis) do if wearing(x.id) or (api.lootOwned and api.lootOwned(x.id)) then n = n + 1 end end
+			total = total + #g
+			have = have + math.min(n, #g)
+		end
+	end
+	if not reading then ownCache = { at = now, have = have, total = total } end
+	return have, total
+end
+function api.gearBisOwnedForget() ownCache = nil end
+-- the tooltip lines for a slot (the slot button's OnEnter); hid: the item hovered (other specs and classes);
+-- sheet: hovered on the character sheet
+function api.gearSourcesLines(tip, slot, hid, sheet)
+	if not on() or not tip then return end
+	local class = myClass()
+	local spec = api.ourBisSpec and select(2, api.ourBisSpec())
+	if myLevel() >= MAX_LEVEL then
+		local bis, why = api.gearBisFor(slot)
+		if bis or why == "reading" then
+			heading(tip, "Best in slot for your spec:")
+			for _, x in ipairs(groupBySpec(bis or {}, class, spec)) do
+				local icons = itemSpecIcons(x.id, class, spec)
+				tip:AddDoubleLine((icons ~= "" and icons .. " " or "") .. itemText(x, tip) .. (isThis(x.id, hid) and THIS or ""),
+					api.gearTipSource(x.id), 1, 1, 1, 0.8, 0.8, 0.8)
+			end
+			if why == "reading" then tip:AddLine("Reading items ... hover again.", 0.6, 0.6, 0.6)
+			elseif #bis == 0 then tip:AddLine("No best item for this slot on the list.", 0.6, 0.6, 0.6) end
+			if sheet then
+				local have, total = api.gearBisOwned()
+				if total > 0 then tip:AddLine(("You have %d of %d best in slot"):format(have, total), 0.8, 0.8, 0.8) end
+			end
+			others(tip, hid, class, spec)
+			if tip.Show then tip:Show() end
+			return
+		end
+	end
+	local list, pending = api.gearSourcesFor(slot)
+	if #list == 0 and not pending then
+		if type(hid) == "number" then others(tip, hid, class, spec); if tip.Show then tip:Show() end end
+		return
+	end
+	heading(tip, "Better dungeon drops for this slot:")
+	for i = 1, math.min(#list, SHOW) do
+		local x = list[i]
+		tip:AddDoubleLine(("|cff5fd068+%d|r %s"):format(math.floor(x.gain + 0.5), x.link or x.name or ("item " .. x.id)),
+			("%s (%s)"):format(x.boss, x.inst), 1, 1, 1, 0.6, 0.6, 0.6)
+	end
+	if pending then tip:AddLine("Reading items ... hover again.", 0.6, 0.6, 0.6)
+	elseif #list > SHOW then tip:AddLine(("and %d more: the Gear Finder (/gf)"):format(#list - SHOW), 0.6, 0.6, 0.6) end
+	others(tip, hid, class, spec)
+	if tip.Show then tip:Show() end
+end
+
+-- 3.2.6 (user: "These should be in all gear tooltips, not just in the character pane."): any gear item's tooltip
+-- (bags, bank, loot, links; LootExtras.lua calls this) gets the lines of its slot. The character pane's own slot
+-- buttons keep their OnEnter hook below (it also covers an empty slot), so they are skipped here.
+local LOC_SLOT = {}
+for _, slot in ipairs({ 1, 2, 3, 15, 5, 9, 10, 6, 7, 8, 11, 13, 16, 17, 18 }) do
+	for loc in pairs(SLOT_LOCS[slot]) do LOC_SLOT[loc] = LOC_SLOT[loc] or slot end
+end
+local function equipLoc(id)
+	local fn = C_Item and C_Item.GetItemInfoInstant or rawget(_G, "GetItemInfoInstant")
+	if type(fn) ~= "function" then return nil end
+	local ok, _, _, _, loc = pcall(fn, id)
+	return ok and type(loc) == "string" and not isSecret(loc) and loc or nil
+end
+-- is the tooltip on one of the character sheet's slot buttons?
+function api.gearIsSlotOwner(tip)
+	local owner = tip and tip.GetOwner and tip:GetOwner()
+	if not (owner and owner.GetName) then return false end
+	local ok, name = pcall(owner.GetName, owner)
+	return ok and type(name) == "string" and SLOT_BUTTONS[name] ~= nil or false
+end
+function api.gearItemTipLines(tip, id)
+	if not on() or ns.db.gearItemTip == false or not tip or type(id) ~= "number" then return end
+	local slot = LOC_SLOT[equipLoc(id) or ""]
+	if not slot then return end
+	if api.gearIsSlotOwner(tip) then return end
+	api.gearSourcesLines(tip, slot, id)
+end
+
+local hooked = {}
+local function hookSlots()
+	for name, slot in pairs(SLOT_BUTTONS) do
+		local b = rawget(_G, name)
+		if b and not hooked[b] and b.HookScript then
+			hooked[b] = true
+			pcall(b.HookScript, b, "OnEnter", function(self)
+				local tip = rawget(_G, "GameTooltip")
+				if tip and (not tip.GetOwner or tip:GetOwner() == self) then
+					local okW, worn = pcall(GetInventoryItemID, "player", slot)
+					worn = okW and type(worn) == "number" and not isSecret(worn) and worn or nil
+					pcall(api.gearSourcesLines, tip, slot, worn, true)
+					-- (the item's "Drops from" lines last, under a divider: LootExtras.lua)
+					if worn and api.lootAddSourceLines then pcall(api.lootAddSourceLines, tip, worn, true); if tip.Show then tip:Show() end end
+				end
+			end)
+		end
+	end
+end
+api.gearSourcesHook = hookSlots -- (tests)
+
+local f = CreateFrame("Frame")
+for _, e in ipairs({ "PLAYER_EQUIPMENT_CHANGED", "PLAYER_LEVEL_UP" }) do pcall(f.RegisterEvent, f, e) end
+f:SetScript("OnEvent", function() api.gearSourcesForget() end)
+ns.onLogin[#ns.onLogin + 1] = function() pcall(hookSlots) end
+if api.onShowFutureChanged then api.onShowFutureChanged(function() api.gearSourcesForget() end) end

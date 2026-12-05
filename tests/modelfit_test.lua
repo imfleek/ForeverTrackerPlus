@@ -184,6 +184,19 @@ check("hover: no panel (click only)", not panel.shown)
 check("hover: the portrait's mouse-up hooked", hooks.OnMouseUp ~= nil)
 hooks.OnMouseUp(portrait, "RightButton")
 check("right click: nothing", not panel.shown)
+-- 3.2.6 (user: "leftclicking bosses tries to target the boss. Shift-leftclick to show 3d model"): a plain left-click is
+-- DungeonJournal's own (its target button), shift-left-click the model
+hooks.OnMouseUp(portrait, "LeftButton")
+check("left click without shift: no model", not panel.shown)
+env.IsShiftKeyDown = function() return true end
+-- shift-right-click: nothing (user: "Remove our loot journal. Keep the gear finder portion section.")
+local opened = {}
+api.openLootWindow = function(key, name) opened[#opened + 1] = { key, name } end
+hooks.OnMouseUp(portrait, "RightButton")
+check("shift-right-click: no loot journal any more, nothing opens", #opened == 0 and not panel.shown)
+portrait.boss = { name = "Rhahk'Zor", npcID = 644 }
+api.openLootWindow = nil
+check("no loot window: nothing opened", api.openBossInJournal(portrait.boss) == false)
 hooks.OnMouseUp(portrait, "LeftButton")
 check("left click: its model by npc id", panel.shown and npcModel.calls.SetCreature and npcModel.calls.SetCreature[1] == 644)
 check("left click: left of the dungeon card, level with its top", panel.points[1][1] == "TOPRIGHT"
@@ -202,13 +215,18 @@ local button = frame("Button")
 button.portrait = { boss = { name = "Ironfel", portraitNpcID = 270887 } }
 local bh = {}
 button.HookScript = function(self, name, fn) bh[name] = fn end
+local attrs = {}
+button.SetAttribute = function(self, k, v) attrs[k] = v end
 tip.owner = button
 api.npcPanelBossTooltip(tip)
+check("its target button: no action with shift held (the shift-click is ours)", attrs["shift-type1"] == "ftpnone"
+	and attrs["shift-type2"] == "ftpnone" and attrs.type == nil)
 bh.OnMouseUp(button, "LeftButton")
 check("target button over a portrait: its boss, by portraitNpcID", panel.shown and npcModel.calls.SetCreature[1] == 270887)
 api.hideNpcPanel()
+env.IsShiftKeyDown = nil
 
--- R106-118: the hint "Left-click to show 3D", above DungeonJournal's gold hint
+-- R106-118: the hint "Shift-click: 3D model", above DungeonJournal's gold hint
 local function fakeTip(lines)
 	local t = { lines = {} }
 	local function fs(text, r, g, b)
@@ -224,36 +242,47 @@ local function fakeTip(lines)
 end
 local t1 = fakeTip({ { "Rhahk'Zor", 1, 0.82, 0 }, { "Not killed", 0.75, 0.72, 0.66 }, { "Click to show loot", 1, 0.82, 0 } })
 api.npcPanelBossHint(t1)
-check("hint above DungeonJournal's gold hint", t1.lines[3].text == "Left-click to show 3D" and t1.lines[4].text == "Click to show loot"
+check("hint above DungeonJournal's gold hint", t1.lines[3].text == "Shift-click: 3D model" and t1.lines[4].text == "Click to show loot"
 	and #t1.lines == 4)
 api.npcPanelBossHint(t1)
 check("once per tooltip", #t1.lines == 4)
 local t2 = fakeTip({ { "Rhahk'Zor", 1, 0.82, 0 }, { "Not killed", 0.75, 0.72, 0.66 } })
 api.npcPanelBossHint(t2)
-check("no gold hint: ours at the end", t2.lines[3] and t2.lines[3].text == "Left-click to show 3D" and t2.lines[2].text == "Not killed")
+check("no gold hint: ours at the end", t2.lines[3] and t2.lines[3].text == "Shift-click: 3D model" and t2.lines[2].text == "Not killed")
 local t3 = fakeTip({ { "Rhahk'Zor", 1, 0.82, 0 } })
 api.npcPanelBossHint(t3)
-check("only the name: added under it (the name kept)", t3.lines[1].text == "Rhahk'Zor" and t3.lines[2].text == "Left-click to show 3D")
+check("only the name: added under it (the name kept)", t3.lines[1].text == "Rhahk'Zor" and t3.lines[2].text == "Shift-click: 3D model")
 
 -- R106-119: a rare not found yet: "Rare not found (yet?)" at the very bottom, DungeonJournal's grey line gone
 local rare = { boss = { name = "Ironfel" }, isRare = true, notFound = true }
 local t4 = fakeTip({ { "Ironfel", 1, 0.82, 0 }, { "not found", 0.75, 0.72, 0.66 } })
 api.npcPanelBossHint(t4, rare)
-check("rare: hint, then 'Rare not found (yet?)' at the bottom", #t4.lines == 3 and t4.lines[2].text == "Left-click to show 3D"
+check("rare: hint, then 'Rare not found (yet?)' at the bottom", #t4.lines == 3 and t4.lines[2].text == "Shift-click: 3D model"
 	and t4.lines[3].text == "Rare not found (yet?)")
 t4:AddLine("Click to show loot", 1, 0.82, 0) -- DungeonJournal adds its loot hint after its first Show
 api.npcPanelBossHint(t4, rare)
-check("a line added later: ours still above it, not found still last", #t4.lines == 4 and t4.lines[2].text == "Left-click to show 3D"
+check("a line added later: ours still above it, not found still last", #t4.lines == 4 and t4.lines[2].text == "Shift-click: 3D model"
 	and t4.lines[3].text == "Click to show loot" and t4.lines[4].text == "Rare not found (yet?)")
 api.npcPanelBossHint(t4, rare)
 check("again: no change", #t4.lines == 4 and t4.lines[4].text == "Rare not found (yet?)")
 local t5 = fakeTip({ { "Ironfel", 1, 0.82, 0 }, { "not killed", 0.75, 0.72, 0.66 }, { "Click to target", 1, 0.82, 0 } })
 api.npcPanelBossHint(t5, { portrait = rare })
 check("target button over a not-found rare: its 'not killed' line replaced too", #t5.lines == 4
-	and t5.lines[2].text == "Left-click to show 3D" and t5.lines[3].text == "Click to target" and t5.lines[4].text == "Rare not found (yet?)")
+	and t5.lines[2].text == "Shift-click: 3D model" and t5.lines[3].text == "Click to target" and t5.lines[4].text == "Rare not found (yet?)")
 local t6 = fakeTip({ { "Ironfel", 1, 0.82, 0 }, { "not killed", 0.75, 0.72, 0.66 } })
 api.npcPanelBossHint(t6, { boss = { name = "Ironfel" }, isRare = true, notFound = false })
-check("a rare already seen: its line kept", t6.lines[2].text == "not killed" and t6.lines[3].text == "Left-click to show 3D")
+check("a rare already seen: its line kept", t6.lines[2].text == "not killed" and t6.lines[3].text == "Shift-click: 3D model")
+-- 3.2.6 (user: "Add the guard"): a secret text in the tooltip (a loot winner in a dungeon): left as it is
+local SECRET = setmetatable({}, { __tostring = function() return "secret" end })
+local oldSecret = env.issecretvalue
+env.issecretvalue = function(v) return v == SECRET end
+local t7 = fakeTip({ { "Rhahk'Zor", 1, 0.82, 0 }, { "+1:20", 0.25, 1, 0.35 }, { SECRET, 1, 1, 1 }, { "Click to show loot", 1, 0.82, 0 } })
+local shows = 0
+function t7:Show() shows = shows + 1 end
+api.npcPanelBossHint(t7)
+check("secret text in the tooltip: no hint, no lines moved, no second Show", #t7.lines == 4 and t7.lines[3].text == SECRET
+	and t7.lines[4].text == "Click to show loot" and shows == 0)
+env.issecretvalue = oldSecret
 
 -- R106-120: an NPC model blank the first time: set again every half second until it has loaded
 local p2 = frame("Frame")
@@ -263,7 +292,9 @@ local h2 = {}
 p2.HookScript = function(self, name, fn) h2[name] = fn end
 tip.shown, tip.owner = true, p2
 api.npcPanelBossTooltip(tip)
+env.IsShiftKeyDown = function() return true end
 h2.OnMouseUp(p2, "LeftButton")
+env.IsShiftKeyDown = nil
 check("Cookie shown", panel.shown and npcModel.calls.SetCreature[1] == 645)
 local sets = 0
 local realSet = npcModel.SetCreature

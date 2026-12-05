@@ -9,7 +9,7 @@
 ## SavedVariables: ForeverTrackerPlusDB, ForeverTrackerPlusGuideDB
 ## AllowLoadGameType: camelot
 ## LoadSavedVariablesFirst: 1
-## OptionalDeps: RXPGuides, LibSharedMedia-3.0, Questie, QuestieDB, LayerSwap
+## OptionalDeps: RXPGuides, LibSharedMedia-3.0, Questie, QuestieDB, LayerSwap, LayerAnarchy
 
 Bootstrap.lua
 ScrollSkin.lua
@@ -62,6 +62,22 @@ Tracker/Party.lua
 Tracker/VersionCheck.lua
 Tracker/Reputation.lua
 Tracker/Dungeon.lua
+Tracker/LootData.lua
+Tracker/LootForever.lua
+Tracker/BisData.lua
+Tracker/DungeonQuestData.lua
+Tracker/RecipeSources.lua
+Tracker/DungeonInfo.lua
+Tracker/ItemClasses.lua
+Tracker/VendorData.lua
+Tracker/GearWeights.lua
+Tracker/BossSpells.lua
+Tracker/BossTactics.lua
+Tracker/BossNotes.lua
+Tracker/Phases.lua
+Tracker/LootCore.lua
+Tracker/LootExtras.lua
+Tracker/DungeonBosses.lua
 Tracker/QuestMenu.lua
 Tracker/GroupFinder.lua
 Tracker/NpcPanel.lua
@@ -84,22 +100,30 @@ Tracker/MinimapPins.lua
 Tracker/Journal.lua
 Tracker/Reminders.lua
 Tracker/Rewards.lua
+Tracker/GearSources.lua
 Tracker/DungeonPlus.lua
+Tracker/LootHistory.lua
+Tracker/PvpCosts.lua
+Tracker/T05Prereq.lua
+Tracker/VendorCosts.lua
 Tracker/DungeonLoot.lua
 Tracker/DungeonWarnings.lua
+Tracker/LootWindow.lua
 Tracker/Database.lua
 Tracker/MapTab.lua
 Tracker/DungeonRuns.lua
+Tracker/RunLog.lua
 Tracker/QuestLogTags.lua
 Tracker/CorpseRun.lua
 Tracker/Diagnostics.lua
 Tracker/BugReport.lua
 Tracker/DeadEnd.lua
-Tracker/LayerSwapButton.lua
+Tracker/LayerButton.lua
 Tracker/QuestAction.lua
 Tracker/Chains.lua
 Tracker/Config.lua
 Tracker/DebugWindow.lua
+Tracker/TooltipSkin.lua
 Tracker/Setup.lua
 Tracker/WhatsNew.lua
 Tracker/Prereqs.lua

@@ -1,4 +1,4 @@
--- 3.2.2 (user's 4th StutterAlert report: it names the addon, not the part): Bootstrap.lua root.timedFn / timedCall
+-- 3.2.2 (user's 4th stutter report: it names the addon, not the part): Bootstrap.lua root.timedFn / timedCall
 local dir = arg[1]
 local pass = true
 local function check(l, c) print((c and "ok   " or "FAIL ") .. l); pass = pass and c end

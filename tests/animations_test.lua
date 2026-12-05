@@ -25,6 +25,8 @@ local function methods(o)
 	function o:GetPoint(i) local p = self.points[i or 1]; if p then return table.unpack(p) end end
 	function o:SetWidth(w) self.w = w end
 	function o:GetWidth() return self.w end
+	function o:GetHeight() return self.h end
+	function o:SetTexture(t) self.texture = t end
 	function o:SetSize(w, h) self.w, self.h = w, h end
 	function o:GetStringWidth() return self.w end
 	function o:GetStringHeight() return self.h end
@@ -344,6 +346,14 @@ combat = false
 local swiped = false
 api.animSwipe(methods(obj("Frame")), function() swiped = true end) -- no animation groups here: done at once
 check("swipe: done() runs", swiped)
+-- 3.2.6 (user: "Add the fade animation."): the Stratholme side fade; nothing to fade: done() at once
+local stratDone = 0
+api.animStratFade({}, function() stratDone = stratDone + 1 end)
+api.animStratFade({ methods(obj("Frame")) }, function() stratDone = stratDone + 1 end)
+check("Strat fade: done() runs (nothing shown to fade)", stratDone == 2)
+local hasKind = false
+for _, k in ipairs(api.animKinds) do if k.key == "stratfade" then hasKind = true end end
+check("Strat fade: its own switch on the Animations page", hasKind)
 check("ticker: counts toward the new number", (function() local v = api.animTicker(100, 50, 0.1); return v < 100 and v > 50 end)())
 check("ticker: a big jump is at once", api.animTicker(2000, 50, 0.1) == 50)
 check("ticker: first number at once", api.animTicker(nil, 80, 0) == 80)
@@ -407,6 +417,24 @@ run(0.2)
 check("party: bumps", (pfs.textScale or 1) > 1)
 run(1)
 check("party: back", pfs.textScale == 1)
+-- 3.2.6 (user): the tombstone hops when someone dies, and lands where it was
+local tomb = parent:CreateTexture(); tomb:SetPoint("LEFT", parent, "CENTER", 40, 0)
+api.animTombBump(tomb)
+run(0.15)
+check("tombstone: hops up", (select(5, tomb:GetPoint(1)) or 0) > 0 and tomb.ftpBumpY > 0)
+run(1)
+check("tombstone: back in place", select(5, tomb:GetPoint(1)) == 0 and tomb.ftpBumpY == 0 and select(4, tomb:GetPoint(1)) == 40)
+check("tombstone: has a switch", keys2.tombstone == true)
+-- 3.2.6 (user): click the gold: the coin turns over and shows the money bag halfway
+local coinT = parent:CreateTexture(); coinT:SetSize(14, 14); coinT:SetTexture("coin")
+local swappedOnce = false
+api.animCoinFlip(coinT, "bag", function() swappedOnce = true end)
+run(0.1)
+check("coin flip: thinner, still the coin", coinT.w < 14 and coinT.texture == "coin" and not swappedOnce)
+run(0.15)
+check("coin flip: the bag halfway", coinT.texture == "bag" and swappedOnce)
+run(1)
+check("coin flip: full width again", coinT.w == 14 and coinT.texture == "bag" and keys2.coinflip == true)
 local repRow = methods(obj("Frame"))
 api.animFloat(repRow, parent:CreateFontString(), "+250")
 check("rep float: shows the gain", repRow.qtsFloat and repRow.qtsFloat.text == "+250")
@@ -443,10 +471,44 @@ db.animOff = nil
 combat = true
 api.animRunLight(dot, true)
 check("run light: also in combat", dot.shown)
+-- 3.2.6: the quest timer's last 20 seconds pulse (Own/Frame.lua drawTimers)
+local tl = parent:CreateFontString()
+check("quest timer pulse: starts, also in combat, no error", pcall(api.animTimerPulse, tl, true))
+local pg = rawget(tl, "qtsTimerPulse")
+check("quest timer pulse: plays when the client has animations", pg == nil or (pg.IsPlaying and pg:IsPlaying() ~= false))
+tl:SetAlpha(0.4)
+api.animTimerPulse(tl, false)
+check("quest timer pulse: stopped, the line fully seen", (rawget(tl, "alpha") or 1) == 1)
+db.animOff = { questtimer = true }
+tl:SetAlpha(0.4)
+api.animTimerPulse(tl, true)
+check("quest timer pulse off: still, fully seen", (rawget(tl, "alpha") or 1) == 1)
+db.animOff = nil
+local hasRow = false
+for _, k in ipairs(api.animKinds) do if k.key == "questtimer" then hasRow = true end end
+check("quest timer pulse: its switch on the Animations page", hasRow)
 combat = false
 local keys4 = {}
 for _, k in ipairs(api.animKinds) do if k.key then keys4[k.key] = true end end
 check("kinds: the sixth set has switches", keys4.failflash and keys4.runlight and keys4.newbest and keys4.newsglow)
+
+-- 3.2.6 (user: "Yes, add it"): the Gear Finder's suggested dungeon slides in
+do
+	local hasSlide = false
+	for _, k in ipairs(api.animKinds) do if k.key == "sheetslide" then hasSlide = true end end
+	local xs, part = {}, methods(obj("Frame"))
+	api.animSheetSlide(function(x) xs[#xs + 1] = x end, { part }, 1)
+	run(0.1)
+	local mid = xs[#xs]
+	run(1)
+	check("sheet slide: its switch, starts off to the side, ends in place and fully seen", hasSlide and mid and mid > 0
+		and xs[#xs] == 0 and part.alpha == 1)
+	db.animOff = { sheetslide = true }
+	local n = #xs
+	api.animSheetSlide(function(x) xs[#xs + 1] = x end, { part }, -1)
+	check("sheet slide off: no movement", #xs == n)
+	db.animOff = nil
+end
 
 -- set 7 (3.2, user): battlegrounds, corpse, run summary, loot
 local keys5 = {}

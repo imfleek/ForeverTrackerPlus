@@ -1,5 +1,5 @@
 -- R106-99: hover an NPC's name, or an object to pick up or use: a panel beside the tracker with its name and a 3D model
--- that turns slowly (user: "the same kind of panel" as the Journeys addon's step hover, hero-preview.mp4: an NPC's
+-- that turns slowly (user: "the same kind of panel", hero-preview.mp4: an NPC's
 -- name, title, level and type over its full-body model; an object's name over its model, e.g. the Taillasher Eggs).
 -- User: no 3D model to show, no panel at all. Items have no models: not shown (R106-111: an item that is not picked up
 -- from an object shows its icon instead). Vague or misspelt pick-up names: the step's quest objects, then a near spelling here.
@@ -406,8 +406,9 @@ local function build()
 		panel:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
 			edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", tile = true, tileSize = 16, edgeSize = 16,
 			insets = { left = 4, right = 4, top = 4, bottom = 4 } })
-		panel:SetBackdropColor(0.04, 0.04, 0.06, 0.94)
-		panel:SetBackdropBorderColor(0.6, 0.6, 0.6, 1)
+		-- 3.2.6: the addon's window colours and a gold edge (the beautified concepts; theme kit, Config.lua)
+		panel:SetBackdropColor(0.086, 0.071, 0.055, 0.95)
+		panel:SetBackdropBorderColor(0.541, 0.416, 0.184, 1)
 	end
 	texts = {}
 	local fonts = { "GameFontNormalLarge", "GameFontHighlightSmall", "GameFontHighlight", "GameFontHighlightSmall" }
@@ -418,9 +419,11 @@ local function build()
 		if fs.SetWordWrap then fs:SetWordWrap(true) end
 		texts[i] = fs
 	end
-	-- the model's stage: a dark box under the text
+	-- the model's stage: the place under the text where the model stands
+	-- 3.2.6 (user: "Remove the black background behind 3d models in the tooltips on questtracker."): see-through; the
+	-- model stands on the panel's own background (the stage stays as the model's place)
 	stage = panel:CreateTexture(nil, "BACKGROUND", nil, 2)
-	stage:SetColorTexture(0, 0, 0, 0.45)
+	stage:SetColorTexture(0, 0, 0, 0)
 	-- R106-111: an item with no model: its icon beside the name
 	iconTex = panel:CreateTexture(nil, "ARTWORK")
 	iconTex:SetSize(ICON, ICON)
@@ -502,6 +505,9 @@ local function npcDetails(name, id)
 	local lo, hi = info and info.minLevel, info and info.maxLevel
 	if lo and lo > 0 then out.level = (hi and hi > lo) and (lo .. "-" .. hi) or tostring(lo) end
 	out.creatureType = id and db and type(db.npcTypes) == "table" and db.npcTypes[id] or nil
+	-- 3.2.6: a boss not seen yet: its type from our loot data (English; the game's word replaces it once seen)
+	local bt = ns.lootData and ns.lootData.bossTypes
+	if not out.creatureType and id and type(bt) == "table" then out.creatureType = bt[id] end
 	return out
 end
 
@@ -1018,14 +1024,23 @@ local function bossOf(owner)
 	return type(boss) == "table" and type(boss.name) == "string" and boss or nil
 end
 local function cardOf() return _G.ForeverTrackerPlusDungeonCard end
+-- 3.2.6 (user: "shift-rightclick to open at that boss in dungeonjournal"; then "No DJ, own loot window"): our loot
+-- window (LootWindow.lua) at this instance, on that boss
+-- (user: "Remove our loot journal. Keep the gear finder portion section."): no journal any more
+function api.openBossInJournal() return false end
+-- 3.2.6 (user: "Make it so leftclicking bosses tries to target the boss. Shift-leftclick to show 3d model."): a
+-- left-click is DungeonJournal's own (its target buttons over the bosses still alive target them); shift-left-click
+-- opens the 3D model, shift-right-click the journal
 function api.npcPanelBossClick(owner, button)
-	if button ~= "LeftButton" then return end
+	local shift = IsShiftKeyDown and IsShiftKeyDown()
+	if not shift then return end
 	local boss = bossOf(owner)
 	if not boss or isSecret(boss.name) then return end
+	if button ~= "LeftButton" then return end
 	if shown and shown.boss == boss then api.hideNpcPanel() return end
 	local card = cardOf()
 	local onCard = card and card.IsShown and card:IsShown() and card or nil
-	api.showNpcPanel(boss.name, { id = tonumber(boss.npcID) or tonumber(boss.portraitNpcID), kind = "enemy", owner = owner,
+	api.showNpcPanel(boss.name, { id = tonumber(boss.npcID) or tonumber(boss.portraitNpcID) or tonumber(boss.npc), kind = "enemy", owner = owner,
 		beside = onCard, keepWhile = onCard or owner })
 	if shown then shown.boss = boss end
 end
@@ -1036,7 +1051,8 @@ local hookedBoss = setmetatable({}, { __mode = "k" })
 -- button, which does not know) becomes "Rare not found (yet?)" at the very bottom (user).
 -- The tooltip's lines are read and written back in the new order on each Show (DungeonJournal adds lines after its
 -- first Show); a guard keeps our own Show from coming back here.
-local HINT = "Left-click to show 3D"
+-- 3.2.6 (user): shift-click for the 3D model, shift-right-click for the journal
+local HINT = "Shift-click: 3D model"
 local NOT_FOUND = "Rare not found (yet?)"
 local GOLDISH = 0.05
 local addingHint
@@ -1082,10 +1098,26 @@ local function portraitOf(owner)
 	local p = rawget(owner, "portrait")
 	return type(p) == "table" and p or nil
 end
+-- 3.2.6 (user: "Add the guard"): a tooltip with a secret text in it (in a dungeon, DungeonJournal's loot winners can
+-- be one) is left exactly as it is: no lines moved, no second Show (its size is secret then, and each Show resizes it;
+-- DungeonJournal's "Show rolls" button on it already errors on a secret size: Backdrop.lua:226)
+local function hasSecret(tip, n)
+	for i = 1, n do
+		for _, side in ipairs({ "Left", "Right" }) do
+			local fs = lineFs(tip, side, i)
+			if fs and fs.GetText then
+				local ok, t = pcall(fs.GetText, fs)
+				if not ok or isSecret(t) then return true end
+			end
+		end
+	end
+	return false
+end
 local function arrange(tip, owner)
 	if addingHint then return end
 	local n = tip.NumLines and tip:NumLines() or 0
 	if n < 1 then return end
+	if hasSecret(tip, n) then return end
 	local p = portraitOf(owner)
 	local notFound = p and rawget(p, "isRare") and rawget(p, "notFound") and true or false
 	local lines, hadHint, hadNF = {}, false, false
@@ -1125,6 +1157,12 @@ local function onTooltipShow(tip)
 	if InCombatLockdown and InCombatLockdown() then return end
 	hookedBoss[owner] = true
 	owner:HookScript("OnMouseUp", function(self, button) api.npcPanelBossClick(self, button) end)
+	-- its target button (a secure button: its "macro" runs for every click): with shift held it does nothing, so a
+	-- shift-click is ours only (an action type the game does not know is no action, as its own "fdjmenu" is)
+	if rawget(owner, "portrait") and owner.SetAttribute then
+		pcall(owner.SetAttribute, owner, "shift-type1", "ftpnone")
+		pcall(owner.SetAttribute, owner, "shift-type2", "ftpnone")
+	end
 end
 api.npcPanelBossTooltip = onTooltipShow
 

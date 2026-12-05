@@ -1,5 +1,5 @@
 -- ForeverTrackerPlus: the level-up banner (3.2, user: "a level up animation in the middle of the screen ... within
--- our Forever artstyle", "top middle of screen"; the idea from Guildy's max-level banner, drawn our own way).
+-- our Forever artstyle", "top middle of screen"; drawn our own way).
 -- At the top middle of the screen, where the battleground resurrect timer window shows (user; the game's first popup,
 -- StaticPopup1: its place is read once and copied, the banner is not anchored to it): a dark band that fades out at both ends, closed by two gold hairlines. Our gold
 -- diamond (Textures/MarkerDiamond) sits on the upper line with the new level in it and a gold burst behind it; under it

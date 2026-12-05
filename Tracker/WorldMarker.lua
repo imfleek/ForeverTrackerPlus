@@ -2,7 +2,7 @@
 -- frame); the code is our own. The game puts a frame where the super-tracked target stands in the world
 -- (C_Navigation.GetFrame; NAVIGATION_FRAME_CREATED / _DESTROYED). We hang a label on it: the quest's name, its next
 -- objective (or "Turn in"), the distance (C_Navigation.GetDistance, yards) and a thin light beam above the spot.
--- 3.2 new look (user: "more polished and good looking", ideas from WaypointUI and a reference picture; our own art from
+-- 3.2 new look (user: "more polished and good looking", ideas from a reference picture; our own art from
 -- tests/make_marker.py): a gold diamond on the spot ("?" in it to turn in, a gem to go there), a soft glow that
 -- breathes, a light beam up from it with a spark running up, and the text under it. It grows as you come closer, comes
 -- in with a short pop when the target changes, fades while the mouse is over it, and its beam dims when you are there.
@@ -245,7 +245,7 @@ local function target()
 	return nil
 end
 
--- bigger when close (as WaypointUI): 1.15 at 20 yards and under, down to 0.7 at 420 yards and more
+-- bigger when close: 1.15 at 20 yards and under, down to 0.7 at 420 yards and more
 local function scaleFor(yards)
 	if not yards then return 0.9 end
 	return math.max(0.7, math.min(1.15, 1.15 - (yards - 20) / 400 * 0.45))
@@ -276,6 +276,48 @@ local function noPlace(yards, quest)
 	return not (type(d) == "number" and d < 15)
 end
 api.worldMarkerNoPlace = noPlace -- (tests)
+-- 3.2.6 (user, image: the diamond over "Chronalis", on its name: "Move waypoints higher on units, so it doesn't
+-- overlap their name"): the target stands on a unit when a nameplate is at the spot. The marker then sits above that
+-- nameplate (its name in it), with the text under the diamond above it too. With no nameplate at the spot it stays on
+-- the spot. Positions are compared in screen pixels (GetCenter times GetEffectiveScale); secret values: no plate.
+local PLATE_EVERY = 0.2
+local sincePlate, platePick = PLATE_EVERY, nil
+local function screenRect(f)
+	local ok, x, y = pcall(f.GetCenter, f)
+	if not ok or type(x) ~= "number" or type(y) ~= "number" or isSecret(x) or isSecret(y) then return nil end
+	local ok2, w, h = pcall(function() return f:GetWidth(), f:GetHeight() end)
+	local ok3, s = pcall(f.GetEffectiveScale, f)
+	if not ok2 or not ok3 or type(w) ~= "number" or type(h) ~= "number" or type(s) ~= "number"
+		or isSecret(w) or isSecret(h) or isSecret(s) then return nil end
+	return x * s, y * s, w * s, h * s
+end
+local function plateAt(nav)
+	if not (C_NamePlate and C_NamePlate.GetNamePlates) then return nil end
+	local nx, ny = screenRect(nav)
+	if not nx then return nil end
+	local list = try(C_NamePlate.GetNamePlates)
+	if type(list) ~= "table" then return nil end
+	local best, bestD
+	for _, np in ipairs(list) do
+		local x, y, w, h = screenRect(np)
+		-- the spot is on the plate, or up to 120 px under it (the unit's body under its name), not far above it
+		if x and math.abs(nx - x) <= w / 2 + 24 and ny <= y + h / 2 + 30 and ny >= y - h / 2 - 120 then
+			local d = math.abs(nx - x) + math.abs(ny - y)
+			if not bestD or d < bestD then best, bestD = np, d end
+		end
+	end
+	return best
+end
+api.worldMarkerPlateAt = plateAt -- (tests)
+-- the text's height under the diamond, in the marker's own units
+local function textDrop()
+	local h = 6
+	for _, fs in ipairs({ marker.title, marker.goal, marker.dist }) do
+		local ok, v = pcall(fs.GetStringHeight, fs)
+		if ok and type(v) == "number" and not isSecret(v) and v > 0 then h = h + v + 2 end
+	end
+	return h
+end
 -- 3.2.2 (user, image: "The Last Element" marker under the floor on The Molten Span, outside Blackrock Depths): the
 -- quest's open objectives are all inside a dungeon (Questie.lua api.questieActionPoints: an empty list) and you are
 -- not in one. The game puts its spot inside the dungeon, under or above where you stand: ours hides, the game's own
@@ -335,10 +377,17 @@ local function update(self, elapsed)
 	end
 	-- at the screen edge the game's arrow points the way; ours would only sit on the edge
 	if not marker.hasTarget or marker.elsewhere == true or try(C_Navigation.WasClampedToScreen) then hideMarker() return end
-	if anchoredTo ~= nav then
-		anchoredTo = nav
+	sincePlate = sincePlate + step
+	if sincePlate >= PLATE_EVERY then sincePlate = 0; platePick = plateAt(nav) end
+	local on = platePick or nav
+	if anchoredTo ~= on then
+		anchoredTo = on
 		marker:ClearAllPoints()
-		marker:SetPoint("CENTER", nav, "CENTER", 0, 0)
+		if platePick then
+			marker:SetPoint("BOTTOM", platePick, "TOP", 0, textDrop() + 4)
+		else
+			marker:SetPoint("CENTER", nav, "CENTER", 0, 0)
+		end
 	end
 	local yards = try(C_Navigation.GetDistance)
 	if yards and isSecret(yards) then yards = nil end
@@ -382,7 +431,7 @@ local function wake()
 	local can = opt("worldMarker") and not (optOn("markerCombatHide") and inCombat())
 	-- without the navigation frame events the clock cannot know when a frame comes, so it keeps running while on
 	if can and navEvents then can = (C_Navigation and try(C_Navigation.GetFrame)) and true or false end
-	if can then clock:Show() else clock:Hide(); hideMarker(); anchoredTo = nil; shownTitle = nil end
+	if can then clock:Show() else clock:Hide(); hideMarker(); anchoredTo = nil; platePick = nil; sincePlate = PLATE_EVERY; shownTitle = nil end
 end
 api.refreshWorldMarker = wake
 api.worldMarkerRunning = function() return clock and clock:IsShown() or false end -- (tests)

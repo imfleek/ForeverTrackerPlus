@@ -1,5 +1,5 @@
 # Run from the repo root: python -I tests/make_marker.py [preview.png] (dev-only; tests/ is not shipped).
-# 3.2 world marker art (Tracker/WorldMarker.lua; user: "more polished and good looking", ideas from WaypointUI and a
+# 3.2 world marker art (Tracker/WorldMarker.lua; user: "more polished and good looking", ideas from a
 # reference picture of a gold diamond under a light beam). Our own drawing, no art taken from any addon:
 #   Textures/MarkerDiamond.tga (128x128): a gold diamond frame with a bevel (light top-left, dark bottom-right), a thin
 #       dark outline, and a dark warm centre for the symbol.

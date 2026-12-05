@@ -167,7 +167,7 @@ local function onClick(self, button)
 end
 api.ownLegacyClick = onClick -- for tests
 local function onEnter(self)
-	GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+	self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_LEFT")
 	GameTooltip:SetText(self.title or "", 1, 1, 1, 1, true)
 	if self.desc then GameTooltip:AddLine(self.desc, 1, 0.82, 0, true) end
 	if self.need and self.need > 0 then
@@ -231,7 +231,7 @@ local function boxClick(self)
 	end
 end
 local function boxEnter(self)
-	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+	self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 	GameTooltip:SetText("Track in ForeverTrackerPlus", 1, 1, 1, 1, true)
 	GameTooltip:AddLine("Shows this challenge and its open steps above your quests.", 1, 0.82, 0, true)
 	GameTooltip:Show()

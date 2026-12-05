@@ -539,7 +539,7 @@ end
 
 local busy = false
 local recent = {}         -- times of our recent watch changes
--- 3.2.2 (StutterAlert report: ForeverTrackerPlus 457 ms, QUEST_WATCH_LIST_CHANGED x50 on one frame): the watch list was
+-- 3.2.2 (stutter report: ForeverTrackerPlus 457 ms, QUEST_WATCH_LIST_CHANGED x50 on one frame): the watch list was
 -- re-ordered by removing every watched quest and adding them all back (2 x 25 watch changes, each one making the
 -- game update its own tracker and quest data). Our own tracker draws its own order (orderQuests), so the game's
 -- watch order no longer matters: nothing is re-ordered any more. Only "Track all quests" changes WHICH quests are
@@ -641,9 +641,9 @@ ns.onLogin[#ns.onLogin + 1] = function()
 		pcall(frame.RegisterEvent, frame, e)
 	end
 	frame:SetScript("OnEvent", ftpTimed("Tracker/ZoneSort", function(_, event)
-		-- 3.2.2 (StutterAlert: stutters right after combat): the world places are no longer thrown away after each fight
+		-- 3.2.2 (stutter report: stutters right after combat): the world places are no longer thrown away after each fight
 		-- (each entry is checked against Questie's points, so it is never stale); only on a new zone
-		-- (4th StutterAlert report: stutters as you cross into a new zone) not wiped on a new zone either: every
+		-- (4th stutter report: stutters as you cross into a new zone) not wiped on a new zone either: every
 		-- quest's places were worked out again then. A big cache (many quests come and go) is emptied instead.
 		if event == "ZONE_CHANGED_NEW_AREA" then
 			local n = 0

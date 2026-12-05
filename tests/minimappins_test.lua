@@ -1,4 +1,4 @@
--- 3.2.2 (user picked idea 9): Tracker/MinimapPins.lua, our pins on the minimap (GatherLite / HereBeDragons way)
+-- 3.2.2 (user picked idea 9): Tracker/MinimapPins.lua, our pins on the minimap (HereBeDragons way)
 local dir = arg[1]
 local pass = true
 local function check(l, c) print((c and "ok   " or "FAIL ") .. l); pass = pass and c end
@@ -112,6 +112,6 @@ check("the rare's pin asks for it", io.open(dir .. "/Tracker/Rares.lua"):read("a
 check("its switch on the Animations page", io.open(dir .. "/Tracker/Animations.lua"):read("a"):find('key = "raremm"', 1, true) ~= nil)
 
 local src = io.open(dir .. "/Tracker/MinimapPins.lua"):read("a")
-check("credits GatherLite and HereBeDragons", src:find("GatherLite", 1, true) and src:find("HereBeDragons", 1, true))
+check("credits HereBeDragons", src:find("HereBeDragons", 1, true) ~= nil)
 check("its switch", io.open(dir .. "/Tracker/Config.lua"):read("a"):find('"Pins on the minimap"', 1, true) ~= nil)
 print(pass and "ALL OK" or "SOME FAILED")

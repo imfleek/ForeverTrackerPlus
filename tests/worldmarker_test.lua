@@ -16,6 +16,12 @@ local function fake(withAnims)
 		elseif k == "SetAlpha" then return function(self, a) self.alpha = a end
 		elseif k == "GetAlpha" then return function(self) return self.alpha end
 		elseif k == "SetScale" then return function(self, s) self.scale = s end
+		elseif k == "SetPoint" then return function(self, a, rel, b, x, y) self.point = { a, rel, b, x, y } end
+		elseif k == "GetCenter" and f.cx then return function(self) return self.cx, self.cy end
+		elseif k == "GetWidth" and f.cx then return function(self) return self.w or 100 end
+		elseif k == "GetHeight" and f.cx then return function(self) return self.h or 20 end
+		elseif k == "GetEffectiveScale" and f.cx then return function() return 1 end
+		elseif k == "GetStringHeight" then return function() return 12 end
 		elseif k == "SetText" then return function(self, t) self.text = t end
 		elseif k == "SetTexture" then return function(self, t) self.tex = t end
 		elseif k == "SetVertexColor" then return function(self, r, g, b) self.color = { r, g, b } end
@@ -33,6 +39,7 @@ end
 
 local function run(withAnims)
 	local frames = {}
+	local plates = {}
 	local nav, yards, clamped, quest, complete, fighting, wpType, where = nil, 500, false, 5, false, false, false, "none"
 	local game = { Icon = fake(), DistanceText = fake(), Time = fake(), Arrow = fake() }
 	local env = setmetatable({
@@ -43,6 +50,7 @@ local function run(withAnims)
 		C_SuperTrack = { GetSuperTrackedQuestID = function() return quest end, IsSuperTrackingUserWaypoint = function() return quest == 0 end },
 		C_QuestLog = { GetTitleForQuestID = function() return "Wolves" end, GetLogIndexForQuestID = function() return 1 end,
 			IsComplete = function() return complete end, GetNextWaypoint = function() return 1415 end },
+		C_NamePlate = { GetNamePlates = function() return plates end },
 		C_Map = { GetMapInfo = function() return { mapType = wpType or 3 } end }, Enum = { UIMapType = { Continent = 2, Zone = 3, Dungeon = 4 } },
 		GetNumQuestLeaderBoards = function() return 1 end,
 		GetQuestLogLeaderBoard = function() return "Wolf Pelt: 2/6", "item", false end,
@@ -60,7 +68,7 @@ local function run(withAnims)
 	local function tick(n) for _ = 1, n or 1 do clock.scripts.OnUpdate(clock, 0.6) end end
 	nav = fake(); ns.api.refreshWorldMarker()
 	tick()
-	return { m = m, tick = tick, game = game, ns = ns,
+	return { m = m, tick = tick, game = game, ns = ns, plates = plates, nav = function() return nav end,
 		set = function(k, v) if k == "yards" then yards = v elseif k == "clamped" then clamped = v
 			elseif k == "quest" then quest = v elseif k == "complete" then complete = v elseif k == "combat" then fighting = v elseif k == "wpType" then wpType = v elseif k == "where" then where = v end end }
 end
@@ -110,6 +118,19 @@ for _, withAnims in ipairs({ true, false }) do
 	check("in an arena: hidden" .. tag, m.alpha == 0 and t.game.Arrow.alpha == 0)
 	t.set("where", "none"); t.tick()
 	check("out again: shown, the game's arrow back" .. tag, m.alpha == 1 and t.game.Arrow.alpha == 1)
+	-- 3.2.6 (user: "Move waypoints higher on units, so it doesn't overlap their name")
+	check("no nameplate: on the spot" .. tag, m.point and m.point[1] == "CENTER" and m.point[2] == t.nav())
+	local navF = t.nav(); navF.cx, navF.cy = 500, 300
+	local np = fake(); np.cx, np.cy = 505, 330
+	local far = fake(); far.cx, far.cy = 900, 330
+	t.plates[1], t.plates[2] = far, np; t.tick()
+	check("a nameplate at the spot: the marker sits above it, the text too" .. tag, m.point[1] == "BOTTOM" and m.point[2] == np
+		and m.point[3] == "TOP" and m.point[5] > 40)
+	t.plates[1], t.plates[2] = far, nil; t.tick()
+	check("the nameplate gone: on the spot again" .. tag, m.point[1] == "CENTER" and m.point[2] == navF)
+	np.cy = 600; t.plates[1] = np; t.tick()
+	check("a nameplate far above the spot: not used" .. tag, m.point[2] == navF)
+	t.plates[1] = nil; navF.cx = nil
 	t.set("complete", true); t.tick()
 	check("turn in: a ? in the diamond" .. tag, m.mark.shown and not m.gem.shown and m.goal.text == "Turn in")
 	check("the ? is our own centred icon (MarkerQuestion), centred on the diamond" .. tag, (m.mark.tex or ""):find("MarkerQuestion", 1, true) ~= nil)

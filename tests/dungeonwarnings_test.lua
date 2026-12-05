@@ -48,6 +48,20 @@ ns.db.dungeonWarnings = false
 check("switched off: no line", api.dungeonWarningEntry("Uldaman") == nil)
 ns.db.dungeonWarnings = nil
 env.ForeverDungeonJournal_NS = nil
-check("no DungeonJournal: nothing", #api.dungeonWarnings("Uldaman") == 0)
+check("no DungeonJournal, no copied data: nothing", #api.dungeonWarnings("Uldaman") == 0)
+-- 3.2.6 (user: "Update + 1, 2, 3"): our copy of its quests (DungeonQuestData.lua)
+ns.lootData = { instances = { Uldaman = { name = "Uldaman" }, BlackfathomDeeps = { name = "Blackfathom Deeps" } } }
+ns.dungeonQuestData = { byInst = { Uldaman = { 2201, 500 } }, chains = {},
+	q = { [2201] = { n = "Find the Gems", w = "Kill the last boss last." }, [500] = { w = "OPTIONAL, not required" } } }
+local ws = api.dungeonWarnings("Uldaman")
+check("no DungeonJournal: the copied warnings of the quests in your log", #ws == 1 and ws[1].id == 2201
+	and ws[1].warning == "Kill the last boss last." and api.dungeonQuestWarning(2201) == "Kill the last boss last.")
+-- the real file: every quest has a name, chains point at quests
+local real = { api = {}, onLogin = {} }
+assert(loadfile(dir .. "/Tracker/DungeonQuestData.lua", "t", env))("ForeverTrackerPlus", { tracker = real })
+local d, okQ, nInst, nW = real.dungeonQuestData, true, 0, 0
+for _, ids in pairs(d.byInst) do nInst = nInst + 1; for _, id in ipairs(ids) do if not (d.q[id] and d.q[id].n) then okQ = false end end end
+for _, e in pairs(d.q) do if e.w then nW = nW + 1 end end
+check("DungeonQuestData.lua: over 30 dungeons, each quest named, warnings", nInst > 30 and okQ and nW > 10)
 
 print(pass and "ALL OK" or "SOME FAILED")

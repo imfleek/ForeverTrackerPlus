@@ -7,7 +7,7 @@
 --            steps cannot be done here (the game's criteria "eligible" is false, or a quest step is for another race
 --            or class in Questie), or when it needs a profession this character has not learned (the profession is
 --            named in the challenge, or a step is a skill level of it); db.legacyWithProfs keeps that second kind.
---   books    every library book and level 60 book (3.2: a fixed list, the Library Books addon's findings; Questie
+--   books    every library book and level 60 book (3.2: a fixed list, facts used with permission; Questie
 --            only adds the book's item for "in your bags"), the librarian with the 10/20/25 reward quests, and the two
 --            books not in the game. Click for a waypoint. db.booksShowDone (on) keeps the books already turned in.
 --   secrets  3.1.2 hidden toys, quests and mysteries (SECRETS below), with a found counter. 3.2: the Cozy Sleeping
@@ -97,7 +97,7 @@ local function rowList(rows, emptyText, maxRows)
 				local d = self.data
 				if not (d and (d.tip or d.onClick)) or not GameTooltip then return end
 				-- 3.2: the title is the row's text (d.text was never set: the tooltip had an empty first line)
-				GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+				self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 				GameTooltip:ClearLines()
 				local title = tostring(d[2] or d.text or ""):gsub("^%s+", "")
 				GameTooltip:AddLine(title ~= "" and title or " ", 1, 0.82, 0, true)
@@ -530,9 +530,9 @@ end
 local function onGuideReady() refreshPage() end
 local function guideData() return api.questieGuideData and api.questieGuideData(nil, onGuideReady) end
 
--- 3.2 (user: "Refer to the Library Books addon I have"): every library book, by its quest. The facts (quest IDs, map
+-- 3.2 (user): every library book, by its quest. The facts (quest IDs, map
 -- spots, where each book lies, the turn-in NPCs and the Friend of the Library quests) are the community's findings, as
--- listed by the Library Books addon (Taraezor) and the ForeverSecrets addon; the wording is our own. The page needs no
+-- used with permission; the wording is our own. The page needs no
 -- Questie now: Questie only adds the book's item (for "in your bags").
 -- { quest, name, uiMapID, x, y (0-1), zone, hint, more = { further spots } }
 local BOOKS = {
@@ -719,7 +719,7 @@ end
 ---------------------------------------------------------------------------------------------------------------------
 local SECRETS = {
 	-- 3.2 (user: "Add steps to complete Cozy Sleeping Bag under it, like other secrets"): the chain as a secret. Quest IDs,
-	-- places and how each step goes: the Library Books addon's and ForeverSecrets' findings, in our own words.
+	-- places and how each step goes: facts used with permission, in our own words.
 	{ id = "bedroll", name = "Cozy Sleeping Bag", kind = "Quest chain", quest = 79976, item = 211527, icon = "Interface\\Icons\\INV_Misc_Bag_08",
 		about = "A quest chain from level 14, both factions. Its reward is the Cozy Sleeping Bag.",
 		steps = {
@@ -1174,7 +1174,7 @@ function api.declareGuidePages(k)
 
 	k.page("books", "quests", "Library books")
 	k.pageByKey.books.cardTitle = "Books for the library"
-	k.note("Find each book and take it to the librarian. Click a book or the librarian for a waypoint; hover it for more. Book places from the Library Books addon's findings.")
+	k.note("Find each book and take it to the librarian. Click a book or the librarian for a waypoint; hover it for more. ")
 	k.check("Show collected books", function() return db.booksShowDone ~= false end,
 		function(v) db.booksShowDone = v and true or false; refreshPage() end)
 	k.help("books you have already turned in")

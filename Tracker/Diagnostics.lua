@@ -205,7 +205,7 @@ function api.speedLines()
 		local ok, kb = pcall(GetAddOnMemoryUsage, ADDON)
 		if ok and type(kb) == "number" and not isSecret(kb) then lines[#lines + 1] = ("Memory: %.1f MB"):format(kb / 1024) end
 	end
-	-- 3.2.2 (StutterAlert names the addon, not the part): our slow handlers and timers this session (Bootstrap.lua)
+	-- 3.2.2 (the stutter report names the addon, not the part): our slow handlers and timers this session (Bootstrap.lua)
 	local list = {}
 	for key, w in pairs(type(root.slowWorst) == "table" and root.slowWorst or {}) do list[#list + 1] = { key = key, n = w.n, max = w.max } end
 	table.sort(list, function(a, b) if a.max ~= b.max then return a.max > b.max end return a.key < b.key end)

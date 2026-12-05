@@ -59,10 +59,10 @@ check("an hour later: under the limit again", api.instanceCap() < 5)
 saved[1] = { "The Deadmines", 2 * 86400 + 4 * 3600 + 30, 5, 2 }
 check("saved lockout in the line", api.instanceCapText("The Deadmines"):find("Saved 2/5, resets 2d 4h", 1, true) ~= nil)
 check("no lockout for another dungeon", api.savedLockout("Wailing Caverns") == nil)
--- 3.2: NovaInstanceTracker is not read, even when loaded
+-- 3.2: another addon's count is not read, even when loaded
 env.NIT = { hourlyLimit = 10, getInstanceLockoutInfo = function() return 4, 6, clock - 100, 0 end }
 local c2, l2, _, src = api.instanceCap()
-check("NovaInstanceTracker ignored: our count, limit 5", c2 ~= 4 and l2 == 5 and src == "ForeverTrackerPlus")
+check("another addon's count ignored: our count, limit 5", c2 ~= 4 and l2 == 5 and src == "ForeverTrackerPlus")
 env.NIT = nil
 clock = clock + 2 * 86400
 fire("PLAYER_ENTERING_WORLD")

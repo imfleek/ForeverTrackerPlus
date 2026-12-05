@@ -1,4 +1,4 @@
--- 3.2 (user): the LayerSwap button on the Quests header (Tracker/LayerSwapButton.lua).
+-- 3.2 (user): the LayerSwap button on the Quests header (Tracker/LayerButton.lua; 3.2.6: with LayerSwap, not Layer Anarchy).
 local dir = arg[1]
 local pass = true
 local function check(l, c) print((c and "ok   " or "FAIL ") .. l); pass = pass and c end
@@ -36,7 +36,7 @@ local env = setmetatable({
 }, { __index = _G })
 env._G = env
 env.LayerSwap_SwapKey = function() swapped = swapped + 1 end
-assert(loadfile(dir .. "/Tracker/LayerSwapButton.lua", "t", env))("ForeverTrackerPlus", { tracker = ns })
+assert(loadfile(dir .. "/Tracker/LayerButton.lua", "t", env))("ForeverTrackerPlus", { tracker = ns })
 
 ns.onLogin[1]()
 check("made on login and shown", made and made.shown)
@@ -109,7 +109,7 @@ local function fs(t) local f = frame("fs"); f.text = t; return f end
 env.LayerSwapMini = { text = fs("Arathi Basin"), status = fs("|cff999999No layers here|r") }
 made.scripts.OnUpdate(made, 0.6)
 check("mini bar text: its two lines on top of each other (user)", made.label.text == "Arathi Basin"
-	and made.label2.text == "|cff999999No layers here|r" and made.label2.shown)
+	and made.label2.text == "|cff999999No layers|r" and made.label2.shown)
 check("the top line above the icon's middle, the bottom one below", made.label.points[1][1] == "BOTTOMLEFT"
 	and made.label.points[1][2] == made and made.label2.points[1][1] == "TOPLEFT")
 -- both edges pinned at one height: a BOTTOMLEFT with a RIGHT gave the line no height in game (user: no text)
@@ -121,7 +121,7 @@ end
 check("the lines' left and right edges at one height", sameHeight(made.label) and sameHeight(made.label2))
 env.LayerSwapMini = { text = fs("Layer C   Next swap 4:10"), status = fs("") }
 made.scripts.OnUpdate(made, 0.6)
-check("one-line mini bar: its line, centred on the icon", made.label.text == "Layer C   Next swap 4:10"
+check("one-line mini bar: its line, centred on the icon", made.label.text == "Layer C  Next 4:10"
 	and made.label.points[1][1] == "LEFT" and not made.label2.shown)
 ns.db.layerSwapText = false
 made.scripts.OnUpdate(made, 0.6)
@@ -143,7 +143,7 @@ mini.text, mini.status = fs("Darkspear Islands"), fs("No layers here")
 env.LayerSwapMini = mini
 made.scripts.OnUpdate(made, 0.6)
 check("mini bar on: it is invisible and the mouse passes through", alphaM == 0 and mouse.bar == false and mouse.logo == false)
-check("its text shows in our header", made.label.text == "Darkspear Islands" and made.label2.text == "No layers here")
+check("its text shows in our header", made.label.text == "Darkspear Islands" and made.label2.text == "No layers")
 -- 3.2.1 (user: "I can still see LayerSwap's minibar"): an alpha put back by anything is caught at the next check
 alphaM = 1
 api.layerSwapKeepMini()
@@ -185,12 +185,12 @@ env.issecretvalue = function(v) return v == SECRET end
 env.LayerSwapMini = { text = fs(SECRET), status = fs("No layers here") }
 env.LayerSwapMini.text.GetText = function() return SECRET end
 made.scripts.OnUpdate(made, 0.6)
-check("a secret name line is still shown", made.label.text == SECRET and made.label2.text == "No layers here" and made.label2.shown)
+check("a secret name line is still shown", made.label.text == SECRET and made.label2.text == "No layers" and made.label2.shown)
 local out = {}
-slashes.layerswap(nil, function(t) out[#out + 1] = t end)
+slashes.layer(nil, function(t) out[#out + 1] = t end)
 local all = table.concat(out, "\n")
-check("/ftp layerswap: says what it reads and shows", all:find("mini bar: yes", 1, true) and all:find("secret", 1, true)
-	and all:find("line 2: \"No layers here\"", 1, true))
+check("/ftp layer: says what it reads and shows", all:find("mini bar: yes", 1, true) and all:find("secret", 1, true)
+	and all:find("line 2: \"No layers\"", 1, true))
 env.issecretvalue, env.LayerSwapMini = nil, nil
 made.scripts.OnUpdate(made, 0.6)
 -- Host: its state in the tooltip, a right-click turns it on or off through /ls on and /ls off
@@ -208,6 +208,15 @@ made.scripts.OnClick(made, "RightButton")
 check("right-click: /ls off, Host off, no swap", sent == "off" and api.layerSwapHosting() == false and swapped == swapsBefore)
 made.scripts.OnClick(made, "RightButton")
 check("right-click again: /ls on", sent == "on" and api.layerSwapHosting() == true)
+-- 3.2.6 (user): shift-right-click opens LayerSwap's own window (/ls with no word), Host stays as it is
+env.GameTooltip.lines = {}
+made.scripts.OnEnter(made)
+check("tooltip: Shift-right-click opens the window", table.concat(env.GameTooltip.lines, "|"):find("Shift-right-click: open the LayerSwap window", 1, true) ~= nil)
+env.IsShiftKeyDown = function() return true end
+sent = nil
+made.scripts.OnClick(made, "RightButton")
+check("shift-right-click: /ls opens its window, Host unchanged", sent == "" and env.LayerSwapDB.hosting == false)
+env.IsShiftKeyDown = nil
 env.LayerSwapDB, env.SlashCmdList = nil, nil
 check("no LayerSwap save: no Host state, right-click does nothing", api.layerSwapHosting() == nil and api.layerSwapHostToggle() == false)
 env.LayerSwap_SwapKey = function() error("boom") end

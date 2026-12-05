@@ -45,6 +45,8 @@ api.animKinds = {
 	{ key = "hover", label = "Title light under the mouse" },
 	{ key = "sparkle", label = "Item ready sparkle", sub = "a quest item sparkles when its cooldown ends" },
 	{ key = "questaction", label = "Big quest item glow", sub = "the light behind the big quest item button pulses" },
+	{ key = "questtimer", label = "Quest timer pulse", sub = "a timed quest's time left pulses red in its last 20 seconds" },
+	{ key = "trainskip", label = "Skipped spells swipe away", sub = "in To Train, a spell you skip with the X moves right and fades" },
 	{ key = "rare", label = "New rare pulse", sub = "the rare's tag pulses on its zone header" },
 	{ key = "raremm", label = "Rare star pulse on the minimap", sub = "a soft silver glow pulses behind the rare's star on the minimap" },
 	{ key = "combatfade", label = "Combat fade", sub = "with \"In combat\" set to fade or hide, the tracker fades over half a second, not at once" },
@@ -59,7 +61,7 @@ api.animKinds = {
 	{ key = "arrive", label = "World marker arrival", sub = "a gold burst when you reach the marker" },
 	{ key = "corpse", label = "Corpse close glow", sub = "the corpse arrow glows when you are close enough to come back" },
 	{ key = "maptab", label = "Quest log tab glow", sub = "a gold light runs down the Database or Quests tab on the quest log when you pick it" },
-	{ key = "layerswap", label = "LayerSwap ready glow", sub = "the LayerSwap icon glows when a swap you waited for can be asked" },
+	{ key = "layerswap", label = "Layer swap ready glow", sub = "the LayerSwap or Layer Anarchy icon glows when a swap you waited for can be asked" },
 	{ area = "RestedXP" },
 	{ key = "steps", label = "Steps slide up", sub = "the step list slides up when a step is done" },
 	{ key = "rxparrow", label = "Arrow pulse", sub = "the guide arrow pulses when it points to a new place" },
@@ -68,14 +70,20 @@ api.animKinds = {
 	{ area = "Dungeons" },
 	{ key = "strike", label = "Killed boss strike-through", sub = "on the dungeon card's \"Next:\" line" },
 	{ key = "bossrows", label = "Bosses drop in", sub = "the boss portraits drop in when the card opens" },
+	{ key = "bossmodels", label = "3D boss portraits move", sub = "the bosses' 3D models on the dungeon card move; off: they stand still" },
 	{ key = "bosskill", label = "Killed boss check", sub = "the portrait turns over and a gold check shows" },
 	{ key = "cleared", label = "Cleared stamp", sub = "after the last boss: the card flashes and says CLEARED" },
 	{ key = "deaths", label = "Death shake", sub = "the deaths number shakes and shows red" },
+	{ key = "tombstone", label = "Tombstone bump", sub = "the tombstone hops when someone dies" },
+	{ key = "coinflip", label = "Gold icon flip", sub = "click the gold: the coin turns over and shows the money bag" },
 	{ key = "party", label = "Party bump", sub = "the players number bumps when someone joins or leaves" },
 	{ key = "cap", label = "Instance limit shake", sub = "the instance line shakes when you reach the hourly limit" },
+	{ key = "stratfade", label = "Stratholme side fade", sub = "when you pick Live or Undead, the other side's bosses fade out" },
 	{ key = "runlight", label = "Run light", sub = "a red dot pulses on the card while the run goes on" },
 	{ key = "newbest", label = "New best time", sub = "\"NEW BEST\" flashes when a boss dies faster than ever" },
 	{ key = "lootsparkle", label = "Loot you want sparkle", sub = "the \"Loot you want\" line sparkles once when you enter" },
+	{ key = "loottab", label = "Loot journal page change", sub = "a gold light runs down the loot journal tab you pick, and the new page fades in" },
+	{ key = "sheetslide", label = "Suggested dungeon slides", sub = "on the Gear Finder page, the next or last dungeon slides in from the side you click" },
 	{ key = "summary", label = "Run summary counts up", sub = "gold and experience count up from the last card's numbers" },
 	{ area = "Battlegrounds" },
 	{ key = "bgcapture", label = "Base captured flash", sub = "a base bar flashes in its side's colour, then fades" },
@@ -385,7 +393,7 @@ function api.animTitle(q, fs)
 	end
 end
 
--- 3.2.1 (idea from KeepOrToss's row ink; our own code): with "Hide done objectives" on, a finished objective stays
+-- 3.2.1 (our own code): with "Hide done objectives" on, a finished objective stays
 -- STRIKE_KEEP seconds: a line draws through it left to right, then the line and the text fade, then it is gone.
 -- Own/Data.lua asks api.animDoneKeep for each objective; the tracker is drawn again when the time is up.
 local STRIKE_KEEP = 1.1
@@ -989,8 +997,9 @@ end
 local CHECK = "Interface\\RaidFrame\\ReadyCheck-Ready"
 
 -- 1. a RestedXP step you mark done: its row moves right and fades, then done() (at once when this is off)
-function api.animSwipe(frame, done)
-	if not (frame and frame.CreateAnimationGroup and frame.IsShown and frame:IsShown() and on("skip")) then
+-- 3.2.6: kind (default "skip"): its switch; "trainskip" for a spell skipped in To Train (Reminders.lua)
+function api.animSwipe(frame, done, kind)
+	if not (frame and frame.CreateAnimationGroup and frame.IsShown and frame:IsShown() and on(kind or "skip")) then
 		if done then done() end
 		return
 	end
@@ -1014,6 +1023,43 @@ function api.animSwipe(frame, done)
 	g:SetScript("OnFinished", after)
 	g:Play()
 	if C_Timer and C_Timer.After then C_Timer.After(0.4, after) end -- a fallback: done() even with no end reported
+end
+
+-- 3.2.6 (user: "Add the fade animation."): Stratholme Live or Undead picked: the other side's portraits fade out and
+-- sink a little, then done() lays the card out without them (at once when this is off, nothing to fade or in combat)
+function api.animStratFade(frames, done)
+	local list = {}
+	for _, f in ipairs(frames or {}) do
+		if f and f.CreateAnimationGroup and f.IsShown and f:IsShown() then list[#list + 1] = f end
+	end
+	if #list == 0 or not on("stratfade") then
+		if done then done() end
+		return
+	end
+	local called = false
+	local function after()
+		if called then return end
+		called = true
+		-- stay faded (no flash back) until the layout hides them; the layout sets the alpha back to 1
+		for _, f in ipairs(list) do
+			if f.SetAlpha then f:SetAlpha(0) end
+			if f.qtsStratFade then f.qtsStratFade:Stop() end
+		end
+		if done then pcall(done) end
+	end
+	for _, f in ipairs(list) do
+		local g = f.qtsStratFade
+		if not g then
+			g = f:CreateAnimationGroup()
+			g.move = g:CreateAnimation("Translation"); g.move:SetDuration(0.35); g.move:SetOffset(0, -6); g.move:SetSmoothing("IN")
+			g.alpha = g:CreateAnimation("Alpha"); g.alpha:SetDuration(0.35); g.alpha:SetFromAlpha(1); g.alpha:SetToAlpha(0)
+			f.qtsStratFade = g
+		end
+		g:Stop()
+		g:SetScript("OnFinished", after)
+		g:Play()
+	end
+	if C_Timer and C_Timer.After then C_Timer.After(0.5, after) end -- a fallback: done() even with no end reported
 end
 
 -- 2. the new current RestedXP step: a gold light goes down it once
@@ -1264,6 +1310,51 @@ local function shake(key, region, kind, amount, red)
 end
 -- 1. the dungeon card's deaths went up: the number shakes and shows red for a moment (the skull goes with it)
 function api.animDeath(fs) shake("deaths", fs, "deaths", 4, true) end
+-- 3.2.6 (user: "Add the tombstone bump animation."): the deaths went up: the tombstone hops up and lands with a small
+-- bounce. Its y offset is kept in icon.ftpBumpY, so DungeonBosses.lua's once-a-second placing keeps the hop
+function api.animTombBump(icon)
+	if not (icon and icon.GetPoint and icon.SetPoint and on("tombstone")) then return end
+	local function setY(y)
+		local a, rel, b, x, oy = icon:GetPoint(1)
+		if not a then return end
+		local base = (oy or 0) - (icon.ftpBumpY or 0)
+		icon.ftpBumpY = y
+		icon:SetPoint(a, rel, b, x or 0, base + y)
+	end
+	start("tombstone", { dur = 0.55,
+		apply = function(e, p)
+			local y
+			if p < 0.55 then y = 6 * math.sin(math.pi * p / 0.55) else y = 1.5 * math.sin(math.pi * (p - 0.55) / 0.45) end
+			setY(math.floor(y + 0.5))
+		end,
+		finish = function() setY(0) end })
+end
+-- 3.2.6 (user: "Add the icon flip animation."): the gold's coin turns over (it gets thin, then wide again) and shows
+-- the other picture halfway. Off: the picture just changes. swapped(): called when the picture changes
+function api.animCoinFlip(tex, path, swapped)
+	if not (tex and tex.SetTexture) then return end
+	local function swap()
+		tex:SetTexture(path)
+		if swapped then pcall(swapped) end
+	end
+	if not on("coinflip") then
+		if effects.coinflip then finish("coinflip") end
+		swap()
+		return
+	end
+	local size = effects.coinflip and effects.coinflip.size or (tex.GetHeight and tonumber((tex:GetHeight()))) or 14
+	tex.ftpFlipping = true
+	start("coinflip", { dur = 0.35, size = size,
+		apply = function(e, p)
+			if p >= 0.5 and not e.swapped then e.swapped = true; swap() end
+			tex:SetWidth(math.max(size * math.abs(math.cos(math.pi * p)), 0.5))
+		end,
+		finish = function(e)
+			if not e.swapped then e.swapped = true; swap() end
+			tex:SetWidth(size)
+			tex.ftpFlipping = nil
+		end })
+end
 -- 3. the hourly instance limit is reached: the card's instance line shakes
 function api.animCapShake(fs) shake("cap", fs, "cap", 5) end
 
@@ -1297,7 +1388,7 @@ function api.animFloat(parent, anchor, text)
 		finish = function() fs:Hide() end })
 end
 
--- 3.2.1 (idea from ForeverXPbar's bar flash; our own code): your standing went up (Friendly to Honored): a gold
+-- 3.2.1 (our own code): your standing went up (Friendly to Honored): a gold
 -- light runs along the reputation bar left to right, and the new standing's name grows and settles back
 function api.animStandingUp(row, bar, label)
 	if not (row and bar and on("standing")) then return end
@@ -1369,8 +1460,8 @@ function api.animWindowClose(f, done)
 end
 
 ---------------------------------------------------------------------------------------------------------------------
--- The sixth set (3.2, user picked 2, 3, 4 and 8 of the ideas from other addons: BigWigs' screen flash, EllesmereUI's
--- pulsing dot, Details' new record, EllesmereUI's chat tab flash)
+-- The sixth set (3.2, user picked 2, 3, 4 and 8 of the ideas: a screen flash, a pulsing dot,
+-- a new record popup, a chat tab flash)
 ---------------------------------------------------------------------------------------------------------------------
 -- on, also in combat (for what keeps showing, not for a new effect): the switches only
 local function enabled(kind)
@@ -1428,6 +1519,28 @@ function api.animRunLight(tex, want)
 		local a = g:CreateAnimation("Alpha")
 		a:SetFromAlpha(1); a:SetToAlpha(0.25); a:SetDuration(0.8); a:SetSmoothing("IN_OUT")
 		tex.qtsPulse = g
+	end
+	if not g:IsPlaying() then g:Play() end
+end
+
+-- 3.2.6 (user: yes to an animation for the quest timer): a timed quest's "Time Remaining" line pulses while want (its
+-- last 20 seconds; Own/Frame.lua drawTimers). Also in combat (an escort's fight is when it counts). Off: still, alpha 1.
+function api.animTimerPulse(fs, want)
+	if not fs then return end
+	local g = type(rawget(fs, "qtsTimerPulse")) == "table" and fs.qtsTimerPulse or nil
+	if not (want and enabled("questtimer")) then
+		if g and g:IsPlaying() then g:Stop() end
+		if fs.SetAlpha then fs:SetAlpha(1) end
+		return
+	end
+	if not g then
+		if not fs.CreateAnimationGroup then return end
+		g = fs:CreateAnimationGroup()
+		if not (type(g) == "table" and g.SetLooping) then return end -- no animations here: the line stays still
+		g:SetLooping("BOUNCE")
+		local a = g:CreateAnimation("Alpha")
+		a:SetFromAlpha(1); a:SetToAlpha(0.35); a:SetDuration(0.5); a:SetSmoothing("IN_OUT")
+		fs.qtsTimerPulse = g
 	end
 	if not g:IsPlaying() then g:Play() end
 end
@@ -1697,6 +1810,52 @@ function api.animMapTab(tab)
 			t:Show()
 		end,
 		finish = function() t:Hide() end })
+end
+
+-- 3.2.6 (user: "The animation when you change tabs"): the loot journal: the world map tab's gold light runs down the
+-- tab you pick (tab may be nil: a tile or the path bar), and the new page fades in
+function api.animLootTab(tab, page)
+	if not on("loottab") then return end
+	if tab and tab.CreateTexture then
+		local t = type(tab.ftpTabGlint) == "table" and tab.ftpTabGlint or nil
+		if not t then
+			t = tab:CreateTexture(nil, "OVERLAY", nil, 7)
+			t:SetTexture(GLOW)
+			t:SetBlendMode("ADD")
+			t:SetVertexColor(GOLD[1], GOLD[2], GOLD[3], 1)
+			tab.ftpTabGlint = t
+		end
+		local w, h = tab:GetWidth() or 40, tab:GetHeight() or 50
+		start("loottab:" .. tostring(tab), { dur = 0.8,
+			apply = function(e, p)
+				t:ClearAllPoints()
+				t:SetPoint("CENTER", tab, "TOP", 0, -h * easeOut(p))
+				t:SetSize(w * 1.6, w)
+				t:SetAlpha(math.sin(math.pi * p))
+				t:Show()
+			end,
+			finish = function() t:Hide() end })
+	end
+	if page and page.SetAlpha then
+		start("lootpage", { dur = 0.25,
+			apply = function(e, p) page:SetAlpha(0.15 + 0.85 * easeOut(p)) end,
+			finish = function() page:SetAlpha(1) end })
+	end
+end
+
+-- 3.2.6 (user: "Yes, add it"): the Gear Finder's suggested dungeon slides in from the arrow's side and fades in.
+-- place(x): puts the panel x px off its place; parts: what fades in; dir: 1 (next, from the right) or -1
+function api.animSheetSlide(place, parts, dir)
+	if not on("sheetslide") or type(place) ~= "function" then return end
+	start("sheetslide", { dur = 0.3,
+		apply = function(e, p)
+			place((dir or 1) * 28 * (1 - easeOut(p)))
+			for _, f in ipairs(parts or {}) do if f.SetAlpha then f:SetAlpha(0.1 + 0.9 * easeOut(p)) end end
+		end,
+		finish = function()
+			place(0)
+			for _, f in ipairs(parts or {}) do if f.SetAlpha then f:SetAlpha(1) end end
+		end })
 end
 
 -- 12. the "Loot you want" line: a gold light runs along it once

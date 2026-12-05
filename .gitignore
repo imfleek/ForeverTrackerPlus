@@ -1,3 +1,6 @@
 .claude-terminal
 CLAUDE.md
 tests/__pycache__/
+
+# private: source notes live in TrackerDev/tools/DATA_SOURCES.md
+DATA_SOURCES.md

@@ -1,19 +1,15 @@
 -- R106-84: the dungeon card at the top of the quest tracker, in the look of Blizzard's Delves card (user's reference):
 --   a header "Dungeon" or "Raid" (Blizzard's tracker header, with its collapse button), then a dark card with the
 --   instance's name, a banner at its top right with the number of players in the party, a skull with the party's
---   deaths in this instance, and under them DungeonJournal's run tracker window (time, gold, the bosses' portraits)
---   moved inside the card, without its own frame, title, close button and size grip.
+--   deaths in this instance, and under them the run's time and gold and the bosses' portraits.
 -- Shown inside a dungeon or raid. Quest list > "Dungeon card at the top" (db.dungeonCard, on by default).
 --
--- DungeonJournal (ForeverDungeonJournal): its tracker is ForeverDungeonJournalRunTracker, redrawn every second by
--- ForeverDungeonJournal_NS.UpdateRunTracker, which decides when it shows. Its click-to-target areas are separate
--- buttons on UIParent that it puts back over the portraits every second out of combat, so the window itself holds
--- nothing protected and can be moved into the card (its own comment: "the tracker can always be moved, in combat too").
--- Switched off (or the addon gone), the window goes back where it was, with its look.
+-- 3.2.6 (user: "No DJ, own loot window"): the bosses, time and gold are our own (DungeonBosses.lua, from our loot data
+-- LootData.lua and our run in DungeonPlus.lua); before, DungeonJournal's run tracker window was moved into the card.
+-- The book opens the Gear Finder (LootWindow.lua; the loot journal is gone), the reset button starts the run again; a click on the card hides the bosses.
 --
--- The deaths: DungeonJournal counts only the player's own; the card counts every party member's, from the units
--- (dead or a ghost, not feigning) twice a second while inside, kept per run (DungeonJournal's run, else the
--- instance) so a /reload keeps the count.
+-- The deaths: the card counts every party member's, from the units (dead or a ghost, not feigning) twice a second
+-- while inside, kept per run (our run, else the instance) so a /reload keeps the count.
 local ftpTimed = (type((select(2, ...))) == "table" and (select(2, ...)).timedFn) or function(_, f) return f end -- (Bootstrap.lua: slow handlers written down)
 local ADDON, root = ...; local ns = root.tracker
 if ns.disabled then return end
@@ -23,34 +19,24 @@ local db
 local CARD = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\DelveCard"
 local BANNER = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\DelveBanner"
 local SKULL = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\Skull"
+-- 3.2.6 (user: "Replace the Skull icon for deaths with a Tombstone icon in the same style as the skull."): the deaths'
+-- icon (the skull stays for other uses)
+local TOMBSTONE = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\Tombstone"
 -- R106-98: the addon's own book (tests/make_book.py), in the look of DungeonJournal's icon (INV_Misc_Book_09) but on a
 -- see-through background (user: the game icon's dark square showed around it)
 local BOOK = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\Book"
-local ADDON_DJ = "ForeverDungeonJournal"
+local RESET = "Interface\\Buttons\\UI-RefreshButton"
 local BANNER_W, BANNER_H = 24, 36            -- DelveBanner.tga is 32x48 (R106-88: shorter)
 local ICON_SIZE = 18 -- R106-89: the book, the reset button and the eye, all the same size
-local EYE_OPEN = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\EyeOpen"
-local EYE_CLOSED = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\EyeClosed"
 local CARD_TEX, CARD_CORNER = 64, 16       -- DelveCard.tga's size and its nine-slice corner (tests/make_delve.py)
 local PAD, ROW_GAP = 10, 6
-local FDJ_TOP = 26                          -- DungeonJournal's title bar: its content starts below it
-local FDJ_WIDTH = 236
 
 local function isSecret(v) return issecretvalue and issecretvalue(v) or false end
 local function enabled() return db and db.dungeonCard ~= false end
 
--- R106-93: the eye is DungeonJournal's own Options > Dungeon Tracker > "Hide Tracker" (user): ticked = its tracker
--- hidden (by DungeonJournal itself: FDJ.SetTrackerHidden, as its X and its checkbox do)
-local function fdjHidden()
-	local ns2 = _G.ForeverDungeonJournal_NS
-	if not (ns2 and type(ns2.TrackerOption) == "function") then return false end
-	local ok, on = pcall(ns2.TrackerOption, "hide")
-	return ok and on == true
-end
-local function setFdjHidden(on)
-	local ns2 = _G.ForeverDungeonJournal_NS
-	if ns2 and type(ns2.SetTrackerHidden) == "function" then pcall(ns2.SetTrackerHidden, on and true or false) end
-end
+-- R106-93: the eye hides the bosses, time and gold (3.2.6: our own, db.dungeonBossesHidden)
+local function bossesHidden() return db and db.dungeonBossesHidden == true end
+local function setBossesHidden(on) db.dungeonBossesHidden = on and true or nil end
 
 -- inside a dungeon or raid: its kind and name
 local function instance()
@@ -63,19 +49,12 @@ local function instance()
 end
 api.dungeonInstance = instance
 
-local function fdj() return _G.ForeverDungeonJournal_NS end
-local function fdjRun()
-	local ns2 = fdj()
-	local log = ns2 and ns2.RunLog
-	local ok, run = pcall(function() return log and log.Current and log.Current() end)
-	return ok and type(run) == "table" and run or nil
-end
 
 -- deaths ---------------------------------------------------------------------------------------------------------
 local deadNow = {} -- [name] = true while that member is dead
 local function deathKey()
-	local run = fdjRun()
-	if run and run.id then return "run:" .. tostring(run.id) end
+	local run = api.dungeonRunInfo and api.dungeonRunInfo()
+	if run and run.wall then return "run:" .. tostring(run.key) .. ":" .. tostring(run.wall) end
 	local kind, name, id = instance()
 	return kind and ("instance:" .. tostring(id or name)) or nil
 end
@@ -97,7 +76,8 @@ local function countDeaths()
 	local key = deathKey()
 	if not key then wipe(deadNow) return end
 	local store = deathStore()
-	if store.key ~= key then store.key, store.count = key, 0; wipe(deadNow) end
+	if store.key ~= key then store.key, store.count, store.list = key, 0, {}; wipe(deadNow) end
+	store.list = type(store.list) == "table" and store.list or {}
 	local changed = false
 	for _, unit in ipairs(groupUnits()) do
 		if UnitExists(unit) then
@@ -106,7 +86,15 @@ local function countDeaths()
 				local okD, dead = pcall(UnitIsDeadOrGhost, unit)
 				local okF, feign = pcall(function() return UnitIsFeignDeath and UnitIsFeignDeath(unit) end)
 				dead = okD and dead and not isSecret(dead) and not (okF and feign) and true or false
-				if dead and not deadNow[name] then store.count = (store.count or 0) + 1; changed = true end
+				if dead and not deadNow[name] then
+					store.count = (store.count or 0) + 1; changed = true
+					-- 3.2.6 (user: "The death counter should show who died and when"): each death, its name, class and time
+					local okC, _, class = pcall(UnitClass, unit)
+					class = okC and type(class) == "string" and not isSecret(class) and class or nil
+					local list = store.list
+					list[#list + 1] = { n = name, c = class, t = time and time() or nil }
+					while #list > 100 do table.remove(list, 1) end
+				end
 				deadNow[name] = dead or nil
 			end
 		end
@@ -116,6 +104,35 @@ end
 function api.dungeonDeaths()
 	local store = db and type(db.dungeonDeaths) == "table" and db.dungeonDeaths
 	return store and store.key == deathKey() and store.count or 0
+end
+-- this run's deaths, oldest first: { n = name, c = class file, t = time() }
+function api.dungeonDeathList()
+	local store = db and type(db.dungeonDeaths) == "table" and db.dungeonDeaths
+	return store and store.key == deathKey() and type(store.list) == "table" and store.list or {}
+end
+-- the deaths' hover: the count, then who died and when (time into the run, else the clock)
+local function deathTooltip(owner)
+	GameTooltip:SetOwner(owner, "ANCHOR_LEFT")
+	GameTooltip:SetText("Deaths in the group this run: " .. tostring(api.dungeonDeaths()))
+	local list = api.dungeonDeathList()
+	local run = api.dungeonRunInfo and api.dungeonRunInfo()
+	local from = run and run.wall
+	local first = math.max(#list - 14, 1)
+	if first > 1 then GameTooltip:AddLine(("(%d earlier)"):format(first - 1), 0.6, 0.6, 0.6) end
+	for i = first, #list do
+		local x = list[i]
+		local when = "?"
+		if x.t and from and x.t >= from then
+			local s = x.t - from
+			when = s >= 3600 and ("%d:%02d:%02d"):format(math.floor(s / 3600), math.floor(s % 3600 / 60), s % 60)
+				or ("%d:%02d"):format(math.floor(s / 60), s % 60)
+		elseif x.t and date then when = date("%H:%M", x.t) end
+		local col = x.c and RAID_CLASS_COLORS and RAID_CLASS_COLORS[x.c]
+		GameTooltip:AddDoubleLine(tostring(x.n), when, col and col.r or 1, col and col.g or 1, col and col.b or 1, 0.75, 0.75, 0.75)
+	end
+	if #list == 0 and api.dungeonDeaths() == 0 then GameTooltip:AddLine("Nobody has died yet.", 0.6, 0.6, 0.6) end
+	if #list > 0 and from then GameTooltip:AddLine("Times are from the start of the run.", 0.6, 0.6, 0.6) end
+	GameTooltip:Show()
 end
 
 -- the card ---------------------------------------------------------------------------------------------------------
@@ -290,6 +307,8 @@ local function createCard()
 		tex:SetTexture(CARD)
 		slices[i] = tex
 	end
+	-- 3.2.6 (user: "Remove the second square box border outline."): no gold edge of our own any more; the card's art
+	-- has its own frame
 	title = body:CreateFontString(nil, "OVERLAY")
 	title:SetJustifyH("LEFT")
 	title:SetWordWrap(false)
@@ -300,9 +319,9 @@ local function createCard()
 	banner:SetTexture(BANNER)
 	bannerText = body:CreateFontString(nil, "OVERLAY")
 	bannerText:SetTextColor(1, 0.86, 0.45)
-	bannerText:SetShadowOffset(1, -1)
+	bannerText:SetShadowOffset(0, 0)
 	bannerText:SetShadowColor(0, 0, 0, 1)
-	-- R106-88: DungeonJournal's book after the name (click: its journal), its reset button after the book
+	-- R106-88: the book after the name (3.2.6: our loot window), the reset button after the book
 	body.book = CreateFrame("Button", nil, body)
 	body.book:SetSize(ICON_SIZE, ICON_SIZE)
 	body.book.icon = body.book:CreateTexture(nil, "ARTWORK")
@@ -311,46 +330,99 @@ local function createCard()
 	body.book.icon:SetAllPoints()
 	body.book.icon:SetTexture(BOOK)
 	body.book:SetScript("OnClick", function()
-		local open = _G.ForeverDungeonJournal_OnAddonCompartmentClick
-		if type(open) == "function" then pcall(open, ADDON_DJ, "LeftButton") end
+		if api.openLootWindow then api.openLootWindow() end
 	end)
 	body.book:SetScript("OnEnter", function(self)
-		GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-		GameTooltip:SetText("Dungeon Journal")
-		GameTooltip:AddLine("Click to open it.", 0.8, 0.8, 0.8)
+		self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+		GameTooltip:SetText("Gear Finder")
+		GameTooltip:AddLine("Click: the best items for your spec, slot by slot, and where they drop.", 0.56, 0.75, 0.94, true)
 		GameTooltip:Show()
 	end)
+	-- 3.2.6: the reset button: the run starts again (time, gold and kills from zero)
+	body.reset = CreateFrame("Button", nil, body)
+	body.reset:SetSize(ICON_SIZE, ICON_SIZE)
+	body.reset.icon = body.reset:CreateTexture(nil, "ARTWORK")
+	body.reset.icon:SetPoint("CENTER")
+	body.reset.icon:SetSize(ICON_SIZE - 4, ICON_SIZE - 4)
+	body.reset.icon:SetTexture(RESET)
+	body.reset:SetHighlightTexture(RESET, "ADD")
+	body.reset:SetScript("OnClick", function() if api.dungeonRunReset then api.dungeonRunReset() end end)
+	body.reset:SetScript("OnEnter", function(self)
+		self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+		GameTooltip:SetText("Reset the run")
+		GameTooltip:AddLine("Click: the time, gold and killed bosses start again from zero.", 0.56, 0.75, 0.94, true)
+		GameTooltip:Show()
+	end)
+	body.reset:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	-- 3.2.6: a dungeon in wings that share one instance (Scarlet Monastery): click the name for the next wing
+	body.nameHit = CreateFrame("Button", nil, body)
+	-- 3.2.6 (user: Stratholme Live, Undead or Full Run): in Stratholme the click asks which run again
+	body.nameHit:SetScript("OnClick", function()
+		-- (Blackrock Spire too: LBRS, UBRS or Full Run)
+		if api.dungeonAskRun and api.dungeonAskRun() then return end
+		if api.lootNextWing then api.lootNextWing() end
+	end)
+	-- 3.2.6 (user: "Put Instances this hour x/5 in a tooltip when hovering the dungeon name."): the name's tooltip has the
+	-- instance count and the saved lockout (InstanceCap.lua), no line on the card any more
+	body.nameHit:SetScript("OnEnter", function(self)
+		local key, e, list = (api.lootHere or function() end)()
+		local _, iname = instance()
+		self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+		GameTooltip:SetText(e and e.name or iname or "")
+		local group = api.dungeonRunGroup and api.dungeonRunGroup(key)
+		if (key == "Stratholme" or key == "Maraudon" or group) and api.dungeonStratSide then
+			local side = api.dungeonStratSide()
+			local SIDE = { live = "Live (main gate)", undead = "Undead (service gate)", lbrs = "Lower Blackrock Spire",
+				ubrs = "Upper Blackrock Spire", dme = "Dire Maul East", dmw = "Dire Maul West", dmn = "Dire Maul North",
+				smg = "Graveyard", sml = "Library", sma = "Armory", smc = "Cathedral",
+				purple = "Purple (Foulspore Cavern)", orange = "Orange (Wicked Grotto)" }
+			GameTooltip:AddLine(("Run: %s"):format(SIDE[side] or "Full Run"), 0.85, 0.85, 0.85)
+		end
+		if api.instanceCapOn and api.instanceCapOn() and api.instanceCapTooltip then
+			local saved = api.savedLockout and api.savedLockout(iname)
+			GameTooltip:AddLine(" ")
+			api.instanceCapTooltip(GameTooltip)
+			if saved and saved.total > 0 then
+				GameTooltip:AddLine(("Saved: %d/%d bosses"):format(saved.progress, saved.total), 0.85, 0.85, 0.85)
+			end
+		end
+		if key == "Stratholme" then GameTooltip:AddLine("Click: change the run (Live, Undead or Full Run).", 0.56, 0.75, 0.94)
+		elseif group == "brs" then GameTooltip:AddLine("Click: change the run (LBRS, UBRS or Full Run).", 0.56, 0.75, 0.94)
+		elseif key == "Maraudon" then GameTooltip:AddLine("Click: change the run (Purple, Orange or Full Run).", 0.56, 0.75, 0.94)
+		elseif group == "sm" then GameTooltip:AddLine("Click: change the run (Graveyard, Library, Armory, Cathedral or Full Run).", 0.56, 0.75, 0.94)
+		elseif group == "dm" then GameTooltip:AddLine("Click: change the run (East, West, North or Full Run).", 0.56, 0.75, 0.94)
+		elseif list and #list > 1 then GameTooltip:AddLine("Click: the next wing.", 0.56, 0.75, 0.94) end
+		GameTooltip:AddLine(bossesHidden() and "Click the card: show the bosses, time and gold."
+			or "Click the card: hide the bosses, time and gold.", 0.56, 0.75, 0.94)
+		GameTooltip:AddLine("Right-click the card: more", 0.56, 0.75, 0.94)
+		GameTooltip:Show()
+	end)
+	body.nameHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	body.book:SetScript("OnLeave", function() GameTooltip:Hide() end)
-	-- R106-89: the eye: DungeonJournal's part of the card (bosses, time, gold) shown (open) or hidden (closed)
-	body.eye = CreateFrame("Button", nil, body)
-	body.eye:SetSize(ICON_SIZE, ICON_SIZE)
-	body.eye.icon = body.eye:CreateTexture(nil, "ARTWORK")
-	body.eye.icon:SetAllPoints()
-	body.eye.icon:SetTexture(EYE_OPEN)
-	body.eye:SetHighlightTexture(EYE_OPEN, "ADD")
-	body.eye:SetScript("OnClick", function()
+	-- 3.2.6 (user: "Get rid of the eye visibility button. Instead, if background is clicked, hide or show the dungeon
+	-- card."): no eye; a left click on the card's background hides or shows its bosses, time and gold (the name line
+	-- stays, so a click there shows them again). Clicks on the name, the buttons, the deaths and the bosses are theirs
+	body:EnableMouse(true)
+	body:SetScript("OnMouseUp", function(self, mouse)
+		-- 3.2.6 (user: right-click menu, "change run type, reset instance, 2d or 3d, card settings, wowhead url, hide
+		-- card"): the card's menu, as the quests' right-click menu
+		if mouse == "RightButton" then api.dungeonCardMenu(self); return end
+		if mouse ~= "LeftButton" then return end
 		db.dungeonJournalHidden = nil -- (R106-89's own setting, no longer used)
-		setFdjHidden(not fdjHidden())
+		setBossesHidden(not bossesHidden())
 		if api.applyLayout then api.applyLayout() end
 	end)
-	body.eye:SetScript("OnEnter", function(self)
-		GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-		local hidden = fdjHidden()
-		GameTooltip:SetText(hidden and "Dungeon tracker hidden" or "Dungeon tracker shown")
-		GameTooltip:AddLine(hidden and "Click to show the bosses, time and gold."
-			or "Click to hide the bosses, time and gold.", 0.8, 0.8, 0.8)
-		GameTooltip:AddLine("DungeonJournal's \"Hide Tracker\" option.", 0.6, 0.6, 0.6)
-		GameTooltip:Show()
-	end)
-	body.eye:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	skull = body:CreateTexture(nil, "ARTWORK")
-	skull:SetTexture(SKULL)
+	skull:SetTexture(TOMBSTONE)
 	-- 3.2 (user): the run light, left of the skull: a small red dot that pulses while the run goes on
 	body.runLight = body:CreateTexture(nil, "OVERLAY")
 	body.runLight:SetTexture("Interface\\AddOns\\" .. ADDON .. "\\Textures\\MarkerGlow")
 	body.runLight:SetVertexColor(1, 0.15, 0.1, 1)
 	body.runLight:SetSize(12, 12)
 	body.runLight:Hide()
+	-- 3.2.6 (user: "Move the blinding red dot to left of timer, replacing the clock icon."): DungeonBosses.lua puts it
+	-- left of the time
+	api.dungeonRunDot = body.runLight
 	deathText = body:CreateFontString(nil, "OVERLAY")
 	deathText:SetTextColor(1, 1, 1)
 	deathText:SetShadowOffset(1, -1)
@@ -358,7 +430,7 @@ local function createCard()
 	-- the banner and the skull explain themselves on hover
 	local function tip(owner, text)
 		owner:SetScript("OnEnter", function(self)
-			GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+			self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_LEFT")
 			GameTooltip:SetText(text())
 			GameTooltip:Show()
 		end)
@@ -370,7 +442,10 @@ local function createCard()
 	tip(body.bannerHit, function() return "Players in the group: " .. (bannerText:GetText() or "1") end)
 	body.skullHit = CreateFrame("Frame", nil, body)
 	body.skullHit:EnableMouse(true)
-	tip(body.skullHit, function() return "Deaths in the group this run: " .. (deathText:GetText() or "0") end)
+	-- 3.2.6: DungeonBosses.lua puts the tombstone and the deaths on the time line (where the kill count was)
+	api.dungeonDeathMark = { icon = skull, text = deathText, hit = body.skullHit }
+	body.skullHit:SetScript("OnEnter", function(self) self.ftpTip = true; deathTooltip(self) end)
+	body.skullHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	-- R106-100: instances this hour and the saved lockout (InstanceCap.lua), under the name
 	capText = body:CreateFontString(nil, "OVERLAY")
 	capText:SetJustifyH("LEFT")
@@ -382,229 +457,11 @@ local function createCard()
 	body.capHit:SetAllPoints(capText)
 	body.capHit:EnableMouse(true)
 	body.capHit:SetScript("OnEnter", function(self)
-		GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+		self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_LEFT")
 		if api.instanceCapTooltip then api.instanceCapTooltip(GameTooltip) end
 		GameTooltip:Show()
 	end)
 	body.capHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
-end
-
--- DungeonJournal's window inside the card --------------------------------------------------------------------------
-local adopted -- its window while it is in the card
-local forcedOn -- the card turned DungeonJournal's "show the tracker" on (given back on release)
--- DungeonJournal's per-character tracker settings (ForeverDungeonJournalCharacterDB.runTracker)
-local function fdjTrackerDB()
-	local cdb = _G.ForeverDungeonJournalCharacterDB
-	return type(cdb) == "table" and type(cdb.runTracker) == "table" and cdb.runTracker or nil
-end
--- R106-88: its window wanted in the card even where it would not show by itself (solo; user: no bosses, no time or
--- gold in the card): its "show the tracker" setting is turned on while the card is (as its own /dj tracker does;
--- given back on release), and before the first kill, when it has no run yet, its fresh-run state for this dungeon
--- (every boss alive, 0:00: its own reset button's state, until the first kill) is started. Its "Never track
--- dungeons" option is left alone.
-local function wakeFdj()
-	local ns2 = fdj()
-	if not ns2 then return end
-	local rt = fdjTrackerDB()
-	if rt and not rt.on then rt.on = true; forcedOn = true end
-	if rt then rt.dismissedRun = nil end
-	local log = ns2.RunLog
-	local hasRun = (log and log.Current and log.Current()) or (rt and rt.blankRun)
-	if not hasRun and ns2.StartBlankRun and ns2.CurrentDungeon then
-		local ok, key = pcall(ns2.CurrentDungeon)
-		local _, name, id = instance()
-		if ok and key then pcall(ns2.StartBlankRun, { dungeon = key, map = id, instanceName = name }) end
-	end
-	if ns2.UpdateRunTracker then pcall(ns2.UpdateRunTracker) end
-end
-local saved   -- what to give back: { parent, points, scale, backdrop colours }
-local function fdjWindow() return _G.ForeverDungeonJournalRunTracker end
-
--- its own frame, title bar and buttons hidden (re-done after each of its redraws: it shows its buttons again)
-local function hideChrome(t)
-	for _, key in ipairs({ "logo", "title", "close", "grip", "sizeText" }) do
-		local r = t[key]
-		if type(r) == "table" and r.Hide then r:Hide() end
-	end
-	if t.SetBackdropColor then pcall(t.SetBackdropColor, t, 0, 0, 0, 0) end
-	if t.SetBackdropBorderColor then pcall(t.SetBackdropBorderColor, t, 0, 0, 0, 0) end
-	if type(t.line) == "table" and t.line.SetAlpha then t.line:SetAlpha(0.6) end
-	if type(t.handle) == "table" and t.handle.EnableMouse then t.handle:EnableMouse(false) end -- no dragging it out of the card
-	-- R106-91: its window takes no clicks (its top, under its hidden title bar, lies over the card's name line and took
-	-- the book's and the eye's clicks); its portraits and reset button are their own frames and still take theirs
-	if t.EnableMouse then t:EnableMouse(false) end
-	-- its reset button right of the book after the card's name (R106-88; it shows it only while a run can be reset)
-	local reset = t.reset
-	if type(reset) == "table" and reset.SetPoint and body and body.book then
-		reset:ClearAllPoints()
-		reset:SetPoint("LEFT", body.book, "RIGHT", 3, 0)
-		reset:SetSize(ICON_SIZE, ICON_SIZE)
-		if type(reset.Icon) == "table" then reset.Icon:SetSize(9, 9) end
-	end
-end
-
-local function adopt(t)
-	if adopted == t then return end
-	saved = { parent = t:GetParent(), points = {}, scale = t:GetScale(), movable = t:IsMovable() }
-	for i = 1, t:GetNumPoints() do saved.points[i] = { t:GetPoint(i) } end
-	if t.GetBackdropColor then saved.bg = { t:GetBackdropColor() } end
-	if t.GetBackdropBorderColor then saved.border = { t:GetBackdropBorderColor() } end
-	adopted = t
-	t:SetMovable(false)
-	t:SetParent(body)
-	t:SetScale(1)
-	hideChrome(t)
-end
-
-local function release()
-	-- its "show the tracker" setting as it was before the card asked for it
-	local rt = fdjTrackerDB()
-	if rt and forcedOn then rt.on = nil end
-	forcedOn = nil
-	local t = adopted
-	if not t then return end
-	adopted = nil
-	t:SetParent(saved.parent or UIParent)
-	t:SetScale(saved.scale or 1)
-	t:SetMovable(saved.movable ~= false)
-	t:ClearAllPoints()
-	for _, p in ipairs(saved.points) do t:SetPoint(p[1], p[2], p[3], p[4], p[5]) end
-	if #saved.points == 0 then t:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -260, -220) end
-	if saved.bg and t.SetBackdropColor then t:SetBackdropColor(unpack(saved.bg)) end
-	if saved.border and t.SetBackdropBorderColor then t:SetBackdropBorderColor(unpack(saved.border)) end
-	if type(t.handle) == "table" and t.handle.EnableMouse then t.handle:EnableMouse(true) end
-	if t.EnableMouse then t:EnableMouse(true) end
-	for _, key in ipairs({ "logo", "title" }) do if type(t[key]) == "table" then t[key]:Show() end end
-	-- the reset button back after its own title, at its own size (DungeonJournal's 27, icon 13)
-	if type(t.reset) == "table" and t.reset.SetPoint and type(t.title) == "table" then
-		t.reset:ClearAllPoints()
-		t.reset:SetPoint("LEFT", t.title, "RIGHT", 4, 0)
-		t.reset:SetSize(27, 27)
-		if type(t.reset.Icon) == "table" then t.reset.Icon:SetSize(13, 13) end
-	end
-	saved = nil
-	-- its own redraw puts the buttons back
-	local ns2 = fdj()
-	if ns2 and ns2.UpdateRunTracker then pcall(ns2.UpdateRunTracker) end
-end
-
--- R106-90: the rares among the bosses, in the journal's order, each with a silver star at its portrait's bottom right
--- (user), instead of DungeonJournal's own "Rare" row under them. Done after each of its redraws (it places them every
--- second): its portraits (t.portraits; a rare has isRare) are put again on its own grid (5 a row, 38 px, 6 apart),
--- ordered by their place in its journal (FDJ.DB[dungeon].bosses; a group by its first member), its "Rare" label hidden,
--- an open group's row moved under them and its height set. Its click-to-target areas follow the portraits: out of
--- combat they are put on them again at once (its own RunLogPlaceOnScreen).
-local PER_ROW, PORTRAIT, PORTRAIT_GAP = 5, 38, 6
-local SILVER_STAR = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\SilverStar"
-local function mergeRares(t)
-	local ns2 = fdj()
-	local run = t.run
-	local list = {}
-	for i, f in ipairs(type(t.portraits) == "table" and t.portraits or {}) do
-		if f:IsShown() then list[#list + 1] = { f = f, i = i } end
-	end
-	if #list == 0 then return end
-	-- where its grid starts: the first portrait's place (the bosses come first in its layout)
-	local first = t.portraits[1]
-	local _, _, _, _, y0 = first:GetPoint(1)
-	y0 = -(tonumber(y0) or -78)
-	local at = {}
-	local d = run and run.dungeon and ns2 and ns2.DB and ns2.DB[run.dungeon]
-	for i, b in ipairs(d and d.bosses or {}) do
-		if type(b) == "table" and type(b.name) == "string" and at[b.name] == nil then at[b.name] = i end
-	end
-	local function place(e)
-		local f = e.f
-		local g = type(f.group) == "table" and f.group
-		local b = (g and g.members and g.members[1]) or (g and g.boss) or f.boss
-		return (type(b) == "table" and at[b.name]) or (1000 + e.i)
-	end
-	table.sort(list, function(a, b)
-		local pa, pb = place(a), place(b)
-		if pa ~= pb then return pa < pb end
-		return a.i < b.i
-	end)
-	local width = t.GetWidth and t:GetWidth() or FDJ_WIDTH
-	local rowWidth = PER_ROW * PORTRAIT + (PER_ROW - 1) * PORTRAIT_GAP
-	local left = math.floor((width - rowWidth) / 2)
-	for n, e in ipairs(list) do
-		local f = e.f
-		local col, row = (n - 1) % PER_ROW, math.floor((n - 1) / PER_ROW)
-		f:ClearAllPoints()
-		f:SetPoint("TOPLEFT", t, "TOPLEFT", left + col * (PORTRAIT + PORTRAIT_GAP), -(y0 + row * (PORTRAIT + PORTRAIT_GAP)))
-		f.fdjX = left + col * (PORTRAIT + PORTRAIT_GAP)
-		-- the silver star on a rare. R106-94: on its own small frame on DungeonJournal's window, not on the portrait:
-		-- a rare not found yet has its portrait faded (alpha 0.45) and grey, and the star faded with it (user: the
-		-- star full and silver always)
-		if f.isRare then
-			if not f.qtsStar then
-				local holder = CreateFrame("Frame", nil, t)
-				holder:SetSize(16, 16)
-				holder.tex = holder:CreateTexture(nil, "OVERLAY", nil, 7)
-				holder.tex:SetAllPoints()
-				holder.tex:SetTexture(SILVER_STAR)
-				f.qtsStar = holder
-			end
-			local star = f.qtsStar
-			star:SetFrameLevel((f.GetFrameLevel and f:GetFrameLevel() or 1) + 5)
-			star:ClearAllPoints()
-			star:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 2, -2)
-			star:Show()
-		elseif f.qtsStar then
-			f.qtsStar:Hide()
-		end
-	end
-	-- a portrait not shown this time: its star hidden too (it no longer goes with the portrait)
-	for _, f in ipairs(t.portraits) do
-		if f.qtsStar and not f:IsShown() then f.qtsStar:Hide() end
-	end
-	if type(t.raresLabel) == "table" and t.raresLabel.Hide then t.raresLabel:Hide() end
-	local y = y0 + math.ceil(#list / PER_ROW) * (PORTRAIT + PORTRAIT_GAP)
-	local groupRow = t.groupRow
-	if type(groupRow) == "table" and groupRow.IsShown and groupRow:IsShown() then
-		local gw = groupRow:GetWidth() or 0
-		groupRow:ClearAllPoints()
-		groupRow:SetPoint("TOPLEFT", t, "TOPLEFT", math.max(4, math.floor((width - gw) / 2)), -(y + 2))
-		y = y + 2 + (groupRow:GetHeight() or 0) + PORTRAIT_GAP
-	end
-	t:SetHeight(y - PORTRAIT_GAP + 4)
-	-- its click areas onto the portraits' new places (out of combat: they are protected buttons)
-	if not InCombatLockdown() and ns2 and type(ns2.RunLogPlaceOnScreen) == "function" then
-		for _, prefix in ipairs({ "ForeverDungeonJournalBossTarget", "ForeverDungeonJournalRareTarget" }) do
-			for i = 1, 40 do
-				local b = _G[prefix .. i]
-				if not b then break end
-				if b.portrait and b:IsShown() then pcall(ns2.RunLogPlaceOnScreen, b, b.portrait) end
-			end
-		end
-	end
-end
-
-local fdjHooked, lastFdjH, lastFdjShown, lastResetShown
-local wokeFor -- DungeonJournal asked to show for this stay inside
-local function hookFdj()
-	local ns2 = fdj()
-	if fdjHooked or not (ns2 and type(ns2.UpdateRunTracker) == "function") then return end
-	fdjHooked = true
-	hooksecurefunc(ns2, "UpdateRunTracker", function()
-		local t = adopted
-		-- its window made for the first time (it is built on its first showing): into the card
-		if not t then
-			if card and card:IsShown() and fdjWindow() and api.applyLayout then api.applyLayout() end
-			return
-		end
-		hideChrome(t)
-		pcall(mergeRares, t)
-		-- its height or whether it shows changed: the card and the quests under it move
-		-- R106-103: also when its reset button shows or hides (a run starts or ends): it goes where the eye was, so the
-		-- eye moves right of it (user: the eye was not visible until the card was redrawn)
-		local h, shown = math.floor((t:GetHeight() or 0) + 0.5), t:IsShown()
-		local resetShown = type(t.reset) == "table" and t.reset.IsShown and t.reset:IsShown() and true or false
-		if h ~= lastFdjH or shown ~= lastFdjShown or resetShown ~= lastResetShown then
-			lastFdjH, lastFdjShown, lastResetShown = h, shown, resetShown
-			if api.applyLayout then api.applyLayout() end
-		end
-	end)
 end
 
 -- the card's texts and fonts
@@ -625,6 +482,7 @@ local function fill(kind, name)
 	-- 3.2 (user): more deaths: the number shakes red; another number of players: it bumps (Animations.lua)
 	if type(deaths) == "number" and type(body.qtsDeaths) == "number" and deaths > body.qtsDeaths and api.animDeath then
 		api.animDeath(deathText)
+		if api.animTombBump then api.animTombBump(skull) end
 	end
 	body.qtsDeaths = deaths
 	local count = math.max(players, 1)
@@ -633,19 +491,127 @@ local function fill(kind, name)
 	return hSize, lSize
 end
 
+-- 3.2.6: the card's right-click menu ----------------------------------------------------------------------------
+-- "Hide card": hidden in this instance until you leave it (hiddenIn: its instance ID)
+-- (3.2.6, user: "Remove the reset instance": no Reset instance line)
+local hiddenIn
+function api.dungeonCardMenu(owner)
+	if not api.contextMenu then return end
+	api.contextMenu(owner, function(_, root)
+		local key, e = (api.lootHere or function() end)()
+		local _, iname = instance()
+		root:CreateTitle(e and e.name or iname or "Dungeon")
+		if api.dungeonRunKind and api.dungeonRunKind() and api.dungeonAskRun then
+			root:CreateButton("Change run type", function() api.dungeonAskRun() end)
+		end
+		local flat = db and db.bossPortrait2D == true
+		root:CreateButton(flat and "3D boss portraits" or "2D boss portraits", function()
+			db.bossPortrait2D = (not flat) or nil
+			if api.dungeonBossesRepaint then api.dungeonBossesRepaint() end
+		end)
+		root:CreateButton("Card settings", function() if api.openConfigTab then api.openConfigTab("dungeonextras") end end)
+		if e and e.area and api.showCopyURL then
+			root:CreateButton("|cff33ff99Wowhead URL|r", function()
+				api.showCopyURL(("https://www.wowhead.com/forever/zone=%d"):format(e.area), "Wowhead URL")
+			end)
+		end
+		-- (user: "Add a divider above Hide card")
+		root:CreateDivider()
+		root:CreateButton("Hide card", function()
+			local _, _, id = instance()
+			hiddenIn = id or iname or true
+			if api.applyLayout then api.applyLayout() end
+		end)
+	end)
+end
+
+-- 3.2.6 (user: "Put the prompt that asks what type of run it is into the Dungeon Card"): the run question (Stratholme,
+-- Blackrock Spire, Maraudon, Dire Maul, Scarlet Monastery) on the card, under the name: a short line and one button
+-- for each answer (two rows when there are more than 3). The bosses go under it. askQ: { text, choices = { { label,
+-- answer } }, pick(answer) }. Only while the card can show; else DungeonPlus.lua asks in its own window
+local askQ, askText
+local askButtons = {}
+local ASK_BTN_H, ASK_GAP = 20, 4
+function api.dungeonCardAsk(q)
+	if not (enabled() and q and type(q.choices) == "table" and #q.choices > 0 and CreateFrame) then return false end
+	local kind, name, instID = instance()
+	if not kind then return false end
+	if hiddenIn ~= nil and hiddenIn == (instID or name or true) then return false end
+	askQ = q
+	if api.applyLayout then api.applyLayout() end
+	return true
+end
+api.dungeonCardAskShown = function() return askQ end -- (tests)
+local function askPick(answer)
+	local q = askQ
+	askQ = nil
+	if q and q.pick then pcall(q.pick, answer) end
+	if api.applyLayout then api.applyLayout() end
+end
+api.dungeonCardAskPick = askPick -- (tests)
+-- the question's line and buttons from top (px under the body's top); its height (0: no question)
+local function layoutAsk(top, width, lFile, lSize, lFlags)
+	if not askQ then
+		if askText then askText:Hide() end
+		for _, b in ipairs(askButtons) do b:Hide() end
+		return 0
+	end
+	if not askText then
+		askText = body:CreateFontString(nil, "OVERLAY")
+		askText:SetJustifyH("LEFT")
+		askText:SetShadowOffset(1, -1)
+		askText:SetShadowColor(0, 0, 0, 1)
+		askText:SetTextColor(1, 0.82, 0)
+	end
+	if lFile then askText:SetFont(lFile, lSize, lFlags) end
+	askText:SetText(askQ.text or "Which run are you doing?")
+	askText:ClearAllPoints()
+	askText:SetPoint("TOPLEFT", body, "TOPLEFT", PAD, -top)
+	askText:SetWidth(width - 2 * PAD)
+	askText:Show()
+	local n = #askQ.choices
+	local perRow = n <= 3 and n or math.ceil(n / 2)
+	local rows = math.ceil(n / perRow)
+	local inner = width - 2 * PAD
+	local btnW = math.floor((inner - (perRow - 1) * ASK_GAP) / perRow)
+	local y = top + lSize + 6
+	for i = 1, math.max(n, #askButtons) do
+		local c = askQ.choices[i]
+		local b = askButtons[i]
+		if c and not b then
+			b = CreateFrame("Button", nil, body, "UIPanelButtonTemplate")
+			b:SetScript("OnClick", function(self) askPick(self.ftpAnswer) end)
+			askButtons[i] = b
+		end
+		if b then
+			if c then
+				local row, col = math.floor((i - 1) / perRow), (i - 1) % perRow
+				b.ftpAnswer = c[2]
+				b:SetText(c[1])
+				b:SetSize(btnW, ASK_BTN_H)
+				b:ClearAllPoints()
+				b:SetPoint("TOPLEFT", body, "TOPLEFT", PAD + col * (btnW + ASK_GAP), -(y + row * (ASK_BTN_H + ASK_GAP)))
+				b:Show()
+			else
+				b:Hide()
+			end
+		end
+	end
+	return (lSize + 6) + rows * ASK_BTN_H + (rows - 1) * ASK_GAP + ROW_GAP
+end
+
 function api.layoutDungeonCard(anchor, base, alpha)
-	local kind, name = instance()
+	local kind, name, instID = instance()
+	-- (hidden with the menu's "Hide card" until you leave this instance)
+	if not kind then hiddenIn = nil; askQ = nil
+	elseif hiddenIn ~= nil and hiddenIn == (instID or name or true) then kind = nil end
 	local on = enabled() and kind ~= nil and anchor ~= nil and anchor.IsShown and anchor:IsShown()
-	local t = fdjWindow()
 	if not on then
-		release()
-		wokeFor = nil
 		if card then card:Hide() end
-		if body then body.qtsFdjWas = nil end
+		if api.dungeonBossesHide then api.dungeonBossesHide() end
 		return 0
 	end
 	if not card then createCard() end
-	hookFdj()
 	-- our tracker's top slot (Own/Frame.lua api.ownCardHost) and its Quests header: width, scale, left edge and header
 	-- height come from them
 	local module = anchor
@@ -657,7 +623,9 @@ function api.layoutDungeonCard(anchor, base, alpha)
 	card:SetScale(s)
 	card:SetFrameStrata(anchor:GetFrameStrata())
 	card:SetFrameLevel(anchor:GetFrameLevel() + 5)
-	card:SetAlpha(alpha or 1)
+	-- 3.2.6 (user: "Dungeon Card should not fade in combat. Only other parts."): the general opacity and the raid fade,
+	-- never the combat fade (Core.lua api.cardAlpha)
+	card:SetAlpha(api.cardAlpha and api.cardAlpha() or alpha or 1)
 	card:ClearAllPoints()
 	card:SetPoint("TOPLEFT", anchor, "TOPLEFT", dx / s, -base / s)
 	-- R106-97: the Quests header's width, left edge, height and art (the line under it), so both lines match
@@ -686,25 +654,31 @@ function api.layoutDungeonCard(anchor, base, alpha)
 	local headerH = header:GetHeight() or 26
 	local height = headerH + 4
 	local collapsed = headerOn and db.dungeonCollapsed
-	-- DungeonJournal's window stays in the card, also collapsed (it hides with the card's body)
-	if fdj() and not wokeFor then wokeFor = true; wakeFdj(); t = fdjWindow() end
-	if t and fdj() then adopt(t) end
 	if collapsed then
 		if api.hideDungeonExtras then api.hideDungeonExtras() end
-		body.qtsFdjWas = nil
-		body:Hide()
-		-- its click-to-target areas follow the portraits' places (DungeonJournal puts them there every second): the
-		-- portraits off the screen, so no unseen click area stays where the card's body was
-		if adopted then
-			adopted:ClearAllPoints()
-			adopted:SetPoint("TOPRIGHT", UIParent, "TOPLEFT", -4000, 0)
+		-- (a question waiting on the collapsed card: asked again in its own window)
+		if askQ then
+			local q = askQ
+			askQ = nil
+			if q.fallback then pcall(q.fallback) end
 		end
+		body:Hide()
+		if api.dungeonBossesHide then api.dungeonBossesHide() end
 	else
 		-- R106-89: one line: the name, the book, the reset button and the eye; then the skull and the deaths left of
-		-- the banner, level with the name; under them DungeonJournal's window, unless the eye hid it
+		-- the banner, level with the name; under them the time, gold and bosses (DungeonBosses.lua), unless the eye
+		-- hid them
 		local nameH = hSize + 3
 		-- R106-100: the instance line under the name (InstanceCap.lua), when on
-		local capOn = api.instanceCapOn and api.instanceCapOn() and api.instanceCapText
+		-- 3.2.6 (user: "Put Instances this hour x/5 in a tooltip when hovering the dungeon name."): no line; the name's
+		-- tooltip has it. The hourly limit just reached: the name shakes (Animations.lua animCapShake)
+		local capOn = false
+		if api.instanceCapOn and api.instanceCapOn() and api.instanceCap then
+			local okC, count, limit = pcall(api.instanceCap)
+			local full = okC and type(count) == "number" and type(limit) == "number" and count >= limit or false
+			if full and body.qtsCapFull == false and api.animCapShake then api.animCapShake(title) end
+			body.qtsCapFull = full
+		end
 		local capH = capOn and (lSize + 4) or 0
 		-- 3.2 (DungeonPlus.lua): splits, the party's quests here, share, boss abilities; lines under the instance line
 		if api.layoutDungeonExtras then
@@ -714,6 +688,15 @@ function api.layoutDungeonCard(anchor, base, alpha)
 		end
 		local contentTop = math.max(PAD + nameH + capH + ROW_GAP, BANNER_H + 2)
 		local cardH = math.max(PAD + nameH + capH + PAD, BANNER_H + 4)
+		-- 3.2.6: the run question, when one waits for an answer; the bosses go under it
+		do
+			local aFile, _, aFlags = fontOf("ObjectiveTrackerLineFont", 12)
+			local askH = layoutAsk(contentTop, width, aFile, lSize, aFlags)
+			if askH > 0 then
+				contentTop = contentTop + askH
+				cardH = math.max(cardH, contentTop + PAD - ROW_GAP)
+			end
+		end
 		if capOn then
 			local lFile, _, lFlags = fontOf("ObjectiveTrackerLineFont", 12)
 			capText:SetFont(lFile, lSize, lFlags)
@@ -732,11 +715,16 @@ function api.layoutDungeonCard(anchor, base, alpha)
 			capText:Hide()
 			body.capHit:Hide()
 		end
-		-- (the eye's "Hide Tracker": DungeonJournal hides its window itself, so the card only holds the name line)
-		if adopted then
-			t:ClearAllPoints()
-			t:SetPoint("TOPLEFT", body, "TOPLEFT", math.floor((width - FDJ_WIDTH) / 2), -contentTop + FDJ_TOP)
-			if t:IsShown() then cardH = contentTop + math.max((t:GetHeight() or FDJ_TOP) - FDJ_TOP, 0) + 4 end
+		-- 3.2.6: our bosses, time and gold under the lines (DungeonBosses.lua); none for an instance not in our data
+		local bossesOn = false
+		local skullSize = math.max(lSize + 2, 14)
+		skull:SetSize(skullSize, skullSize)
+		if not bossesHidden() and api.dungeonBossesLayout then
+			local lFile, _, lFlags = fontOf("ObjectiveTrackerLineFont", 12)
+			local okB, bh = pcall(api.dungeonBossesLayout, body, contentTop, width, lFile, lSize, lFlags)
+			if okB and type(bh) == "number" and bh > 0 then cardH = contentTop + bh + 4; bossesOn = true end
+		elseif api.dungeonBossesHide then
+			api.dungeonBossesHide()
 		end
 		body:ClearAllPoints()
 		body:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, -4)
@@ -745,66 +733,82 @@ function api.layoutDungeonCard(anchor, base, alpha)
 		banner:SetSize(BANNER_W, BANNER_H)
 		banner:ClearAllPoints()
 		banner:SetPoint("TOPRIGHT", body, "TOPRIGHT", -PAD, 1)
-		-- the number in the middle of the banner (its notch left out)
+		-- the number in the middle of the banner's cloth (its notch left out: the cloth is the top 40 of the art's 48
+		-- rows, so its middle is 3 px above the banner's at 36 px; digits sit 1 px high in their line, so 2 px)
+		-- 3.2.6 (user: "Number of players in group should be centered in the banner properly."): as wide as the banner,
+		-- centred, and no shadow (it pushed the number 1 px right and down; the outline is enough)
 		bannerText:ClearAllPoints()
-		bannerText:SetPoint("CENTER", banner, "CENTER", 0, 2)
-		-- the deaths left of the banner, on the name's line
-		local skullSize = math.max(lSize + 2, 14)
-		deathText:ClearAllPoints()
-		deathText:SetPoint("RIGHT", banner, "LEFT", -6, 0)
-		deathText:SetPoint("TOP", body, "TOP", 0, -(PAD + math.max(nameH - (lSize + 1), 0) / 2))
-		skull:SetSize(skullSize, skullSize)
-		skull:ClearAllPoints()
-		skull:SetPoint("RIGHT", deathText, "LEFT", -3, 0)
-		body.runLight:ClearAllPoints()
-		body.runLight:SetPoint("RIGHT", skull, "LEFT", -3, 0)
-		if api.animRunLight then
-			api.animRunLight(body.runLight, api.dungeonRunActive and api.dungeonRunActive() or false)
+		bannerText:SetWidth(BANNER_W)
+		bannerText:SetJustifyH("CENTER")
+		bannerText:SetPoint("CENTER", banner, "CENTER", 0, math.floor(BANNER_H * 3 / 36 + 0.5) - 1)
+		-- the deaths: on the time line right of the gold (DungeonBosses.lua places them); while the bosses are hidden,
+		-- left of the banner on the name's line
+		if not bossesOn then
+			deathText:ClearAllPoints()
+			deathText:SetPoint("RIGHT", banner, "LEFT", -6, 0)
+			deathText:SetPoint("TOP", body, "TOP", 0, -(PAD + math.max(nameH - (lSize + 1), 0) / 2))
+			skull:ClearAllPoints()
+			skull:SetPoint("RIGHT", deathText, "LEFT", -3, skull.ftpBumpY or 0)
 		end
+		-- the run's red dot: left of the time line (DungeonBosses.lua places it); none while the bosses are hidden
+		if api.animRunLight then
+			api.animRunLight(body.runLight, bossesOn and api.dungeonRunActive and api.dungeonRunActive() or false)
+		end
+		if bossesOn and api.dungeonBossesTick then api.dungeonBossesTick() end
 		body.skullHit:ClearAllPoints()
 		body.skullHit:SetPoint("TOPLEFT", skull, "TOPLEFT")
 		body.skullHit:SetPoint("BOTTOMRIGHT", deathText, "BOTTOMRIGHT")
 		-- the name, then its buttons right after it; the name cut short only when they need the room
-		local resetShown = adopted and type(adopted.reset) == "table" and adopted.reset:IsShown()
-		local buttonsW = (ICON_SIZE + 4) + (resetShown and (ICON_SIZE + 3) or 0) + (adopted and (ICON_SIZE + 3) or 0)
-		local deathsW = skullSize + 3 + (deathText:GetStringWidth() or 10) + 6
-		local room = width - 2 * PAD - BANNER_W - deathsW - buttonsW - 4
+		local here = api.lootHere and api.lootHere()
+		local resetShown = here ~= nil and api.dungeonRunInfo and api.dungeonRunInfo() ~= nil
+		local buttonsW = (ICON_SIZE + 4) + (resetShown and (ICON_SIZE + 3) or 0) -- (3.2.6: no eye)
+		local deathsW = bossesOn and 0 or (skullSize + 3 + (deathText:GetStringWidth() or 10) + 6)
+		local room = width - 2 * PAD - BANNER_W - 6 - deathsW - buttonsW - 4
 		title:ClearAllPoints()
 		title:SetPoint("TOPLEFT", body, "TOPLEFT", PAD, -PAD)
 		title:SetWidth(0)
-		local full = title.GetUnboundedStringWidth and title:GetUnboundedStringWidth() or title:GetStringWidth() or 0
-		title:SetWidth(math.max(math.min(full + 1, room), 20))
-		body.book:SetSize(ICON_SIZE, ICON_SIZE)
-		body.book:ClearAllPoints()
-		body.book:SetPoint("LEFT", title, "RIGHT", 4, 0)
-		body.book:SetShown(fdj() ~= nil)
-		-- the eye after the reset button (or the book while there is no reset): open while DungeonJournal's part shows
-		body.eye:ClearAllPoints()
-		body.eye:SetPoint("LEFT", resetShown and adopted.reset or body.book, "RIGHT", 3, 0)
-		body.eye:SetShown(adopted ~= nil)
-		-- R106-91: the book and the eye above DungeonJournal's window (its own strata, MEDIUM, may be over the card's)
-		if adopted and adopted.GetFrameStrata then
-			for _, b in ipairs({ body.book, body.eye }) do
-				b:SetFrameStrata(adopted:GetFrameStrata())
-				b:SetFrameLevel(adopted:GetFrameLevel() + 20)
+		-- 3.2.6 (user: "Resize the dungeon name text to make it fit."): a long name gets a smaller font (down to 4
+		-- points smaller, 9 at least) before it is cut short
+		local function measure()
+			return title.GetUnboundedStringWidth and title:GetUnboundedStringWidth() or title:GetStringWidth() or 0
+		end
+		local tFile, tSize, tFlags = title:GetFont()
+		local full = measure()
+		if type(tSize) == "number" and tFile then
+			local base = math.floor(tSize + 0.5)
+			local size = base
+			while full > room and size > math.max(base - 4, 9) do
+				size = size - 1
+				title:SetFont(tFile, size, tFlags)
+				full = measure()
 			end
 		end
-		body.eye.icon:SetTexture(fdjHidden() and EYE_CLOSED or EYE_OPEN)
-		-- 3.2 (user): the bosses' portraits drop in when they come into view (the card opens, the eye opens)
-		local fdjOn = adopted ~= nil and t:IsShown() and true or false
-		if fdjOn and not body.qtsFdjWas and api.animDropIn and type(t.portraits) == "table" then
-			local list = {}
-			for _, f in ipairs(t.portraits) do if f.IsShown and f:IsShown() then list[#list + 1] = f end end
-			pcall(table.sort, list, function(a, b)
-				local _, _, _, ax, ay = a:GetPoint(1)
-				local _, _, _, bx, by = b:GetPoint(1)
-				ax, ay, bx, by = tonumber(ax) or 0, tonumber(ay) or 0, tonumber(bx) or 0, tonumber(by) or 0
-				if ay ~= by then return ay > by end
-				return ax < bx
-			end)
-			pcall(api.animDropIn, list)
+		local titleW = math.max(math.min(full + 1, room), 20)
+		title:SetWidth(titleW)
+		-- 3.2.6 (user: "Book/reset/eye move over to right to fill that empty space now."): the buttons at the right,
+		-- next to the banner (or the deaths, while the bosses are hidden): the eye, then the reset button, then the
+		-- book; level with the name
+		body.book:SetSize(ICON_SIZE, ICON_SIZE)
+		body.book:SetShown(ns.lootData ~= nil)
+		body.reset:SetShown(resetShown and true or false)
+		body.book:ClearAllPoints()
+		body.reset:ClearAllPoints()
+		local rightX = width - PAD - BANNER_W - 6 - deathsW -- the buttons' right edge, from the body's left
+		local prev
+		for _, b in ipairs({ body.reset, body.book }) do
+			if b == body.book or b:IsShown() then
+				if prev then
+					b:SetPoint("RIGHT", prev, "LEFT", -3, 0)
+				else
+					b:SetPoint("RIGHT", title, "RIGHT", rightX - (PAD + titleW), 0)
+				end
+				prev = b
+			end
 		end
-		body.qtsFdjWas = fdjOn
+		-- the name's click area (wings)
+		body.nameHit:ClearAllPoints()
+		body.nameHit:SetAllPoints(title)
+		body.qtsBossesOn = bossesOn
 		body:Show()
 		height = height + cardH + 8
 	end
@@ -821,23 +825,12 @@ end
 -- 3.2 (user): a boss was killed (DungeonPlus.lua): its portrait turns over and shows a check (Animations.lua
 -- animBossKill); the last boss (cleared): the card flashes and says CLEARED (animCleared)
 function api.dungeonCardKill(bossName, cleared)
-	local t = adopted
-	if t and type(t.portraits) == "table" and api.animBossKill then
-		for _, f in ipairs(t.portraits) do
-			local b, grp = f.boss, type(f.group) == "table" and f.group
-			local match = type(b) == "table" and b.name == bossName
-			if not match and grp and type(grp.members) == "table" then
-				for _, m in ipairs(grp.members) do if type(m) == "table" and m.name == bossName then match = true end end
-			end
-			if match and f.IsShown and f:IsShown() then api.animBossKill(f) break end
-		end
-	end
+	if api.dungeonBossesKill then pcall(api.dungeonBossesKill, bossName) end
 	if cleared and body and body:IsShown() and api.animCleared then api.animCleared(body) end
 end
 
 function api.setDungeonCard(on)
 	db.dungeonCard = on and true or false
-	if not db.dungeonCard then release() end
 	if api.applyLayout then api.applyLayout() end
 end
 

@@ -1,15 +1,15 @@
--- R106-100: the dungeon card's instance line (user picked NovaInstanceTracker's idea): new instances entered this hour
+-- R106-100: the dungeon card's instance line (user picked the idea): new instances entered this hour
 -- against the game's hourly limit, when the next one frees up, and the saved lockout of the dungeon you are in:
 --   "Instances this hour: 3/5 · Saved 2/5, resets 2d 4h"     (red count and "next in 12m" once at the limit)
 -- Hover: the instances counted, newest first. Option: Dungeon card > "Instances this hour and saved lockout"
 -- (db.instanceCap, on by default).
--- Count: our own log (3.2: NovaInstanceTracker is no longer read, user)
+-- Count: our own log (3.2: no other addon is read, user)
 -- (db.instanceRuns, account-wide like the limit): a run starts on entering a dungeon or raid, unless it is the same
 -- copy as the last run (same map, no reset message since, the same creature zone id seen); it counts for the hour from
 -- the time it was left (or now, while inside). Limit: 5 an hour (3.2, user: "Wow forever updated so it's only 5
 -- instances per hour now"; it was 10).
 -- CONSTRAINT: GetNumSavedInstances / GetSavedInstanceInfo / RequestRaidInfo are the old global API (not in the
--- generated Forever docs; NovaInstanceTracker calls them on Forever): each is type-checked and pcall'd.
+-- generated Forever docs; other addons call them on Forever): each is type-checked and pcall'd.
 local ftpTimed = (type((select(2, ...))) == "table" and (select(2, ...)).timedFn) or function(_, f) return f end -- (Bootstrap.lua: slow handlers written down)
 local ADDON, root = ...; local ns = root.tracker
 if ns.disabled then return end

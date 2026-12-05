@@ -1,9 +1,10 @@
 -- 3.2 Dungeon card extras (lines under the card's instance line, Dungeon.lua):
---   Splits (db.dungeonSplits): the run's time and each boss's kill time from the run's start (ENCOUNTER_END with
+--   Splits (db.dungeonSplits): a chat line with each boss's kill time from the run's start (ENCOUNTER_END with
 --     success), with your best for that boss in that instance (ForeverTrackerPlusDB.splitLog[instance][boss]).
+--     3.2.6 (user): the run line and the "Quests here" line are no longer on the card.
 --     A run starts when you enter the instance; it goes on when you come back to the same one within 30 minutes.
---   Quests here (db.dungeonPartyQuests): who in your party has which quest for this dungeon (Questie's zone of the
---     quest is the dungeon), from Party.lua (our party messages, Questie's party sync, IsUnitOnQuest).
+--   Who has which quest for this dungeon (Questie's zone of the quest is the dungeon), from Party.lua (our party
+--     messages, Questie's party sync, IsUnitOnQuest): only for the Share line now.
 --   Share (db.dungeonShare): "Share N quests": every quest of yours for this dungeon that can be shared, one after the
 --     other. /qt share: every quest in your log that can be shared.
 --   Boss abilities (db.dungeonAbilities): the next boss not killed this run, with its main abilities from the
@@ -29,8 +30,28 @@ end
 ---------------------------------------------------------------------------------------------------------------------
 -- The run and its splits
 ---------------------------------------------------------------------------------------------------------------------
-local run -- { key, name, start, left, kills = { { boss, t } } }
+local run -- { key, name, start, left, kills = { { boss, t } }, wall, money, npcs = { [npcID] = t } }
 local RESUME = 30 * 60
+-- 3.2.6 (our own dungeon card, no DungeonJournal): the run is kept in db.dungeonRunSave, so a /reload or a logout
+-- inside keeps its time, kills and gold. GetTime() starts again with the game, so the start is also kept as a clock
+-- time (wall); a run read back gets its GetTime() start from it.
+local function saveRun() if db then db.dungeonRunSave = run end end
+local function restore(key)
+	local s = db and type(db.dungeonRunSave) == "table" and db.dungeonRunSave
+	if not (s and s.key == key and type(s.wall) == "number" and time) then return nil end
+	local now = time()
+	if s.leftWall and now - s.leftWall >= RESUME then return nil end
+	s.start = GetTime() - (now - s.wall)
+	if s.leftWall then
+		local away = math.max(now - s.leftWall, 0)
+		if s.leftDead then s.corpse = (s.corpse or 0) + away else s.outside = (s.outside or 0) + away end
+	end
+	s.left, s.leftWall, s.leftDead = nil, nil, nil
+	s.kills = type(s.kills) == "table" and s.kills or {}
+	s.npcs = type(s.npcs) == "table" and s.npcs or {}
+	s.money = tonumber(s.money) or 0
+	return s
+end
 local function inside()
 	if api.dungeonInstance then return api.dungeonInstance() end -- (all three values: kind, name, id)
 end
@@ -39,18 +60,194 @@ local function onEnter()
 	if not kind then
 		if run and not run.left then
 			run.left = GetTime()
+			run.leftWall = time and time() or nil
+			run.leftDead = UnitIsDeadOrGhost and UnitIsDeadOrGhost("player") and true or nil
 			if api.dungeonRunLeft then pcall(api.dungeonRunLeft, run) end -- 3.2: the summary and history (DungeonRuns.lua)
 		end
 		return
 	end
 	local key = tostring(id or name or "?")
 	if run and run.key == key and (not run.left or GetTime() - run.left < RESUME) then
-		run.left = nil
+		if run.left then
+			local away = math.max(GetTime() - run.left, 0)
+			if run.leftDead then run.corpse = (run.corpse or 0) + away else run.outside = (run.outside or 0) + away end
+		end
+		run.left, run.leftWall, run.leftDead = nil, nil, nil
+		saveRun()
 		return
 	end
-	run = { key = key, name = name or "?", start = GetTime(), kills = {} }
+	local back = not run and restore(key)
+	if back then run = back; saveRun(); return end
+	run = { key = key, name = name or "?", start = GetTime(), kills = {}, wall = time and time() or nil, money = 0, npcs = {} }
+	saveRun()
 	if api.dungeonRunStarted then pcall(api.dungeonRunStarted, run) end
 end
+-- 3.2.6: the Stratholme question: when you go in (once a run); the card's name asks again on a click
+local STRAT_SIDE, MARA_SIDE
+-- 3.2.6 (user: "When you enter Blackrock Spire, ask if it's a UBRS, LBRS or a Full Run."): Blackrock Spire is one game
+-- instance with two wings in our loot data. run.side = "lbrs" / "ubrs": that wing only (api.dungeonRunWing tells
+-- LootCore.lua lootHere); "full": both wings' bosses on the card (bossList)
+-- 3.2.6 (user: "Do the same for Dire Maul: East, West, North or Full Run."): Dire Maul the same way, three wings
+local RUN_WING = { lbrs = "LowerBlackrockSpire", ubrs = "UpperBlackrockSpire",
+	dme = "DireMaulEast", dmw = "DireMaulWest", dmn = "DireMaulNorth",
+	-- 3.2.6 (user: "Do the same for Scarlet Monestary. Graveyard, Libary, Armory, Cathedral or a Full Run.")
+	smg = "ScarletMonasteryGraveyard", sml = "ScarletMonasteryLibrary", sma = "ScarletMonasteryArmory",
+	smc = "ScarletMonasteryCathedral" }
+-- the wings of each place, in the order a full run shows them
+local RUN_GROUP = { brs = { "LowerBlackrockSpire", "UpperBlackrockSpire" },
+	dm = { "DireMaulEast", "DireMaulWest", "DireMaulNorth" },
+	sm = { "ScarletMonasteryGraveyard", "ScarletMonasteryLibrary", "ScarletMonasteryArmory", "ScarletMonasteryCathedral" } }
+local GROUP_OF = {}
+for g, keys in pairs(RUN_GROUP) do for _, k in ipairs(keys) do GROUP_OF[k] = g end end
+local function groupOf(key) return GROUP_OF[key] end
+api.dungeonRunGroup = groupOf
+local function isBrs(key) return GROUP_OF[key] == "brs" end
+api.dungeonIsBrs = isBrs
+function api.dungeonRunWing() return run and RUN_WING[run.side] or nil end
+-- the boss names a side leaves off the card (for the fade)
+local function leftOff(side)
+	local out = {}
+	if side == "live" or side == "undead" then
+		for name, s in pairs(STRAT_SIDE) do if s ~= side then out[name] = true end end
+	elseif side == "purple" or side == "orange" then
+		for name, s in pairs(MARA_SIDE) do if s ~= side then out[name] = true end end
+	elseif RUN_WING[side] then
+		local d = ns.lootData and ns.lootData.instances
+		local keepKey = RUN_WING[side]
+		local kept = {}
+		for _, b in ipairs(d and d[keepKey] and d[keepKey].bosses or {}) do kept[b.name] = true end
+		for _, k in ipairs(RUN_GROUP[GROUP_OF[keepKey]] or {}) do
+			if k ~= keepKey then
+				for _, b in ipairs(d and d[k] and d[k].bosses or {}) do if not kept[b.name] then out[b.name] = true end end
+			end
+		end
+	end
+	return out
+end
+local function stratSet(side)
+	if not run then return end
+	run.side = side
+	saveRun()
+	local function lay() if api.applyLayout then api.applyLayout() end end
+	-- 3.2.6 (user: "Add the fade animation."): the other side's bosses fade out first (Animations.lua animStratFade)
+	if side ~= "full" and api.animStratFade and api.dungeonBossPortraits then
+		api.animStratFade(api.dungeonBossPortraits(leftOff(side)), lay)
+	else
+		lay()
+	end
+end
+api.dungeonSetStratSide = stratSet
+function api.dungeonStratSide() return run and run.side or nil end
+-- the run question: Stratholme (Live / Undead / Full Run) or Blackrock Spire (LBRS / UBRS / Full Run)
+local ASK = {
+	strat = { popup = "FTP_STRAT_RUN", text = "Stratholme: which run are you doing?|n|nThe dungeon card shows that side's bosses.",
+		b1 = "Live", s1 = "live", b2 = "Undead", s2 = "undead" },
+	brs = { popup = "FTP_BRS_RUN", text = "Blackrock Spire: which run are you doing?|n|nThe dungeon card shows that part's bosses.",
+		b1 = "LBRS", s1 = "lbrs", b2 = "UBRS", s2 = "ubrs" },
+	-- 3.2.6 (user: "Do the same for Maraudon: Purple, Orange or Full Run.")
+	mara = { popup = "FTP_MARA_RUN", text = "Maraudon: which run are you doing?|n|nThe dungeon card shows that side's bosses.",
+		b1 = "Purple", s1 = "purple", b2 = "Orange", s2 = "orange" },
+	-- four answers: the game's popup has three buttons, so our own small window (askBox)
+	dm = { text = "Dire Maul: which run are you doing?|n|nThe dungeon card shows that part's bosses.",
+		choices = { { "East", "dme" }, { "West", "dmw" }, { "North", "dmn" }, { "Full Run", "full" } } },
+	sm = { text = "Scarlet Monastery: which run are you doing?|n|nThe dungeon card shows that wing's bosses.",
+		choices = { { "Graveyard", "smg" }, { "Library", "sml" }, { "Armory", "sma" }, { "Cathedral", "smc" }, { "Full Run", "full" } } },
+}
+local ASK_MAX = 5 -- the most answers our window has buttons for
+local askBox
+local function askOwn(a)
+	if not CreateFrame then return false end
+	if not askBox then
+		local f = CreateFrame("Frame", "ForeverTrackerPlusRunAsk", UIParent, "BackdropTemplate")
+		f:SetSize(360, 110)
+		f:SetPoint("TOP", UIParent, "TOP", 0, -135)
+		f:SetFrameStrata("DIALOG")
+		f:EnableMouse(true)
+		if f.SetBackdrop then
+			f:SetBackdrop({ bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
+				edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border", tile = true, tileSize = 32, edgeSize = 32,
+				insets = { left = 11, right = 12, top = 12, bottom = 11 } })
+		end
+		f.text = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+		f.text:SetPoint("TOP", 0, -20)
+		f.text:SetWidth(320)
+		f.buttons = {}
+		for i = 1, ASK_MAX do
+			local btn = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+			btn:SetSize(76, 22)
+			btn:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 18 + (i - 1) * 82, 16)
+			btn:SetScript("OnClick", function(self)
+				f:Hide()
+				if self.side then stratSet(self.side) end
+			end)
+			f.buttons[i] = btn
+		end
+		f:Hide()
+		askBox = f
+	end
+	askBox.text:SetText(a.text)
+	-- as wide as its buttons (76 px each, 6 px apart, 18 px each side; 360 at least)
+	askBox:SetWidth(math.max(360, 36 + #a.choices * 82 - 6))
+	if askBox.text.SetWidth then askBox.text:SetWidth(math.max(320, #a.choices * 82 - 6)) end
+	for i, btn in ipairs(askBox.buttons) do
+		local c = a.choices[i]
+		btn.side = c and c[2]
+		btn:SetText(c and c[1] or "")
+		if c then btn:Show() else btn:Hide() end
+	end
+	askBox:Show()
+	return true
+end
+api.dungeonRunAskBox = function() return askBox end -- (tests)
+local function askOld(a)
+	if a.choices then return askOwn(a) end
+	if not (a and StaticPopupDialogs and StaticPopup_Show) then return false end
+	StaticPopupDialogs[a.popup] = StaticPopupDialogs[a.popup] or {
+		text = a.text, button1 = a.b1, button2 = a.b2, button3 = "Full Run",
+		OnAccept = function() stratSet(a.s1) end,
+		OnCancel = function(_, _, reason) if reason == "clicked" then stratSet(a.s2) end end,
+		OnAlt = function() stratSet("full") end,
+		timeout = 0, whileDead = true, hideOnEscape = false, preferredIndex = 3,
+	}
+	StaticPopup_Show(a.popup)
+	return true
+end
+-- 3.2.6 (user: "Put the prompt that asks what type of run it is into the Dungeon Card"): asked on the card
+-- (Dungeon.lua api.dungeonCardAsk); in its own window only when the card cannot show it
+local function ask(kind)
+	local a = ASK[kind]
+	if not a then return false end
+	if askBox and askBox:IsShown() then askBox:Hide() end
+	local choices = a.choices or { { a.b1, a.s1 }, { a.b2, a.s2 }, { "Full Run", "full" } }
+	if api.dungeonCardAsk and api.dungeonCardAsk({ text = "Which run are you doing?", choices = choices,
+		pick = stratSet, fallback = function() askOld(a) end }) then
+		return true
+	end
+	return askOld(a)
+end
+function api.dungeonAskStrat() return ask("strat") end
+function api.dungeonAskBrs() return ask("brs") end
+function api.dungeonAskDm() return ask("dm") end
+function api.dungeonAskSm() return ask("sm") end
+function api.dungeonAskMara() return ask("mara") end
+-- the question this place asks ("strat", "brs" or nil)
+local function askKind()
+	local key = api.lootHere and api.lootHere()
+	if key == "Stratholme" then return "strat" end
+	if key == "Maraudon" then return "mara" end
+	return groupOf(key)
+end
+api.dungeonRunKind = askKind -- (the card's menu: "Change run type" only where there is one)
+function api.dungeonAskRun()
+	local kind = askKind()
+	return kind and ask(kind) or false
+end
+local function maybeAskStrat()
+	if not (run and run.side == nil and db and db.stratAsk ~= false) then return end
+	local kind = askKind()
+	if kind then ask(kind) end
+end
+api.dungeonMaybeAskStrat = maybeAskStrat -- (tests)
 local function splitBook(name)
 	if not db then return {} end
 	db.splitLog = type(db.splitLog) == "table" and db.splitLog or {}
@@ -58,11 +255,127 @@ local function splitBook(name)
 	return db.splitLog[name]
 end
 local struck -- 3.2: { name, at } the boss just killed (struck through on the card)
-local function onEncounterEnd(_, bossName, _, _, success)
+-- 3.2.6: killed this run, by its name (the encounter's) or its NPC ID (the combat log)
+local function killed(name, npc)
+	if not run then return false end
+	if type(npc) == "number" and run.npcs and run.npcs[npc] then return true end
+	if type(name) == "string" then
+		for _, k in ipairs(run.kills) do if k[1] == name then return true end end
+	end
+	return false
+end
+api.dungeonRunKilled = killed
+-- the bosses of this instance (our loot data; else the Encounter Journal): { name, npc, rare }
+-- 3.2.6: an entry marked notBoss (Henry Stern: kept for its items in the loot window) is left out; Trash goes last
+-- (user: "Trash should be the last \"boss\" on the dungeon card")
+local function isTrash(b) return b.name == "Trash" or b.name == "Trash Mobs" end
+api.dungeonIsTrash = isTrash
+-- 3.2.6 (user: "When entering Stratholme, ask if the user is doing Live, Undead or a Full Run. Display the dungeon card
+-- accordingly."): the side of each Stratholme boss (Live: the main gate, the Scarlet side; Undead: the service gate,
+-- Baron Rivendare's side). A boss not listed shows in every run. run.side = "live", "undead" or "full".
+STRAT_SIDE = {
+	["Skul"] = "live", ["Stratholme Courier"] = "live", ["Ezra Grimm"] = "live", ["Hearthsinger Forresten"] = "live",
+	["The Unforgiven"] = "live", ["Postmaster Malown"] = "live", ["Timmy the Cruel"] = "live",
+	["Malor the Zealous"] = "live", ["Crimson Hammersmith"] = "live", ["Cannon Master Willey"] = "live",
+	["Archivist Galford"] = "live", ["Balnazzar"] = "live", ["Sothos and Jarien's Heirlooms - Tier 0.5 Sets"] = "live",
+	["Balzaphon"] = "live",
+	["Magistrate Barthilas"] = "undead", ["Stonespine"] = "undead", ["Baroness Anastari"] = "undead",
+	["Black Guard Swordsmith"] = "undead", ["Nerub'enkan"] = "undead", ["Maleki the Pallid"] = "undead",
+	["Ramstein the Gorger"] = "undead", ["Baron Rivendare"] = "undead",
+}
+api.dungeonStratSides = STRAT_SIDE -- (tests)
+-- 3.2.6 (user: "Do the same for Maraudon: Purple, Orange or Full Run."): Purple: Foulspore Cavern (the west side);
+-- Orange: the Wicked Grotto (the east side). The inner bosses (Earth Song Falls: Celebras to Princess Theradras), the
+-- other Khans and the rest show in every run. run.side = "purple", "orange" or "full".
+MARA_SIDE = {
+	["Lord Vyletongue"] = "purple", ["Meshlok the Harvester"] = "purple", ["Maraudos"] = "purple",
+	["Noxxion"] = "orange", ["Razorlash"] = "orange", ["Veng"] = "orange", -- (the Khans' sides: the user's)
+}
+api.dungeonMaraSides = MARA_SIDE -- (tests)
+local SIDES = { Stratholme = { map = STRAT_SIDE, live = true, undead = true },
+	Maraudon = { map = MARA_SIDE, purple = true, orange = true } }
+local function sideOk(key, b)
+	local s = SIDES[key]
+	if not (s and run and s[run.side]) then return true end
+	local side = s.map[b.name]
+	return not side or side == run.side
+end
+-- 3.2.6 (user: "Don't show scourge invasion bosses when that event is not active."): an event boss (BossNotes.lua)
+-- only while its event is on (api.dungeonEventOn), or once it was killed this run
+local function eventOk(b)
+	local note = api.bossNote and api.bossNote(b)
+	if not (note and note.event) then return true end
+	if api.dungeonEventOn and api.dungeonEventOn(note) then return true end
+	return run ~= nil and ((b.npc and run.npcs and run.npcs[b.npc]) and true or false)
+end
+local function bossList()
+	local key, e = (api.lootHere or function() end)()
+	if e then
+		local out, trash = {}, {}
+		local bosses = e.bosses
+		-- 3.2.6: a full Blackrock Spire or Dire Maul run: every wing, in RUN_GROUP's order; a name in more than one
+		-- (Trash) once
+		local d = ns.lootData and ns.lootData.instances
+		local group = RUN_GROUP[groupOf(key) or ""]
+		if group and run and run.side == "full" and d then
+			bosses = {}
+			local seen = {}
+			for _, k in ipairs(group) do
+				for _, b in ipairs(d[k] and d[k].bosses or {}) do
+					if not seen[b.name] then seen[b.name] = true; bosses[#bosses + 1] = b end
+				end
+			end
+		end
+		for _, b in ipairs(bosses) do
+			if not b.notBoss and sideOk(key, b) and eventOk(b) then
+				if isTrash(b) then trash[#trash + 1] = b else out[#out + 1] = b end
+			end
+		end
+		for _, b in ipairs(trash) do out[#out + 1] = b end
+		return out
+	end
+	local out = {}
+	for _, x in ipairs(api.dungeonEncounters and api.dungeonEncounters() or {}) do out[#out + 1] = { name = x.name } end
+	return out
+end
+api.dungeonBossList = bossList
+-- every boss (not the rares) killed
+local function allKilled()
+	local list, any = bossList(), false
+	for _, b in ipairs(list) do
+		-- 3.2.6: summoned and event bosses do not count either (BossNotes.lua)
+		if (api.bossCounts and api.bossCounts(b) or (not api.bossCounts and not b.rare)) then
+			any = true
+			if not killed(b.name, b.npc) then return false end
+		end
+	end
+	return any
+end
+-- 3.2.6 (user: the data compare, "6"): the encounter ID gives our boss's English name and NPC ID, so a kill counts
+-- in every language and when the fight's name is not the boss's; the other bosses of the fight count too
+local function encounterOf(id)
+	local d = ns.lootData
+	if type(id) ~= "number" or isSecret(id) or not (d and type(d.encounters) == "table") then return nil end
+	return d.encounters[id]
+end
+api.dungeonEncounterOf = encounterOf -- (tests)
+local function onEncounterEnd(encID, bossName, _, _, success, npc)
+	local enc = encounterOf(encID)
+	if enc then
+		bossName, npc = enc[1], npc or enc.npc
+		if run and (success == 1 or success == true) then
+			for _, other in ipairs(enc.also or {}) do
+				if not killed(other) then run.kills[#run.kills + 1] = { other, GetTime() - run.start } end
+			end
+		end
+	end
 	if not run or isSecret(bossName) or type(bossName) ~= "string" then return end
 	if success ~= 1 and success ~= true then return end
+	if killed(bossName, npc) then return end
 	local t = GetTime() - run.start
 	run.kills[#run.kills + 1] = { bossName, t }
+	if type(npc) == "number" then run.npcs = run.npcs or {}; run.npcs[npc] = math.floor(t + 0.5) end
+	saveRun()
 	local book = splitBook(run.name)
 	local best = tonumber(book[bossName])
 	-- 3.2 (user): faster than your best: "NEW BEST" on the card (Dungeon.lua, Animations.lua animNewBest)
@@ -77,8 +390,7 @@ local function onEncounterEnd(_, bossName, _, _, success)
 	if not best or t < best then book[bossName] = math.floor(t + 0.5) end
 	-- 3.2 (user): the killed boss's portrait turns over with a check; the last boss: the card says CLEARED (Dungeon.lua)
 	if api.dungeonCardKill then
-		local list = api.dungeonEncounters and api.dungeonEncounters() or {}
-		local cleared = #list > 0 and api.dungeonNextBoss and api.dungeonNextBoss() == nil
+		local cleared = allKilled()
 		if cleared then run.cleared = true end
 		pcall(api.dungeonCardKill, bossName, cleared and true or false)
 	end
@@ -92,6 +404,200 @@ local function onEncounterEnd(_, bossName, _, _, success)
 	if api.applyLayout then api.applyLayout() end
 end
 api.dungeonRunForTests = function() return run end
+-- 3.2.6: the run for the card (time, gold, kills) and its reset button
+function api.dungeonRunInfo() return run end
+function api.dungeonRunReset()
+	local kind, name, id = inside()
+	if not kind then return end
+	run = { key = tostring(id or name or "?"), name = name or "?", start = GetTime(), kills = {},
+		wall = time and time() or nil, money = 0, npcs = {} }
+	saveRun()
+	if api.dungeonRunStarted then pcall(api.dungeonRunStarted, run) end
+	if api.lootChanged then api.lootChanged() end
+	if api.applyLayout then api.applyLayout() end
+end
+-- a boss (or a rare) died: the UNIT_DIED event with its NPC ID, for bosses with no encounter (rares, some
+-- Forever bosses). Only an NPC of this instance's list counts.
+-- 3.2.6 (user picked, an idea from DungeonJournal's run log): any other hostile NPC that dies is trash, counted.
+local HOSTILE = 0x40 -- COMBATLOG_OBJECT_REACTION_HOSTILE
+-- 3.2.6 fix (user's error: ADDON_ACTION_FORBIDDEN): an addon may not register COMBAT_LOG_EVENT_UNFILTERED on Forever
+-- (Rares.lua, Journal.lua). Deaths now come from the UNIT_DIED event (only the GUID); a mob is hostile when we saw it
+-- as hostile (a nameplate, your target or mouseover: UnitReaction 1 to 3), kept while inside.
+local hostileSeen, hostileCount = {}, 0
+local function noteUnit(unit)
+	if type(unit) ~= "string" or not (UnitGUID and UnitReaction) then return end
+	local okG, guid = pcall(UnitGUID, unit)
+	if not okG or type(guid) ~= "string" or isSecret(guid) or hostileSeen[guid] then return end
+	local okR, r = pcall(UnitReaction, unit, "player")
+	if not okR or type(r) ~= "number" or isSecret(r) or r > 3 then return end
+	if hostileCount > 600 then hostileSeen, hostileCount = {}, 0 end
+	hostileSeen[guid], hostileCount = true, hostileCount + 1
+end
+api.dungeonNoteUnit = noteUnit -- (tests)
+local function onUnitDied(guid, flags)
+	if not run or run.left or type(guid) ~= "string" or isSecret(guid) then return end
+	local kind, _, _, _, _, npc = strsplit("-", guid)
+	if kind ~= "Creature" and kind ~= "Vehicle" then return end
+	npc = tonumber(npc)
+	local b = npc and api.lootBossByNpc and api.lootBossByNpc(npc)
+	if b then onEncounterEnd(nil, b.name, nil, nil, true, npc) return end
+	local hostile
+	if type(flags) == "number" and not isSecret(flags) then hostile = math.floor(flags / HOSTILE) % 2 == 1
+	else hostile = hostileSeen[guid] == true end
+	if hostile then run.trash = (run.trash or 0) + 1 end
+	hostileSeen[guid] = nil
+end
+api.dungeonOnUnitDied = onUnitDied -- (tests)
+
+-- 3.2.6 (user picked, from DungeonJournal's run log): your Need rolls (won or not) and the vendor value of the items you
+-- looted, from the loot chat lines (the game's own texts made into patterns, so other languages work too)
+local function pattern(fmt, fallback)
+	fmt = type(fmt) == "string" and fmt or fallback
+	fmt = fmt:gsub("([%(%)%.%+%-%*%?%[%]%^%$])", "%%%1")
+	fmt = fmt:gsub("%%s", "(.+)"):gsub("%%d", "(%%d+)")
+	return "^" .. fmt .. "$"
+end
+local P
+local function patterns()
+	if P then return P end
+	P = {
+		need = pattern(rawget(_G, "LOOT_ROLL_NEED_SELF"), "You have selected Need for: %s"),
+		won = pattern(rawget(_G, "LOOT_ROLL_YOU_WON"), "You won: %s"),
+		many = pattern(rawget(_G, "LOOT_ITEM_SELF_MULTIPLE"), "You receive loot: %sx%d."),
+		one = pattern(rawget(_G, "LOOT_ITEM_SELF"), "You receive loot: %s."),
+	}
+	return P
+end
+local function idOf(link) return type(link) == "string" and tonumber(link:match("item:(%d+)")) or nil end
+-- 3.2.6 (user: "show auction value too if TradeSkillMaster, or Auctionator is installed"): an item's auction price in
+-- copper and the source's name, or nil. TSM first (its public TSM_API: DBMarket, else DBMinBuyout), then Auctionator
+-- (its public Auctionator.API.v1, the last scanned price). Only their public APIs; nothing of theirs is copied.
+function api.auctionPrice(id)
+	if type(id) ~= "number" then return nil end
+	local tsm = rawget(_G, "TSM_API")
+	if type(tsm) == "table" and type(tsm.GetCustomPriceValue) == "function" then
+		for _, src in ipairs({ "DBMarket", "DBMinBuyout" }) do
+			local ok, v = pcall(tsm.GetCustomPriceValue, src, "i:" .. id)
+			if ok and type(v) == "number" and v > 0 then return v, "TSM" end
+		end
+	end
+	local auc = rawget(_G, "Auctionator")
+	local v1 = type(auc) == "table" and type(auc.API) == "table" and auc.API.v1
+	if type(v1) == "table" and type(v1.GetAuctionPriceByItemID) == "function" then
+		local ok, v = pcall(v1.GetAuctionPriceByItemID, "ForeverTrackerPlus", id)
+		if ok and type(v) == "number" and v > 0 then return v, "Auctionator" end
+	end
+	return nil
+end
+-- is a price source loaded (TSM or Auctionator)? its name, or nil
+function api.auctionSource()
+	local tsm = rawget(_G, "TSM_API")
+	if type(tsm) == "table" and type(tsm.GetCustomPriceValue) == "function" then return "TSM" end
+	local auc = rawget(_G, "Auctionator")
+	if type(auc) == "table" and type(auc.API) == "table" and type(auc.API.v1) == "table" then return "Auctionator" end
+	return nil
+end
+-- the auction value of the items looted this run (run.items: [itemID] = count); value, source; nil: no source
+function api.dungeonAuctionValue(r)
+	r = r or run
+	local src = api.auctionSource()
+	if not (src and type(r) == "table") then return nil end
+	local total = 0
+	for id, n in pairs(type(r.items) == "table" and r.items or {}) do
+		local p = api.auctionPrice(tonumber(id))
+		if p then total = total + p * (tonumber(n) or 1) end
+	end
+	return total, src
+end
+-- 3.2.6 (user: "The currency counter should show notable drops of value in tooltip"): the items looted this run worth
+-- noting: blue or better, or worth 1 gold or more each (the auction price when there is one, else the vendor price);
+-- most valuable first. { id, count, link, icon, quality, each, value, ah = true when the auction price is used }
+local NOTABLE_COPPER = 10000
+function api.dungeonNotableDrops(r)
+	r = r or run
+	local out = {}
+	if type(r) ~= "table" or type(r.items) ~= "table" then return out end
+	local fn = (C_Item and C_Item.GetItemInfo) or rawget(_G, "GetItemInfo")
+	for id, n in pairs(r.items) do
+		id, n = tonumber(id), tonumber(n) or 1
+		if id and fn then
+			local ok, name, link, quality, _, _, _, _, _, _, icon, sell = pcall(fn, id)
+			if ok and name and not isSecret(name) then
+				quality = type(quality) == "number" and not isSecret(quality) and quality or 0
+				sell = type(sell) == "number" and not isSecret(sell) and sell or 0
+				local ah = api.auctionPrice(id)
+				local each = math.max(ah or 0, sell)
+				if quality >= 3 or each >= NOTABLE_COPPER then
+					out[#out + 1] = { id = id, count = n, link = link, icon = icon, quality = quality, each = each,
+						value = each * n, ah = ah and ah >= sell or nil }
+				end
+			end
+		end
+	end
+	table.sort(out, function(a, b)
+		if a.value ~= b.value then return a.value > b.value end
+		if a.quality ~= b.quality then return a.quality > b.quality end
+		return a.id < b.id
+	end)
+	return out
+end
+local function sellPrice(link)
+	local fn = (C_Item and C_Item.GetItemInfo) or rawget(_G, "GetItemInfo")
+	if not fn then return 0 end
+	local ok, _, _, _, _, _, _, _, _, _, _, price = pcall(fn, link)
+	return ok and type(price) == "number" and not isSecret(price) and price or 0
+end
+local function onLootLine(msg)
+	if not run or run.left or type(msg) ~= "string" or isSecret(msg) then return end
+	local p = patterns()
+	local link = msg:match(p.need)
+	if link then
+		run.needs = type(run.needs) == "table" and run.needs or {}
+		if #run.needs < 40 then run.needs[#run.needs + 1] = { link = link, id = idOf(link) } end
+		saveRun()
+		return
+	end
+	link = msg:match(p.won)
+	if link then
+		local id = idOf(link)
+		for _, n in ipairs(type(run.needs) == "table" and run.needs or {}) do
+			if not n.won and n.id == id then n.won = true; saveRun(); break end
+		end
+		return
+	end
+	local count
+	link, count = msg:match(p.many)
+	if not link then link = msg:match(p.one); count = 1 end
+	if link then
+		local value = sellPrice(link) * (tonumber(count) or 1)
+		if value > 0 then run.itemValue = (run.itemValue or 0) + value end
+		-- 3.2.6: the items too (for their auction value; 200 kinds at most); the loot history marks it as yours
+		local id = idOf(link)
+		if id and api.lootHistoryMine then pcall(api.lootHistoryMine, id) end
+		if id then
+			run.items = type(run.items) == "table" and run.items or {}
+			local nKinds = 0
+			for _ in pairs(run.items) do nKinds = nKinds + 1 end
+			if run.items[id] or nKinds < 200 then run.items[id] = (run.items[id] or 0) + (tonumber(count) or 1) end
+		end
+		saveRun()
+	end
+end
+api.dungeonOnLootLine = onLootLine -- (tests)
+-- gold: what you gain inside during the run (not at a vendor, the mailbox, a trade or the auction house)
+local lastMoney
+local function onMoney()
+	local now = GetMoney and GetMoney() or 0
+	local gain = lastMoney and now - lastMoney or 0
+	lastMoney = now
+	if gain <= 0 or not run or run.left then return end
+	for _, name in ipairs({ "MerchantFrame", "MailFrame", "TradeFrame", "AuctionFrame", "AuctionHouseFrame" }) do
+		local fr = rawget(_G, name)
+		if fr and fr.IsShown and fr:IsShown() then return end
+	end
+	run.money = (run.money or 0) + gain
+	saveRun()
+end
 -- 3.2: a run goes on: inside, started, not cleared (the card's run light)
 function api.dungeonRunActive() return run ~= nil and not run.left and not run.cleared end
 api.dungeonOnEnter, api.dungeonOnEncounterEnd = onEnter, onEncounterEnd -- (tests)
@@ -145,7 +651,24 @@ local function shareList(ids)
 	if #list == 0 then say("no quest here can be shared.") return end
 	local before = C_QuestLog.GetSelectedQuest and C_QuestLog.GetSelectedQuest()
 	local i = 0
-	local function nextOne()
+	-- 3.2.6 (user: "It only gave that error and did not work while in combat"): QuestLogPushQuest is blocked in
+	-- combat, so in combat the sharing waits (checked every half second) and goes on when combat ends
+	local told = false
+	local function inCombat() return InCombatLockdown and InCombatLockdown() end
+	local nextOne
+	local function waitCombat()
+		if not inCombat() then return false end
+		if not told then
+			told = true
+			say("in combat: your quests are shared when combat ends.")
+		end
+		C_Timer.After(0.5, function()
+			if not waitCombat() then nextOne() end
+		end)
+		return true
+	end
+	nextOne = function()
+		if waitCombat() then return end
 		i = i + 1
 		local id = list[i]
 		if not id then
@@ -238,9 +761,17 @@ local function encounters()
 end
 api.dungeonEncounters = encounters
 local function nextBoss()
-	local killed = {}
-	for _, k in ipairs(run and run.kills or {}) do killed[k[1]] = true end
-	for _, e in ipairs(encounters()) do if not killed[e.name] then return e end end
+	local done = {}
+	for _, k in ipairs(run and run.kills or {}) do done[k[1]] = true end
+	for _, e in ipairs(encounters()) do if not done[e.name] then return e end end
+	-- 3.2.6: no Encounter Journal here: the next boss of our loot data (its name only, no abilities)
+	if #encounters() == 0 then
+		for _, b in ipairs(api.dungeonBossList and api.dungeonBossList() or {}) do
+			if (api.bossCounts and api.bossCounts(b) or (not api.bossCounts and not b.rare)) and not (api.dungeonRunKilled and api.dungeonRunKilled(b.name, b.npc)) then
+				return { name = b.name, abilities = {} }
+			end
+		end
+	end
 	return nil
 end
 api.dungeonNextBoss = nextBoss
@@ -272,7 +803,7 @@ local function line(i, body)
 	b:SetScript("OnEnter", function(self)
 		local d = self.data
 		if not (d and d.tip) then return end
-		GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+		self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_LEFT")
 		local first = true
 		for _, t in ipairs(d.tip()) do
 			if type(t) == "table" then
@@ -288,55 +819,37 @@ local function line(i, body)
 	lines[i] = b
 	return b
 end
-local function runText()
+-- 3.2.6 (user: "The splits tooltip that was on the removed \"Run:\" should be put on this new timer"): the lines of the
+-- splits tooltip, for the timer line on the card (DungeonBosses.lua): strings or { text, r, g, b }; nil: no run
+function api.dungeonSplitsTip()
 	if not run then return nil end
-	local t = GetTime() - run.start
-	local n = #run.kills
-	return ("Run |cffffffff%s|r  %d boss%s"):format(clock(t), n, n == 1 and "" or "es")
+	local tip = { { "Splits: " .. tostring(run.name), 1, 0.82, 0 } }
+	local book = splitBook(run.name)
+	for _, k in ipairs(run.kills) do
+		local best = tonumber(book[k[1]])
+		tip[#tip + 1] = ("%s  %s%s"):format(k[1], clock(k[2]), best and ("  (best %s)"):format(clock(best)) or "")
+	end
+	for boss, best in pairs(book) do
+		local done = false
+		for _, k in ipairs(run.kills) do if k[1] == boss then done = true end end
+		if not done then tip[#tip + 1] = { ("%s  best %s"):format(boss, clock(best)), 0.6, 0.6, 0.6 } end
+	end
+	if #tip == 1 then tip[#tip + 1] = "Kill a boss: its time from the run's start shows here." end
+	return tip
 end
 -- what the card shows: { { text = fn() or string, tip = fn, onClick = fn } }
 local function entries(name)
 	local out = {}
 	if not db then return out end
-	if db.dungeonSplits ~= false and run then
-		out[#out + 1] = { text = runText, tip = function()
-			local tip = { { "Splits: " .. tostring(run.name), 1, 0.82, 0 } }
-			local book = splitBook(run.name)
-			for _, k in ipairs(run.kills) do
-				local best = tonumber(book[k[1]])
-				tip[#tip + 1] = ("%s  %s%s"):format(k[1], clock(k[2]), best and ("  (best %s)"):format(clock(best)) or "")
-			end
-			for boss, best in pairs(book) do
-				local done = false
-				for _, k in ipairs(run.kills) do if k[1] == boss then done = true end end
-				if not done then tip[#tip + 1] = { ("%s  best %s"):format(boss, clock(best)), 0.6, 0.6, 0.6 } end
-			end
-			if #tip == 1 then tip[#tip + 1] = "Kill a boss: its time from the run's start shows here." end
-			return tip
-		end }
-	end
-	if db.dungeonPartyQuests ~= false or db.dungeonShare ~= false then
+	-- 3.2.6 (user: "Remove these lines from the dungeon card"): no run line ("Run 36:26  3 bosses") and no "Quests here"
+	-- line any more; the splits still go to chat, the Share line stays
+	if db.dungeonShare ~= false then
 		local holders = api.dungeonQuestHolders(name)
-		local ids, byWho, mine = {}, {}, 0
-		for id, who in pairs(holders) do
-			ids[#ids + 1] = id
-			for _, w in ipairs(who) do
-				byWho[w] = (byWho[w] or 0) + 1
-				if w == "You" then mine = mine + 1 end
-			end
+		local mine = 0
+		for _, who in pairs(holders) do
+			for _, w in ipairs(who) do if w == "You" then mine = mine + 1 end end
 		end
-		table.sort(ids)
-		if db.dungeonPartyQuests ~= false and #ids > 0 then
-			local parts = {}
-			if byWho.You then parts[#parts + 1] = "You " .. byWho.You end
-			for w, n in pairs(byWho) do if w ~= "You" then parts[#parts + 1] = (w:match("^(%S+)") or w) .. " " .. n end end
-			out[#out + 1] = { text = ("Quests here: |cffffffff%d|r  %s"):format(#ids, table.concat(parts, ", ")), tip = function()
-				local tip = { { "Quests for " .. tostring(name), 1, 0.82, 0 } }
-				for _, id in ipairs(ids) do tip[#tip + 1] = questTitle(id) .. ": " .. table.concat(holders[id], ", ") end
-				return tip
-			end }
-		end
-		if db.dungeonShare ~= false and IsInGroup() and mine > 0 then
+		if IsInGroup() and mine > 0 then
 			out[#out + 1] = { text = ("|cff66ccffShare %d quest%s|r"):format(mine, mine == 1 and "" or "s"),
 				onClick = function() api.shareDungeonQuests(name) end,
 				tip = function() return { "Share your quests for this dungeon with the party", { "Click: share", 0.6, 0.85, 1 } } end }
@@ -409,7 +922,21 @@ local events = CreateFrame("Frame")
 local layoutQueued = false
 events:SetScript("OnEvent", ftpTimed("Tracker/DungeonPlus", function(_, event, ...)
 	if event == "ENCOUNTER_END" then onEncounterEnd(...)
-	elseif event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA" then onEnter()
+	elseif event == "UNIT_DIED" then onUnitDied((...))
+	elseif event == "NAME_PLATE_UNIT_ADDED" then noteUnit((...))
+	elseif event == "PLAYER_TARGET_CHANGED" then noteUnit("target")
+	elseif event == "UPDATE_MOUSEOVER_UNIT" then noteUnit("mouseover")
+	elseif event == "CHAT_MSG_LOOT" then onLootLine((...))
+	elseif event == "PLAYER_MONEY" then onMoney()
+	elseif event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA" then
+		onEnter()
+		if C_Timer and C_Timer.After then C_Timer.After(2, function() pcall(maybeAskStrat) end) else pcall(maybeAskStrat) end
+		-- deaths and the mobs we see only while inside a dungeon or raid (never the combat log: forbidden on Forever)
+		local on = inside()
+		if not on then hostileSeen, hostileCount = {}, 0 end
+		for _, e in ipairs({ "UNIT_DIED", "NAME_PLATE_UNIT_ADDED", "PLAYER_TARGET_CHANGED", "UPDATE_MOUSEOVER_UNIT" }) do
+			if on then pcall(events.RegisterEvent, events, e) else pcall(events.UnregisterEvent, events, e) end
+		end
 	elseif event == "GROUP_ROSTER_UPDATE" or event == "QUEST_LOG_UPDATE" then
 		-- (performance) these come in bursts: one layout 0.2 s after the first, not one per event
 		if not inside() or not api.applyLayout or (InCombatLockdown and InCombatLockdown()) then return end
@@ -422,19 +949,25 @@ events:SetScript("OnEvent", ftpTimed("Tracker/DungeonPlus", function(_, event, .
 		end)
 	end
 end))
+-- 3.2.6 (user: "Delete all of our dungeon map idea"): the dungeon map is gone. Its saved settings go too; one who picked
+-- ours over ForeverDungeonJournal's world map overlay gets that overlay back (we had switched it off)
+ns.onLogin[#ns.onLogin + 1] = function()
+	local d = ns.db
+	if type(d) ~= "table" then return end
+	if d.dungeonMapWorldOwner == "ours" then
+		local sv = rawget(_G, "ForeverDungeonJournalDB")
+		if type(sv) == "table" and sv.worldMapOverlay == false then sv.worldMapOverlay = true end
+	end
+	d.dungeonMapWorld, d.dungeonMapWorldOwner, d.dungeonMapBossScale, d.dungeonMapHideQuests = nil, nil, nil, nil
+end
 ns.onLogin[#ns.onLogin + 1] = function()
 	db = ns.db
-	for _, e in ipairs({ "ENCOUNTER_END", "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "GROUP_ROSTER_UPDATE" }) do
+	for _, e in ipairs({ "ENCOUNTER_END", "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "GROUP_ROSTER_UPDATE",
+		"PLAYER_MONEY", "CHAT_MSG_LOOT" }) do
 		pcall(events.RegisterEvent, events, e)
 	end
+	lastMoney = GetMoney and GetMoney() or nil
 	onEnter()
-	-- the run's clock on the card, once a second (text only)
-	if C_Timer and C_Timer.NewTicker then
-		C_Timer.NewTicker(1, function()
-			local b = lines[1]
-			if b and b:IsShown() and b.data and b.data.text == runText then b.text:SetText(runText() or "") end
-		end)
-	end
 end
 if api.addSlash then
 	api.addSlash("share", "share every quest you can with your party", function() api.shareAllQuests() end)
@@ -465,12 +998,39 @@ api.pageDeclarers[#api.pageDeclarers + 1] = function(k)
 	k.page("dungeonextras", "quests", "Dungeons")
 	k.pageByKey.dungeonextras.cardTitle = "More on the dungeon card"
 	k.note("These lines show on the dungeon card at the top of the tracker (Quest titles > Dungeon card at the top).")
-	sw("Splits", "dungeonSplits", "the run time and each boss kill time, with your best; also a chat line on each kill")
-	sw("Your party's quests here", "dungeonPartyQuests", "who has which quest for this dungeon (party members need this addon or Questie)")
+	sw("Splits", "dungeonSplits", "a chat line on each boss kill: its time from the run's start, with your best")
 	sw("Share button", "dungeonShare", "share your quests for this dungeon in one click (/ftp share: all quests)")
 	sw("Next boss's abilities", "dungeonAbilities", "hover the line to see the next boss's abilities from the Encounter Journal")
-	sw("Loot you want", "dungeonLoot", "items here that are your DungeonJournal favourites, or best in slot for your spec in SpecBisTooltip (needs DungeonJournal)")
+	sw("Loot you want", "dungeonLoot", "items here that are your favourites in the Gear Finder, or on the best in slot or alternative lists of your spec (pick it in the Gear Finder)")
 	sw("Dungeon quest warnings", "dungeonWarnings", "DungeonJournal's warnings for your quests here, for example \"Complete this quest before killing the last boss.\" (needs DungeonJournal)")
+	-- 3.2.6 (user: "Add an option in /qt settings to swap to 2d boss frames."; "the 2d boss portrait option should be in the dungeon card
+	-- section"): with the card's other options
+	k.check("2D boss portraits", function() return db.bossPortrait2D == true end,
+		function(v)
+			db.bossPortrait2D = v and true or nil
+			if api.dungeonBossesRepaint then api.dungeonBossesRepaint() end
+		end, function() return db.dungeonCard ~= false end)
+	k.help("on: flat pictures of the bosses on the dungeon card, as on unit frames; off: 3D models")
 	k.buttons("Forget best times", { { "Forget best times", function() db.splitLog = nil end, 160 } })
+	-- 3.2.6: the loot window and the bosses (LootExtras.lua, DungeonBosses.lua)
+	k.heading("Loot and bosses")
+	k.check("\"Drops from\" on item tooltips", function() return db.lootTooltip ~= false end,
+		function(v) db.lootTooltip = v and true or false end)
+	k.help("hover any item: the bosses that drop it (with the drop chance), or its cost at the Tarnished Undermine Reals vendor")
+	k.check("Show future content", function() return db.showFutureContent == true end,
+		function(v) if api.setShowFuture then api.setShowFuture(v) else db.showFutureContent = v and true or nil end end)
+	k.help("off: only the dungeons, raids, reputations and gear that are in WoW Forever now (Gear Finder, character sheet, \"Drops from\"); on: also what is not out yet")
+	k.check("Best in slot and better drops on the character sheet", function() return db.gearSourcesTip ~= false end,
+		function(v) db.gearSourcesTip = v and true or false end)
+	k.help("hover a slot on the character sheet: your spec's best in slot (level 60) or the better dungeon drops for it")
+	-- 3.2.6: ours on item tooltips too (off: "Keep theirs" when another addon shows the same)
+	k.check("Also on item tooltips (bags, bank, loot, links)", function() return db.gearItemTip ~= false end,
+		function(v) db.gearItemTip = v and true or false; if v and api.checkAddonClashes then api.checkAddonClashes("gearItemTip") end end)
+	k.check("Alert when a favourite drops", function() return db.lootFavAlert ~= false end,
+		function(v) db.lootFavAlert = v and true or false end)
+	k.help("a sound and a chat line when an item you starred in the Gear Finder is in a loot window or a loot roll")
+	k.check("Mark a boss with a skull when you click it", function() return db.bossSkull ~= false end,
+		function(v) db.bossSkull = v and true or false end)
+	k.help("a click on a boss on the dungeon card targets it and puts the skull on it (in a raid: only as its leader or an assistant)")
 	k.pageByKey.dungeonextras.reset = k.reset
 end

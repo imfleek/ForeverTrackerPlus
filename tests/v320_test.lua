@@ -19,6 +19,7 @@ local function obj()
 			if k == "GetFont" then return "font", 12, "" end
 			if k == "Hide" then rawset(self, "shown", false) end
 			if k == "Show" then rawset(self, "shown", true) end
+			if k == "CreateTexture" then return obj() end -- (3.2.6: the To Train X's icon)
 		end
 	end })
 end
@@ -85,7 +86,7 @@ do
 	local choices = { "item:1", "item:2", "item:3" }
 	local loaded = true
 	local ns = newNs({})
-	load("Tracker/Rewards.lua", ns, {
+	local renv = load("Tracker/Rewards.lua", ns, {
 		GetNumQuestChoices = function() return #choices end,
 		GetQuestItemLink = function(_, i) return choices[i] end,
 		GetQuestItemInfo = function() return "x", "t", 1 end,
@@ -110,6 +111,57 @@ do
 	check("rewards: blue item level 33 disenchants into a glowing shard", list[3].de == "Small Glowing Shard")
 	check("rewards: upgrade pick = biggest gain (plate)", api.pickReward("upgrade") == 1)
 	check("rewards: value pick = sells for the most (hat)", api.pickReward("value") == 2)
+	-- 3.2.6 (user): with TradeSkillMaster or Auctionator, the auction price when it is higher
+	api.auctionPrice = function(id) return ({ [3] = 5000, [2] = 100 })[id] end
+	check("rewards: auction price higher (mail helm 5000 > hat 900): picked", api.pickReward("value") == 3)
+	check("rewards: auction price lower than the vendor's: the vendor's (hat 900)", api.rewardChoices()[2].value == 900)
+	api.auctionPrice = nil
+	-- 3.2.6 (user: "Gear finder"): the same score for any item
+	check("upgrade gain: the plate helm is better than the old helm", (api.itemUpgradeGain("item:1") or 0) > 0.5
+		and api.itemUpgradeGain("item:2") <= 0.5)
+	-- 3.2.6 (user: "Pawn and stat weights"): your own weights, or Pawn's scale
+	local tick = 0
+	renv.GetTime = function() tick = tick + 10; return tick end
+	ns.db.upgradeScore = "weights"
+	ns.db.statWeights = { int = 1 }
+	check("my weights (Intellect only): the cloth hat is the best upgrade", api.pickReward("upgrade") == 2
+		and api.upgradeScoreName() == "your stat weights")
+	ns.db.statWeights = nil
+	check("my weights: start as my class's simple score", ns.db.upgradeScore == "weights" and api.pickReward("upgrade") == 1
+		and type(ns.db.statWeights) == "table" and ns.db.statWeights.str == 1 and ns.db.statWeights.sta == 0.6)
+	ns.db.upgradeScore = "auto"
+	check("auto, no Pawn: the simple score", api.upgradeScoreName() == "the simple score" and api.pickReward("upgrade") == 1)
+	local pawnValues = { ["item:1"] = 10, ["item:2"] = 20, ["item:3"] = 90, ["item:9"] = 5 }
+	renv.PawnIsInitialized = true
+	renv.PawnGetAllScalesEx = function() return { { Name = "hidden", IsVisible = false }, { Name = "\"Classic\":WARRIOR1", LocalizedName = "Arms", IsVisible = true } } end
+	renv.PawnGetItemData = function(link) return { link = link } end
+	renv.PawnGetSingleValueFromItem = function(item, scale) assert(scale:find("WARRIOR1", 1, true)); return pawnValues[item.link] end
+	check("auto, Pawn loaded: Pawn's first visible scale picks (the mail helm, 90)", api.pickReward("upgrade") == 3
+		and api.upgradeScoreName() == "Pawn: Arms")
+	ns.db.upgradeScore = "simple"
+	check("simple: Pawn not used", api.pickReward("upgrade") == 1)
+	-- 3.2.6 (user: "Yes, weights"): your spec's weights (GearWeights.lua, Geared Forever's)
+	renv.PawnGetAllScalesEx, renv.PawnIsInitialized = nil, nil
+	tick = tick + 100
+	load("Tracker/GearWeights.lua", ns)
+	api.ourTalentTree = function() return "WARRIOR", 3 end
+	ns.db.upgradeScore = "auto"
+	local w, specName = api.specWeights()
+	check("auto, no Pawn: my spec's weights (Protection, at level 45 from its curve)", specName == "Protection"
+		and api.upgradeScoreName() == "your spec's weights (Protection)" and w and w.sta == 1 and w.str > 0.4)
+	local expect = 10 * w.str + 5 * w.sta
+	check("spec weights: an item's score from its stats", math.abs(api.specScore("item:1") - expect) < 0.001
+		and api.specScore("item:2") == 0 and api.pickReward("upgrade") == 1)
+	ns.gearWeights.rating.hit = 10
+	local hitItem = "item:1"
+	items[hitItem][8] = { ITEM_MOD_HIT_RATING_SHORT = 20 }
+	check("spec weights: ratings count per 1 %", math.abs(api.specScore(hitItem) - 2 * w.hit) < 0.001)
+	items[hitItem][8] = { ITEM_MOD_STRENGTH_SHORT = 10, ITEM_MOD_STAMINA_SHORT = 5 }
+	api.ourTalentTree = function() return "WARRIOR", nil end
+	local _, noTree = api.specWeights()
+	check("spec weights: no talent points: the leveling weights", noTree == "Leveling")
+	ns.gearWeights = nil
+	ns.db.upgradeScore = nil
 	level = 20
 	list = api.rewardChoices()
 	check("rewards: plate is not wearable at level 20", not list[1].upgrade)
@@ -160,8 +212,41 @@ do
 	check("trainer: the row asked again", laid > 0)
 	check("talents: unspent points read", api.unspentTalents() == 2)
 	local e = api.remindersEntries()
-	check("reminders: trainer line and talent line", #e == 2 and e[1][1]:find("2 new spells", 1, true) ~= nil
-		and e[2][1]:find("2 talent points", 1, true) ~= nil)
+	-- 3.2.6 (user): the trainer has its own "To Train" section; the row keeps the talent line
+	check("reminders: only the talent line in the row", #e == 1 and e[1][1]:find("2 talent points", 1, true) ~= nil)
+	local tt = api.ownTrainEntries()
+	check("To Train: one trainer entry with a line for each spell", #tt == 1 and #tt[1].lines == 2
+		and tt[1].lines[1].text:find("Heroic Strike", 1, true) ~= nil and tt[1].lines[1].extra.name == "Heroic Strike"
+		and tt[1].item.cost == 1400)
+	local relaid = 0
+	api.ownTrainChanged = function() relaid = relaid + 1 end
+	api.trainerSkip(tt[1].lines[1].extra)
+	local due2, cost2 = api.trainerDue()
+	check("To Train: the X skips that spell, the section lays out again", #due2 == 1 and due2[1].name == "Rend"
+		and cost2 == 800 and relaid == 1 and api.trainerSkippedCount() == 1)
+	api.trainerSkip(tt[1].lines[2].extra)
+	check("To Train: all skipped: no section", #api.ownTrainEntries() == 0)
+	api.trainerSkip(nil)
+	-- 3.2.6 (user: yes to an animation): the X swipes the line away (Animations.lua animSwipe, kind trainskip), then skips
+	local swipedKind, swipeDone
+	api.animSwipe = function(_, done, kind) swipedKind, swipeDone = kind, done end
+	local fsLine = obj()
+	api.ownTrainClickersReset()
+	api.ownTrainClicker(obj(), fsLine, tt[1].item, tt[1].lines[2].extra)
+	api.ownTrainClickersDone()
+	local xb = api.ownTrainXForTests(1)
+	xb.scripts.OnClick(xb)
+	check("To Train: the X starts the swipe on its line, the X hides", swipedKind == "trainskip" and type(swipeDone) == "function"
+		and rawget(xb, "shown") == false and api.trainerSkippedCount() == 0)
+	swipeDone()
+	check("To Train: after the swipe the spell is skipped", api.trainerSkippedCount() == 1 and #api.trainerDue() == 1)
+	xb.scripts.OnClick(xb)
+	check("To Train: a second click on the same X does nothing", api.trainerSkippedCount() == 1)
+	api.trainerSkip(nil)
+	check("To Train: show skipped spells again", #api.trainerDue() == 2 and api.trainerSkippedCount() == 0)
+	ns.db.trainerReminder = false
+	check("To Train: switched off: no section", #api.ownTrainEntries() == 0)
+	ns.db.trainerReminder = nil
 	ns.db.trainerReminder = false
 	talents = 0
 	check("reminders: both off or nothing to do: no line", #api.remindersEntries() == 0)
@@ -270,11 +355,38 @@ do
 	local texts = {}
 	for _, d in ipairs(e) do texts[#texts + 1] = type(d.text) == "function" and d.text() or d.text end
 	local all = table.concat(texts, " | ")
-	check("card: the run line", all:find("Run", 1, true) ~= nil and all:find("1 boss", 1, true) ~= nil)
-	check("card: quests here, with who", all:find("Quests here", 1, true) ~= nil and all:find("Bob 2", 1, true) ~= nil)
+	check("card: no run line and no quests here line (user: removed)", not all:find("Run ", 1, true)
+		and not all:find("Quests here", 1, true))
 	check("card: share line for my one quest", all:find("Share 1 quest", 1, true) ~= nil)
 	ns.db.dungeonSplits, ns.db.dungeonPartyQuests, ns.db.dungeonShare = false, false, false
 	check("card: switched off: no lines", #api.dungeonExtraEntries("The Deadmines") == 0)
+end
+-- 3.2.6 (user: "did not work while in combat"): in combat the sharing waits, and goes on when combat ends
+do
+	local ns = newNs({})
+	local timers, pushed, selected, combat = {}, {}, nil, true
+	load("Tracker/DungeonPlus.lua", ns, { IsInGroup = function() return true end,
+		InCombatLockdown = function() return combat end,
+		QuestLogPushQuest = function() if combat then error("blocked") end pushed[#pushed + 1] = selected end,
+		C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end, NewTicker = function() end },
+		C_QuestLog = { GetTitleForQuestID = function() return nil end, GetNumQuestLogEntries = function() return 2 end,
+			GetInfo = function(i) return { questID = 200 + i } end, IsPushableQuest = function() return true end,
+			GetSelectedQuest = function() return selected end, SetSelectedQuest = function(id) selected = id end } })
+	login(ns)
+	local function run() local t = timers; timers = {}; for _, fn in ipairs(t) do fn() end end
+	ns.api.shareAllQuests()
+	check("share in combat: nothing pushed, it waits", #pushed == 0 and #timers == 1)
+	run(); run()
+	check("still in combat: still waiting", #pushed == 0 and #timers == 1)
+	combat = false
+	run()
+	check("combat over: the first quest shared", pushed[1] == 201)
+	combat = true
+	run()
+	check("combat again between two: waits", #pushed == 1 and #timers == 1)
+	combat = false
+	run(); run()
+	check("then the second one, and done", pushed[2] == 202 and #pushed == 2 and #timers == 0)
 end
 
 ---------------------------------------------------------------------------------------------------------------------
@@ -300,6 +412,105 @@ do
 		if a.faction == "Alliance" then alliance = #a.quests end
 	end
 	check("attunements: both Onyxia chains listed", horde == 14 and alliance == 16)
+	-- 3.2.6: a raid not in WoW Forever yet: hidden (Phases.lua), Onyxia's attunement stays
+	api.contentLive = function(k) return k ~= "MoltenCore" and k ~= "BlackwingLair" and k ~= "Naxxramas" end
+	local function rowText(rows) local o = {} for _, r in ipairs(rows) do o[#o + 1] = tostring(r[2]) end return table.concat(o, " | ") end
+	local at = rowText(api.chainsAttunementRows())
+	check("attunements: Molten Core, Blackwing Lair, Naxxramas hidden; Onyxia shown; a note", not at:find("Molten Core", 1, true)
+		and not at:find("Naxxramas", 1, true) and at:find("Onyxia", 1, true) and at:find("3 raid(s) not in WoW Forever yet", 1, true))
+	api.contentLive = function() return true end
+	at = rowText(api.chainsAttunementRows())
+	check("attunements: future content on: all shown", at:find("Molten Core", 1, true) and at:find("Naxxramas", 1, true))
+end
+-- 3.2.6: the "0.5 chain" and "Dungeon quests" pages
+do
+	local ns = newNs({})
+	local quests = {
+		[8905] = { next = 8926, lvl = 60 }, [8926] = { next = 8951, lvl = 60 }, [8951] = { lvl = 60 },
+		[8980] = { lvl = 1 }, -- a holiday quest in the range gap: left out
+		[8906] = { lvl = 60, notMine = true }, -- another class's: left out
+		[101] = { zone = 1581, next = 102, lvl = 18 }, [102] = { zone = 1581, lvl = 20 }, [103] = { zone = 1581, lvl = 22 },
+		[201] = { zone = 2100, lvl = 45 }, [301] = { zone = 12, lvl = 5 },
+	}
+	ns.api.questieGet = function(_, id, field)
+		local q = quests[id]
+		if not q then return nil end
+		if field == "nextQuestInChain" then return q.next end
+		if field == "questLevel" then return q.lvl end
+		if field == "zoneOrSort" then return q.zone end
+		if field == "name" then return "Q" .. id end
+	end
+	ns.api.questieOn = function() return true end
+	ns.api.questieForPlayerQuest = function(id) return not quests[id].notMine end
+	ns.api.questieScan = function(_, keep)
+		local out = {}
+		local ids = {}
+		for id in pairs(quests) do ids[#ids + 1] = id end
+		table.sort(ids)
+		for _, id in ipairs(ids) do if keep(id, ns.api.questieGet) then out[#out + 1] = id end end
+		return out
+	end
+	local doneSet = {}
+	ns.api.guideQuestDone = function(id) return doneSet[id] or false end
+	ns.lootData = { instances = {
+		TheDeadmines = { name = "The Deadmines", area = 1581, lvl = { 10, 17, 26 }, bosses = {} },
+		MaraudonA = { name = "Maraudon - Purple", area = 2100, lvl = { 30, 46, 55 }, bosses = {} },
+		MaraudonB = { name = "Maraudon - Orange", area = 2100, lvl = { 30, 46, 55 }, bosses = {} },
+	} }
+	local level = 20
+	load("Tracker/Chains.lua", ns, { UnitFactionGroup = function() return "Horde" end, UnitLevel = function() return level end })
+	login(ns)
+	local api = ns.api
+	local function textOf(rows) local t = {} for _, r in ipairs(rows) do t[#t + 1] = (r[2] or "") .. " / " .. (r[3] or "") end return table.concat(t, " | ") end
+	-- (user: "Our tier 0.5 questchain is missing a bunch."): the whole line for a Horde warrior, in four parts
+	local parts = api.chainsT05Parts("Horde", "WARRIOR")
+	local nSteps = 0
+	for _, part in ipairs(parts) do nSteps = nSteps + #part.steps end
+	check("0.5: four parts, 29 steps; the class steps carry the old ID too", #parts == 4 and nSteps == 29
+		and parts[1].steps[1][1] == 84162 and parts[1].steps[1][2] == 8920 and parts[4].steps[1][1] == 84210
+		and parts[3].steps[1][1] == 9032 and #parts[3].steps[3] == 4)
+	check("0.5: Horde paladin has a line, Alliance paladin uses the Alliance IDs", api.chainsT05Parts("Horde", "PALADIN")[1].steps[1][1] == 97411
+		and api.chainsT05Parts("Alliance", "PALADIN")[4].steps[1][1] == 84198)
+	doneSet[8920] = true -- the old ID of step 1: done
+	local inLogSet = { [8963] = true }
+	ns.api.guideQuestInLog = function(id) return inLogSet[id] or false end
+	local t = textOf(api.chainsT05Rows())
+	check("0.5 page: every part, names without Questie, old ID counts, one of four shows the one in your log",
+		t:find("1 of 8 done", 1, true) and t:find("An Earnest Proposition / done", 1, true) and t:find("The Challenge /", 1, true)
+		and t:find("Components of Importance / in your log", 1, true) and t:find("Left Piece of Lord Valthalak's Amulet / one of four, Bodley picks", 1, true)
+		and t:find("your helm and chest (1 step)", 1, true))
+	doneSet[8920], ns.api.guideQuestInLog = nil, nil
+	local areas = api.chainsDungeonAreas()
+	check("dungeon areas: the wings of one place are one (name without the wing)", #areas == 2 and areas[1].name == "The Deadmines"
+		and areas[2].name == "Maraudon")
+	api.contentLive = function(k) return k ~= "MaraudonA" and k ~= "MaraudonB" end
+	check("dungeon areas: one not in WoW Forever yet is left out", #api.chainsDungeonAreas() == 1)
+	api.contentLive = nil
+	t = textOf(api.chainsDungeonQuestRows())
+	check("dungeon quests: each dungeon a closed heading with its count", t:find("The Deadmines", 1, true) and t:find("0 of 3 done", 1, true)
+		and t:find("Maraudon", 1, true) and not t:find("Q101", 1, true) and not t:find("Q301", 1, true))
+	local rows = api.chainsDungeonQuestRows()
+	rows[1].onClick()
+	t = textOf(api.chainsDungeonQuestRows())
+	check("a click opens it: its chain and its single quest", t:find("Q102 (2 steps)", 1, true) and t:find("Q103", 1, true))
+	ns.db.dungeonQuestsMine = true
+	t = textOf(api.chainsDungeonQuestRows())
+	check("only for my level (20): The Deadmines, not Maraudon", t:find("The Deadmines", 1, true) and not t:find("Maraudon", 1, true))
+	doneSet[101], doneSet[102], doneSet[103] = true, true, true
+	t = textOf(api.chainsDungeonQuestRows())
+	check("all done: hidden", not t:find("The Deadmines", 1, true))
+	-- 3.2.6 (user: "Update + 1, 2, 3"): our copied dungeon quests (DungeonQuestData.lua): chains, your faction only,
+	-- added to Questie's; alone when there is no zone ID (Forever's own dungeons)
+	ns.dungeonQuestData = { byInst = { Hall = { 900, 901, 902, 903 } }, chains = { [901] = { 900 } },
+		q = { [900] = { n = "Step" }, [901] = { n = "Big", x = 1200, w = "Watch out.", p = "Thom Filch" },
+			[902] = { n = "Ally only", f = "Alliance" }, [903] = { n = "Solo" } } }
+	local ch = api.dungeonQuestChains(nil, "Hall")
+	check("copied quests: a chain (step, then it), your faction only, no step twice", ch and #ch == 2 and ch[1][1] == 900
+		and ch[1][2] == 901 and ch[2][1] == 903)
+	local qi = api.dungeonQuestInfo(901)
+	check("copied quests: name, XP, warning, where it starts", qi.name == "Big" and qi.xp == 1200 and qi.warning == "Watch out."
+		and qi.giver == "Thom Filch")
+	ns.dungeonQuestData = nil
 end
 
 ---------------------------------------------------------------------------------------------------------------------

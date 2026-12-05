@@ -5,4 +5,6 @@
 	</Binding>
 	<Binding name="CLICK ForeverTrackerPlusDatabaseKey:LeftButton" category="ADDONS">
 	</Binding>
+	<Binding name="CLICK ForeverTrackerPlusLootKey:LeftButton" category="ADDONS">
+	</Binding>
 </Bindings>

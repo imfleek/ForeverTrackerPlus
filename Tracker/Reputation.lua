@@ -141,7 +141,7 @@ local function createRow()
 	row:SetScript("OnEnter", function(self)
 		local w = watched()
 		if not w then return end
-		GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+		self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_LEFT")
 		GameTooltip:AddLine(w.name, 1, 1, 1)
 		GameTooltip:AddLine(w.label .. (w.need > 0 and ("  %d / %d"):format(w.have, w.need) or ""), 0.8, 0.8, 0.8)
 		GameTooltip:AddLine("Click: the reputation window", 0.6, 0.6, 0.6)

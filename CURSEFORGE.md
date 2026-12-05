@@ -2,14 +2,16 @@
 
 **A scrollable, smarter quest tracker for WoW Forever, with your RestedXP guide built right in.**
 
-## ✨ New in 3.2.4
+## ✨ New in 3.2.6
 
-- ✈️ **New flight timer bar** – the route, the time left in large numbers and a gold bar that fills as you fly, with the time flown and when you land
-- 🖱️ **Move the flight bar** – drag it where you want it; it comes back after a reload in the air
-- 💀 **New corpse run window** – the arrow in a round dial, large yards and a gold bar while you wait to come back
-- ⚔️ **Quiet in battlegrounds** – no corpse window and no waypoints in battlegrounds and arenas
-- 🔑 **Secrets fixes** – Chicken Egg and Excitable Slime count as found when you own the pet; Dawn Waker and CLUCK! tips fixed; the level 50 library quest needs 35 books
+- 🎒 **Gear Finder** – a character sheet with the best gear for each slot, your spec's best-in-slot lists (Feral Both for druids), where each item drops and the drop chance; open it with `/gf`
+- ⭐ **Best in slot on every gear tooltip** – spec icons, where it comes from, the drop chance, other specs and classes with Shift, and "You have N of M best in slot" on the character sheet
+- 🏰 **Our own dungeon card** – bosses with 3D portraits, run timer, gold, loot you want, boss tactics and abilities, and a run question in Stratholme, Blackrock Spire, Dire Maul, Scarlet Monastery and Maraudon
+- 📜 **Loot history and run log** – every boss drop of your runs, the party's rolls and a log of every run
+- 🔗 **New quest chain pages** – the whole tier 0.5 questline for your class, and every dungeon's quests
 
+**Also new in 3.2.5:** our own Quests tab and quest log tabs you can drag.<br>
+**Also new in 3.2.4:** a new flight timer bar, a new corpse run window and quiet battlegrounds.<br>
 **Also new in 3.2.3:** a Database tab on the quest log, and a gold glow on the Database and Quests tabs.<br>
 **Also new in 3.2.2:** waypoints to rares and their spawn spots, minimap pins, recipe colours, Legacy step places, fewer stutters and a new licence (GPL-3.0).<br>
 **Also new in 3.2.1:** a database window, map pins, smooth combat fade and dungeon quest warnings.<br>
@@ -31,7 +33,7 @@
 - 💎 **Rewards at a glance** – experience and gold after each title, progress bars, a check on finished quests and rich tooltips
 - 🏷️ **Quest icons** – elite, group, dungeon, raid, PvP and new-in-Forever quests
 - 🧸 **3D model panel** – hover an objective that names an NPC or object to see its model
-- 🏰 **Dungeon card** – name, party, deaths, instances this hour and your lockout
+- 🏰 **Dungeon card** – bosses with 3D portraits, run timer, gold, deaths, loot you want, boss tactics and your lockout
 - ⭐ **Rares near your quests** – on the zone header, with distance and a waypoint
 - 👥 **Find a group** – Ctrl+click a quest to post LFM or list it in Looking For Group
 - 🔗 **Wowhead link** – right-click a quest for its WoW Forever Wowhead URL
@@ -50,6 +52,9 @@
 - 🗣️ **Talking to NPCs** (off by default) – accept quests, turn in finished ones and skip one-option chats; hold Shift to pause
 - 🫧 **Breath warning** – know when to come up for air
 - 🦅 **Flight times** – for every route, from the game's own flight path data
+- 🎒 **Gear Finder** – the best gear for each slot for your spec, where it drops and the drop chance; `/gf` or the minimap button
+- ⭐ **Best-in-slot tooltips** – on every gear tooltip: spec icons, sources, drop chance, and "Drops from" at the bottom
+- 📜 **Loot history and run log** – every boss drop of your runs, the party's rolls, and every run with its summary
 - 🔎 **Database** – units, objects, items and quests on the world map, with a Database tab on the quest log (needs Questie)
 
 ## 📚 Guides
@@ -58,6 +63,7 @@
 - 🏆 **Legacy Challenges** – every challenge, what is still to do, and a filter for what your character can do
 - 📖 **Library books** (Questie) – done, in your bags or open; click one for a waypoint
 - 🛏️ **Cozy Sleeping Bag** (Questie) – the chain from level 14; click a step for a waypoint
+- 🔗 **Quest chains** – attunements, class quests, the whole tier 0.5 questline and every dungeon's quests
 
 ## 📊 Statistics
 
@@ -78,7 +84,8 @@
 
 - 🧭 **RestedXP Guides** – guide steps in the tracker
 - ❗ **Questie** – quest locations, chains, party progress, nearby quests, library books and the sleeping bag chain
-- 🏰 **DungeonJournal** – extra lines on the dungeon card
+- 🏰 **DungeonJournal** – quest warnings on the dungeon card
+- 📈 **Pawn, TradeSkillMaster, Auctionator** – Pawn scores upgrades; the auction price of your loot
 
 ## ⌨️ Commands
 
@@ -86,6 +93,7 @@
 - 🧭 **/ftp setup** – first-time setup
 - 📊 **/ftp stats**, **/ftp run** – statistics
 - 🔎 **/db <text>** or **/ftp db <text>** – the database
+- 🎒 **/gf** or **/ftp gear** – the Gear Finder
 - ❓ **/ftp help** – every command
 
 ## 💌 Feedback

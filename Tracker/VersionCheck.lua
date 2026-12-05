@@ -1,4 +1,4 @@
--- ForeverTrackerPlus: newer version notice (3.2.1, user: "Version notice"; idea from pfQuest-epoch, our own code).
+-- ForeverTrackerPlus: newer version notice (3.2.1, user: "Version notice"; our own code).
 -- Every copy of this addon tells the group and the guild its version over the hidden addon channel (prefix
 -- "FTPVersion"). When someone has a newer version, one chat line says so, once a session. A copy that hears an
 -- older version answers with its own, so the one who has the old copy learns of the new one too.

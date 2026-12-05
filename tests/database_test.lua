@@ -143,7 +143,7 @@ api.dbUntrackEntry(entry)
 check("shift-click a pin: only its thing goes", #api.dbTracked() == 1 and #api.dbPinsShown().points == 1
 	and not api.dbIsTracked("units", 1))
 api.dbCleanMap()
--- 3.2.2 (StutterAlert: 319 ms in combat): in combat the map is not opened, the pins are still added
+-- 3.2.2 (stutter report: 319 ms in combat): in combat the map is not opened, the pins are still added
 wm.shown = false
 env.InCombatLockdown = function() return true end
 check("in combat: pins added, the map stays closed", api.dbShowOnMap("units", 1) and not wm.shown

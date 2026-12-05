@@ -1,5 +1,5 @@
 -- R106-84: the dungeon card at the top of the tracker (Delves look): "Dungeon"/"Raid", the instance's name, the
--- group's size on the banner, the group's deaths by the skull, and DungeonJournal's window inside it
+-- group's size on the banner, the group's deaths by the skull, and (3.2.6, no DungeonJournal) our own bosses under it
 local dir = arg[1]
 local pass = true
 local function check(l, c) print((c and "ok   " or "FAIL ") .. l); pass = pass and c end
@@ -28,7 +28,13 @@ local function frame(name)
 		GetFrameStrata = function() return "MEDIUM" end, GetFrameLevel = function() return 1 end,
 		CreateFontString = function() return frame("text") end, CreateTexture = function() return frame("tex") end,
 		SetText = function(self, t) self.text = t end, GetText = function(self) return self.text end,
-		GetFont = function() return "font", 12, "" end,
+		GetFont = function(self) local fo = rawget(self, "font"); if fo then return fo[1], fo[2], fo[3] end return "font", 12, "" end,
+		SetFont = function(self, f, sz, fl) self.font = { f, sz, fl } end,
+		GetUnboundedStringWidth = function(self)
+			local fo = rawget(self, "font")
+			return #(tostring(rawget(self, "text") or "")) * (fo and fo[2] or 12) * 0.6
+		end,
+		SetJustifyH = function(self, j) self.justH = j end, SetWidth = function(self, w) self.w = w end, SetShadowOffset = function(self, x, y) self.shadow = { x, y } end,
 		SetBackdropColor = function(self, ...) self.bg = { ... } end, GetBackdropColor = function(self) return table.unpack(rawget(self, "bg") or { 0.07, 0.065, 0.06, 0.88 }) end,
 		SetBackdropBorderColor = function(self, ...) self.border = { ... } end,
 		GetBackdropBorderColor = function(self) return table.unpack(rawget(self, "border") or { 0.48, 0.40, 0.27, 1 }) end,
@@ -38,22 +44,10 @@ local function frame(name)
 end
 local function hasText(t) for _, f in ipairs(all) do if rawget(f, "text") == t then return true end end return false end
 
--- DungeonJournal's window, where its own code put it
-local fdjWin = frame("ForeverDungeonJournalRunTracker")
-fdjWin.parent = "UIParent"
-fdjWin.points = { { "TOPRIGHT", "UIParent", "TOPRIGHT", -260, -220 } }
-fdjWin.h = 160
-for _, k in ipairs({ "logo", "title", "reset", "close", "grip", "handle", "line" }) do fdjWin[k] = frame(k) end
-local hooks = {}
-local blank
-local FDJ = { RunLog = { Current = function() return nil end }, UpdateRunTracker = function() end,
-	CurrentDungeon = function() return "Deadmines" end, StartBlankRun = function(run) blank = run end }
-local cdb = { runTracker = {} }
-
 local inside, kind, members = true, "party", 4
 local dead = {}
 local units = { player = "Me", party1 = "Ana", party2 = "Bo", party3 = "Cy" }
-local ns = { api = {}, onLogin = {}, db = {} }
+local ns = { api = {}, onLogin = {}, db = {}, lootData = { instances = {} } }
 local env = setmetatable({
 	CreateFrame = function(_, name) return frame(name) end, UIParent = frame("UIParent"),
 	IsInInstance = function() return inside, kind end,
@@ -61,8 +55,6 @@ local env = setmetatable({
 	GetNumGroupMembers = function() return members end, IsInRaid = function() return false end,
 	UnitExists = function(u) return units[u] ~= nil end, UnitName = function(u) return units[u] end,
 	UnitIsDeadOrGhost = function(u) return dead[u] or false end, UnitIsFeignDeath = function() return false end,
-	ForeverDungeonJournal_NS = FDJ, ForeverDungeonJournalRunTracker = fdjWin, ForeverDungeonJournalCharacterDB = cdb,
-	hooksecurefunc = function(t, k, fn) hooks[#hooks + 1] = { t, k, fn } end,
 	LFG_TYPE_DUNGEON = "Dungeon", LFG_TYPE_RAID = "Raid", GameTooltip = frame("tip"),
 	issecretvalue = function() return false end, unpack = table.unpack,
 	wipe = function(t) for k in pairs(t) do t[k] = nil end return t end,
@@ -71,39 +63,28 @@ env._G = env
 local chunk = assert(loadfile(dir .. "/Tracker/Dungeon.lua", "t", env))
 chunk("ForeverTrackerPlus", { tracker = ns })
 local api = ns.api
+-- our own parts (LootCore.lua, DungeonPlus.lua, DungeonBosses.lua), stubbed
+local run = nil
+local bossCalls, hideCalls, resets, wings, lootOpened = 0, 0, 0, 0, 0
+api.lootHere = function() return "deadmines", { name = "The Deadmines", bosses = {} }, { "deadmines" } end
+api.dungeonRunInfo = function() return run end
+api.dungeonRunReset = function() resets = resets + 1 end
+api.lootNextWing = function() wings = wings + 1 end
+api.openLootWindow = function() lootOpened = lootOpened + 1 end
+api.dungeonBossesLayout = function() bossCalls = bossCalls + 1; return 60 end
+api.dungeonBossesHide = function() hideCalls = hideCalls + 1 end
 ns.onLogin[1]()
 
 local ghost = frame("ghost")
 local room = api.layoutDungeonCard(ghost, 0, 1)
-local card = env.ForeverTrackerPlusDungeonCard
 check("inside a dungeon: the card takes room at the top (" .. tostring(room) .. ")", type(room) == "number" and room > 40)
--- find the card's texts: the header says "Dungeon", the title the instance, the banner the group's size
-local function texts(f, out)
-	out = out or {}
-	for k, v in pairs(f) do if type(v) == "table" and v.text ~= nil then out[#out + 1] = v.text end end
-	return out
-end
-check("DungeonJournal's window moved into the card", fdjWin.parent ~= "UIParent" and fdjWin.parent ~= nil)
-check("its own frame, title and buttons hidden", fdjWin.logo.shown == false and fdjWin.title.shown == false
-	and fdjWin.close.shown == false and fdjWin.grip.shown == false and fdjWin.bg[4] == 0 and fdjWin.border[4] == 0)
-check("it cannot be dragged out of the card", fdjWin.handle.mouse == false and fdjWin.movable == false)
-check("its content under the card's name and skull row (its title bar's 26 px hidden)",
-	fdjWin.points[1][1] == "TOPLEFT" and fdjWin.points[1][5] < 0)
-
+check("our bosses laid out in the card", bossCalls > 0)
 check("the header says Dungeon", hasText("Dungeon"))
--- R106-88: DungeonJournal asked to show in the card (solo too), its fresh run started before the first kill
-check("DungeonJournal's tracker turned on for the card", cdb.runTracker.on == true)
-check("no run yet: its fresh run for this dungeon started (every boss alive, 0:00)", blank and blank.dungeon == "Deadmines"
-	and blank.map == 36)
-check("its reset button right of the book, the book's size (R106-89: 18)", fdjWin.reset.points[1][1] == "LEFT" and fdjWin.reset.w == 18)
-local bannerFound, bookFound = false, false
-for _, f in ipairs(all) do
-	if rawget(f, "w") == 24 and rawget(f, "h") == 36 then bannerFound = true end
-	if rawget(f, "w") == 18 and rawget(f, "h") == 18 and f.points[1] and f.points[1][1] == "LEFT" and f.points[1][3] == "RIGHT"
-		and rawget(f, "scripts") and f.scripts.OnClick and f ~= fdjWin.reset then bookFound = true end
-end
+check("no DungeonJournal needed (no adoption code left)", not io.open(dir .. "/Tracker/Dungeon.lua"):read("a")
+	:find("ForeverDungeonJournalRunTracker", 1, true))
+local bannerFound = false
+for _, f in ipairs(all) do if rawget(f, "w") == 24 and rawget(f, "h") == 36 then bannerFound = true end end
 check("the banner shorter (24 x 36)", bannerFound)
-check("the book right after the name", bookFound)
 -- R106-89: the number in the middle of the banner; the deaths left of the banner on the name's line
 local centred, deathsLeft = false, false
 for _, f in ipairs(all) do
@@ -112,58 +93,90 @@ for _, f in ipairs(all) do
 	if p and p[1] == "RIGHT" and p[3] == "LEFT" and p[4] == -6 and rawget(f, "text") == "0" then deathsLeft = true end
 end
 check("the banner's number in its middle", centred)
-check("the deaths left of the banner", deathsLeft)
--- the eye: hides DungeonJournal's part (off the screen) and shows it again
-local eye
-for _, f in ipairs(all) do
-	if rawget(f, "scripts") and f.scripts.OnClick and rawget(f, "icon") and f ~= fdjWin.reset and rawget(f, "w") == 18
-		and f.points[1] and (f.points[1][2] == fdjWin.reset or (f.points[1][2] and rawget(f.points[1][2], "icon"))) then eye = f end
+-- 3.2.6 (user): the deaths on the time line (DungeonBosses.lua places them), with a tombstone, not the skull
+local mark = api.dungeonDeathMark
+check("3.2.6: with the bosses shown, the deaths are not left of the banner (they go on the time line)", not deathsLeft
+	and mark and mark.text and mark.text.text == "0" and mark.icon ~= nil
+	and io.open(dir .. "/Tracker/Dungeon.lua"):read("a"):find("skull:SetTexture(TOMBSTONE)", 1, true) ~= nil)
+-- 3.2.6 (user: "Book/reset/eye move over to right"; "Get rid of the eye visibility button"): no eye; the book at the
+-- right next to the banner, the reset button (in a run) between them
+local book, reset, eye, nameHit
+local function buttons()
+	local out = {}
+	for _, f in ipairs(all) do
+		if rawget(f, "scripts") and f.scripts.OnClick and rawget(f, "w") == 18 and rawget(f, "h") == 18 and f.points[1] then
+			out[#out + 1] = f
+		end
+	end
+	return out
 end
-check("the eye after the reset button", eye ~= nil)
--- R106-91: DungeonJournal's window takes no clicks (it lay over the book and the eye); the book's icon inset (14 px)
-check("its window takes no clicks while in the card", fdjWin.mouse == false)
--- R106-98: the addon's own book on a see-through background (Textures/Book.tga, 64x64 32-bit), on the whole button
+local src0 = io.open(dir .. "/Tracker/Dungeon.lua"):read("a")
+for _, f in ipairs(buttons()) do
+	local p = f.points[1]
+	if p[1] == "RIGHT" and p[3] == "RIGHT" and p[4] > 0 then book = f end
+end
+check("no eye: the book at the right of the name's line", book ~= nil and book.shown and #buttons() == 1
+	and not src0:find("body.eye", 1, true))
+book.scripts.OnClick(book)
+check("the book opens our loot window", lootOpened == 1)
+-- R106-98: the addon's own book on a see-through background (Textures/Book.tga, 64x64 32-bit)
 local src = io.open(dir .. "/Tracker/Dungeon.lua"):read("a")
 local tga = io.open(dir .. "/Textures/Book.tga", "rb")
-local head = tga and tga:read(18)
+local head18 = tga and tga:read(18)
 if tga then tga:close() end
 check("the book: the addon's own picture, no game icon's dark square", src:find([[\\Textures\\Book"]], 1, true) ~= nil
-	and not src:find("INV_Misc_Book_09\"", 1, true) and head and head:byte(13) == 64 and head:byte(17) == 32)
-if eye then
-	-- R106-93: the eye is DungeonJournal's own "Hide Tracker" (FDJ.SetTrackerHidden); DungeonJournal hides its window
-	local hideOpt, calls = false, {}
-	FDJ.TrackerOption = function(k) return k == "hide" and hideOpt end
-	FDJ.SetTrackerHidden = function(on) calls[#calls + 1] = on; hideOpt = on; fdjWin.shown = not on end
-	local before = api.layoutDungeonCard(ghost, 0, 1)
-	eye.scripts.OnClick(eye)
-	local hiddenRoom = api.layoutDungeonCard(ghost, 0, 1)
-	check("eye clicked: DungeonJournal's Hide Tracker ticked, the card smaller", calls[1] == true and hideOpt
-		and hiddenRoom < before)
-	eye.scripts.OnClick(eye)
-	check("clicked again: Hide Tracker unticked, shown again", calls[2] == false and not hideOpt
-		and api.layoutDungeonCard(ghost, 0, 1) == before)
-	check("no own hidden setting any more", ns.db.dungeonJournalHidden == nil)
-	-- R106-103: its reset button shows (a run started): the card laid out again, the eye right of the reset button
-	local onUpdate
-	for _, h in ipairs(hooks) do if h[2] == "UpdateRunTracker" then onUpdate = h[3] end end
-	local relayouts = 0
-	api.applyLayout = function() relayouts = relayouts + 1 end
-	fdjWin.reset.shown = false
-	onUpdate(); local base = relayouts
-	onUpdate()
-	check("nothing changed: no new layout", relayouts == base)
-	fdjWin.reset.shown = true
-	onUpdate()
-	check("its reset button shown: the card laid out again", relayouts == base + 1)
-	api.layoutDungeonCard(ghost, 0, 1)
-	check("the eye right of the reset button", eye.points[1][2] == fdjWin.reset)
-	fdjWin.reset.shown = false
-	onUpdate()
-	check("hidden again: laid out again", relayouts == base + 2)
-	api.applyLayout = nil
+	and not src:find("INV_Misc_Book_09\"", 1, true) and head18 and head18:byte(13) == 64 and head18:byte(17) == 32)
+for _, f in ipairs(buttons()) do
+	if f ~= book and f.shown then reset = f end
 end
+check("no run yet: no reset button", reset == nil)
+run = { key = "deadmines", wall = 1000, start = 5 }
+api.layoutDungeonCard(ghost, 0, 1)
+for _, f in ipairs(buttons()) do
+	if f ~= book then reset = f end
+end
+check("a run: the reset button at the right, the book left of it", reset and reset.shown and reset.points[1][3] == "RIGHT"
+	and book.points[1][2] == reset)
+reset.scripts.OnClick(reset)
+check("the reset button starts a new run", resets == 1)
+-- 3.2.6: a click on the card's background hides our bosses, time and gold (db.dungeonBossesHidden)
+local before = api.layoutDungeonCard(ghost, 0, 1)
+local bodyF
+for _, f in ipairs(all) do
+	local sc = rawget(f, "scripts")
+	if sc and sc.OnMouseUp and not sc.OnClick and not bodyF then
+		local col = ns.db.dungeonCollapsed
+		sc.OnMouseUp(f, "LeftButton")
+		if ns.db.dungeonBossesHidden == true then bodyF = f else ns.db.dungeonCollapsed = col end
+	end
+end
+local hiddenRoom = api.layoutDungeonCard(ghost, 0, 1)
+check("card clicked: the bosses hidden, the card smaller", bodyF ~= nil and ns.db.dungeonBossesHidden == true and hiddenRoom < before)
+bodyF.scripts.OnMouseUp(bodyF, "RightButton")
+check("a right click: nothing", ns.db.dungeonBossesHidden == true)
+bodyF.scripts.OnMouseUp(bodyF, "LeftButton")
+check("clicked again: shown again", ns.db.dungeonBossesHidden == nil and api.layoutDungeonCard(ghost, 0, 1) == before)
+-- the name: its click shows the next wing
+for _, f in ipairs(all) do
+	if rawget(f, "scripts") and f.scripts.OnClick and f ~= book and f ~= reset and f ~= eye and f.scripts.OnEnter
+		and rawget(f, "w") ~= 18 then nameHit = nameHit or f end
+end
+if nameHit then nameHit.scripts.OnClick(nameHit) end
+check("a click on the name: the next wing", wings == 1)
+run = nil
 check("the card's name: the instance", hasText("The Deadmines"))
 check("the banner: the group's size (4)", hasText("4"))
+-- 3.2.6 (user: "Resize the dungeon name text to make it fit."; "Number of players in group should be centered in the
+-- banner properly.")
+local nameFs, bannerFs
+for _, f in ipairs(all) do
+	if rawget(f, "text") == "The Deadmines" and rawget(f, "font") then nameFs = f end
+	if rawget(f, "text") == "4" and rawget(f, "font") then bannerFs = f end
+end
+check("a name too long for its room: a smaller font (" .. tostring(nameFs and nameFs.font[2]) .. ")",
+	nameFs and nameFs.font[2] < 15 and nameFs.font[2] >= 9)
+check("the players number: as wide as the banner, centred, no shadow", bannerFs and bannerFs.w == 24
+	and bannerFs.justH == "CENTER" and bannerFs.shadow[1] == 0 and bannerFs.shadow[2] == 0)
 -- deaths: the group's, each death counted once, from the twice-a-second check
 local ticker
 for _, f in ipairs(all) do if rawget(f, "scripts") and f.scripts.OnUpdate then ticker = ticker or f end end
@@ -177,8 +190,35 @@ dead.party1 = nil; tick()
 dead.party1 = true; dead.player = true; tick()
 check("Ana again and the player: 3", api.dungeonDeaths() == 3)
 check("kept in the saved settings (a /reload keeps it)", ns.db.dungeonDeaths and ns.db.dungeonDeaths.count == 3)
-FDJ.RunLog.Current = function() return { id = 8 } end
+run = { key = "deadmines", wall = 2000 }
 check("a new run: 0 again", api.dungeonDeaths() == 0)
+-- 3.2.6 (user: "The death counter should show who died and when")
+local clock = 2075
+env.time = function() return clock end
+env.UnitClass = function(u) if u == "party1" then return "Mage", "MAGE" end return "Warrior", "WARRIOR" end
+env.RAID_CLASS_COLORS = { MAGE = { r = 0.25, g = 0.78, b = 0.92 } }
+dead.party1, dead.player = nil, nil; tick()
+dead.party1 = true; tick()
+clock = 2000 + 3725; dead.player = true; tick()
+local dl = api.dungeonDeathList()
+check("each death kept: who, class and when", #dl == 2 and dl[1].n == units.party1 and dl[1].c == "MAGE" and dl[1].t == 2075
+	and dl[2].n == units.player)
+local tipL, tipR, tipCol = {}, {}, nil
+local gt = env.GameTooltip
+gt.SetOwner = function() end
+gt.SetText = function(_, t) tipL = { t }; tipR = {} end
+gt.AddLine = function(_, t) tipL[#tipL + 1] = t end
+gt.AddDoubleLine = function(_, a, b, r) tipL[#tipL + 1] = a; tipR[#tipL] = b; if a == units.party1 then tipCol = r end end
+local hit = api.dungeonDeathMark.hit
+hit.scripts.OnEnter(hit)
+check("the deaths' hover: the count, each name and its time into the run", tipL[1] == "Deaths in the group this run: 2"
+	and tipL[2] == units.party1 and tipR[2] == "1:15" and tipL[3] == units.player and tipR[3] == "1:02:05")
+check("the name in its class colour", tipCol == 0.25)
+run = { key = "deadmines", wall = 9000 }
+hit.scripts.OnEnter(hit)
+check("a new run: nobody yet", #api.dungeonDeathList() == 0 and table.concat(tipL, "\n"):find("Nobody has died yet", 1, true) ~= nil)
+dead.party1, dead.player, env.time, env.UnitClass, env.RAID_CLASS_COLORS = nil, nil, nil, nil, nil
+run = nil
 -- a raid
 kind = "raid"
 api.layoutDungeonCard(ghost, 0, 1)
@@ -187,8 +227,7 @@ check("in a raid the header says Raid", hasText("Raid"))
 ns.db.dungeonCollapsed = true
 local small = api.layoutDungeonCard(ghost, 0, 1)
 check("collapsed: only the header's room (" .. tostring(small) .. ")", small < room and small > 0)
-check("collapsed: DungeonJournal's window stays in the card (hidden with it)", fdjWin.parent ~= "UIParent")
-check("collapsed: its portraits off the screen (no unseen click areas)", fdjWin.points[1][4] == -4000)
+check("collapsed: our bosses hidden (their click buttons too)", hideCalls > 0)
 ns.db.dungeonCollapsed = nil
 -- R106-116: the header and its line hidden: its room kept (the tracker does not move), never collapsed
 local full = api.layoutDungeonCard(ghost, 0, 1)
@@ -208,16 +247,11 @@ check("header back on: shown", headerFrame().shown == true)
 api.layoutDungeonCard(ghost, 0, 1)
 inside = false
 local outRoom = api.layoutDungeonCard(ghost, 0, 1)
-check("outside: DungeonJournal's tracker setting given back", cdb.runTracker.on == nil)
-check("outside: its reset button back after its own title at its size", fdjWin.reset.points[1][2] == fdjWin.title
-	and fdjWin.reset.w == 27)
-check("outside an instance: no room, the window back where it was, with its look", api.layoutDungeonCard(ghost, 0, 1) == 0
-	and fdjWin.parent == "UIParent" and fdjWin.points[1][1] == "TOPRIGHT" and fdjWin.points[1][4] == -260
-	and fdjWin.logo.shown == true and fdjWin.movable == true)
+check("outside an instance: no room", api.layoutDungeonCard(ghost, 0, 1) == 0)
 inside = true
 api.setDungeonCard(false)
-check("switched off: no room, the window its own", api.layoutDungeonCard(ghost, 0, 1) == 0 and fdjWin.parent == "UIParent"
-	and fdjWin.bg[4] == 0.88)
+check("switched off: no room", api.layoutDungeonCard(ghost, 0, 1) == 0)
+api.setDungeonCard(true)
 local core = io.open(dir .. "/Tracker/Core.lua"):read("a")
 local own = io.open(dir .. "/Tracker/Own/Frame.lua"):read("a")
 check("our tracker: the card first in the top strip, then the reputation",
@@ -225,4 +259,77 @@ check("our tracker: the card first in the top strip, then the reputation",
 check("on by default", core:find("dungeonCard = true", 1, true) ~= nil)
 check("in the toc", io.open(dir .. "/ForeverTrackerPlus.toc"):read("a"):find("Tracker/Dungeon.lua", 1, true) ~= nil)
 check("its option", io.open(dir .. "/Tracker/Config.lua"):read("a"):find('"Dungeon card at the top"', 1, true) ~= nil)
+-- 3.2.6 (user): right-click the card: a menu (change run type, 2d or 3d, card settings,
+-- hide card, in that order)
+local menuItems, said, resetsDone, cfgPage, copied = nil, {}, 0, nil, nil
+api.contextMenu = function(owner, build)
+	menuItems = {}
+	local root = {}
+	function root:CreateTitle(t) menuItems[#menuItems + 1] = { kind = "title", text = t } end
+	function root:CreateButton(t, fn) menuItems[#menuItems + 1] = { kind = "button", text = t, fn = fn } end
+	function root:CreateDivider() menuItems[#menuItems + 1] = { kind = "divider" } end
+	build(owner, root)
+end
+local function labels() local o = {} for _, m in ipairs(menuItems) do if m.kind == "button" then o[#o + 1] = m.text elseif m.kind == "divider" then o[#o + 1] = "---" end end return table.concat(o, " | ") end
+local function click(text) for _, m in ipairs(menuItems) do if m.text == text then m.fn() return true end end return false end
+env.DEFAULT_CHAT_FRAME = { AddMessage = function(_, t) said[#said + 1] = t end }
+api.openConfigTab = function(k) cfgPage = k end
+api.showCopyURL = function(u) copied = u end
+api.dungeonRunKind = function() return "dm" end
+local asked = 0
+api.dungeonAskRun = function() asked = asked + 1 end
+api.lootHere = function() return "deadmines", { name = "The Deadmines", area = 1581, bosses = {} }, { "deadmines" } end
+api.layoutDungeonCard(ghost, 0, 1)
+bodyF.scripts.OnMouseUp(bodyF, "RightButton")
+check("right-click: the menu in the asked order", menuItems and menuItems[1].text == "The Deadmines"
+	and labels() == "Change run type | 2D boss portraits | Card settings | |cff33ff99Wowhead URL|r | --- | Hide card")
+check("a right-click does not hide the bosses", ns.db.dungeonBossesHidden == nil)
+click("Change run type")
+check("Change run type: the run question", asked == 1)
+api.dungeonRunKind = function() return nil end
+bodyF.scripts.OnMouseUp(bodyF, "RightButton")
+check("no run types here: no Change run type", not labels():find("Change run type", 1, true))
+inside = true
+api.layoutDungeonCard(ghost, 0, 1)
+bodyF.scripts.OnMouseUp(bodyF, "RightButton")
+click("2D boss portraits")
+check("2D boss portraits: switched on", ns.db.bossPortrait2D == true)
+bodyF.scripts.OnMouseUp(bodyF, "RightButton")
+check("then it offers 3D", labels():find("3D boss portraits", 1, true) ~= nil)
+click("3D boss portraits")
+click("Card settings")
+check("Card settings: the Dungeons page", cfgPage == "dungeonextras" and ns.db.bossPortrait2D == nil)
+bodyF.scripts.OnMouseUp(bodyF, "RightButton")
+click("|cff33ff99Wowhead URL|r")
+check("Wowhead URL: the dungeon's Forever page", copied == "https://www.wowhead.com/forever/zone=1581")
+bodyF.scripts.OnMouseUp(bodyF, "RightButton")
+click("Hide card")
+check("Hide card: no room in this instance", api.layoutDungeonCard(ghost, 0, 1) == 0)
+inside = false
+api.layoutDungeonCard(ghost, 0, 1)
+inside = true
+check("back again after leaving: the card shows", api.layoutDungeonCard(ghost, 0, 1) > 0)
+-- 3.2.6: the run question on the card
+local h0 = api.layoutDungeonCard(ghost, 0, 1)
+local picked
+local function q(n)
+	local c = {}
+	for i = 1, n do c[i] = { "A" .. i, "a" .. i } end
+	return { text = "Which run are you doing?", choices = c, pick = function(v) picked = v end }
+end
+check("the run question goes on the card", api.dungeonCardAsk(q(3)) == true and api.dungeonCardAskShown() ~= nil)
+local h3 = api.layoutDungeonCard(ghost, 0, 1)
+check("the card grows for the question", h3 > h0)
+api.dungeonCardAskPick("a2")
+check("an answer: picked, and the question goes", picked == "a2" and api.dungeonCardAskShown() == nil
+	and api.layoutDungeonCard(ghost, 0, 1) == h0)
+api.dungeonCardAsk(q(5))
+check("5 answers: two rows (taller than 3)", api.layoutDungeonCard(ghost, 0, 1) > h3)
+inside = false
+api.layoutDungeonCard(ghost, 0, 1)
+check("leaving the instance: the question goes", api.dungeonCardAskShown() == nil)
+check("outside: not on the card (its own window)", api.dungeonCardAsk(q(3)) == false)
+inside = true
+check("DungeonPlus asks on the card first", io.open(dir .. "/Tracker/DungeonPlus.lua"):read("a")
+	:find("api.dungeonCardAsk({", 1, true) ~= nil)
 print(pass and "PASS" or "FAILED")

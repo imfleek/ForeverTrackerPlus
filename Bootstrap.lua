@@ -30,7 +30,7 @@ function root.centreIcon(tex, path)
 	end
 end
 
--- 3.2.2 (user's 4th StutterAlert report: it names the addon, not which part of it): every event handler of ours is
+-- 3.2.2 (user's 4th stutter report: it names the addon, not which part of it): every event handler of ours is
 -- wrapped by root.timedFn (each file: ftpTimed), and a few timers by root.timedCall. Two clock reads per call; a call
 -- of SLOW_MS or more is written down: root.slowLog (the last 30: name, event, ms, time, zone) and root.slowWorst
 -- (per name and event: count, worst ms). Shown by /ftp perf and in the bug report. Kept for this session only.

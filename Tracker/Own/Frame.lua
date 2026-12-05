@@ -211,8 +211,9 @@ local function questGap()
 end
 api.ownQuestGap = function() return questGap() end -- for tests
 local function zoneColor()
-	local c = type(db.zoneHeaderColor) == "table" and db.zoneHeaderColor or { 0.2, 0.85, 0.55 }
-	return c[1] or 0.2, c[2] or 0.85, c[3] or 0.55, tonumber(c[4]) or 1
+	-- 3.2.6: gold by default (the beautified concepts); a colour the user picked stays
+	local c = type(db.zoneHeaderColor) == "table" and db.zoneHeaderColor or { 0.94, 0.75, 0.38 }
+	return c[1] or 0.94, c[2] or 0.75, c[3] or 0.38, tonumber(c[4]) or 1
 end
 local function questAlpha() return clamp(db.questAlpha, 0.1, 1, 1) end
 local function frameAlpha() return api.trackerAlpha and api.trackerAlpha() or 1 end
@@ -268,6 +269,8 @@ local function clearExtras(fs)
 	if api.hideTitleIcons then api.hideTitleIcons(fs) end
 	if api.hideQuestDistance then api.hideQuestDistance(fs) end
 	if fs.qtsCheck then fs.qtsCheck:Hide() end
+	local hair = rawget(fs, "qtsHair")
+	if hair then hair:Hide() end
 	fs.qtsReserve = nil
 end
 local function row(i)
@@ -284,6 +287,49 @@ local function row(i)
 	fs:SetAlpha(1) -- an animation (Animations.lua) may have faded this row for another quest
 	fs:Show()
 	return fs
+end
+
+-- 3.2.6: timed quests (Data.lua q.timer): a "Time left" line under the objectives, as on Blizzard's tracker. A ticker
+-- (once a second, only while a timed quest shows) writes the time and its colour into those lines; no layout.
+local timers, timerUsed, timerTick = {}, 0, nil
+local function clockText(sec)
+	sec = math.max(math.floor(sec + 0.5), 0)
+	if sec >= 3600 then return ("%d:%02d:%02d"):format(math.floor(sec / 3600), math.floor((sec % 3600) / 60), sec % 60) end
+	return ("%d:%02d"):format(math.floor(sec / 60), sec % 60)
+end
+local function timerColour(left)
+	if left < 20 then return 1, 0.2, 0.2 elseif left < 60 then return 1, 0.82, 0 end
+	return 1, 1, 1
+end
+local function drawTimers()
+	local now = GetTime()
+	for i = 1, timerUsed do
+		local t = timers[i]
+		local left = t.ends - now
+		local txt = "- " .. (TIME_REMAINING or "Time left:") .. " " .. clockText(left)
+		if t.fs:GetText() ~= txt then t.fs:SetText(txt) end
+		t.fs:SetTextColor(timerColour(left))
+		-- (user: yes to an animation) the last 20 seconds pulse red (Animations.lua animTimerPulse, "questtimer")
+		if api.animTimerPulse then api.animTimerPulse(t.fs, left > 0 and left < 20) end
+	end
+end
+api.ownTimersForTests = function() return timers, timerUsed, drawTimers end
+local pulsing = {} -- the lines that may pulse: stopped when a pooled row is no longer a time line
+local function timersDone()
+	for i = timerUsed + 1, #timers do timers[i].fs = nil end
+	local now = {}
+	for i = 1, timerUsed do now[timers[i].fs] = true end
+	for fs in pairs(pulsing) do
+		if not now[fs] then pulsing[fs] = nil; if api.animTimerPulse then api.animTimerPulse(fs, false) end end
+	end
+	for fs in pairs(now) do pulsing[fs] = true end
+	if timerUsed > 0 then drawTimers() end
+	if timerUsed > 0 and not timerTick and C_Timer and C_Timer.NewTicker then
+		timerTick = C_Timer.NewTicker(1, drawTimers)
+	elseif timerUsed == 0 and timerTick then
+		timerTick:Cancel()
+		timerTick = nil
+	end
 end
 
 -- progress bars on objectives (Extras.lua's bar, as on Blizzard's quests and More quests)
@@ -329,7 +375,7 @@ local function orderKey(data)
 	return table.concat(parts, ",")
 end
 api.ownOrderKey = orderKey -- for tests
--- 3.2.2 (user's StutterAlert report: 53-74 ms stutters on QUEST_LOG_UPDATE): that event comes many times a minute,
+-- 3.2.2 (user's stutter report: 53-74 ms stutters on QUEST_LOG_UPDATE): that event comes many times a minute,
 -- most often with nothing new in it. For it (and the other quest-log events) the list's facts are read first; when
 -- they are the same as at the last layout, the layout (the costly part) is skipped. Any other cause (settings, zone,
 -- super-tracking, an animation) lays out in full; a full layout also runs at least every FULL_EVERY seconds.
@@ -374,7 +420,7 @@ local function rebuild()
 	child:SetWidth(listW)
 	local n, y = 0, 0
 	local markN = 0
-	barUsed = 0
+	barUsed, timerUsed = 0, 0
 	if api.animBegin then api.animBegin() end
 	if api.ownClickersReset then api.ownClickersReset() end
 	if api.ownItemsReset then api.ownItemsReset(child, scroll) end
@@ -481,6 +527,18 @@ local function rebuild()
 			y = y - zoneY
 			local bundle = turnins[g.zone] and ("  |cff44ff44(%d turn-ins)|r"):format(turnins[g.zone]) or ""
 			zoneLabels[g.zone] = line(zoneFont, zx, (g.folded and "+ " or "") .. g.zone .. ((g.folded and (" (%d)"):format(#g.quests)) or "") .. bundle, zr, zg, zb, za)
+			-- 3.2.6: a thin line under the zone header in its colour (the beautified concepts; db.zoneHairline)
+			if db.zoneHairline ~= false then
+				local zfs = zoneLabels[g.zone]
+				local hair = rawget(zfs, "qtsHair")
+				if not hair then hair = child:CreateTexture(nil, "ARTWORK"); zfs.qtsHair = hair end
+				hair:ClearAllPoints()
+				hair:SetPoint("TOPLEFT", zfs, "BOTTOMLEFT", 0, -1)
+				hair:SetPoint("TOPRIGHT", zfs, "BOTTOMRIGHT", 0, -1)
+				hair:SetHeight(1)
+				hair:SetColorTexture(zr, zg, zb, 0.35 * (za or 1))
+				hair:Show()
+			end
 			y = y + zoneY + 2
 		end
 		if g.zone and api.animZone then api.animZone(g.zone, g.folded, g.quests) end
@@ -562,6 +620,16 @@ local function rebuild()
 					if o.done then objective(o.text, 0.6, 0.6, 0.6, o.text)
 					else objective(o.text, 0.85, 0.85, 0.85, o.text) end
 				end
+				if type(q.timer) == "table" and q.timer.ends then
+					local left = q.timer.ends - GetTime()
+					local r, g, b = timerColour(left)
+					local fsT = line(lineFont, lx, "- " .. (TIME_REMAINING or "Time left:") .. " " .. clockText(left), r, g, b)
+					firstLine(fsT)
+					timerUsed = timerUsed + 1
+					timers[timerUsed] = timers[timerUsed] or {}
+					timers[timerUsed].fs, timers[timerUsed].ends = fsT, q.timer.ends
+					if api.ownClicker then api.ownClicker(child, fsT, q.id, text) end
+				end
 				if distBottom and y < distBottom then y = distBottom + ROW_GAP end
 				y = y + gap
 			end
@@ -570,6 +638,7 @@ local function rebuild()
 	for i = n + 1, #rows do rows[i]:Hide(); clearExtras(rows[i]) end
 	for i = markN + 1, #marks do marks[i].icon:Hide(); marks[i].text:Hide(); marks[i].super:Hide() end
 	for i = barUsed + 1, #bars do if api.hideProgressBar then api.hideProgressBar(bars[i]) end end
+	timersDone()
 	if api.ownClickersDone then api.ownClickersDone() end
 	if api.animEnd then api.animEnd() end
 	child:SetHeight(math.max(y, 1))
@@ -868,6 +937,12 @@ local blocks = {
 		clicker = function(...) if api.ownBgClicker then api.ownBgClicker(...) end end,
 		reset = function() if api.ownBgClickersReset then api.ownBgClickersReset() end end,
 		done = function() if api.ownBgClickersDone then api.ownBgClickersDone() end end },
+	-- 3.2.6 To Train (Reminders.lua, user): the spells waiting at your class trainer, an X on each skips it
+	{ key = "ownTrainCollapsed", frameName = "ForeverTrackerPlusOwnTrain", name = "To Train",
+		read = function() return api.ownTrainEntries and api.ownTrainEntries() or {} end,
+		clicker = function(...) if api.ownTrainClicker then api.ownTrainClicker(...) end end,
+		reset = function() if api.ownTrainClickersReset then api.ownTrainClickersReset() end end,
+		done = function() if api.ownTrainClickersDone then api.ownTrainClickersDone() end end },
 }
 for _, b in ipairs(blocks) do b.rows, b.h = {}, 0 end
 local profBlock = blocks[1]
@@ -1105,7 +1180,7 @@ local function makeHandle()
 	label:SetText("Quest tracker")
 	handle:EnableMouse(true)
 	handle:SetScript("OnEnter", function(self)
-		GameTooltip:SetOwner(self, "ANCHOR_CURSOR")
+		self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_CURSOR")
 		GameTooltip:SetText("Quest tracker", 1, 0.82, 0)
 		GameTooltip:AddLine("Drag to move. Right-click to lock it in place.", 1, 1, 1, true)
 		GameTooltip:Show()
@@ -1233,6 +1308,7 @@ local function blocksSoon()
 	end)
 end
 api.ownLegacyChanged = blocksSoon -- Legacy.lua: tracked or untracked
+api.ownTrainChanged = blocksSoon -- Reminders.lua: a trainer visit, a level, a spell learned or skipped
 api.ownBgChanged = blocksSoon -- Battleground.lua: into or out of a battleground, a timer started or ended
 local events = CreateFrame("Frame")
 events:SetScript("OnEvent", ftpTimed("Tracker/Own/Frame", function(_, event)
@@ -1260,7 +1336,7 @@ events:SetScript("OnEvent", ftpTimed("Tracker/Own/Frame", function(_, event)
 	if (event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA") and api.ownGuideChanged then
 		api.ownGuideChanged()
 	end
-	-- 3.2.2 (third StutterAlert report: stutters in Undercity): ZONE_CHANGED (a new sub-zone: many in a city) is
+	-- 3.2.2 (third stutter report: stutters in Undercity): ZONE_CHANGED (a new sub-zone: many in a city) is
 	-- quiet too; the zone filter and the folded zones are in the list's facts, so a real change still lays out
 	markDirty(event == "QUEST_LOG_UPDATE" or event == "UNIT_QUEST_LOG_CHANGED" or event == "QUEST_WATCH_LIST_CHANGED"
 		or event == "ZONE_CHANGED")

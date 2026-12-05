@@ -362,7 +362,7 @@ do
 	check("data: the super-tracked quest's zone stays open", d.groups[1].folded == false and d.groups[1].quests[1].superTracked)
 	super = nil
 	check("frame: zone groups drawn without errors", pcall(api.ownRebuild))
-	-- 3.2.2 (StutterAlert: QUEST_LOG_UPDATE stutters): a quest-log event with nothing new skips the layout
+	-- 3.2.2 (stutter report: QUEST_LOG_UPDATE stutters): a quest-log event with nothing new skips the layout
 	local skipped = api.ownSkipped or 0
 	api.ownRebuildQuiet()
 	check("speed: nothing new, the layout is skipped", (api.ownSkipped or 0) == skipped + 1)
@@ -627,8 +627,62 @@ do
 	env.IsShiftKeyDown = function() return true end
 	env.C_QuestLog.RemoveQuestWatch = function(id) removed = id end
 	first.scripts.OnClick(first, "LeftButton")
-	env.IsShiftKeyDown, env.C_QuestLog.RemoveQuestWatch = nil, nil
 	check("rows: Shift-click stops tracking", removed == first.questID and #got.clicks == 1)
+	-- 3.2.6 (user: "If chat is open, link the quest instead. Just like Blizzard's native tracker")
+	removed = nil
+	local inserted
+	env.ChatEdit_GetActiveWindow = function() return {} end
+	env.ChatEdit_InsertLink = function(l) inserted = l end
+	env.GetQuestLink = function(id) return "|cffffff00|Hquest:" .. id .. ":10|h[Wolves]|h|r" end
+	first.scripts.OnClick(first, "LeftButton")
+	check("rows: Shift-click with chat open: the quest's link in chat, still tracked", removed == nil
+		and type(inserted) == "string" and inserted:find("|Hquest:" .. first.questID, 1, true) ~= nil)
+	inserted = nil
+	env.GetQuestLink = nil
+	first.scripts.OnClick(first, "LeftButton")
+	check("rows: no quest link from the game: its title in brackets", removed == nil and type(inserted) == "string"
+		and inserted:sub(1, 1) == "[" and inserted:find("|c", 1, true) == nil)
+	local tried
+	env.ChatEdit_TryInsertQuestLinkForQuestID = function(id) tried = id; return true end
+	inserted = nil
+	first.scripts.OnClick(first, "LeftButton")
+	check("rows: Blizzard's own quest-link helper used first", tried == first.questID and inserted == nil)
+	env.ChatEdit_GetActiveWindow = function() return nil end
+	first.scripts.OnClick(first, "LeftButton")
+	check("rows: chat closed again: Shift-click stops tracking", removed == first.questID)
+	env.ChatEdit_GetActiveWindow, env.ChatEdit_InsertLink, env.ChatEdit_TryInsertQuestLinkForQuestID = nil, nil, nil
+	env.IsShiftKeyDown, env.C_QuestLog.RemoveQuestWatch = nil, nil
+	-- 3.2.6 (user: "Yes, add the timer"): a timed quest shows its time left, as on Blizzard's tracker
+	do
+		env.C_QuestLog.GetTimeAllowed = function(id) if id == 204 then return 600, 50 end end
+		local built = api.ownBuild()
+		local timed, plain
+		for _, g in ipairs(built.groups) do for _, q in ipairs(g.quests) do
+			if q.id == 204 then timed = q elseif q.id == 201 then plain = q end
+		end end
+		check("timer: a timed quest has its end (GetTime 100 + 600 - 50)", timed and timed.timer and timed.timer.ends == 650
+			and plain and plain.timer == nil)
+		api.ownRebuild()
+		local tl = rowWith("Time")
+		check("timer: a \"Time left\" line under its objectives (9:10, white)", tl and tl.text:find("9:10", 1, true) ~= nil
+			and tl.points[1][4] == rowWith("- Thug").points[1][4])
+		local list, used, draw = api.ownTimersForTests()
+		local pulses = {}
+		api.animTimerPulse = function(fs, want) pulses[#pulses + 1] = want end
+		local realTime = env.GetTime
+		env.GetTime = function() return 640 end
+		draw()
+		check("timer: the ticker counts down; under 20 s red", used == 1 and list[1].fs.text:find("0:10", 1, true) ~= nil)
+		env.GetTime = function() return 700 end
+		draw()
+		check("timer: never below 0:00", list[1].fs.text:find("0:00", 1, true) ~= nil)
+		check("timer: pulses in its last 20 s only (yes at 0:10, not at 0:00)", pulses[1] == true and pulses[2] == false)
+		env.GetTime = realTime
+		env.C_QuestLog.GetTimeAllowed = nil
+		api.ownRebuild()
+		check("timer: the line gone: its pulse stopped", pulses[#pulses] == false)
+		check("timer: no timed quest: no time line, no timers", rowWith("Time") == nil and select(2, api.ownTimersForTests()) == 0)
+	end
 	local places = api.ownItemPlacesForTests()
 	check("rows: the quest with an item gets a button place, on its title", #places == 1 and places[1].fs == defias
 		and places[1].item.itemID == 5)
@@ -984,7 +1038,7 @@ do
 		and e.lines[1].bar.side == "Horde" and e.lines[1].bar.dur == 60)
 	local widgets, used = api.ownBgWidgetsForTests()
 	check("bg: the bar drawn on its line, the time at the right", used == 1 and widgets[1].shown and widgets[1].time.text == "1:00")
-	-- user: icons on the bars, as Capping: the node's own "taken" art from the map icon sheet
+	-- user: icons on the bars: the node's own "taken" art from the map icon sheet
 	check("bg: a node bar keeps its map art for the icon", e.lines[1].bar.poi == 19)
 	env.C_Minimap = { GetPOITextureCoords = function(i) return i / 100, i / 100 + 0.1, 0, 0.1 end }
 	api.ownApplyCollapse()
@@ -1140,7 +1194,7 @@ do
 	local score = lineText("Alliance wins 2000-1081")
 	check("bg: score estimate: the winner, the end score, the time (jumps left out)", score ~= nil
 		and score.bar.side == "Alliance" and math.abs(score.bar.dur - (2000 - 224) / (22 / 12)) < 1) -- 12 s, 11 steps of 2 (the jump's step left out)
-	-- user: Capping's estimate is steady, ours jumped: Arathi Basin from the bases held, at once and steady
+	-- user: another estimate is steady, ours jumped: Arathi Basin from the bases held, at once and steady
 	inst = { "Arathi Basin", "pvp", 0, "", 15, 0, false, 529 }
 	api.bgEnter()
 	sa, sh = 600, 900

@@ -30,7 +30,7 @@
 - ✨ **Animations**: finished objectives flash, quests slide in and fade out, bars grow, a level-up banner, and more. Each one has its own switch.
 - 🏰 **Dungeons**: boss splits, a run summary with **Copy for Discord**, your party's quests, a share button and loot you want.
 - 👻 **Corpse run helper**: an arrow to your corpse, the yards and when you can come back.
-- 🔀 **LayerSwap button** on the Quests header (with LayerSwap installed).
+- 🔀 **Layer swap button** on the Quests header (with LayerSwap or Layer Anarchy installed).
 - 🎓 **Reminders**: new trainer spells and unspent talent points.
 - 🎁 **Better rewards**: an upgrade arrow, a disenchant icon and an optional auto pick.
 - 🔇 **One switch for all sounds**, and less lag.
@@ -59,7 +59,7 @@ See the [changelog](CHANGELOG.md) for everything.
 - 🎒 Quest item bar, and quest items marked in your bags (with a warning if you sell or delete one).
 - 🎯 **Big quest item button** at the bottom middle, near the place the item is used. Ctrl+right-drag moves it.
 - 👻 Corpse run helper, ⬆️ level-up banner, and reminders for trainer spells and talent points.
-- 🔀 LayerSwap button on the Quests header (with LayerSwap installed).
+- 🔀 Layer swap button on the Quests header (with LayerSwap or Layer Anarchy installed).
 - 🪙 A gold coin on the quest reward that sells for the most.
 - 📍 World marker, and an option to track the nearest quest by itself.
 - 📣 Big progress messages, and optional party chat lines.
@@ -167,7 +167,7 @@ Type `/ftp help` in game for this list.
 
 ## 🙏 Credits
 
-Some feature ideas come from the **QuestMaster** and **Questline** addons. All code here is our own. Quest data is read live from **Questie** when it is installed.
+Some feature ideas come from the **Questline** addon. All code here is our own. Quest data is read live from **Questie** when it is installed. The loot journal's data (dungeon and raid loot, drop chances, item sets, PvP gear, the Tarnished Undermine Reals vendor and reputation rewards) comes from **AtlasLootClassic** (Forever edition, GNU GPL). The dungeon maps' boss spots, ways in and the pictures of WoW Forever's own dungeons come from **ForeverDungeonJournal** (used with permission); the classic dungeons use the game's own maps. The boss abilities' spell names and text come from the game. The "My spec's weights" item score uses the stat weights of the **Geared Forever** addon by fistedwaffles05 (GNU GPL v3).
 
 ## 📄 Licence
 

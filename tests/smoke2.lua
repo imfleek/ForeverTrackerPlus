@@ -73,6 +73,11 @@ if not t.disabled and t.api.toggleConfig then
 	print("guide tab", ok, err, "saved tab", t.db.configTab)
 	ok, err = pcall(t.api.openConfigTab, "quests")
 	print("quests tab", ok, err, "saved tab", t.db.configTab)
+	-- 3.2.6 (user): the Gear Finder page (COLLECTIONS), then back to another page
+	ok, err = pcall(t.api.openConfigTab, "gearfinder")
+	print("gear finder page", ok, err, "saved page", t.db.configPage)
+	ok, err = pcall(t.api.openConfigTab, "quests")
+	print("back from gear finder", ok, err)
 	if t.api.pageKeys then
 		local okK, q, gk = pcall(t.api.pageKeys, "titles")
 		local names = {}

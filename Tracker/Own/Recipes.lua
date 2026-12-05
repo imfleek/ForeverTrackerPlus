@@ -186,7 +186,7 @@ local function onClick(self, button)
 end
 api.ownRecipeClick = onClick -- for tests
 local function onEnter(self)
-	GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+	self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_LEFT")
 	if self.itemID and GameTooltip.SetItemByID then
 		GameTooltip:SetItemByID(self.itemID)
 	else

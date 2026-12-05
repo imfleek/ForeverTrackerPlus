@@ -1,5 +1,5 @@
 -- 3.2.1 (user: "Build it on Questie now ... Only take their database features"): a searchable database window, /ftp db
--- (or the key binding). The idea and the layout come from pfQuest's /db and ClassicCodex's browser (MIT; nothing
+-- (or the key binding). The idea and the layout come from other database windows (nothing
 -- copied, our own code and the Forever look): one search box, tabs for Units, Objects, Items and Quests with their
 -- counts, one result list, a star to keep a favourite (the empty search shows them), "Clean Map".
 -- The data is Questie's (the QuestieDB addon: LibQuestieDB, read live; nothing is stored in our addon):
@@ -85,7 +85,7 @@ local function buildIndex(onDone, now)
 		total = total + #ids
 	end
 	local doneCount = 0
-	-- 3.2.2 (StutterAlert): also a time limit per frame (TICK_MS), checked every 100 names, so a slow PC never
+	-- 3.2.2 (stutter report): also a time limit per frame (TICK_MS), checked every 100 names, so a slow PC never
 	-- gets a long frame while the names are read
 	local clock = type(debugprofilestop) == "function" and debugprofilestop or nil
 	local function step()
@@ -495,7 +495,7 @@ local function pin(i)
 	local function onEnter(self)
 		local d = self.data
 		if not d then return end
-		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 		GameTooltip:SetText(d[5], 1, 0.82, 0)
 		if d[6] then GameTooltip:AddLine(d[6], 0.85, 0.85, 0.85) end
 		local e = d[7]
@@ -777,7 +777,7 @@ local function rebuild()
 		end
 		api.minimapPinsSet("database", mm)
 	end
-	-- 3.2.2 (user's StutterAlert report: 319 ms after a Database click): only the "(on map)" labels change, so the
+	-- 3.2.2 (user's stutter report: 319 ms after a Database click): only the "(on map)" labels change, so the
 	-- rows are painted again; the search is not run again (it went through every name of all four tabs)
 	if frame and frame:IsShown() and frame.paint then pcall(frame.paint) end
 end
@@ -812,7 +812,7 @@ local function hookMap()
 		pcall(om.RegisterCallback, ADDON .. "Database", "OpenMap_StitchedChanged", function() if map:IsShown() then drawPins() end end)
 	end
 end
--- 3.2.2 (user's StutterAlert report: 319 ms, in combat, with 22 blocked actions of OpenMap's): in combat the map is
+-- 3.2.2 (user's stutter report: 319 ms, in combat, with 22 blocked actions of OpenMap's): in combat the map is
 -- not opened for you (opening it there is slow, and OpenMap's map buttons are blocked then). The pins are added;
 -- the map shows them when you open it.
 local function openMapTo(mapID)
@@ -1073,7 +1073,7 @@ local function build()
 			if (f.box:GetText() or "") == "" then f.search() end
 		end)
 		r.star:SetScript("OnEnter", function(self)
-			GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+			self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_LEFT")
 			GameTooltip:SetText("Favourite", 1, 0.82, 0)
 			GameTooltip:AddLine("Your favourites show when the search box is empty.", 1, 1, 1, true)
 			GameTooltip:Show()
@@ -1090,7 +1090,7 @@ local function build()
 			b.icon:SetTexture(SOURCE[which].icon)
 			b.which = which
 			b:SetScript("OnEnter", function(self)
-				GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+				self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 				sourceTip(r.id, self.which)
 				GameTooltip:Show()
 			end)
@@ -1131,7 +1131,7 @@ local function build()
 		end)
 		r:SetScript("OnEnter", function(self)
 			if not self.id then return end
-			GameTooltip:SetOwner(self, "ANCHOR_LEFT", -10, -5)
+			self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_LEFT", -10, -5)
 			local key = f.tab
 			if key == "items" then
 				pcall(GameTooltip.SetHyperlink, GameTooltip, "item:" .. self.id)
@@ -1176,7 +1176,7 @@ local function build()
 		local text = f.box:GetText() or ""
 		box.hint:SetShown(text == "" and not box:HasFocus())
 		for _, k in ipairs(KINDS) do f.results[k.key] = api.dbSearch(k.key, text) end
-		-- the first tab with results, when this one has none (as ClassicCodex)
+		-- the first tab with results, when this one has none (as other database windows do)
 		local cur = f.results[f.tab]
 		if text ~= "" and cur and #cur.ids == 0 then
 			for _, k in ipairs(KINDS) do
@@ -1324,8 +1324,8 @@ key:Hide()
 key:SetScript("OnClick", function() api.toggleDatabase() end)
 _G["BINDING_NAME_CLICK ForeverTrackerPlusDatabaseKey:LeftButton"] = "Open the database"
 
--- 3.2.1 (user: "Add /db as a command"): /db opens the window too, as in pfQuest. Only when no other addon has /db
--- (pfQuest, ClassicCodex and others use it): then theirs stays, and /ftp db still works.
+-- 3.2.1 (user: "Add /db as a command"): /db opens the window too, as in other addons. Only when no other addon has /db
+-- (other addons use it): then theirs stays, and /ftp db still works.
 local function dbTaken()
 	for k, v in pairs(_G) do
 		if type(k) == "string" and k:sub(1, 6) == "SLASH_" and k ~= "SLASH_FTPDATABASE1" and type(v) == "string"

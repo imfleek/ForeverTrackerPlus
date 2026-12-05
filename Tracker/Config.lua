@@ -27,8 +27,11 @@ local SIDEBAR_W = 214
 
 -- colours from the accepted mock-up
 local C = {
-	window = { 0.086, 0.071, 0.055 }, edge = { 0.29, 0.243, 0.184 },
-	titleTop = { 0.176, 0.153, 0.122 }, titleBottom = { 0.102, 0.082, 0.067 }, titleLine = { 0.247, 0.204, 0.157 },
+	-- 3.2.6 (user picked "All of them" from the beautified concepts): a gold edge with a dark gold line inside it, a
+	-- gold line under the title bar; every window in this look gets them (border() below draws the inner line)
+	window = { 0.086, 0.071, 0.055 }, edge = { 0.541, 0.416, 0.184 }, inner = { 0.227, 0.173, 0.086 },
+	titleTop = { 0.176, 0.153, 0.122 }, titleBottom = { 0.102, 0.082, 0.067 }, titleLine = { 0.353, 0.267, 0.125 },
+	gold = { 0.941, 0.753, 0.376 }, hint = { 0.561, 0.753, 0.941 },
 	headTop = { 0.2, 0.169, 0.129 }, headBottom = { 0.106, 0.086, 0.071 }, headEdge = { 0.31, 0.259, 0.196 },
 	headText = { 0.949, 0.902, 0.784 },
 	panel = { 0.059, 0.047, 0.039 }, panelEdge = { 0.231, 0.192, 0.157 },
@@ -104,6 +107,23 @@ local function border(parent, c, size, layer, a)
 	edge("BOTTOMLEFT", "BOTTOMRIGHT", nil, size)
 	edge("TOPLEFT", "BOTTOMLEFT", size, nil)
 	edge("TOPRIGHT", "BOTTOMRIGHT", size, nil)
+	-- 3.2.6: a window's gold edge (C.edge) gets a dark gold line 2 px inside it (the concepts' double frame)
+	if c == C.edge and size == 1 then
+		local ic, inset = C.inner, 3
+		local function inner(p1, x1, y1, p2, x2, y2, w, h)
+			local t = parent:CreateTexture(nil, layer or "BORDER")
+			t:SetColorTexture(ic[1], ic[2], ic[3], a or 1)
+			t:SetPoint(p1, parent, p1, x1, y1)
+			t:SetPoint(p2, parent, p2, x2, y2)
+			if w then t:SetWidth(w) end
+			if h then t:SetHeight(h) end
+			list[#list + 1] = t
+		end
+		inner("TOPLEFT", inset, -inset, "TOPRIGHT", -inset, -inset, nil, 1)
+		inner("BOTTOMLEFT", inset, inset, "BOTTOMRIGHT", -inset, inset, nil, 1)
+		inner("TOPLEFT", inset, -inset, "BOTTOMLEFT", inset, inset, 1, nil)
+		inner("TOPRIGHT", -inset, -inset, "BOTTOMRIGHT", -inset, inset, 1, nil)
+	end
 	return list
 end
 
@@ -326,8 +346,10 @@ local SECTIONS = {
 	{ key = "tracking", group = "quests", title = "Tracking", sub = "What shows, and in which order", icon = "Interface\\Icons\\INV_Misc_Map_01" },
 	{ key = "helpers", group = "quests", title = "Helpers", sub = "Bags, items, NPCs, flights", icon = "Interface\\Icons\\INV_Misc_Bag_08" },
 	-- 3.2 (user): the old Guides section is the COLLECTIONS group: challenges, and quest chains with their lists
+	-- 3.2.6 (user: "Move the gear finder into /qt under COLLECTIONS, above the Challenges section."; LootWindow.lua)
+	{ key = "gearfinder", group = "collections", title = "Gear Finder", sub = "Upgrades for your spec", icon = "Interface\\Icons\\INV_Chest_Chain_15" },
 	{ key = "challenges", group = "collections", title = "Challenges", sub = "Legacy Challenges", icon = "Interface\\Icons\\INV_Misc_Book_07" },
-	{ key = "chains", group = "collections", title = "Quest chains", sub = "Attunements, class, books, secrets", icon = "Interface\\Icons\\INV_Misc_Note_02" },
+	{ key = "chains", group = "collections", title = "Quest chains", sub = "Attunements, class, 0.5, dungeons, books, secrets", icon = "Interface\\Icons\\INV_Misc_Note_02" },
 	-- 3.2 (user): INSTANCES: dungeons (out of Helpers) and the Battleground section of our own tracker
 	{ key = "dungeons", group = "instances", title = "Dungeons", sub = "Cards, bosses, loot", icon = "Interface\\Icons\\INV_Misc_Key_03" },
 	{ key = "battleground", group = "instances", title = "Battleground", sub = "Timers, queues, flags", icon = "Interface\\Icons\\INV_BannerPVP_02" },
@@ -362,8 +384,9 @@ local PAGE_SECTION = {
 	reminders = "helpers", rewards = "helpers", itembar = "helpers", -- 3.2
 	corpserun = "helpers", -- 3.2 (user idea 31)
 	dungeonextras = "dungeons", -- 3.2 (user): INSTANCES
+	gearfinder = "gearfinder", -- 3.2.6 (user): COLLECTIONS > Gear Finder (LootWindow.lua)
 	legacy = "challenges", -- 3.2 (user): COLLECTIONS (Unexplored areas removed, user)
-	attunements = "chains", classquests = "chains", profquests = "chains", books = "chains", secrets = "chains", -- 3.2 (user): Sleeping bag is in Secrets
+	attunements = "chains", classquests = "chains", profquests = "chains", t05chain = "chains", dungeonquests = "chains", books = "chains", secrets = "chains", -- 3.2 (user): Sleeping bag is in Secrets
 	guidetracker = "guidesteps", guide = "guidesteps", orphans = "orphans",
 	arrow = "arrow",
 	statsoverview = "overview", statsoptions = "overview",
@@ -460,7 +483,7 @@ local function rowHover(item, parent)
 	h:HookScript("OnLeave", function() if api.animRowLight then api.animRowLight(item.light, false) end end)
 	h:SetScript("OnEnter", function(self)
 		if not (GameTooltip and item.text and item.text:IsVisible()) then return end
-		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 		GameTooltip:ClearLines()
 		GameTooltip:AddLine(tostring(item.label or ""), 1, 0.82, 0, true)
 		if type(item.sub) == "string" and item.sub ~= "" then GameTooltip:AddLine(item.sub, 1, 1, 1, true) end
@@ -836,7 +859,7 @@ local function buildColor(item, parent)
 		b.shine = circle(b, "ARTWORK", 2)
 		b:SetScript("OnClick", onClick)
 		b:SetScript("OnEnter", function(self)
-			GameTooltip:SetOwner(self, "ANCHOR_TOP")
+			self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_TOP")
 			GameTooltip:SetText(name, 1, 1, 1)
 			GameTooltip:Show()
 		end)
@@ -2082,12 +2105,16 @@ local function declareItems(db)
 	page("main", "window", "Main")
 	check("Lock tracker position", function() return db.locked end, function(v) api.setLocked(v) end,
 		nil, nil, "unlocked: drag the tracker like an Edit Mode frame")
-	check("Show minimap button", function() return not db.minimap.hide end,
+	check("Show the FTP Settings minimap button", function() return not db.minimap.hide end,
 		function(v) if api.setMinimapShown then api.setMinimapShown(v) end end)
 	help("left-click it to open this window")
+	-- 3.2.6 (user: "Add a separate map addon button \"FTP LootJournal\"")
+	check("Show the FTP Gear Finder minimap button", function() return not (type(db.minimapLoot) == "table" and db.minimapLoot.hide) end,
+		function(v) if api.setLootMinimapShown then api.setLootMinimapShown(v) end end)
+	help("click it to open the Gear Finder (also /ftp gear)")
 	-- 3.2 (user): one switch for every sound of the addon (Bootstrap.lua root.playSound)
 	check("Sounds", function() return db.sounds ~= false end, function(v) db.sounds = v and true or false end)
-	help("off: the addon plays no sound at all - alerts (rares, battleground bases, low breath, LayerSwap ready, quest items, secrets) and clicks")
+	help("off: the addon plays no sound at all - alerts (rares, battleground bases, low breath, layer swap ready, quest items, secrets) and clicks")
 	heading("Setup and help")
 	buttons("Run the setup again", {
 		{ "Run the setup again", function() if api.showSetup then api.showSetup(true) end end, 180 },
@@ -2125,7 +2152,8 @@ local function declareItems(db)
 	-- Animations (3.2, user: "an on/off dial for every animation we've added, and will add"): drawn from
 	-- api.animKinds (Animations.lua), so a new animation shows here by itself
 	page("animations", "window", "Animations")
-	check("All animations", function() return db.animations ~= false end, function(v) db.animations = v and true or false; if api.minimapPinsAnimChanged then api.minimapPinsAnimChanged() end end)
+	check("All animations", function() return db.animations ~= false end, function(v) db.animations = v and true or false; if api.minimapPinsAnimChanged then api.minimapPinsAnimChanged() end
+		if api.dungeonBossesRepaint then api.dungeonBossesRepaint() end end)
 	help("short effects, less than a second; never in combat. Off: none of the ones below")
 	local animsOn = function() return db.animations ~= false end
 	for _, k in ipairs(api.animKinds or {}) do
@@ -2138,6 +2166,7 @@ local function declareItems(db)
 				db.animOff[kind] = (not v) or nil
 				if not next(db.animOff) then db.animOff = nil end
 				if api.minimapPinsAnimChanged then api.minimapPinsAnimChanged() end -- 3.2.2: the minimap rare pulse
+				if api.dungeonBossesRepaint then api.dungeonBossesRepaint() end -- 3.2.6: the 3D boss portraits stand still
 			end, animsOn, 16, k.sub)
 		end
 		if k.area == "Statistics" then
@@ -2187,17 +2216,21 @@ local function declareItems(db)
 		end
 	end
 	heading("\"Quests\" header", true)
-	-- 3.2 (user): LayerSwap's Swap layer on the header (LayerSwapButton.lua)
+	-- 3.2 (user): a layer swap button on the header; 3.2.6 (user): for LayerSwap or Layer Anarchy, whichever is
+	-- loaded (LayerButton.lua; the settings keep their old names, so your choices stay)
 	if api.layerSwapLoaded and api.layerSwapLoaded() then
-		check("LayerSwap button", function() return db.layerSwapButton ~= false end,
+		local nm = api.layerSwapName and api.layerSwapName() or "LayerSwap"
+		local isLS = nm == "LayerSwap"
+		check(nm .. " button", function() return db.layerSwapButton ~= false end,
 			function(v) db.layerSwapButton = v and true or false; if api.applyLayerSwapButton then api.applyLayerSwapButton() end end)
-		help("LayerSwap's logo right of \"Quests\": a click presses LayerSwap's Swap layer button")
-		check("LayerSwap text", function() return db.layerSwapText ~= false end,
+		help(nm .. "'s icon right of \"Quests\": a click presses its Swap button; a right-click turns its Host on or off")
+		check(nm .. " text", function() return db.layerSwapText ~= false end,
 			function(v) db.layerSwapText = v and true or false; if api.applyLayerSwapButton then api.applyLayerSwapButton() end end)
-		help("LayerSwap's mini bar text right of its logo, for example \"Layer C   Next swap 4:10\"")
-		check("Hide LayerSwap's mini bar", function() return db.layerSwapHideMini ~= false end,
+		help("its layer and status right of its icon, for example \"Layer B\" over \"Ready to swap\"")
+		check(isLS and "Hide LayerSwap's mini bar" or "Hide Layer Anarchy's window", function() return db.layerSwapHideMini ~= false end,
 			function(v) db.layerSwapHideMini = v and true or false; if api.applyLayerSwapButton then api.applyLayerSwapButton() end end)
-		help("LayerSwap fills its mini bar's text only while the bar is on: we turn it on for you, make it invisible and show its text here")
+		help(isLS and "LayerSwap fills its mini bar's text only while the bar is on: we turn it on for you, make it invisible and show its text here. Right-click the text to open the LayerSwap window"
+			or "Layer Anarchy fills its text only while its window is on: we keep it on, make it invisible and show its text here. Right-click the text to see the window")
 	end
 	color("\"Quests\" header and collapse button", function()
 		return type(db.questsHeaderColor) == "table" and db.questsHeaderColor or { 1, 0.82, 0, 1 }
@@ -2226,8 +2259,10 @@ local function declareItems(db)
 	note("Zone headers show when Track (Tracking and sorting) is set to a choice with zone headers.")
 	check("Outline the zone header text", function() return db.zoneHeaderOutline end,
 		function(v) db.zoneHeaderOutline = v; if api.applyZoneHeaders then api.applyZoneHeaders() end end, sortOn)
-	color("Zone header colour", function() return db.zoneHeaderColor or { 0.2, 0.85, 0.55 } end,
+	color("Zone header colour", function() return db.zoneHeaderColor or { 0.94, 0.75, 0.38 } end,
 		function(v) db.zoneHeaderColor = v; if api.applyZoneHeaders then api.applyZoneHeaders() end end, sortOn)
+	check("Line under each zone header", function() return db.zoneHairline ~= false end,
+		function(v) db.zoneHairline = v; if api.applyZoneHeaders then api.applyZoneHeaders() end end, sortOn)
 	slider("Space above zone headers", -30, 40, 1, "%d px", function() return db.zoneHeaderPadY or 6 end,
 		function(v) db.zoneHeaderPadY = v; if api.applyZoneHeaders then api.applyZoneHeaders() end end, sortOn)
 	percent("Zone header size", 70, 200, function() return db.zoneHeaderScale end,
@@ -2888,7 +2923,7 @@ local function buildSidebar(f, top)
 			end
 		end
 		if #list > 0 then
-			-- a group: its name in small gold capitals, as QuestMaster's sidebar
+			-- a group: its name in small gold capitals
 			local head = CreateFrame("Frame", nil, content)
 			local t = text(head, "GameFontNormalSmall", 1.05, C.on)
 			t:SetJustifyH("LEFT")
@@ -3412,6 +3447,13 @@ local function build()
 	tabRow:SetPoint("TOPLEFT", panel, "TOPLEFT", 20, -60)
 	tabRow:SetPoint("RIGHT", panel, "RIGHT", -20, 0)
 	tabRow:SetHeight(24)
+	local lastRowW, lastShowArg
+	tabRow:SetScript("OnSizeChanged", function(self, w)
+		w = math.floor(w or 0)
+		if w == lastRowW then return end
+		lastRowW = w
+		if frame.qtsArrangeTabs and frame:IsShown() then frame.qtsArrangeTabs(lastShowArg) end
+	end)
 	local tabLine = tabRow:CreateTexture(nil, "BACKGROUND")
 	tabLine:SetHeight(1)
 	tabLine:SetPoint("TOPLEFT", tabRow, "BOTTOMLEFT", 0, -5)
@@ -3498,7 +3540,9 @@ local function build()
 		return b
 	end
 	local lastTabsShown
+	-- 3.2.6 (user: "header pills go out of window"): tabs that do not fit wrap to a new row; the page moves down
 	f.qtsArrangeTabs = function(show)
+		lastShowArg = show
 		local p = pageByKey[activePage]
 		local list = {}
 		if show and p then
@@ -3507,24 +3551,29 @@ local function build()
 		local shown = #list > 1
 		local k = ts()
 		local h = math.floor(22 * k + 0.5)
-		tabRow:SetHeight(h)
-		local x = 0
+		local rowW = tabRow:GetWidth() or 0
+		if rowW < 50 then rowW = math.huge end
+		local x, y, rowsN = 0, 0, 1
+		local gap = math.floor(6 * k + 0.5)
 		for i, other in ipairs(list) do
 			local b = tabButton(i)
 			b.pageKey = other.key
 			b.label:SetText(other.title)
 			local w = math.ceil((b.label:GetStringWidth() or 60) + 26 * k)
+			if x > 0 and x + w > rowW then x, y, rowsN = 0, y - h - gap, rowsN + 1 end
 			b:SetSize(w, h)
 			b:ClearAllPoints()
-			b:SetPoint("LEFT", tabRow, "LEFT", x, 0)
+			b:SetPoint("TOPLEFT", tabRow, "TOPLEFT", x, y)
 			b.place(h, other.key == activePage)
 			b:SetShown(shown)
 			x = x + w + 8
 		end
+		local rowH = rowsN * h + (rowsN - 1) * gap
+		tabRow:SetHeight(rowH)
 		for i = #list + 1, #tabs do tabs[i]:Hide() end
 		tabLine:SetShown(shown)
-		tabMark:SetShown(shown)
-		if shown then
+		tabMark:SetShown(shown and rowsN == 1) -- (wrapped: the gold fill alone shows the open tab)
+		if shown and rowsN == 1 then
 			if tabMarkSection ~= p.section then tabMarkSection, tabMark.qtsAt = p.section, nil end
 			for i, other in ipairs(list) do
 				if other.key == activePage then
@@ -3537,10 +3586,11 @@ local function build()
 			end
 		end
 		-- the page starts under the tabs, or right under the title without them
-		if lastTabsShown ~= shown then
-			lastTabsShown = shown
+		local top = shown and -(60 + rowH + 10) or -60
+		if lastTabsShown ~= top then
+			lastTabsShown = top
 			scroll:ClearAllPoints()
-			scroll:SetPoint("TOPLEFT", panel, "TOPLEFT", 16, shown and -(60 + h + 10) or -60)
+			scroll:SetPoint("TOPLEFT", panel, "TOPLEFT", 16, top)
 			scroll:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -30, 10)
 			scheduleLayout()
 		end
@@ -3564,7 +3614,7 @@ local function build()
 	-- what it does, naming the open section (HookScript: the button's own hover look stays)
 	defaultsButton:HookScript("OnEnter", function(self)
 		local p = pageByKey[activePage]
-		GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
+		self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
 		GameTooltip:SetText("Defaults", 1, 1, 1)
 		GameTooltip:AddLine(("Puts every setting in this section (%s) back to its default."):format(
 			tostring(p and p.title or "this section")), 1, 0.82, 0, true)
@@ -3745,8 +3795,34 @@ local function resolvePage(key)
 	return pages[1] and pages[1].key or "questlist"
 end
 
+-- 3.2.6 (user: "Move the gear finder into /qt"): a page that needs more room (p.grows: the Gear Finder) makes the
+-- window bigger while it shows (within the screen); the size from before comes back when another page opens
+local grownFrom
+function api.configGrow(dw, dh)
+	if not frame then return end
+	dw, dh = math.max(math.ceil(tonumber(dw) or 0), 0), math.max(math.ceil(tonumber(dh) or 0), 0)
+	if dw == 0 and dh == 0 then return end
+	local sw, sh = tonumber(UIParent:GetWidth()) or 0, tonumber(UIParent:GetHeight()) or 0
+	if sw < 200 then sw = 1920 end
+	if sh < 200 then sh = 1080 end
+	local w, h = frame:GetWidth() or DEFAULT_W, frame:GetHeight() or DEFAULT_H
+	local nw, nh = math.floor(math.min(w + dw, math.max(w, sw - 20))), math.floor(math.min(h + dh, math.max(h, sh - 20)))
+	if nw <= w + 0.5 and nh <= h + 0.5 then return end
+	grownFrom = grownFrom or { w, h }
+	frame:SetSize(nw, nh)
+end
+-- the page the open window shows, or nil when it is closed
+function api.configShownPage()
+	if frame and frame:IsShown() and not frame.qtsClosing then return activePage end
+	return nil
+end
+
 selectPage = function(key)
 	key = resolvePage(key)
+	if grownFrom and not (pageByKey[key] and pageByKey[key].grows) then
+		if frame then frame:SetSize(grownFrom[1], grownFrom[2]) end
+		grownFrom = nil
+	end
 	activePage = key
 	if ns.db then
 		ns.db.configPage = key

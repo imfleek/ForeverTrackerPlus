@@ -53,7 +53,7 @@ local tracker = _G.ObjectiveTrackerFrame
 if not tracker then ns.disabled = true return end
 
 local BAR_WIDTH = 10 -- default; /ftp Quest list "Scrollbar width" (db.scrollbarWidth)
-local DEFAULTS = { enabled = true, step = 40, height = 500, scale = 1, locked = true, zoneSort = true, zoneFilter = false, spacing = 0, zoneHeaderScale = 1, zoneHeaderOutline = false, guideDetached = false, scrollbarWidth = 10, questCount = true, questCountSize = 0, questCountCustom = false, questCountColor = { 1, 1, 1, 1 }, questsHeaderColor = false, questsLineColor = false, zoneHeaderX = 4, zoneHeaderY = 0, questTitleX = 0, objectiveX = 0, zoneHeaderColor = { 0.2, 0.85, 0.55 }, tooltips = true, widthExtra = 0, condense = true, progressBars = true, progressBarUnder = false, progressBarBlue = false, titleOutline = false, objectiveOutline = false, distanceText = true, distanceArrow = true, dungeonCard = true, dungeonHeader = true, questGroupFinder = true, npcPanelQuests = true, instanceCap = true, rareAlert = true, expandCurrentZone = false, repTrack = true, questDistance = true, distArrowScale = 1, distArrowAlpha = 1, showXP = true, wordWrap = true, showGold = true, scrollbar = true, scrollbarMouseover = false, zoneHeaderPadY = 6, xpColor = { 0.69, 0.53, 1 }, trackMode = "all", partyProgress = true, configTextSize = 1.15, rewardOrder = { "xp", "gold" }, iconScale = 1, iconAlpha = 1, completeCheck = true, completeCheckScale = 1, completeCheckAlpha = 1, completeCheckColor = false, completeCheckOutline = false, orphanSort = "level", orphanReverse = false, layer = 1, goldCoins = false, xpOrb = false, itemsLeft = true, guideScale = 1, questScale = 1, tooltipCoins = false,
+local DEFAULTS = { enabled = true, step = 40, height = 500, scale = 1, locked = true, zoneSort = true, zoneFilter = false, spacing = 0, zoneHeaderScale = 1, zoneHeaderOutline = false, guideDetached = false, scrollbarWidth = 10, questCount = true, questCountSize = 0, questCountCustom = false, questCountColor = { 1, 1, 1, 1 }, questsHeaderColor = false, questsLineColor = false, zoneHeaderX = 4, zoneHeaderY = 0, questTitleX = 0, objectiveX = 0, zoneHeaderColor = { 0.94, 0.75, 0.38 }, zoneHairline = true, tooltips = true, widthExtra = 0, condense = true, progressBars = true, progressBarUnder = false, progressBarBlue = false, titleOutline = false, objectiveOutline = false, distanceText = true, distanceArrow = true, dungeonCard = true, dungeonHeader = true, questGroupFinder = true, npcPanelQuests = true, instanceCap = true, rareAlert = true, expandCurrentZone = false, repTrack = true, questDistance = true, distArrowScale = 1, distArrowAlpha = 1, showXP = true, wordWrap = true, showGold = true, scrollbar = true, scrollbarMouseover = false, zoneHeaderPadY = 6, xpColor = { 0.69, 0.53, 1 }, trackMode = "all", partyProgress = true, configTextSize = 1.15, rewardOrder = { "xp", "gold" }, iconScale = 1, iconAlpha = 1, completeCheck = true, completeCheckScale = 1, completeCheckAlpha = 1, completeCheckColor = false, completeCheckOutline = false, orphanSort = "level", orphanReverse = false, layer = 1, goldCoins = false, xpOrb = false, itemsLeft = true, guideScale = 1, questScale = 1, tooltipCoins = false,
 	tooltipXpOrb = false, zoneOrder = "closest", font = "default", questsPadY = 0, questie = true,
 	questieChain = true, questieChainReward = true, questieUnlocks = true, attunementStar = true,
 	background = false, backgroundColor = { 0, 0, 0, 0.4 }, backgroundPad = 6, trackerAlpha = 1, guideAlpha = 1, questAlpha = 1,
@@ -75,10 +75,10 @@ ns.say = say
 local fighting = false
 local fade -- 3.2.1: { from, to, start } while the tracker fades into or out of combat; nil when still
 local FADE_TIME = 0.5
-local function targetSituationAlpha()
+local function targetSituationAlpha(noCombat)
 	if not db then return 1 end
 	local mode
-	if fighting and db.combatFade and db.combatFade ~= "off" then mode = db.combatFade end
+	if not noCombat and fighting and db.combatFade and db.combatFade ~= "off" then mode = db.combatFade end
 	if not mode and db.raidFade and db.raidFade ~= "off" and IsInRaid and IsInRaid() then mode = db.raidFade end
 	if mode == "hide" then return 0 end
 	if mode == "fade" then return math.min(math.max(tonumber(db.combatFadeAlpha) or 0.3, 0.05), 1) end
@@ -105,6 +105,12 @@ local function alphaFactor(key)
 end
 local function guideAlpha() return alphaFactor("guideAlpha") end
 ns.api.trackerAlpha = trackerAlpha
+-- 3.2.6 (user: "Dungeon Card should not fade in combat. Only other parts."): the dungeon card's opacity: the general
+-- one and the raid fade, without the combat fade
+function ns.api.cardAlpha()
+	local a = tonumber(db and db.trackerAlpha) or 1
+	return math.min(math.max(a, 0.1), 1) * targetSituationAlpha(true)
+end
 -- 3.2: a quest's difficulty colour, with "grey at N levels below you" (db.greyLevels; 0: the game's own rule)
 function ns.api.questDifficultyRGB(level)
 	if type(level) ~= "number" or level <= 0 then return nil end

@@ -1,0 +1,912 @@
+-- 3.2.6 (user: "No DJ, own loot window. Also build the additional features DungeonJournal has into our loot window.
+-- Such as Tier Sets, Tarnished Undermine Reals, & PVP."): our loot data (LootData.lua, made from AtlasLootClassic by
+-- tests/make_lootdata.lua), its helpers (LootCore.lua) and the loot window (LootWindow.lua).
+local dir = arg[1]
+local pass = true
+local function check(l, c) print((c and "ok   " or "FAIL ") .. l); pass = pass and c end
+
+local all, named = {}, {}
+local function frame(kind, name, parent)
+	local f = { kind = kind, name = name, parent = parent, points = {}, shown = true, w = 100, h = 400, scripts = {} }
+	local m = {
+		ClearAllPoints = function(self) self.points = {} end,
+		SetPoint = function(self, ...) self.points[#self.points + 1] = { ... } end,
+		Show = function(self) self.shown = true; if self.scripts.OnShow then self.scripts.OnShow(self) end end,
+		Hide = function(self) self.shown = false end,
+		SetShown = function(self, v) self.shown = v and true or false end,
+		IsShown = function(self) return self.shown end, IsVisible = function(self) return self.shown end,
+		SetSize = function(self, w, h) self.w, self.h = w, h end, SetWidth = function(self, w) self.w = w end,
+		SetHeight = function(self, h) self.h = h end, GetWidth = function(self) return self.w end,
+		GetHeight = function(self) return self.h end, GetSize = function(self) return self.w, self.h end,
+		GetParent = function(self) return self.parent end,
+		SetScript = function(self, k, fn) self.scripts[k] = fn end, GetScript = function(self, k) return self.scripts[k] end,
+		HookScript = function(self, k, fn) self.scripts[k] = fn end,
+		SetText = function(self, t) self.text = t end, GetText = function(self) return self.text end,
+		SetTexture = function(self, t) self.texture = t end,
+		GetStringWidth = function() return 50 end, GetFont = function() return "font", 12, "" end,
+		GetFrameLevel = function() return 1 end, GetPoint = function(self, i) return table.unpack(self.points[i or 1] or {}) end,
+		GetNumPoints = function(self) return #self.points end,
+		CreateTexture = function(self) return frame("tex", nil, self) end,
+		CreateFontString = function(self) return frame("text", nil, self) end,
+		GetChecked = function(self) return self.checked end, SetChecked = function(self, v) self.checked = v end,
+	}
+	all[#all + 1] = f
+	if name then named[name] = f end
+	return setmetatable(f, { __index = function(_, k) return m[k] or function() end end })
+end
+local function texts()
+	local out = {}
+	for _, f in ipairs(all) do
+		-- (3.2.6: a hidden frame further up hides it too, as the gear sheet's cells)
+		local vis, p = f.shown, f.parent
+		while vis and type(p) == "table" do
+			if rawget(p, "shown") == false then vis = false end
+			p = rawget(p, "parent")
+		end
+		if f.kind == "text" and type(f.text) == "string" and vis then
+			out[#out + 1] = f.text
+		end
+	end
+	return table.concat(out, "\n")
+end
+
+local inside = { "party", "The Deadmines", 36 }
+local instant = { [9001] = { 4, 4 }, [9002] = { 4, 1, "INVTYPE_CLOAK" }, [9003] = { 2, 8 }, [9004] = { 2, 19 },
+	[9005] = { 4, 2 }, [9006] = { 4, 3 }, [9007] = { 4, 0, "INVTYPE_FINGER" }, [9008] = { 4, 6 }, [9009] = { 15, 0 } }
+local level = 30
+local chat, sounds, now = {}, 0, 100
+local classID, side = 9, "Alliance"
+local altDown, stats = false, {}
+local ns = { api = {}, onLogin = {}, db = {} }
+local api = ns.api
+local slash
+api.addSlash = function(word, _, fn) if word == "gear" then slash = fn end end
+api.dungeonInstance = function() return inside[1], inside[2], inside[3] end
+local col = setmetatable({}, { __index = function() return { 0.5, 0.5, 0.5 } end })
+api.themeKit = { C = col,
+	solid = function(f) return f:CreateTexture() end, border = function() end, gradient = function() end,
+	makeButton = function(parent, label, w, onClick)
+		local b = frame("Button", nil, parent); b.text = label; b.w = w; b.scripts.OnClick = onClick; return b
+	end }
+local env = setmetatable({
+	CreateFrame = function(kind, name, parent) return frame(kind, name, parent) end,
+	UIParent = frame("Frame", "UIParent"), GameTooltip = frame("tip"),
+	UnitClass = function() return "Warlock", "WARLOCK", classID end,
+	UnitFactionGroup = function() return side end,
+	C_Item = {
+		GetItemInfo = function(id) return "Item " .. id, "|cffa335ee|Hitem:" .. id .. "|h[Item " .. id .. "]|h|r", 4, 60, 55,
+			"Armor", "Cloth", 1, "INVTYPE_CHEST", "icon" .. id end,
+		GetItemCount = function(id) return id == 5191 and 1 or 0 end,
+		GetItemInfoInstant = function(id)
+			local t = instant[id] or { 4, 1 }
+			return id, "Armor", "Cloth", t[3] or "INVTYPE_CHEST", 1, t[1], t[2]
+		end,
+	},
+	C_CurrencyInfo = { GetCurrencyInfo = function(id) return id == 3469 and { quantity = 240, iconFileID = 1 } or nil end },
+	issecretvalue = function() return false end, tinsert = table.insert, UISpecialFrames = {},
+	UnitLevel = function() return level end, GetTime = function() return now end,
+	PlaySound = function() sounds = sounds + 1 end,
+	DEFAULT_CHAT_FRAME = { AddMessage = function(_, t) chat[#chat + 1] = t end },
+	C_Timer = { After = function(_, fn) fn() end },
+	IsShiftKeyDown = function() return false end, IsControlKeyDown = function() return false end,
+	unpack = table.unpack,
+	IsAltKeyDown = function() return altDown end,
+	GetFactionInfoByID = function(id) if id == 529 then return "Argent Dawn", "", 6, 9000, 21000, 12000 end end,
+	GetItemStats = function(link)
+		local id = tonumber(link:match("item:(%d+)"))
+		return stats[id] or {}
+	end,
+	FACTION_STANDING_LABEL6 = "Honored",
+}, { __index = _G })
+env._G = env
+for _, file in ipairs({ "LootData.lua", "LootForever.lua", "BisData.lua", "RecipeSources.lua", "DungeonInfo.lua", "ItemClasses.lua", "VendorData.lua", "LootCore.lua", "LootExtras.lua", "LootWindow.lua" }) do
+	assert(loadfile(dir .. "/Tracker/" .. file, "t", env))("ForeverTrackerPlus", { tracker = ns })
+end
+local d = ns.lootData
+
+-- the data
+local n = 0
+for _ in pairs(d.instances) do n = n + 1 end
+check("the loot data: 44 instances (one Onyxia's Lair)", n == 44)
+local ony = d.instances.OnyxiasLairNew
+check("one Onyxia's Lair: WoW Forever's, its name without (Forever), the old boss and loot", d.instances.Onyxia == nil
+	and ony and ony.name == "Onyxia's Lair" and ony.inst == 249 and #ony.bosses[1].items > 5)
+local dm = d.instances.TheDeadmines
+local function hasGroup(e, name) for _, b in ipairs(e.bosses) do if b.name == name then return true end end return false end
+check("The Deadmines: its map and instance IDs, 11 bosses with items (no keys of other dungeons)", dm and dm.inst == 36
+	and #dm.bosses == 11 and not hasGroup(dm, "Keys")
+	and #dm.bosses[1].items > 0)
+check("drop chances from AtlasLoot", next(d.drop) ~= nil)
+check("the Tarnished Undermine Reals vendor: its items with their cost", d.collections.reals
+	and type(d.collections.reals.groups[1].items[1]) == "table" and d.collections.reals.groups[1].items[1][2] == 125)
+check("tier sets, ZG, AQ and dungeon sets", d.collections.tier and d.collections.zgSets and d.collections.aqSets
+	and d.collections.dungeonSets)
+check("PvP: Forever's honor sets, armor and weapons and the battlegrounds; the old honor lists gone",
+	d.collections.pvpForeverSets and d.collections.pvpForeverArmor and d.collections.pvpAV and d.collections.pvpWSG
+	and d.collections.pvpAB and not d.collections.pvpClassSets and not d.collections.pvpArmor and not d.collections.pvpWeapons)
+local bwd = d.instances.Scholomance
+local function keysOf(e) for _, b in ipairs(e.bosses) do if b.name == "Keys" then return b.items end end return {} end
+local function hasItem(list, id) for _, x in ipairs(list) do if x == id then return true end end return false end
+check("keys: a dungeon keeps only its own keys", hasItem(keysOf(bwd), 13704) and not hasItem(keysOf(bwd), 7146) and not hasItem(keysOf(bwd), 12382)
+	and hasItem(keysOf(d.instances.ScarletMonasteryArmory), 7146))
+-- 3.2.6: item kind with no slot name (user: "Remove the . before item type")
+_G.INVTYPE_NON_EQUIP_IGNORE = ""
+check("item kind: an empty slot name gives no leading comma", api.lootItemKind({ slot = "INVTYPE_NON_EQUIP_IGNORE",
+	sub = "Junk", type = "Miscellaneous" }) == "Junk" and api.lootItemKind({ slot = "", sub = "", type = "Key" }) == "Key")
+-- 3.2.6 (user: "Trash/Recipes/Keys/Books are not bosses." and "Put the shared loot inside bosses")
+check("not bosses: Trash, Keys, Books, quest rewards", api.lootNotBoss({ name = "Trash" }) and api.lootNotBoss({ name = "Keys" })
+	and api.lootNotBoss({ name = "Books" }) and api.lootNotBoss({ name = "Cleansed Quest Rewards" })
+	and not api.lootNotBoss({ name = "Edwin VanCleef" }))
+local ig = api.lootInstGroups("Scholomance")
+local firstOther, bossAfter = nil, false
+for i, g in ipairs(ig.all) do
+	if g.other or g.pseudo then firstOther = firstOther or i elseif firstOther then bossAfter = true end
+end
+check("a dungeon: bosses first, then the others; no shared loot group", firstOther and not bossAfter and #ig.shared == 0)
+-- 3.2.6 (user: "You have not met this faction yet." Yes I have...): the newer reputation call, then the list by name
+env.C_Reputation = { GetFactionDataByID = function(id) return id == 529 and { name = "Argent Dawn", reaction = 6,
+	currentReactionThreshold = 9000, nextReactionThreshold = 21000, currentStanding = 12000 } or nil end,
+	GetNumFactions = function() return 2 end,
+	GetFactionDataByIndex = function(i) return i == 2 and { name = "Timbermaw Hold", factionID = 0, reaction = 5,
+		currentReactionThreshold = 3000, nextReactionThreshold = 9000, currentStanding = 4000 } or { name = "Header" } end }
+local s1, _, v1, top1 = api.lootFactionStanding(529)
+local s2 = api.lootFactionStanding(576, "Timbermaw Hold")
+check("faction standing: by ID (C_Reputation), and by name in the list", s1 == 6 and v1 == 3000 and top1 == 12000 and s2 == 5
+	and api.lootFactionStanding(999, "Nobody") == nil)
+env.C_Reputation = nil
+-- 3.2.6 (user: "Not a dungeon or raid drop" well state where it's from instead)
+local repItem
+for _, g in ipairs(d.factions[1].groups) do
+	for _, it in ipairs(g.items or {}) do if type(it) == "number" and not repItem then repItem = it end end
+end
+local craftedId = next(d.crafted)
+check("where an item is from: a reputation, a profession", repItem and tostring(api.itemOrigin(repItem)):find(d.factions[1].name, 1, true)
+	and api.itemOrigin(craftedId) == "Crafted: " .. d.crafted[craftedId])
+-- 3.2.6 (user: "Update + 1, 2, 3, 6"): where a recipe scroll comes from (RecipeSources.lua)
+local saveRS = ns.recipeSources
+ns.recipeSources = { items = { [9001] = { v = { 1, 2 }, lim = true }, [9002] = { q = { 5 } }, [9003] = { w = 40 } },
+	npcs = { [1] = { "Ally Vendor", "A" }, [2] = { "Horde Vendor", "H" } }, quests = { [5] = { "A Quest", "X" } } }
+env.UnitFactionGroup = function() return "Horde" end
+check("recipe source: a vendor of your side, limited stock; a quest; a world drop",
+	api.recipeSource(9001) == "Sold by Horde Vendor (limited stock)" and api.recipeSource(9002) == "Quest: A Quest"
+	and api.recipeSource(9003) == "World drop" and api.recipeSource(9004) == nil)
+ns.recipeSources = saveRS
+local nRS = 0
+for _ in pairs(saveRS.items) do nRS = nRS + 1 end
+check("RecipeSources.lua: over 1000 recipe scrolls", nRS > 1000)
+-- 3.2.6 (user: "Forever loot pack"): WoW Forever loot our AtlasLoot data lacks (LootForever.lua)
+local function boss(key, name)
+	for i, b in ipairs(d.instances[key].bosses) do if b.name == name then return b, i end end
+end
+local function has(b, id) for _, x in ipairs(b and b.items or {}) do if x == id then return true end end return false end
+local umbra, ui = boss("TheDrownedCity", "Umbra")
+local trash, ti = boss("TheDrownedCity", "Trash")
+check("Forever loot: a new rare boss with its NPC ID and items, before Trash", umbra and umbra.rare and umbra.npc == 264172
+	and has(umbra, 286658) and trash and ti == #d.instances.TheDrownedCity.bosses and ui < ti)
+check("Forever loot: a new Trash list with the Forever trash drops", has(trash, 286997) and has(trash, 287006))
+check("Forever loot: a Forever boss gets its NPC and display IDs", boss("TheAlcazPrison", "Overseer Wrex").npc == 255391
+	and boss("TheAlcazPrison", "Overseer Wrex").d == 7914)
+check("Forever loot: an item added to a boss we list", has(boss("TheKrolDokStronghold", "Overlord Mugg"), 275010))
+check("Forever loot: a quest-item mob is no boss", boss("ExcavationSiteWetlands", "Highland Horror").notBoss == true)
+check("Forever loot: chances measured in WoW Forever replace the Classic ones", d.drop[3914][5254] == 33)
+check("Forever loot: a Forever item's chance", d.drop[255391] and d.drop[255391][276732] == 32)
+-- 3.2.6 (user: "6"): boss facts and our own BiS lists
+check("boss facts: encounter IDs, creature types, missable quests", d.encounters[3449] and d.encounters[3449][1] == "Nar'gurk"
+	and d.encounters[3449].npc == 258964 and d.bossTypes[250034] == "Beast" and d.missable[1198][1] == 1200)
+env.GetNumTalents = function() return 2 end
+env.GetTalentInfo = function(tab) return "t", nil, 1, 1, tab == 3 and 5 or 1 end
+local cl, spec = api.ourBisSpec()
+local headList = d.bis.WARLOCK.Destruction.head
+local pick
+for _, x in ipairs(headList) do if x < 0 then pick = -x end end
+local mine = api.ourBisFor(1)
+check("our BiS: your spec from your talent points, the list's pick first", cl == "WARLOCK" and spec == "Destruction"
+	and mine and mine[1] == pick and #mine == #headList and api.ourBisPick(pick) and not api.ourBisPick(headList[2]))
+-- 3.2.6 (user: "Update + 1"): at level 60 the level-60 lists (BisData.lua)
+local oldLevel = env.UnitLevel
+env.UnitLevel = function() return 60 end
+local b60 = ns.bisData.lists.WARLOCK.Destruction
+local m60, from60 = api.ourBisFor(1)
+local ring1 = api.ourBisFor(11)
+check("our BiS at 60: the level-60 list, two rings in both ring slots", m60 and m60[1] == b60.head[1] and from60 == "level-60 list"
+	and ring1 and #ring1 == #b60.finger and api.ourBisPick(b60.head[1]))
+local anyWhere
+for _, t in pairs(ns.bisData.where) do anyWhere = t break end
+check("our BiS at 60: where each item is from", type(anyWhere) == "string" and anyWhere ~= "")
+env.UnitLevel = oldLevel
+check("our BiS under 60: the pre-raid list", select(2, api.ourBisFor(1)) == "pre-raid list")
+local preRings = api.ourPreRaidFor(11)
+local wl = d.bis.WARLOCK.Destruction
+check("pre-raid alternatives: both ring lists together, the picks first, no item twice", preRings
+	and #preRings >= #wl.finger1 and preRings[1] == -wl.finger1[1] and api.ourPreRaidFor(1)[1] == -wl.head[1])
+env.GetNumTalents = function() return 0 end
+check("our BiS: no talent points yet, no list", api.ourBisFor(1) == nil)
+-- 3.2.6 (user: "Add a dropdown in the gear finder tab for you to choose a spec."): the spec you pick wins over talents
+local specs = api.ourBisSpecs()
+check("specs: your class's three trees", specs[1] == "Affliction" and specs[2] == "Demonology" and specs[3] == "Destruction")
+ns.db.lootSpec = "Affliction"
+check("a picked spec: its lists, also with no talent points", select(2, api.ourBisSpec()) == "Affliction"
+	and api.ourBisFor(1) ~= nil and api.ourPreRaidFor(1)[1] == -d.bis.WARLOCK.Affliction.head[1])
+local aff = d.bis.WARLOCK.Affliction.head
+check("list place under 60: the pick is best in slot, the rest alternatives", api.ourListTier(-aff[1]) == "bis"
+	and api.ourListTier(aff[2]) == "alt" and api.ourListTier(999999) == nil)
+ns.db.lootSpec = "Holy" -- (not a warlock spec)
+check("a spec your class has not: from talents", api.ourBisSpecPicked() == nil)
+ns.db.lootSpec = nil
+-- 3.2.6 (user: "druids can't use daggers in off-hand"): a one-hand weapon in the off hand needs dual wield
+do
+	local oldInstant = env.C_Item.GetItemInfoInstant
+	env.C_Item.GetItemInfoInstant = function(id)
+		if id == 7001 then return id, "Weapon", "Dagger", "INVTYPE_WEAPON", 1, 2, 15 end
+		if id == 7002 then return id, "Weapon", "Dagger", "INVTYPE_WEAPONOFFHAND", 1, 2, 15 end
+		return oldInstant(id)
+	end
+	env.CanDualWield = function() return false end
+	check("no dual wield: a dagger in the main hand yes, in the off hand no; an off-hand dagger never",
+		api.lootUsableIn(7001, 16) and not api.lootUsableIn(7001, 17) and not api.lootUsable(7002))
+	env.CanDualWield = function() return true end
+	check("dual wield: a dagger in the off hand yes", api.lootUsableIn(7001, 17) and api.lootUsable(7002))
+	env.CanDualWield, env.C_Item.GetItemInfoInstant = nil, oldInstant
+end
+-- 3.2.6 (user: "In the gear finder, only show things available to the player's faction.")
+do
+	local oldFac, oldRace = env.UnitFactionGroup, env.UnitRace
+	env.UnitFactionGroup = function() return "Horde", "Horde" end
+	env.UnitRace = function() return "Orc", "Orc", 2 end
+	check("faction: the other side's PvP piece no, yours yes, a neutral item yes", api.lootItemForMe(273325) == false
+		and api.lootItemForMe(273324) == true and api.lootItemForMe(5191) == true)
+	local Q = { Item = { [8801] = { questRewards = { 1 } }, [8802] = { questRewards = { 1, 2 } }, [8803] = { vendors = { 10 } } },
+		Quest = { [1] = { requiredRaces = 77 }, [2] = { requiredRaces = 0 } }, Npc = { [10] = { friendlyToFaction = "A" } } }
+	api.questieOn = function() return true end
+	api.questieGet = function(kind, id, field) return Q[kind] and Q[kind][id] and Q[kind][id][field] end
+	check("faction from Questie: an Alliance-race quest reward no, one any race can get yes, an Alliance vendor's no",
+		api.lootItemForMe(8801) == false and api.lootItemForMe(8802) == true and api.lootItemForMe(8803) == false)
+	-- (user: "Why is a fourth line missing from our bis tooltip that should show Blackhand Breadth")
+	Q.Item[8804] = { questRewards = { 3, 4 } }
+	Q.Quest[3], Q.Quest[4] = { requiredRaces = 77 }, { requiredRaces = 178 }
+	env.UnitRace = function() return "Blood Elf", "BloodElf", 10 end
+	check("a Horde quest's old race mask (178) counts for every Horde race (Blood Elf)", api.lootItemForMe(8804) == true
+		and api.lootMaskSide(178) == "Horde" and api.lootMaskSide(77) == "Alliance" and api.lootMaskSide(255) == "both")
+	local oldOwned = api.lootOwned
+	api.lootOwned = function(id) return id == 8801 end
+	check("an item you have is yours, whatever its quest says", api.lootItemForMe(8801) == true)
+	api.lootOwned = oldOwned
+	-- (user: "I have the Defiler's Talisman, but it's saying to get Talisman of Arathor"): the other side's item becomes
+	-- yours (Talisman of Arathor 20071 <-> Defiler's Talisman 20072)
+	check("faction twins: Talisman of Arathor <-> Defiler's Talisman", api.lootFactionTwin(20071) == 20072
+		and api.lootFactionTwin(20072) == 20071 and api.lootFactionTwin(19312) == nil)
+	check("for your side: the Horde twin; your own item stays; the other side's with no twin: none",
+		api.lootForMySide(20071) == 20072 and api.lootForMySide(20072) == 20072 and api.lootForMySide(5191) == 5191)
+	api.questieOn, api.questieGet = nil, nil
+	env.UnitFactionGroup, env.UnitRace = oldFac, oldRace
+end
+-- 3.2.6 (user: "Add the sets")
+local function group(col, name, side)
+	for _, g in ipairs(d.collections[col] and d.collections[col].groups or {}) do
+		if g.name == name and g.side == side then return g end
+	end
+end
+local ds2 = group("dungeonSets", "Dungeon Set 2")
+check("sets: Dungeon Set 2 is WoW Forever's, one set per spec, with names", ds2 and #ds2.sets == 18
+	and d.sets[16671] and #d.sets[16671] == 8 and d.setNames[16671] == "Feralheart Raiment (Balance)")
+check("sets: a one-class set knows its class", api.lootSetClasses[16671] == 1024 and api.lootSetClasses[2102] == 1)
+check("sets: Forever Tier 1, other dungeon sets, crafted, world and Arathi Basin sets",
+	#group("foreverTier", "Forever Tier 1 Sets").sets == 18 and #group("dungeonSets", "Other dungeon sets").sets == 17
+	and group("craftedSets", "Leatherworking") and group("worldSets", "WoW Forever")
+	and #group("pvpAB", "Sets", "Alliance").sets == 7 and #group("pvpAB", "Sets", "Horde").sets == 6)
+local src = io.open(dir .. "/Tracker/LootData.lua"):read("a")
+check("the data file says where it comes from (AtlasLoot, GPL)", src:find("AtlasLoot", 1, true) and src:find("GPL", 1, true))
+
+-- the core
+check("here: The Deadmines by its instance ID", api.lootHere() == "TheDeadmines")
+inside = { "party", "Scarlet Monastery", 189 }
+local key, _, wings = api.lootHere()
+check("a place with wings: all four, the first picked", wings and #wings == 4 and key == wings[1])
+api.lootNextWing()
+check("a click on the card's name: the next wing", (api.lootHere()) == wings[2])
+-- 3.2.6 (user: "Remove Atiesh as a boss."; "Remove Darkstone Tablet as a boss.")
+do
+	local function flag(key, name)
+		for _, b in ipairs(d.instances[key].bosses) do if b.name == name then return b.notBoss end end
+	end
+	check("Atiesh and the Darkstone Tablet: no bosses (kept for their items)", flag("Stratholme", "Atiesh") == true
+		and flag("UpperBlackrockSpire", "Darkstone Tablet") == true and not flag("UpperBlackrockSpire", "General Drakkisath"))
+end
+-- 3.2.6 (user: "When you enter Blackrock Spire, ask if it's a UBRS, LBRS or a Full Run."): the run's wing wins
+inside = { "party", "Blackrock Spire", 229 }
+api.dungeonRunWing = function() return "UpperBlackrockSpire" end
+check("Blackrock Spire, UBRS picked for the run: Upper", (api.lootHere()) == "UpperBlackrockSpire")
+api.dungeonRunWing = function() return "LowerBlackrockSpire" end
+check("Blackrock Spire, LBRS picked for the run: Lower", (api.lootHere()) == "LowerBlackrockSpire")
+api.dungeonRunWing = nil
+inside = { "party", "Dire Maul", 429 }
+api.dungeonRunWing = function() return "DireMaulNorth" end
+check("Dire Maul, North picked for the run: North", (api.lootHere()) == "DireMaulNorth")
+api.dungeonRunWing = nil
+inside = { "party", "The Deadmines", 36 }
+check("not a favourite yet", not api.lootFav(5191))
+local heard = 0
+api.onLootChanged(function() heard = heard + 1 end)
+api.lootSetFav(5191, true)
+check("a favourite: kept in the saved settings", api.lootFav(5191) and ns.db.lootFavourites[5191] == true
+	and api.lootFavCount() == 1 and heard > 0)
+api.lootSetFav(5191, false)
+check("unstarred", not api.lootFav(5191) and api.lootFavCount() == 0)
+check("a set for a Warlock (bit 256): yes", api.lootSetForMe({ c = 256 }) == true)
+check("a set for a Priest only (bit 16): no", api.lootSetForMe({ c = 16 }) == false)
+check("a set for anyone: yes", api.lootSetForMe({ c = 0 }) == true)
+-- 3.2.6 (user: "Shadowcraft doesn't belong to druids."): a set's class from its items' "Classes:" line
+-- (WoW Forever has no C_TooltipInfo and no "Classes:" line on dungeon sets: our set table)
+local CLASSES = { "Warrior", "Paladin", "Hunter", "Rogue", "Priest", "Death Knight", "Shaman", "Mage", "Warlock", "Monk", "Druid" }
+env.GetClassInfo = function(i) return CLASSES[i], "", i end
+env.GetNumClasses = function() return #CLASSES end
+instant[16707] = { 4, 2 }
+classID = 11
+check("Shadowcraft (set 184): not for a Druid", api.lootSetForMe(d.sets[184], 184) == false and not api.lootUsable(16707)
+	and api.lootSetForMe(d.sets[184]) == false)
+check("Dungeon Set 2: Darkmantle (512) not for a Druid, Feralheart (513) yes", api.lootSetForMe(d.sets[512], 512) == false
+	and api.lootSetForMe(d.sets[513], 513) == true)
+classID = 4
+check("Shadowcraft: for a Rogue", api.lootSetForMe(d.sets[184], 184) == true and api.lootUsable(16707))
+-- 3.2.6 (user: "Yes, add both"): the game's class data first (ItemClasses.lua), with no tooltip read
+local cl2919 = api.lootItemClasses(2919)
+check("class data: a priest item is for priests only, known at once", ns.itemClassBits[2919] == 16 and type(cl2919) == "table"
+	and cl2919[5] == true and not cl2919[11])
+classID = 9
+local info = api.lootItemInfo(5191)
+check("item info: name, link, quality, icon", info and info.name == "Item 5191" and info.quality == 4 and info.icon == "icon5191")
+check("owned items counted", api.lootOwned(5191) and not api.lootOwned(5192))
+local vc
+for _, b in ipairs(dm.bosses) do if b.name:find("VanCleef") or b.name:find("Van Cleef") then vc = b end end
+check("a boss found by its NPC ID", vc and api.lootBossByNpc(vc.npc) == vc)
+inside = { "party", "Blackrock Spire", 229 }
+local jed = api.lootBossByNpc(10509)
+check("Blackrock Spire: Jed Runewatcher (UBRS) found while the card shows LBRS", jed and jed.name == "Jed Runewatcher"
+	and api.lootHere() == "LowerBlackrockSpire")
+inside = { "party", "The Deadmines", 36 }
+local nb, keys, trash, seven = {}, 0, 0, false
+for _, e in pairs(d.instances) do for _, b in ipairs(e.bosses) do
+	if b.name == "Keys" and b.notBoss then keys = keys + 1 end
+	if b.name == "Trash" and not b.notBoss then trash = trash + 1 end
+	if b.name == "Conspicuous Urn" or b.name == "Baelog's Chest" then nb[#nb + 1] = b.notBoss end
+	if b.name == "Chest of The Seven" and not b.notBoss then seven = true end
+end end
+check("Keys, chests and urns: not bosses; Trash stays", keys >= 5 and trash >= 5 and #nb == 2 and nb[1] and nb[2]
+	and seven)
+local henry
+for _, b in ipairs(d.instances.RazorfenDowns.bosses) do if b.npc == 8696 then henry = b end end
+check("Henry Stern: kept for his items, marked not a boss", henry and henry.notBoss == true and #henry.items > 0)
+
+-- the window
+-- (user: "Remove our loot journal. Keep the gear finder portion section."): the window is the Gear Finder only
+check("/ftp gear", slash ~= nil)
+api.openLootWindow("TheDeadmines")
+local win = named.ForeverTrackerPlusLootWindow
+check("the window opens on the Gear Finder, whatever the old journal key", win and win.shown
+	and api.lootWindowState().tab == "gear" and api.lootWindowState().home)
+local t = texts()
+check("no loot journal: no dungeon list, no tabs strip", not t:find("Dungeons", 1, true) and not t:find("Item Sets", 1, true))
+check("short coins: 45s 10c, 8c, 3g", api.lootShortCoins(4510) == "45s 10c" and api.lootShortCoins(8) == "8c"
+	and api.lootShortCoins(30000) == "3g")
+-- 3.2.6 (user: "Gear finder + history"; "The gear finder should source upgrades from our bis lists, then our bis
+-- alternative lists; not stat weights."): the slot's best in slot, then its alternatives, in list order
+local gid, gid2
+for _, it in ipairs(vc.items) do
+	if type(it) == "number" then if not gid then gid = it elseif not gid2 and it ~= gid then gid2 = it end end
+end
+local LIST = {}
+local worn = {}
+api.gearListFor = function(slot) return LIST[slot] or {}, LIST[slot] and "pre-raid list" or nil end
+api.gearWhere = function(id) return worn[id] and "You wear it" or ("Boss of " .. id) end
+api.gearWearing = function(id) return worn[id] == true end
+api.itemUpgradeGain = function() return 0 end -- (only the green arrows use it)
+local oldLevel = level
+level = 60 -- (the test items need level 55)
+LIST[5] = { { id = gid, tier = "bis" }, { id = gid2, tier = "alt" } }
+api.openLootWindow("gearfinder")
+win.sub.pick({ index = 5 }) -- Chest
+api.lootWindowRefresh()
+local gt = texts()
+local bisAt, altAt = gt:find("Best in slot for your spec", 1, true), gt:find("Alternatives", 1, true)
+check("Gear finder: best in slot, then the alternatives, from our lists, with where they come from", bisAt and altAt
+	and bisAt < altAt and gt:find("Boss of " .. gid, 1, true) and gt:find("Boss of " .. gid2, 1, true) ~= nil)
+check("Gear finder: kept (not made again on each redraw)", (function()
+	local calls = 0
+	local old = api.gearListFor
+	api.gearListFor = function(...) calls = calls + 1; return old(...) end
+	api.lootWindowRefresh()
+	api.gearListFor = old
+	return calls == 0
+end)())
+-- (user: "The gear finder shouldn't recommend items you own")
+local ownedNow = {}
+local realOwned = api.lootOwned
+api.lootOwned = function(id) return ownedNow[id] == true end
+ownedNow[gid] = true; api.lootGearForget(); api.lootWindowRefresh()
+gt = texts()
+check("Gear finder: an item you own (bags or bank) is not suggested", not gt:find("Boss of " .. gid, 1, true)
+	and gt:find("Boss of " .. gid2, 1, true) ~= nil)
+ownedNow[gid] = nil; api.lootGearForget()
+LIST[5] = { { id = gid2, tier = "alt" } }
+api.lootGearForget()
+api.lootWindowRefresh()
+gt = texts()
+check("Gear finder: no best in slot: the alternatives alone", not gt:find("Best in slot for your spec", 1, true)
+	and gt:find("Alternatives", 1, true) ~= nil)
+LIST[5] = nil
+api.lootGearForget()
+api.lootWindowRefresh()
+check("Gear finder: no list: says so", texts():find("No list for this slot", 1, true) ~= nil)
+-- 3.2.6 (user: "Our gear finder tab should resemble a character sheet page.")
+LIST[5] = { { id = gid, tier = "bis" }, { id = gid2, tier = "alt" } }
+api.lootPickTab("gear")
+local sh = rawget(win, "sheet")
+gt = texts()
+check("gear sheet: the Gear Finder tab's home page is the character sheet", sh and sh.shown and not win.grid.shown
+	and api.lootWindowState().home)
+check("gear sheet: 16 slots and ranged, the chest's best in slot with its dungeon", #sh.cells == 16 and sh.cells[5].key == "chest"
+	and sh.cells[5].item and sh.cells[5].item.id == gid and gt:find("Best in slot", 1, true)
+	and tostring(sh.cells[5].sub.text):find(sh.cells[5].item.instName, 1, true) ~= nil)
+check("gear sheet: the other slots say nothing better; the ranged slot is there", gt:find("Nothing better on our lists", 1, true)
+	and sh.ranged.key == "ranged" and sh.cells[13].key == "finger" and sh.cells[14].key == "finger" ~= nil)
+check("gear sheet: suggested dungeon with its list items", gt:find("Suggested dungeon", 1, true)
+	and gt:find("1 list item here", 1, true) and sh.side.tile.key ~= nil)
+-- you wear the best in slot: nothing under it on the list is better
+worn[gid] = true; api.lootGearForget()
+api.lootPickTab("gear")
+check("gear sheet: you wear the best in slot: nothing better for the chest", rawget(sh.cells[5], "item") == nil)
+worn[gid] = nil
+ownedNow[gid] = true; api.lootGearForget()
+api.lootPickTab("gear")
+check("gear sheet: the best in slot in your bags: not suggested, nothing under it either", rawget(sh.cells[5], "item") == nil)
+ownedNow[gid] = nil; api.lootGearForget()
+-- you wear the alternative: the best in slot still shows
+worn[gid2] = true; api.lootGearForget()
+api.lootPickTab("gear")
+check("gear sheet: you wear an alternative: the best in slot shows", sh.cells[5].item and sh.cells[5].item.id == gid)
+worn[gid2] = nil
+sh.cells[5].scripts.OnClick(sh.cells[5])
+local st = api.lootWindowState()
+check("gear sheet: a slot click opens its Gear finder list", not st.home and st.nav == "gearfinder" and st.sub == 5)
+api.gearListFor, api.gearWhere, api.gearWearing = nil, nil, nil
+api.lootOwned = realOwned
+level = oldLevel
+-- the search of every dungeon, raid and collection (still behind the Gear Finder's search box)
+local hits, total = api.lootSearchAll("item 5191")
+check("search every dungeon: every source counted", total >= 1 and #hits >= 1 and hits[1].groups[1].items[1].id == 5191)
+check("search every dungeon: 1 letter is not searched", select(2, api.lootSearchAll("i")) == 0)
+check("a resize grip in the corner", win.grip ~= nil and win.grip.scripts and win.grip.scripts.OnMouseDown ~= nil)
+check("a key binding: Open the Gear Finder", _G["BINDING_NAME_CLICK ForeverTrackerPlusLootKey:LeftButton"] == "Open the Gear Finder"
+	or (rawget(_G, "BINDING_NAME_CLICK ForeverTrackerPlusLootKey:LeftButton") == nil
+		and io.open(dir .. "/Bindings.xml"):read("a"):find("ForeverTrackerPlusLootKey", 1, true) ~= nil))
+check("the title says Gear Finder", io.open(dir .. "/Tracker/LootWindow.lua"):read("a"):find('win.title:SetText("Gear Finder")', 1, true) ~= nil)
+check("no journal code left: no tiles, no Reals or PvP pages", not io.open(dir .. "/Tracker/LootWindow.lua"):read("a"):find("local function drawGrid", 1, true)
+	and api.lootRealsGroups == nil and api.lootPvpGroups == nil and api.openLootJournalHome == nil)
+api.openLootWindow("gearfinder")
+local function rightOf(b) local p = b.points[#b.points]; return p and p[1] == "RIGHT" and p[2] end
+check("the dropdowns sit in the title bar: Level, Slot, Sort, then the dials", rightOf(win.level) == win.slot
+	and rightOf(win.slot) == win.sort and (rightOf(win.sort) == win.future or rightOf(win.sort) == win.reverse))
+local tp = win.title.points[#win.title.points]
+check("the title ends before the dropdowns", tp[1] == "RIGHT" and tp[2] == win.level)
+slash()
+check("/ftp gear again: closed", not win.shown)
+-- 3.2.6 (user: "Add /gf as a command to open gearfinder"): /gf, unless another addon has it
+env.SlashCmdList = {}
+check("/gf: added", api.gfAddCommand() == true and env.SLASH_FTPGEARFINDER1 == "/gf")
+env.SlashCmdList.FTPGEARFINDER()
+check("/gf opens the Gear Finder", win.shown)
+env.SlashCmdList.FTPGEARFINDER()
+check("/gf again: closed", not win.shown)
+env.SLASH_FTPGEARFINDER1, env.SLASH_OTHERGF1 = nil, "/GF"
+check("another addon has /gf: we leave it", api.gfAddCommand() == false and env.SLASH_FTPGEARFINDER1 == nil)
+env.SLASH_OTHERGF1, env.SlashCmdList = nil, nil
+
+-- 3.2.6: what your class can use (LootExtras.lua; the loot window's "My class")
+check("a Warlock: cloth yes, plate no", api.lootUsable(5191) and not api.lootUsable(9001))
+check("a cloak, a ring, not gear: always", api.lootUsable(9002) and api.lootUsable(9007) and api.lootUsable(9009))
+check("a Warlock: a wand yes, a two-handed sword no", api.lootUsable(9004) and not api.lootUsable(9003))
+check("a Warlock: no shield", not api.lootUsable(9008))
+classID = 1
+check("a Warrior at level 30: mail, not plate yet", api.lootUsable(9006) and not api.lootUsable(9001)
+	and not api.lootUsable(5191))
+level = 40
+check("a Warrior at level 40: plate, not mail any more; a shield and a two-handed sword",
+	api.lootUsable(9001) and not api.lootUsable(9006) and api.lootUsable(9008) and api.lootUsable(9003))
+instant[16707] = { 4, 2 }
+classID = 11
+check("a Druid: leather", api.lootUsable(9005) and not api.lootUsable(9001))
+classID = 9
+-- 3.2.6 (user: "Remove class only dial."): no dial; only what your class can use, always
+check("no Class only dial; the class filter is always on", rawget(named.ForeverTrackerPlusLootWindow, "classes") == nil
+	and ns.db.lootAllClasses == nil)
+
+-- "Drops from" on item tooltips
+local vcItem = vc.items[1]
+local src = api.lootSources(vcItem)
+check("an item's sources: its boss and dungeon", src and src[1].boss == vc.name and src[1].inst == "The Deadmines")
+local lines = {}
+local tip = { AddLine = function(_, t) lines[#lines + 1] = t end }
+api.lootAddSourceLines(tip, vcItem)
+check("the tooltip line: Drops from the boss (the dungeon)", lines[1] and lines[1]:find("Drops from:", 1, true)
+	and lines[1]:find(vc.name, 1, true) and lines[1]:find("(The Deadmines)", 1, true))
+lines = {}
+api.lootAddSourceLines(tip, d.collections.reals.groups[1].items[1][1])
+check("a Reals item: its cost at the vendor", lines[1] and lines[1]:find("Tarnished Undermine Reals:|r 125", 1, true))
+lines = {}
+api.lootAddSourceLines(tip, 1)
+check("an item from nowhere: no line", #lines == 0)
+ns.db.lootTooltip = false
+api.lootAddSourceLines(tip, vcItem)
+check("switched off: no line", #lines == 0)
+ns.db.lootTooltip = nil
+-- 3.2.6 (user: "Put the Drops from line at the very bottom of the tooltip, with a divider above it.")
+lines = {}
+api.lootAddSourceLines(tip, vcItem, true)
+check("with a divider: a thin line above Drops from", lines[1] and lines[1]:find("WHITE8X8", 1, true)
+	and lines[2] and lines[2]:find("Drops from:", 1, true) ~= nil)
+lines = {}
+api.lootAddSourceLines(tip, 1, true)
+check("no source: no divider either", #lines == 0)
+-- (user: "Move the Costs: line to where the Drops from: is")
+do
+	local oldP, oldS = ns.pvpCosts, api.vendorCostShort
+	ns.pvpCosts = { [1] = { h = 100 }, [vcItem] = { h = 5 } }
+	api.vendorCostShort = function(id) return id == 1 and "100 honor" or "5 honor" end
+	lines = {}
+	api.lootAddSourceLines(tip, 1, true)
+	check("Costs: under the divider, also with no drop", lines[1] and lines[1]:find("WHITE8X8", 1, true)
+		and lines[2] == "|cfff0c060Costs:|r 100 honor" and #lines == 2)
+	lines = {}
+	api.lootAddSourceLines(tip, vcItem, true)
+	check("Costs: after Drops from", lines[2] and lines[2]:find("Drops from:", 1, true) and lines[#lines]:find("Costs:", 1, true) ~= nil)
+	ns.pvpCosts, api.vendorCostShort = oldP, oldS
+end
+
+-- the favourite drop alert
+local link = "|cffa335ee|Hitem:5191::::|h[Item 5191]|h|r"
+check("not a favourite: no alert", api.lootFavAlert(link) == false and #chat == 0)
+api.lootSetFav(5191, true)
+check("a favourite drops: a chat line and a sound", api.lootFavAlert(link) == true and #chat == 1
+	and chat[1]:find("[Item 5191]", 1, true) and sounds == 1)
+check("the same item again soon (a roll after the loot window): no second alert", api.lootFavAlert(link) == false)
+now = now + 31
+ns.db.lootFavAlert = false
+check("switched off: none", api.lootFavAlert(link) == false)
+ns.db.lootFavAlert = nil
+check("on again, later: an alert", api.lootFavAlert(link) == true and sounds == 2)
+
+-- 3.2.6 later: level and slot filters, pins, shared loot, reputation, stat search, abilities
+local function navHas(kind, key)
+	api.openLootWindow("reals")
+	for _, f in ipairs(all) do
+		if f.entry and f.entry.kind == kind and (not key or f.entry.key == key) and f.shown then return true end
+	end
+	return false
+end
+level = 20
+check("level 20 is for The Deadmines", api.lootLevelOk("TheDeadmines", dm) == true)
+ns.db.lootMyLevel = true
+inside = { "none", "Elwynn", 0 }
+check("for my level: Molten Core is left out at 20", api.lootLevelOk("MoltenCore", d.instances.MoltenCore) == false
+	and api.lootLevelOk("TheDeadmines", dm) == true)
+level = 60
+check("for my level at 60: The Deadmines is left out", api.lootLevelOk("TheDeadmines", dm) == false)
+inside = { "party", "The Deadmines", 36 }
+check("the dungeon you are in always shows", api.lootLevelOk("TheDeadmines", dm) == true)
+ns.db.lootMyLevel = nil
+check("level filter off: all", api.lootLevelOk("MoltenCore", d.instances.MoltenCore) == true)
+
+ns.db.lootSlot = "finger"
+check("slot Finger: a ring yes, a chest no", api.lootSlotOk(9007) and not api.lootSlotOk(5191))
+ns.db.lootSlot = "recipe"
+instant[9010] = { 9, 2, "" }
+instant[9011] = { 9, 0, "" }
+check("slot Recipes: a recipe yes", api.lootSlotOk(9010) and not api.lootSlotOk(9007))
+check("slot Recipes: a libram (a recipe's Book kind) is no recipe", not api.lootSlotOk(9011))
+ns.db.lootSlot = "other"
+check("slot Other: not gear", api.lootSlotOk(9009 + 100) == false and (function()
+	instant[9011] = { 15, 0, "" }; return api.lootSlotOk(9011) end)())
+ns.db.lootSlot = nil
+
+local ig = api.lootInstGroups("TheDeadmines")
+local nShared = 0
+for _ in pairs(ig.shared) do nShared = nShared + 1 end
+check("dungeon groups: its bosses first, extras after", #ig.all >= #dm.bosses and ig.all[1] == dm.bosses[1])
+check("shared loot: only items 3 or more bosses drop", (function()
+	for id in pairs(ig.shared) do
+		local c = 0
+		for _, b in ipairs(dm.bosses) do
+			for _, it in ipairs(b.items) do if it == id then c = c + 1; break end end
+		end
+		if c < 3 then return false end
+	end
+	return true
+end)())
+if nShared > 0 then check("a Shared loot group", ig.all[#dm.bosses + 1].pseudo == "shared") end
+
+-- reputation
+check("the data: 20 factions (AtlasLoot v1.5.8 added the Forever ones)", #d.factions == 20)
+for _, f in ipairs(d.factions) do
+	if f.name == f.key and f.key:find("%l%u") then check("faction has a real name: " .. f.key, false) end
+end
+local ad
+for _, f in ipairs(d.factions) do if f.id == 529 then ad = f end end
+check("Argent Dawn with its standings", ad and ad.groups[1].standing ~= nil)
+check("your standing read from the game", (api.lootFactionStanding(529)) == 6)
+-- stat search
+api.openLootWindow("statsearch")
+check("stat search: asks you to tick stats", texts():find("Tick one or more stats", 1, true) ~= nil)
+stats[vc.items[1]] = { ITEM_MOD_STAMINA_SHORT = 5 }
+ns.db.lootStats = { sta = true }
+ns.db.lootAllClasses = true
+api.openLootWindow("statsearch")
+tt = texts()
+check("stat search: the item with Stamina, under its boss", tt:find("Item " .. vc.items[1], 1, true) and tt:find(vc.name, 1, true))
+ns.db.lootStats = { sta = true, int = true }
+api.openLootWindow("statsearch")
+check("two stats: an item must have both", texts():find("Item " .. vc.items[1], 1, true) == nil)
+check("no Search every dungeon row (user: remove it)", texts():find("Search every dungeon", 1, true) == nil)
+-- 3.2.6 (user: "stuck at reading 23 items"): an item the game never sends is not waited for
+do
+	local getInfo = env.C_Item.GetItemInfo
+	env.C_Item.GetItemInfo = function(id) if id == 999001 or id == 999002 then return nil end return getInfo(id) end
+	check("an item not come yet: waited for", api.lootItemInfo(999001) == nil and api.lootItemMissing(999001) == false)
+	now = now + 11
+	check("after 10 seconds: missing, not waited for", api.lootItemMissing(999001) == true)
+	api.lootItemInfo(999002)
+	check("another item, just asked: still waited for", api.lootItemMissing(999002) == false)
+	env.C_Item.GetItemInfo = getInfo
+end
+ns.db.lootStats, ns.db.lootAllClasses = nil, nil
+
+-- abilities (BossSpells.lua spell IDs, the game's spell name and text)
+check("no spell list: no abilities", api.bossAbilities(vc.npc) == nil)
+ns.bossSpells = { [vc.npc] = { 111, 222 } }
+env.C_Spell = {
+	GetSpellInfo = function(id) if id == 111 then return { name = "Thrash", iconID = 7, castTime = 0 } end end,
+	GetSpellDescription = function(id) return id == 111 and "Hits more." or "" end,
+}
+local ab = api.bossAbilities(vc.npc)
+check("the boss's abilities: a spell the game knows, its text and cast", ab and #ab == 1 and ab[1].name == "Thrash"
+	and ab[1].cast == "Instant" and ab[1].desc == "Hits more." and ab[1].icon == 7)
+ns.bossSpellsByName = { ["Atrexis the Grave Knight"] = { 111 } }
+ab = api.bossAbilities(nil, "Atrexis the Grave Knight")
+check("a boss with no NPC ID (Forever): found by its name", ab and ab[1].name == "Thrash")
+check("no NPC ID, unknown name: none", api.bossAbilities(nil, "Nobody") == nil)
+-- 3.2.6 (user: "Update + 1, 2"): tactics (BossTactics.lua): how the fight goes first, an ability's own text and role
+-- tags, a mechanic with no spell
+ns.bossTactics = { [vc.name] = { fight = "Pull him to the door.", notes = { "Hits hard." },
+	abil = { { id = 111, name = "Thrash", text = "Tank: face him away.", flags = { "Tank" } },
+		{ name = "Floor fire", text = "Step out of it." } } } }
+ab = api.bossAbilities(vc.npc, vc.name)
+check("tactics: how the fight goes first, the ability's own text and tags, a mechanic with no spell, no spell twice",
+	ab and #ab == 3 and ab[1].tactic and ab[1].desc == "Pull him to the door. Hits hard." and ab[2].name == "Thrash"
+	and ab[2].desc == "Tank: face him away." and ab[2].tags == "Tank" and ab[3].name == "Floor fire" and ab[3].id == nil)
+ns.bossSpells = nil
+check("tactics only (no spell list): still shown", api.bossAbilities(nil, vc.name) ~= nil)
+ns.bossTactics = nil
+local bt = { api = {}, onLogin = {} }
+assert(loadfile(dir .. "/Tracker/BossTactics.lua", "t", env))("ForeverTrackerPlus", { tracker = bt })
+local nBT, okBT = 0, true
+for name, t in pairs(bt.bossTactics) do
+	nBT = nBT + 1
+	for _, a in ipairs(t.abil or {}) do if type(a.text) ~= "string" then okBT = false end end
+end
+check("BossTactics.lua: over 100 bosses, each ability with its text", nBT > 100 and okBT)
+ns.bossSpells, env.C_Spell = nil, nil
+-- the real list: only spell IDs of our bosses
+-- 3.2.6 (user: "Change the 3D Model red button to be a button in our Forever artstyle")
+local gb = api.lootGoldButton(UIParent, "3D Model", 80, function() end)
+gb:SetText("Close model")
+check("the gold button: its label changes", gb.label and gb.label.text == "Close model")
+local bs = { api = {}, onLogin = {} }
+assert(loadfile(dir .. "/Tracker/BossSpells.lua", "t", env))("ForeverTrackerPlus", { tracker = bs })
+local bossNpc = {}
+for _, e in pairs(d.instances) do for _, b in ipairs(e.bosses) do if b.npc then bossNpc[b.npc] = true end end end
+local nBS, ok = 0, true
+for npc, list in pairs(bs.bossSpells) do
+	nBS = nBS + 1
+	if not bossNpc[npc] or type(list[1]) ~= "number" then ok = false end
+end
+check("BossSpells.lua: our bosses only, spell IDs", nBS > 200 and ok)
+local forever = 0
+for name, list in pairs(bs.bossSpellsByName) do if type(list[1]) == "number" then forever = forever + 1 end end
+check("BossSpells.lua: Forever bosses by name", forever >= 40
+	and bs.bossSpellsByName["Shade of the Archmage"] ~= nil)
+-- 3.2.6 (user: "Loot journal fills"): Trash drop chances, Forever boss levels, Forever keys
+local trash, trashChance, lvls = nil, nil, 0
+for _, b in ipairs(d.instances.ScarletMonasteryArmory.bosses) do if b.name:find("^Trash") then trash = b end end
+for id in pairs(trash and trash.drop or {}) do trashChance = api.lootDropChance(nil, id, trash.drop) end
+check("Trash has its own drop chances (no NPC ID)", trash and not trash.npc and type(trashChance) == "number")
+check("a boss's NPC chance still wins", api.lootDropChance(642, 1937, { [1937] = 1 }) == 34)
+for _, b in ipairs(d.instances.ShapersTerrace and d.instances.ShapersTerrace.bosses or d.instances.TheShapersTerrace.bosses) do
+	if b.lvl then lvls = lvls + 1 end
+end
+check("Forever bosses have levels (Shaper's Terrace)", lvls >= 9)
+local function hasItem(key, id)
+	for _, b in ipairs(d.instances[key].bosses) do
+		if b.name == "Keys" then for _, it in ipairs(b.items) do if it == id then return true end end end
+	end
+	return false
+end
+check("Forever keys: Dalaran Sewer Key, Krol'dok Compound Key", hasItem("TheCityOfDalaran", 277507)
+	and hasItem("TheKrolDokStronghold", 267089) and not hasItem("TheCityOfDalaran", 267089))
+-- 3.2.6 (user: "1 & 2"): quest XP and levels measured in WoW Forever; scroll drops from SkillUpForever
+local dq = { api = {}, onLogin = {} }
+assert(loadfile(dir .. "/Tracker/DungeonQuestData.lua", "t", env))("ForeverTrackerPlus", { tracker = dq })
+local nx = 0
+for _, e in pairs(dq.dungeonQuestData.q) do if e.x then nx = nx + 1 end end
+check("dungeon quests: Lonebrow's Journal is level 34, XP on 650+ quests", dq.dungeonQuestData.q[1100].l == 34 and nx >= 650)
+check("a scroll's drop list from SkillUpForever (item 4354)", ns.recipeSources.items[4354]
+	and ns.recipeSources.items[4354].d and ns.recipeSources.items[4354].d[1] == 674)
+-- 3.2.6 (user: "Move the gear finder into /qt under COLLECTIONS, above the Challenges section."): a /qt page
+local pk = { pageByKey = {} }
+local made
+pk.page = function(key) pk.pageByKey[key] = {}; pk.last = key end
+pk.custom = function(_, make) if pk.last == "gearfinder" then made = make end end
+setmetatable(pk, { __index = function() return function() end end })
+for _, d in ipairs(api.pageDeclarers or {}) do d(pk) end
+check("a /qt page: Gear Finder, and it grows /qt", made ~= nil and pk.pageByKey.gearfinder.grows == true)
+local scrollF = frame("ScrollFrame"); scrollF.h = 400
+local contentF = frame("Frame", nil, scrollF)
+local holder = frame("Frame", nil, contentF)
+holder:SetPoint("TOPLEFT", contentF, "TOPLEFT", 12, -40)
+local grew
+api.configGrow = function(dw, dh) grew = { dw, dh } end
+local gw = made(holder)
+local gh = gw.draw(600)
+check("/qt too small: asked to grow by the difference", grew and grew[1] == 260 and grew[2] == 566 - (400 - 40 - 24))
+check("the window fills the page, without its close button and corner", win.shown and api.lootEmbedded() and win.w == 860 and gh == 566
+	and win.closeButton.shown == false and win.grip.shown == false)
+grew = nil; scrollF.h = 900
+gh = gw.draw(1000)
+check("/qt big enough: no growing; the window fills it", grew == nil and win.w == 1000 and gh == 900 - 40 - 24)
+local opened, toggled, shownPage
+api.openConfigTab = function(k) opened = k; shownPage = k end
+api.configShownPage = function() return shownPage end
+api.toggleConfig = function() toggled = true; shownPage = nil end
+api.toggleLootWindow()
+check("/gf, the book, the minimap button, the key: /qt on the Gear Finder page", opened == "gearfinder")
+api.toggleLootWindow()
+check("again: /qt closes", toggled == true)
+api.openConfigTab, api.configShownPage, api.toggleConfig, api.configGrow = nil, nil, nil, nil
+-- 3.2.6 (user: "Enchants not relevant to that specialization are showing."): only enchants that score for your spec
+do
+	local d = ns.lootData
+	local oldE, oldS = d.enchants, d.enchantStats
+	d.enchants = { { n = "Big Spell", c = 0, t = 0, m = 0, e = 901 }, { n = "Strong", c = 0, t = 0, m = 0, e = 902 },
+		{ n = "Crusade", c = 0, t = 0, m = 0, e = 903 }, { n = "Tiny Stam", c = 0, t = 0, m = 0, e = 904 } }
+	d.enchantStats = { [901] = { "+30 Spell Power", { ITEM_MOD_SPELL_POWER_SHORT = 30 } }, [902] = { "+15 Strength", { ITEM_MOD_STRENGTH_SHORT = 15 } },
+		[903] = { "Crusade", {}, true }, [904] = { "+1 Stamina", { ITEM_MOD_STAMINA_SHORT = 1 } } }
+	env.GetInventoryItemID = function() return 5191 end
+	local W = { ITEM_MOD_SPELL_POWER_SHORT = 1, ITEM_MOD_STAMINA_SHORT = 0.5 }
+	api.specStatsScore = function(st) local n = 0; for k, v in pairs(st) do n = n + (W[k] or 0) * v end; return n end
+	local function names()
+		local out = {}
+		for _, e in ipairs(api.lootEnchantRows("chest")) do if e.kind == "enchant" then out[#out + 1] = e.o.n end end
+		return table.concat(out, ",")
+	end
+	check("a caster: spell power only (no strength, no weapon proc, no weak stamina)", names() == "Big Spell")
+	W = { ITEM_MOD_STRENGTH_SHORT = 1, ITEM_MOD_STAMINA_SHORT = 0.5 }
+	local n = names()
+	check("a fighter: strength and the weapon proc, no spell power", n:find("Strong", 1, true) and n:find("Crusade", 1, true)
+		and not n:find("Big Spell", 1, true))
+	d.enchants, d.enchantStats, env.GetInventoryItemID, api.specStatsScore = oldE, oldS, nil, nil
+end
+-- 3.2.6 (user: "Suggested Dungeon should open to that dungeon in ForeverDungeonJournal.")
+do
+	local opened, toggled, src
+	local jf = frame("Frame", "ForeverTrackerPlusTestJournal"); jf.shown = false
+	env.ForeverDungeonJournalFrame = jf
+	env.ForeverDungeonJournal_NS = { DB = { ["The Deadmines"] = {}, ["Dire Maul: East"] = {}, ["Sunken Temple"] = {} },
+		DUNGEON_SEARCH_ALIASES = { ["Sunken Temple"] = { "st", "temple of atal'hakkar" } },
+		OpenBossPage = function(n) opened = n end, ToggleJournal = function() toggled = true; jf.shown = true end,
+		OpenItemSource = function(id) src = id; return true end }
+	local J = env.ForeverDungeonJournal_NS
+	check("journal names: without The, punctuation, or by its short names", api.lootJournalName(J, "Deadmines") == "The Deadmines"
+		and api.lootJournalName(J, "Dire Maul East") == "Dire Maul: East" and api.lootJournalName(J, "The Temple of Atal'Hakkar") == "Sunken Temple"
+		and api.lootJournalName(J, "Nowhere") == nil)
+	check("click the suggested dungeon: the journal opens on it", api.lootOpenInJournal("Dire Maul East", 5) and toggled and opened == "Dire Maul: East")
+	check("a dungeon the journal does not know: it opens on where the first item drops", api.lootOpenInJournal("Nowhere", 123) and src == 123)
+	env.ForeverDungeonJournal_NS, env.ForeverDungeonJournalFrame = nil, nil
+	check("no DungeonJournal: nothing", api.lootOpenInJournal("Deadmines", 5) == false)
+end
+-- 3.2.6 (user: "shift-j should not be a keybind to open /gear anymore"): the old Shift-J binding is taken off once
+do
+	local binds, saved = { ["SHIFT-J"] = "CLICK ForeverTrackerPlusLootKey:LeftButton" }, false
+	env.GetBindingAction = function(k) return binds[k] end
+	env.SetBinding = function(k, a) binds[k] = a end
+	env.SaveBindings = function() saved = true end
+	ns.db.lootShiftJGone = nil
+	check("Shift-J for the Gear Finder: taken off and saved", api.lootDropShiftJ() == true and binds["SHIFT-J"] == nil and saved)
+	binds["SHIFT-J"] = "CLICK ForeverTrackerPlusLootKey:LeftButton"
+	check("only once (set it again yourself: it stays)", api.lootDropShiftJ() == false and binds["SHIFT-J"] ~= nil)
+	ns.db.lootShiftJGone, binds["SHIFT-J"] = nil, "TOGGLEBACKPACK"
+	check("Shift-J for something else: left alone", api.lootDropShiftJ() == false and binds["SHIFT-J"] == "TOGGLEBACKPACK")
+	env.GetBindingAction, env.SetBinding, env.SaveBindings = nil, nil, nil
+end
+-- 3.2.6 (user: "If for example Feralheart Legguards are your BIS, and you haven't acquired them or completed the 0.5 quest
+-- chain, show in the suggested dungeons to acquire Wildheart Kilt."): a Tier 0.5 piece suggests its Tier 0 piece's dungeon
+do
+	local dkey
+	for k in pairs(d.instances) do dkey = dkey or k end
+	local t05, t0 = gid, gid2
+	ns.t05Prereq = { [t05] = { t0, 3, "DRUID" } }
+	ns.t05StepQuests = { {}, {}, { DRUID = { 99901 } }, {} }
+	local doneQ, have = {}, {}
+	env.C_QuestLog = { IsQuestFlaggedCompleted = function(q) return doneQ[q] == true end }
+	local oldOwned, oldSrc, oldLevel2 = api.lootOwned, api.lootSources, level
+	api.lootOwned = function(id) return have[id] == true end
+	api.lootSources = function(id) if id == t0 then return { { key = dkey, inst = "X", boss = "Y", npc = 777 } } end return oldSrc(id) end
+	level = 60
+	local oldList = api.gearListFor
+	api.gearListFor = function(slot) return slot == 5 and { { id = t05, tier = "bis" } } or {}, "pre-raid list" end
+	local oldChance = api.lootDropChance
+	api.lootDropChance = function(npc, id) if npc == 777 and id == t0 then return 12.5 end return oldChance(npc, id) end
+	local chance
+	local function found()
+		api.lootGearForget()
+		for _, p in ipairs(api.lootGearSheet().dungeons) do
+			for _, x in ipairs(p.list) do if x[3] == t0 and x[4] == t05 then chance = x[5]; return p.key == dkey end end
+		end
+		return false
+	end
+	check("Tier 0.5 piece: its Tier 0 piece's dungeon is suggested", api.t05Needs(t05) == t0 and found())
+	check("suggested dungeon: the item's drop chance (bottom right of its row)", chance == 12.5)
+	have[t0] = true
+	check("you own the Tier 0 piece: not suggested", api.t05Needs(t05) == nil and not found())
+	have[t0] = nil; doneQ[99901] = true
+	check("that chain step is done: not suggested", api.t05Needs(t05) == nil and not found())
+	check("not a Tier 0.5 piece: nothing", api.t05Needs(t0) == nil)
+	ns.t05Prereq, ns.t05StepQuests, env.C_QuestLog, api.lootDropChance = nil, nil, nil, oldChance
+	api.lootOwned, api.lootSources, level, api.gearListFor = oldOwned, oldSrc, oldLevel2, oldList
+	api.lootGearForget()
+end
+do
+	local tp = {}
+	assert(loadfile(dir .. "/Tracker/T05Prereq.lua", "t", env))("ForeverTrackerPlus", { tracker = tp })
+	local n = 0
+	for _ in pairs(tp.t05Prereq) do n = n + 1 end
+	local fl = tp.t05Prereq[226791]
+	check("Tier 0.5 data: 144 pieces; Feralheart Trousers come from Wildheart Kilt (chain step 3)", n == 144 and fl
+		and fl[1] == 16719 and fl[2] == 3 and fl[3] == "DRUID" and #tp.t05StepQuests == 4 and #tp.t05StepQuests[3].DRUID == 4)
+end
+-- 3.2.6 (user: "Add in the spec dropdown for druids, "Feral Both". Reorder the list From Talents, Balance, Resto, Feral
+-- DPS, Feral Tank, Feral Both.")
+do
+	local oldUC = env.UnitClass
+	env.UnitClass = function() return "Druid", "DRUID", 11 end
+	local sp = api.ourBisSpecs()
+	check("druid specs: Balance, Restoration, Feral DPS, Feral Tank, Feral Both", sp[1] == "Balance" and sp[2] == "Restoration"
+		and sp[3] == "Feral DPS" and sp[4] == "Feral Tank" and sp[5] == "Feral Both")
+	local b = d.bis.DRUID
+	local legs = b["Feral Both"] and b["Feral Both"].legs
+	check("Feral Both: both best in slot picks first, then the rest of both lists, once each", legs
+		and legs[1] == b["Feral DPS"].legs[1] and legs[2] == b["Feral Tank"].legs[1] and legs[2] == -226799)
+	ns.db.lootSpec = "Feral Both"
+	local picks = api.ourPreRaidTiers(7)
+	local l60 = ns.bisData.lists.DRUID["Feral Both"]
+	check("Feral Both: picked; both picks are best in slot; a level-60 list too", api.ourBisSpecPicked() == "Feral Both"
+		and picks and #picks == 2 and l60 and l60.legs and l60.legs[1] == ns.bisData.lists.DRUID["Feral DPS"].legs[1])
+	ns.db.lootSpec = nil
+	env.UnitClass = oldUC
+end
+-- 3.2.6 (user: "with my spec set to Feral Both, it struggles to populate items")
+do
+	local A, B = gid, gid2
+	local oldList, oldGroup, oldOwned, oldLevel3 = api.gearListFor, api.gearSpecGroup, api.lootOwned, level
+	level = 60
+	api.gearListFor = function(slot) return slot == 5 and { { id = A, tier = "bis" }, { id = B, tier = "bis" } } or {}, "level-60 list" end
+	api.gearSpecGroup = function(id) return id == A and 1 or 2 end
+	api.lootOwned = function(id) return id == A end
+	api.lootGearForget()
+	local chest = api.lootGearSheet().slots.chest
+	check("Feral Both: you own the Feral DPS chest; the Feral Tank chest is still suggested", chest and chest[1] and chest[1].id == B)
+	api.gearSpecGroup = function() return 1 end
+	api.lootGearForget()
+	chest = api.lootGearSheet().slots.chest
+	check("one list: owning its first item hides the rest (as before)", chest == nil)
+	api.gearListFor, api.gearSpecGroup, api.lootOwned, level = oldList, oldGroup, oldOwned, oldLevel3
+	api.lootGearForget()
+end
+print(pass and "PASS" or "FAILED")

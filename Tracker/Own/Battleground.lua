@@ -58,7 +58,7 @@ local function captureTime(kind, id, name)
 	end
 end
 local FLAG_RESPAWN = { wsg = 12, eots = 21 }
--- each bar's icon (game art; which one goes with which bar looked up from Capping, user): a map node's own art for
+-- each bar's icon (game art; which one goes with which bar looked up, user): a map node's own art for
 -- node bars (the map's POI icon sheet, the "taken" art), the flag art from the same sheet, item and spell icons else
 local POI_SHEET, FLAG_POI = 136441, 45 -- Interface\Minimap\POIIcons, its flag
 local ICON = {
@@ -455,7 +455,7 @@ end
 local function scoreTick()
 	local a, h, max = readScore()
 	if not a then stopBar("score") return end
-	-- Arathi Basin: the exact rate from the bases held, at once (user: Capping's estimate is steady, ours jumped)
+	-- Arathi Basin: the exact rate from the bases held, at once (user: another estimate is steady, ours jumped)
 	local ba, bh = nil, nil
 	if bg and bg.kind == "ab" then ba, bh = readBases() end
 	if ba and AB_RATE[ba] and AB_RATE[bh] then
@@ -679,7 +679,7 @@ function api.ownBgClicker(parent, fs, _, timer)
 		end)
 		w:SetScript("OnEnter", function(self)
 			if not GameTooltip then return end
-			GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+			self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_LEFT")
 			GameTooltip:AddLine(self.timer and self.timer.label or "", 1, 1, 1)
 			GameTooltip:AddLine("Shift-click: put it in chat", 0.6, 0.85, 1)
 			GameTooltip:Show()

@@ -1,9 +1,10 @@
--- 3.0 Helpers (Settings > Helpers). The ideas come from QuestMaster (its quest bag marks and item guard, reward hint,
+-- 3.0 Helpers (Settings > Helpers). The ideas (quest bag marks and item guard, reward hint,
 -- "While you're here" card, breath warning and flight times); the code is our own. Each one has its own switch, on
 -- by default:
 --   db.bagMarks     a small quest sign on bag slots whose item a quest in your log still needs; a warning in chat when
 --                   such an item is sold, and a line in the game's delete question naming the quest
---   db.rewardHint   on a quest's reward choice: a gold coin on the reward that sells for the most
+--   db.rewardHint   on a quest's reward choice: a gold coin on the reward that sells for the most (3.2.6: at the
+--                   auction house too, with TradeSkillMaster or Auctionator)
 --   db.nearbyCard   (Questie) a card at the top of the screen when a quest you can take is close: left-click sets a
 --                   map waypoint, right-click puts it away; once per quest and session, not in combat, an instance or
 --                   a flight, never a grey quest
@@ -48,6 +49,26 @@ local CLASHES = {
 			t.qol.questSellCoin = false
 			return true
 		end },
+	-- 3.2.6 (user: "I just updated my other addons"): EllesmereUI 10's "Most Valuable Reward" marks the best reward
+	-- too (a money bag or a text). Its switch: EllesmereUIDB.questRewards (mode "icon", "text" or "none"; without a
+	-- mode, enabled == true is the icon). Off by default there.
+	{ key = "rewardHint", addon = "EllesmereUIForeverEssentials",
+		text = "EllesmereUI's Most Valuable Reward also marks the best quest reward. You see two marks.\n\nTurn off EllesmereUI's mark and use ours?",
+		theirsOn = function()
+			local c = tbl(rawget(_G, "EllesmereUIDB"), "questRewards")
+			if not c then return false end
+			if c.mode == "none" then return false end
+			if c.mode == "text" or c.mode == "icon" then return true end
+			return c.enabled == true
+		end,
+		theirsOff = function()
+			local t = rawget(_G, "EllesmereUIDB")
+			if type(t) ~= "table" then return false end
+			t.questRewards = type(t.questRewards) == "table" and t.questRewards or {}
+			t.questRewards.mode = "none"
+			t.questRewards.enabled = false
+			return true
+		end },
 	{ key = "flightTimes", addon = "EllesmereUIForeverEssentials",
 		text = "EllesmereUI's Flight Timer also shows a bar while you fly. You see two bars.\n\nTurn off EllesmereUI's Flight Timer and use ours?",
 		theirsOn = function()
@@ -61,6 +82,32 @@ local CLASHES = {
 			t.flightTimer.enabled = false
 			return true
 		end },
+	-- 3.2.6 (user: "If the user uses Specbistooltip, ask if they want our tooltip additions or theirs." and "Disable the
+	-- SpecBisTooltip addon if they choose to use ours, that way only one addon shows the best-in-slot lines. If they
+	-- choose specbistooltip, just disable our bis tooltip module."; "You can mention their name only when asking"):
+	-- use ours: that addon is disabled and the UI reloads (the Gear Finder then uses our own lists); keep theirs: our
+	-- best in slot lines are off on the character sheet and on item tooltips
+	{ key = "gearItemTip", addon = "SpecBisTooltip",
+		text = "SpecBisTooltip also adds best in slot lines to gear tooltips. Only one should show them.\n\nUse ours (SpecBisTooltip is disabled and the game reloads its UI) or keep theirs (ours are turned off)?",
+		-- (user: "Just reload when the user clicks the first Use ours button?"): an addon is only turned off when the
+		-- UI loads, so the click reloads it at once (a click may call ReloadUI)
+		reload = true,
+		cancelSay = "our best in slot tooltip lines are off (/qt > Dungeons to turn them on again).",
+		theirsOn = function()
+			local A = rawget(_G, "C_AddOns")
+			if not (A and type(A.GetAddOnEnableState) == "function") then return true end
+			local okN, me = pcall(UnitName, "player")
+			local ok, st = pcall(A.GetAddOnEnableState, "SpecBisTooltip", okN and me or nil)
+			if not ok or type(st) ~= "number" then return true end
+			return st > 0
+		end,
+		theirsOff = function()
+			local A = rawget(_G, "C_AddOns")
+			local fn = A and A.DisableAddOn or rawget(_G, "DisableAddOn")
+			if type(fn) ~= "function" then return false end
+			return (pcall(fn, "SpecBisTooltip"))
+		end,
+		oursOff = function() if db then db.gearSourcesTip = false end end },
 }
 local function clashOn(c)
 	if not (opt(c.key) and loaded(c.addon)) then return false end
@@ -80,11 +127,16 @@ StaticPopupDialogs["RXPFT_ADDON_CLASH"] = {
 	text = "|cff33ff99ForeverTrackerPlus|r\n\n%s", button1 = "Use ours", button2 = "Keep theirs",
 	OnAccept = function(_, c)
 		local ok, done = pcall(c.theirsOff)
-		if ok and done then say("turned off the same feature in " .. c.addon .. ". Ours is on.") end
+		if ok and done and c.reload and type(ReloadUI) == "function" then asking = false; ReloadUI() return end
+		if ok and done then say(c.acceptSay or ("turned off the same feature in " .. c.addon .. ". Ours is on.")) end
 		askNext()
 	end,
 	OnCancel = function(_, c, reason)
-		if reason == "clicked" and db then db[c.key] = false; say("kept " .. c.addon .. "'s version. Ours is off (/ftp to turn it on again).") end
+		if reason == "clicked" and db then
+			db[c.key] = false
+			if c.oursOff then pcall(c.oursOff) end
+			say(c.cancelSay or ("kept " .. c.addon .. "'s version. Ours is off (/ftp to turn it on again)."))
+		end
 		askNext()
 	end,
 	timeout = 0, whileDead = 1, hideOnEscape = false, preferredIndex = 3,
@@ -101,7 +153,8 @@ local function checkClashes(key)
 	if not asking then askNext() end
 end
 api.checkAddonClashes = checkClashes
-api.addonClashOn = function(key) for _, c in ipairs(CLASHES) do if c.key == key then return clashOn(c) end end return false end
+-- (two addons can clash with one switch of ours: rewardHint with OneForAll and EllesmereUI)
+api.addonClashOn = function(key) for _, c in ipairs(CLASHES) do if c.key == key and clashOn(c) then return true end end return false end
 -- EllesmereUI's flight map time is always on (it has no switch): while that addon is loaded its tooltip line is
 -- rewritten with our time (one line, ours), see onNodeEnter
 local function eluiMapTime() return loaded("EllesmereUIForeverEssentials") end
@@ -483,7 +536,12 @@ local function markReward()
 		if type(GetQuestItemInfo) == "function" then count = select(3, GetQuestItemInfo("choice", i)) or 1 end
 		local price = link and GetItemInfo and select(11, GetItemInfo(link))
 		if link and price == nil then pendingReward = true end
-		local value = (tonumber(price) or 0) * math.max(tonumber(count) or 1, 1)
+		-- 3.2.6 (user): the auction price (TradeSkillMaster or Auctionator) when it is higher than the vendor's
+		local id = link and tonumber(link:match("item:(%d+)"))
+		local ah = id and api.auctionPrice and api.auctionPrice(id)
+		local unit = tonumber(price) or 0
+		if ah and ah > unit then unit = ah end
+		local value = unit * math.max(tonumber(count) or 1, 1)
 		if value > bestValue then best, bestValue = i, value end
 	end
 	if not best then return end
@@ -557,7 +615,7 @@ local function buildCard()
 		self:Hide()
 	end)
 	card:SetScript("OnEnter", function(self)
-		GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+		self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
 		GameTooltip:SetText("A quest close by", 1, 0.82, 0)
 		GameTooltip:AddLine("Left-click: map waypoint to its giver", 1, 1, 1)
 		GameTooltip:AddLine("Right-click: put this away", 1, 1, 1)
@@ -685,10 +743,25 @@ local function currentNode()
 	return nil
 end
 local function routeKey(from, to) return from and to and (from .. " > " .. to) or nil end
+-- 3.2.6 (user: "Add Frequent Flier support", the idea seen in EllesmereUI 10, our own code): the Legacy perk
+-- Frequent Flier (node 110300 of the Adventure Legacy tree, 1188, bought per character) makes flights 20% faster.
+-- Every time from data or from RestedXP is divided by it, and a learned time is saved without it (times the factor),
+-- so all your characters share the same learned times. No tree or no answer: no perk.
+local FLIER_TREE, FLIER_NODE, FLIER_FACTOR = 1188, 110300, 1.2
+local function flier()
+	if not (C_Traits and C_Traits.GetConfigIDByTreeID and C_Traits.GetNodeInfo) then return 1 end
+	local ok, config = pcall(C_Traits.GetConfigIDByTreeID, FLIER_TREE)
+	if not ok or type(config) ~= "number" then return 1 end
+	local ok2, node = pcall(C_Traits.GetNodeInfo, config, FLIER_NODE)
+	local rank = ok2 and type(node) == "table" and node.activeRank
+	return type(rank) == "number" and not isSecret(rank) and rank > 0 and FLIER_FACTOR or 1
+end
+api.flightFlier = flier -- (tests)
 local function known(from, to)
 	local log = db and type(db.flightLog) == "table" and db.flightLog
 	local e = log and log[routeKey(from, to) or ""]
-	return type(e) == "table" and tonumber(e.t) or nil
+	local t = type(e) == "table" and tonumber(e.t)
+	return t and t / flier() or nil
 end
 api.flightTime = known
 -- A route not flown yet: its stops on the flight map (GetNumRoutes, TaxiGetNodeSlot, TaxiNodePosition) give its length
@@ -716,23 +789,41 @@ local function nodeIdOf(slot)
 	end
 	return slotNodes[slot]
 end
--- exact flown yards and waits of the route to slot `index`, from the path data; nil if a hop is missing
+-- 3.2.6 (user's flight log): Forever flies some paths shorter than the game's path data says. Undercity > Kargath:
+-- 336 s flown, 490 s from the data (14837 yd); 334 s of flying at PATH_SPEED is 10120 yd
+local PATH_FIX = { [110021] = 10120 }
+-- 3.2.6 (user's flight log): every flight took about 2 s longer than the data, and about 1 s more for each stop
+-- (the take-off and the turns): added to a route from the path data
+local TAKEOFF, PER_STOP = 2, 1
+local MIN_FIX, MAX_FIX = 0.5, 1.5
+-- a path flown alone (no stops) teaches its own length (db.flightPathFix[path] = { r = real / data, n = flights }),
+-- so a longer route over it is right too, also the first time you fly that route
+local function pathFix(key)
+	local fix = db and type(db.flightPathFix) == "table" and db.flightPathFix[key]
+	local r = type(fix) == "table" and tonumber(fix.r)
+	return r and r >= MIN_FIX and r <= MAX_FIX and r or 1
+end
+-- exact flown yards and waits of the route to slot `index`, from the path data; nil if a hop is missing. Also its
+-- paths (fromNode * 10000 + toNode) and, for a route of one path, that path's yards before a learned fix
 local function pathYards(index, hops)
 	local yards, waits = rawget(ns, "flightPathYards"), rawget(ns, "flightPathWaits") or {}
 	if type(yards) ~= "table" then return nil end
-	local total, wait = 0, 0
+	local total, wait, keys, raw = 0, 0, {}, nil
 	for h = 1, hops do
 		local okA, a = pcall(TaxiGetNodeSlot, index, h, true)
 		local okB, b = pcall(TaxiGetNodeSlot, index, h, false)
 		local na, nb = okA and nodeIdOf(a), okB and nodeIdOf(b)
-		local len = na and nb and yards[na * 10000 + nb]
+		local key = na and nb and na * 10000 + nb
+		local len = key and (PATH_FIX[key] or yards[key])
 		if not len then return nil end
 		-- a faster path counts as fewer yards at PATH_SPEED, so the time comes out right
 		local fast = NODE_SPEED[na] or NODE_SPEED[nb]
 		if fast then len = len * PATH_SPEED / fast end
-		total, wait = total + len, wait + (tonumber(waits[na * 10000 + nb]) or 0)
+		raw = len
+		keys[#keys + 1] = key
+		total, wait = total + len * pathFix(key), wait + (tonumber(waits[key]) or 0)
 	end
-	return total > 0 and total or nil, wait
+	return total > 0 and total or nil, wait, keys, hops == 1 and raw or nil
 end
 local function slotPos(slot)
 	local ok, x, y = pcall(TaxiNodePosition, slot)
@@ -749,8 +840,8 @@ local function routeYards(index)
 	if type(GetNumRoutes) ~= "function" or type(TaxiGetNodeSlot) ~= "function" or type(TaxiNodePosition) ~= "function" then return nil end
 	local ok, hops = pcall(GetNumRoutes, index)
 	if not ok or type(hops) ~= "number" or hops < 1 or hops > 30 then return nil end
-	local exact, wait = pathYards(index, hops)
-	if exact then return exact, true, wait end
+	local exact, wait, keys, raw = pathYards(index, hops)
+	if exact then return exact, true, wait, keys, raw end
 	local total = 0
 	for h = 1, hops do
 		local okA, a = pcall(TaxiGetNodeSlot, index, h, true)
@@ -768,11 +859,38 @@ end
 local function flightSpeed(exact) return exact and PATH_SPEED or DEFAULT_SPEED end
 -- seconds, and whether it is close (the game's path data) or "about" (straight lines on the flight map)
 local function estimate(index)
-	local yards, exact, wait = routeYards(index)
+	local yards, exact, wait, keys = routeYards(index)
 	if not yards then return nil end
-	return yards / flightSpeed(exact) + (wait or 0), exact and true or false
+	local extra = exact and keys and (TAKEOFF + PER_STOP * (#keys - 1)) or 0
+	return yards / flightSpeed(exact) / flier() + (wait or 0) + extra, exact and true or false
 end
 api.flightEstimate = estimate
+-- the route's paths, its waits and (one path only) that path's yards before a learned fix (onTakeNode, for learning)
+local function routePaths(index)
+	local _, exact, wait, keys, raw = routeYards(index)
+	if exact then return keys, wait, raw end
+end
+-- the flight landed after `took` seconds on a route of one path: that path's fix from it
+local function learnPath(f, took)
+	if not (db and type(f.paths) == "table" and #f.paths == 1 and tonumber(f.pathRaw)) then return end
+	-- (the flying part without Frequent Flier, as the path data)
+	local r = (took - TAKEOFF - (tonumber(f.pathWait) or 0)) * (tonumber(f.flier) or 1) * PATH_SPEED / f.pathRaw
+	if r < MIN_FIX or r > MAX_FIX then return end
+	db.flightPathFix = type(db.flightPathFix) == "table" and db.flightPathFix or {}
+	local key = f.paths[1]
+	local e = db.flightPathFix[key]
+	local n = type(e) == "table" and tonumber(e.n) or 0
+	local old = type(e) == "table" and tonumber(e.r) or r
+	db.flightPathFix[key] = { r = (old * n + r) / (n + 1), n = math.min(n + 1, 5) }
+end
+api.flightLearnPath = learnPath -- (tests)
+-- "11>21>70": the route's nodes, for the flight log
+local function pathText(keys)
+	if type(keys) ~= "table" or #keys == 0 then return nil end
+	local out = { tostring(math.floor(keys[1] / 10000)) }
+	for _, k in ipairs(keys) do out[#out + 1] = tostring(k % 10000) end
+	return table.concat(out, ">")
+end
 -- 3.2 (user: "The clockring is right. Our bar is way off ... Just always use restedxp's list"): the time shown is
 -- RestedXP's own flight time list (RXP.FPDB, the list its clock ring uses), looked up the way RestedXP does it
 -- (Timers.lua GetFlightTime): from here (flightInfo.currentFP) to the node (flightInfo.nodeHash[GetFlightHash]), or the
@@ -814,7 +932,7 @@ function api.flightNow() return flight end -- (tests)
 -- game's path data. Returns seconds and whether it is close (false = "about").
 local function routeTime(index, from, to)
 	local t = rxpFlightTime(index)
-	if t then return t, true end
+	if t then return t / flier(), true end
 	t = known(from, to)
 	if t then return t, true end
 	return estimate(index)
@@ -841,18 +959,23 @@ local function flightDisc(f, layer, sub, size, c)
 	t:SetPoint("CENTER")
 	return t
 end
--- the texts for a flight: route, big time, left line, right line, how full (0..1, or nil: no time known)
+-- the texts for a flight: route, big time, left line, right line, how full (0..1, or nil: no time known), and
+-- whether the right line is a warning
+-- 3.2.6 (user: "When a user relogs or reloads during a flight, show that the landing time may now be inaccurate"):
+-- a flight back after a reload or login that cannot tell which it was (unsure): "may be off" in orange
 local function flightTexts(f, gone, clockNow)
 	local clock = api.statsClock or function(s) return tostring(math.floor(s)) end
 	local route = ("%s |cffc9a24a>|r %s"):format(shortNode(f.from), shortNode(f.to))
 	if not f.total then
-		return route, clock(gone), "flown", "no time known yet", nil
+		return route, clock(gone), "flown", f.unsure and "reloaded: the time may be off" or "no time known yet", nil,
+			f.unsure and true or false
 	end
 	local left = math.max(f.total - gone, 0)
 	local lands = ""
 	if type(date) == "function" and type(clockNow) == "number" then lands = "lands at " .. date("%H:%M", clockNow + left) .. "  \194\183  " end
-	return route, clock(left), clock(gone) .. " flown", lands .. (f.close and "known time" or "estimate"),
-		math.min(1, math.max(0, gone / math.max(f.total, 1)))
+	local how = f.unsure and "reloaded: may be off" or (f.close and "known time" or "estimate")
+	return route, clock(left), clock(gone) .. " flown", lands .. how,
+		math.min(1, math.max(0, gone / math.max(f.total, 1))), f.unsure and true or false
 end
 api.flightBarTexts = flightTexts -- (tests)
 local function buildFlightBar()
@@ -942,22 +1065,26 @@ local function buildFlightBar()
 	f.rightText:SetPoint("TOPRIGHT", f.bar, "BOTTOMRIGHT", 0, -6)
 	f.rightText:SetTextColor(C.subLabel[1], C.subLabel[2], C.subLabel[3])
 	f.text = f.route -- (older code and tests read flightBar.text)
-	f:SetScript("OnUpdate", function(self, elapsed)
-		self.wait = (self.wait or 0) + elapsed
-		if self.wait < 0.25 then return end
-		self.wait = 0
+	-- 3.2.6 (user: "When I take off for a flight, I briefly see a flash of a empty flight tracker"): the texts are
+	-- filled when the bar shows (OnShow), not up to 0.25 s later in OnUpdate
+	local function paint(self)
 		if not flight or not flight.started then self:Hide() return end
 		local gone = GetTime() - flight.started
 		-- 3.2: landed (PLAYER_CONTROL_GAINED can come while UnitOnTaxi is still true): close
 		if gone > 3 and UnitOnTaxi and not UnitOnTaxi("player") then api.flightLanded() return end
 		-- 3.2.4: the seconds flown, kept for a reload (only time in game counts)
 		local kept = db and db.flightNow
-		if type(kept) == "table" then kept.flown = gone end
-		local route, big, leftLine, rightLine, part = flightTexts(flight, gone, type(time) == "function" and time() or nil)
+		if type(kept) == "table" then kept.flown = gone; if type(time) == "function" then kept.at = time() end end
+		local route, big, leftLine, rightLine, part, warn = flightTexts(flight, gone, type(time) == "function" and time() or nil)
 		if self.route:GetText() ~= route then self.route:SetText(route) end
 		self.time:SetText(big)
 		self.leftText:SetText(leftLine)
 		self.rightText:SetText(rightLine)
+		if warn ~= self.warned then
+			self.warned = warn
+			if warn then self.rightText:SetTextColor(1, 0.7, 0.3)
+			else self.rightText:SetTextColor(C.subLabel[1], C.subLabel[2], C.subLabel[3]) end
+		end
 		local w = self.bar:GetWidth() or 0
 		if part then
 			self.fill:SetWidth(math.max(1, w * part))
@@ -973,7 +1100,14 @@ local function buildFlightBar()
 		local want = math.max(FLIGHT_W, math.ceil(FLIGHT_LEFT + sw(self.route) + 8 + sw(self.time) + 14),
 			math.ceil(FLIGHT_LEFT + sw(self.leftText) + 16 + sw(self.rightText) + 14))
 		if math.abs((self:GetWidth() or 0) - want) > 1 then self:SetWidth(want) end
+	end
+	f:SetScript("OnUpdate", function(self, elapsed)
+		self.wait = (self.wait or 0) + elapsed
+		if self.wait < 0.25 then return end
+		self.wait = 0
+		paint(self)
 	end)
+	f:SetScript("OnShow", function(self) self.wait = 0; paint(self) end)
 	f:Hide()
 	return f
 end
@@ -984,8 +1118,10 @@ local function onTakeNode(index)
 	if to and from then
 		local total, close = routeTime(index, from, to)
 		local okHops, hops = pcall(GetNumRoutes, index)
+		local paths, pathWait, pathRaw = routePaths(index)
 		flight = { from = from, to = to, chosen = GetTime(), total = total, close = close, guess = estimate(index),
-			stops = okHops and type(hops) == "number" and math.max(hops - 1, 0) or nil, rxp = rxpFlightTime(index) }
+			stops = okHops and type(hops) == "number" and math.max(hops - 1, 0) or nil, rxp = rxpFlightTime(index),
+			paths = paths, pathWait = pathWait, pathRaw = pathRaw, flier = flier() }
 	end
 end
 -- 3.2 (user): the druid flights from Moonglade start from a chat option of their own NPC, not from the flight map
@@ -1019,8 +1155,8 @@ local function druidTime(d)
 	local rxpT = t
 	local yards = type(rawget(ns, "flightPathYards")) == "table" and ns.flightPathYards[d.a * 10000 + d.b]
 	local waits = rawget(ns, "flightPathWaits") or {}
-	local guess = yards and yards / PATH_SPEED + (tonumber(waits[d.a * 10000 + d.b]) or 0)
-	if rxpT then return rxpT, true, guess, rxpT end
+	local guess = yards and yards / PATH_SPEED / flier() + (tonumber(waits[d.a * 10000 + d.b]) or 0)
+	if rxpT then return rxpT / flier(), true, guess, rxpT end
 	t = known(d.from, d.to)
 	if t then return t, true, guess end
 	return guess, guess ~= nil, guess
@@ -1032,7 +1168,7 @@ local function startDruidFlight()
 	lastGossip = nil
 	local total, close, guess, rxpT = druidTime(d)
 	flight = { from = d.from, to = d.to, chosen = GetTime(), total = total, close = close, guess = guess, stops = 0,
-		rxp = rxpT }
+		rxp = rxpT, flier = flier() }
 end
 -- the flight is over: learn its time (only a sane one: 10 s to 30 min, and within 0.6 to 1.6 times the path data
 -- estimate when there is one), close the bar
@@ -1042,6 +1178,11 @@ end
 -- (user: "It shouldn't record time while logged out or reloading as time flown"): the seconds flown are saved on
 -- each bar tick (flown), not the start time, so the time on the loading screen or logged out is not counted. Such a
 -- flight is not learned (its real time is not known): resumed.
+-- 3.2.6 (user: "Is there anyway to have the flight time be accurate after a reload or logout?", then "The flight
+-- pauses"): on a logout the flight pauses, but on a reload you keep flying through the loading screen. So after a
+-- reload the seconds since the last save (at, the clock time, also saved at PLAYER_LOGOUT) are added; after a login
+-- they are not. PLAYER_ENTERING_WORLD says which (isInitialLogin, isReloadingUi). When the game does not say: a gap
+-- under a minute counts as a reload, and the bar says the time may be off (unsure).
 local KEEP = { "from", "to", "total", "close", "guess", "stops", "rxp", "early", "resumed" }
 local function whoFlies()
 	local g = UnitGUID and UnitGUID("player")
@@ -1056,7 +1197,7 @@ local function saveFlight()
 	db.flightNow = keep
 end
 api.flightSave = saveFlight -- (tests)
-local function restoreFlight()
+local function restoreFlight(isReload)
 	local s = db and db.flightNow
 	if type(s) ~= "table" then return end
 	db.flightNow = nil
@@ -1065,10 +1206,19 @@ local function restoreFlight()
 	local gone = s.flown
 	-- a bad or very old record (saved more than a day ago, or 30 minutes flown): not this flight
 	if gone < 0 or gone > 1800 then return end
-	if type(s.at) == "number" and type(time) == "function" and time() - s.at > 86400 then return end
+	local gap = type(s.at) == "number" and type(time) == "function" and time() - s.at or nil
+	if gap and gap > 86400 then return end
+	local unsure = false
+	if gap and gap > 0 then
+		if isReload == true then gone = gone + gap
+		elseif isReload == nil then unsure = true; if gap < 60 then gone = gone + gap end end
+	elseif not gap then unsure = isReload == nil end
+	if type(s.total) == "number" and gone > s.total + 300 then return end
 	flight = { chosen = GetTime() - gone, started = GetTime() - gone }
 	for _, k in ipairs(KEEP) do flight[k] = s[k] end
-	flight.resumed = true
+	flight.resumed, flight.unsure = true, unsure
+	s.flown = gone
+	if type(time) == "function" then s.at = time() end
 	db.flightNow = s
 	if opt("flightTimes") then buildFlightBar():Show() end
 end
@@ -1084,12 +1234,15 @@ function api.flightLanded()
 	if sane and f.guess then sane = took > f.guess * 0.6 and took < f.guess * 1.6 end
 	api.logFlight(f, took, sane)
 	if not sane then return end
+	learnPath(f, took)
 	db.flightLog = type(db.flightLog) == "table" and db.flightLog or {}
 	local key = routeKey(f.from, f.to)
 	local e = db.flightLog[key]
 	local n = type(e) == "table" and tonumber(e.n) or 0
-	local t = type(e) == "table" and tonumber(e.t) or took
-	db.flightLog[key] = { t = (t * n + took) / (n + 1), n = math.min(n + 1, 5) }
+	-- saved without Frequent Flier (the time it would take without the perk), so every character shares it
+	local base = took * (tonumber(f.flier) or 1)
+	local t = type(e) == "table" and tonumber(e.t) or base
+	db.flightLog[key] = { t = (t * n + base) / (n + 1), n = math.min(n + 1, 5) }
 end
 -- 3.2 flight log (user: "Add it"): every flight you land, newest first, the last LOG_MAX: route, stops, our time from
 -- the game's path data (what we show without RXPGuides), RestedXP's time, and the real time. /qt flights shows it as
@@ -1101,20 +1254,23 @@ function api.logFlight(f, took, learned)
 	local log = db.flightHistory
 	local function round(v) return v and math.floor(v + 0.5) or nil end
 	table.insert(log, 1, { from = f.from, to = f.to, stops = f.stops, ours = round(f.guess), rxp = round(f.rxp),
-		real = round(took), early = f.early or nil, learned = learned or nil, at = type(time) == "function" and time() or nil })
+		real = round(took), early = f.early or nil, learned = learned or nil, at = type(time) == "function" and time() or nil,
+		path = pathText(f.paths), flier = (tonumber(f.flier) or 1) > 1 or nil })
 	for i = #log, LOG_MAX + 1, -1 do log[i] = nil end
 end
 function api.flightLogLines()
 	local log = db and type(db.flightHistory) == "table" and db.flightHistory or {}
 	local lines = { "ForeverTrackerPlus flight log, newest first. Times in seconds.",
-		"ours = from the game's flight path data; rxp = RestedXP's list; real = how long you flew; diff = ours - real.", "" }
+		"ours = from the game's flight path data; rxp = RestedXP's list; real = how long you flew; diff = ours - real.",
+		"A route flown once: the bar then uses its real time. path = the flight nodes.", "" }
 	if #log == 0 then lines[#lines + 1] = "No flights yet. Take a flight and land." return lines end
 	for _, e in ipairs(log) do
 		local when = e.at and type(date) == "function" and date("%Y-%m-%d %H:%M", e.at) or "?"
 		local diff = e.ours and e.real and ("%+d"):format(e.ours - e.real) or "-"
-		lines[#lines + 1] = ("%s  %s > %s  stops %s  ours %s  rxp %s  real %s  diff %s%s"):format(when,
+		lines[#lines + 1] = ("%s  %s > %s  stops %s  ours %s  rxp %s  real %s  diff %s%s%s"):format(when,
 			tostring(e.from), tostring(e.to), e.stops and tostring(e.stops) or "?", e.ours and tostring(e.ours) or "-",
-			e.rxp and tostring(e.rxp) or "-", tostring(e.real), diff, e.early and "  (landed early)" or "")
+			e.rxp and tostring(e.rxp) or "-", tostring(e.real), diff, e.early and "  (landed early)" or "",
+			e.path and ("  path " .. e.path) or "") .. (e.flier and "  (Frequent Flier)" or "")
 	end
 	return lines
 end
@@ -1252,7 +1408,24 @@ ns.onLogin[#ns.onLogin + 1] = function()
 	onEvents({ "MIRROR_TIMER_START", "MIRROR_TIMER_PAUSE", "MIRROR_TIMER_STOP" }, onMirror)
 	onEvents({ "PLAYER_CONTROL_LOST", "PLAYER_CONTROL_GAINED", "GOSSIP_SHOW" }, onFlightEvent)
 	-- 3.2.4: back on the taxi after a reload: the flight bar again (1 s later: the taxi state is ready)
-	if C_Timer and C_Timer.After then C_Timer.After(1, function() pcall(restoreFlight) end) end
+	-- 3.2.6: PLAYER_ENTERING_WORLD says a reload from a login; PLAYER_LOGOUT saves the last second flown
+	local entered
+	onEvents({ "PLAYER_ENTERING_WORLD", "PLAYER_LOGOUT" }, function(event, isLogin, isReload)
+		if event == "PLAYER_LOGOUT" then
+			local kept = db and db.flightNow
+			if type(kept) == "table" and flight and flight.started then
+				kept.flown = GetTime() - flight.started
+				if type(time) == "function" then kept.at = time() end
+			end
+			return
+		end
+		if entered then return end
+		entered = true
+		local reload
+		if isReload == true then reload = true elseif isLogin == true then reload = false end
+		if C_Timer and C_Timer.After then C_Timer.After(1, function() pcall(restoreFlight, reload) end)
+		else pcall(restoreFlight, reload) end
+	end)
 	if hooksecurefunc then
 		if StaticPopup_Show then hooksecurefunc("StaticPopup_Show", function(which) pcall(onPopup, which) end) end
 		if type(rawget(_G, "QuestInfo_ShowRewards")) == "function" then hooksecurefunc("QuestInfo_ShowRewards", scheduleReward) end
@@ -1279,7 +1452,7 @@ function api.declareHelperPages(k)
 	k.heading("Rewards")
 	k.check("Mark the best reward to sell", function() return db.rewardHint ~= false end,
 		function(v) db.rewardHint = v and true or false; if v then checkClashes("rewardHint") end end)
-	k.help("a gold coin on the reward choice that sells for the most. If OneForAll's coin is also on, you are asked which to keep")
+	k.help("a gold coin on the reward choice that sells for the most (at the auction house too, with TradeSkillMaster or Auctionator). If OneForAll's coin is also on, you are asked which to keep")
 	k.heading("Nearby quests")
 	k.check("Card for a quest close by", function() return db.nearbyCard ~= false end,
 		function(v) db.nearbyCard = v and true or false; if not v and card then card:Hide() end end,

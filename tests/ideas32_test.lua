@@ -67,11 +67,12 @@ local function load(file)
 end
 
 -- 12. Loot you want -------------------------------------------------------------------------------------------------
-env.ForeverDungeonJournal_NS = {
-	DB = { Deadmines = { bosses = { { name = "Rhahk'Zor", loot = { { 100, "Plain" }, { 101, "Bis Chest" } } },
-		{ name = "VanCleef", loot = { { 102, "Fav Sword" } } } } } },
-	IsFavouriteItem = function(id) return id == 102 end,
-}
+-- 3.2.6 (no DungeonJournal): this dungeon's items from our own loot data, the favourites our own (LootCore.lua)
+local lootEntry = { name = "The Deadmines", bosses = { { name = "Rhahk'Zor", items = { 100, 101 } },
+	{ name = "VanCleef", items = { 102 } } } }
+ns.lootData = { instances = { deadmines = lootEntry } }
+api.lootHere = function() return "deadmines", lootEntry end
+api.lootFav = function(id) return id == 102 end
 local madeFrames, realCF = {}, env.CreateFrame
 env.CreateFrame = function(...) local f = realCF(...); madeFrames[#madeFrames + 1] = f; return f end
 load("DungeonLoot.lua")
@@ -90,13 +91,34 @@ do
 	check("item info in a dungeon: one layout asked for", timers == 1)
 	api.dungeonInstance, env.C_Timer.After = nil, realAfter
 end
+-- 3.2.6 (user: "For loot you want, show the item name instead of item id.")
+check("loot you want: the item's name, not its ID", api.dungeonLootItemName(102) == "Item 102")
+do
+	local real = env.GetItemInfo
+	env.GetItemInfo = function() return nil end
+	check("item not loaded yet: (loading), not the ID", api.dungeonLootItemName(103) == "(loading)")
+	env.GetItemInfo = real
+end
 check("SpecBisTooltip's green line for your spec: best in slot", api.dungeonLootReadSbt(101) == "bis")
 check("no SpecBisTooltip line: not wanted", api.dungeonLootReadSbt(100) == false)
+-- (user: "The dungeon card Loot you want should only show BIS for your character's chosen specialization, bis
+-- alternatives for that spec, or favorited items."): our lists for your spec (LootCore.lua api.ourListTier)
+api.ourListTier = function(id) if id == 101 then return "bis" elseif id == 100 then return "alt" end end
+api.lootUsable = function(id) return id ~= 100 end
 local list = api.dungeonWantedLoot("Deadmines")
-check("two wanted items: the best in slot one and the favourite", #list == 2 and list[1].id == 101 and list[2].id == 102
-	and list[2].why == "favourite")
+check("wanted: your spec's best in slot and your favourite; an item you cannot equip left out", #list == 2
+	and list[1].id == 101 and list[1].why == "best in slot" and list[2].id == 102 and list[2].why == "favourite")
+api.lootUsable = nil
+list = api.dungeonWantedLoot("Deadmines")
+check("wanted: an alternative from your spec's lists", #list == 3 and list[1].id == 100 and list[1].why == "alternative")
+api.ourListTier = function(id) if id == 101 then return "bis" end end
 local e = api.dungeonLootEntry("Deadmines")
 check("the card line names the first and counts the rest", e and e.text:find("Item 101", 1, true) and e.text:find("+1", 1, true))
+-- 3.2.6 (user: "Don't show items you own in the Loot you want")
+api.lootOwned = function(id) return id == 102 end
+local owned = api.dungeonWantedLoot("Deadmines")
+check("an item you own: left out of Loot you want", #owned == 1 and owned[1].id == 101)
+api.lootOwned = nil
 ns.db.dungeonLoot = false
 check("switched off: no line", api.dungeonLootEntry("Deadmines") == nil)
 ns.db.dungeonLoot = nil
@@ -116,9 +138,13 @@ run.kills = { { "Rhahk'Zor", 60 }, { "VanCleef", 900 } }
 run.cleared, run.deaths, run.bosses = true, 2, 2
 now = now + 1000
 run.left = now
+api.dungeonAuctionValue = function() return 4200, "TSM" end
+api.auctionSource = function() return "TSM" end
 api.dungeonRunLeft(run)
 local h = ns.db.dungeonRuns
 check("the run is kept", type(h) == "table" and #h == 1 and h[1].dur == 1000 and h[1].money == 30000 and h[1].cleared)
+check("3.2.6: the items' auction value kept with the run (TSM)", h[1].ahValue == 4200 and h[1].ahSource == "TSM")
+api.dungeonAuctionValue, api.auctionSource = nil, nil
 run.left = nil; now = now + 100; run.left = now
 api.dungeonRunLeft(run)
 check("a resumed run updates its record", #ns.db.dungeonRuns == 1 and ns.db.dungeonRuns[1].dur == 1100)
@@ -128,6 +154,13 @@ check("Discord line: one line with time, bosses, deaths, gold", not text:find("\
 local rows = api.dungeonRunRows()
 check("per dungeon: best time and run count", rows[1] and rows[1][1] == "15:00" and rows[1][2] == "Deadmines" and rows[1][3]:find("1 run,", 1, true))
 check("last runs list", #api.dungeonLastRunRows() == 1)
+-- 3.2.6 (user: "I liked the loot history a lot ... improve our Dungeon runs"): the last drops on the Dungeon runs page
+api.lootHistory = function() return { { id = 501, at = 1, boss = "VanCleef", mine = true }, { id = 502, at = 1, boss = "VanCleef", won = "Alice" } } end
+api.lootHistoryItem = function(id) return "Item" .. id, "item:" .. id, 3, "icon" .. id end
+api.lootHistoryWinner = function(x) return x.mine and "you" or x.won or "" end
+local ld = api.dungeonLastDropRows()
+check("last drops: item, boss and who got it", #ld == 2 and ld[1][2] == "Item501" and ld[1][3] == "VanCleef  you" and ld[2][3] == "VanCleef  Alice")
+api.lootHistory, api.lootHistoryItem, api.lootHistoryWinner = nil, nil, nil
 local r0 = { key = "x", name = "Stockade", start = now, kills = {} }
 api.dungeonRunStarted(r0); r0.left = now
 api.dungeonRunLeft(r0)
@@ -173,6 +206,13 @@ local report = api.bugReportText()
 check("bug report: version and build", report:find("Version 3.2", 1, true) and report:find("1.15.8", 1, true))
 check("bug report: only our errors", report:find("boom", 1, true) and not report:find("Other addon", 1, true))
 check("bug report: changed settings only", report:find("scale=1.2", 1, true) and not report:find("tooltips=", 1, true))
+-- 3.2.6 (user): each error says which session it was from
+env.BugGrabber = { GetSessionId = function() return 12 end, GetDB = function() return {
+	{ message = "ForeverTrackerPlus/Tracker/Old.lua:9: old one", counter = 157, session = 9, time = "2026/11/20 21:10:00" },
+	{ message = "ForeverTrackerPlus/Tracker/New.lua:1: new one", counter = 1, session = 12, time = "2026/11/30 23:45:52" } } end }
+report = api.bugReportText()
+check("bug report: this session / sessions ago, with the time", report:find("x1  (this session, 2026/11/30 23:45:52)  ", 1, true)
+	and report:find("x157  (3 sessions ago, 2026/11/20 21:10:00)  ", 1, true))
 
 -- 35. Dead-end alert (rules 1 and 2; small reward = grey) -----------------------------------------------------------
 level = 40

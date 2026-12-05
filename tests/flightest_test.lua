@@ -157,7 +157,44 @@ env.GetTaxiMapID = function() return 1 end
 env.C_TaxiMap = { GetAllTaxiNodes = function() return { { slotIndex = 1, nodeID = 3242 }, { slotIndex = 2, nodeID = 559 } } end }
 env.GetTime = function() return 5000 end -- a fresh node list
 local hy, hyClose = api.flightEstimate(2)
-check("Hyjal path: 1849 yd at 48 yd/s (38 s, RestedXP 38 s)", hy and math.abs(hy - 1849 / 48) < 0.01 and hyClose)
+check("Hyjal path: 1849 yd at 48 yd/s (38 s, RestedXP 38 s), + 2 s take-off", hy and math.abs(hy - 1849 / 48 - 2) < 0.01 and hyClose)
+-- 3.2.6 (user's flight log): Undercity > Kargath is shorter in Forever; + 2 s take-off and 1 s a stop; a path flown
+-- alone teaches its length, also for longer routes over it
+ns.flightPathYards[110021], ns.flightPathYards[210070] = 14837, 2593
+env.C_TaxiMap = { GetAllTaxiNodes = function() return { { slotIndex = 1, nodeID = 11 }, { slotIndex = 2, nodeID = 21 },
+	{ slotIndex = 3, nodeID = 70 } } end }
+env.GetTime = function() return 5100 end
+local uk = api.flightEstimate(2)
+check("Undercity > Kargath: Forever's shorter path, 336 s (was 490)", uk and math.abs(uk - 336) < 0.5)
+local uf = api.flightEstimate(3)
+check("over Kargath to Flame Crest: both paths, + 2 s, + 1 s for the stop", uf and math.abs(uf - ((10120 + 2593) / 30.3 + 3)) < 0.01)
+api.flightLearnPath({ paths = { 210070 }, pathRaw = 2593, pathWait = 0 }, 2 + 0.8 * 2593 / 30.3)
+check("a path flown alone: its fix learned", ns.db.flightPathFix[210070] and math.abs(ns.db.flightPathFix[210070].r - 0.8) < 0.001)
+uf = api.flightEstimate(3)
+check("the longer route over it uses the fix", math.abs(uf - ((10120 + 2593 * 0.8) / 30.3 + 3)) < 0.01)
+api.flightLearnPath({ paths = { 210070 }, pathRaw = 2593, pathWait = 0 }, 2 + 0.2 * 2593 / 30.3)
+check("a time far off (0.2 of the data): not learned", math.abs(ns.db.flightPathFix[210070].r - 0.8) < 0.001)
+api.flightLearnPath({ paths = { 110021, 210070 }, pathRaw = nil }, 300)
+check("a route of two paths teaches no path", ns.db.flightPathFix[110021] == nil)
+-- 3.2.6 (user: "Add Frequent Flier support"): the Legacy perk makes flights 20% faster
+check("no Legacy tree: no perk", api.flightFlier() == 1)
+local rank = 1
+env.C_Traits = { GetConfigIDByTreeID = function(tree) return tree == 1188 and 77 or nil end,
+	GetNodeInfo = function(config, node) return config == 77 and node == 110300 and { activeRank = rank } or nil end }
+check("Frequent Flier bought: 1.2", api.flightFlier() == 1.2)
+ns.db.flightPathFix = nil
+local plain = (10120 / 30.3) + 2
+check("with the perk: the flying part 20% shorter", math.abs(api.flightEstimate(2) - (10120 / 30.3 / 1.2 + 2)) < 0.01)
+api.flightLearnPath({ paths = { 210070 }, pathRaw = 2593, pathWait = 0, flier = 1.2 }, 2 + 2593 / 30.3 / 1.2)
+check("a path flown with the perk: learned without it (no fix needed)", math.abs(ns.db.flightPathFix[210070].r - 1) < 0.001)
+ns.db.flightLog = { ["Undercity > Kargath"] = { t = 336, n = 1 } }
+check("a learned route time: shown 20% shorter with the perk", math.abs(api.flightTime("Undercity", "Kargath") - 280) < 0.01)
+rank = 0
+check("perk not bought (rank 0): no change", api.flightFlier() == 1 and api.flightTime("Undercity", "Kargath") == 336
+	and math.abs(api.flightEstimate(2) - plain) < 0.01)
+env.C_Traits = nil
+ns.db.flightLog = nil
+ns.db.flightPathFix = nil
 env.C_TaxiMap = nil
 
 -- flight log
@@ -168,12 +205,16 @@ local bad
 for _, e in ipairs(log) do if e.real == 828 then bad = e end end
 check("flight log: a time not learned is still logged", bad ~= nil and not bad.learned)
 local lines = api.flightLogLines()
-check("flight log text: one line per flight", #lines == 3 + #log and lines[4]:find("Thunder Bluff, Mulgore  stops 0  ours 100  rxp -  real 100  diff +0", 1, true) ~= nil)
+check("flight log text: one line per flight", #lines == 4 + #log and lines[5]:find("Thunder Bluff, Mulgore  stops 0  ours 100  rxp -  real 100  diff +0", 1, true) ~= nil)
 for i = 1, 60 do api.logFlight({ from = "A", to = "B", guess = 10 }, 10, true) end
 check("flight log: keeps the last 50", #ns.db.flightHistory == 50)
 ns.db.flightHistoryOff = true
 api.logFlight({ from = "C", to = "D" }, 10, true)
 check("flight log off: nothing saved", ns.db.flightHistory[1].from == "A")
+ns.db.flightHistoryOff = nil
+api.logFlight({ from = "Undercity", to = "Flame Crest", paths = { 110021, 210070 }, guess = 390 }, 390, true)
+check("flight log: the route's nodes", ns.db.flightHistory[1].path == "11>21>70"
+	and api.flightLogLines()[5]:find("path 11>21>70", 1, true) ~= nil)
 
 -- 3.2.4: the new flight bar's texts (route, time left, flown, lands at, how full)
 check("short node name: the zone after the comma goes", api.flightShortNode("Orgrimmar, Durotar") == "Orgrimmar")
@@ -188,6 +229,15 @@ local _, _, _, _, p3 = api.flightBarTexts({ from = "A", to = "B" }, 10, 1000)
 check("bar texts: no time known, no fill", p3 == nil)
 local _, _, _, _, p4 = api.flightBarTexts({ from = "A", to = "B", total = 10 }, 30, 1000)
 check("bar texts: late, full and no more", p4 == 1)
+-- 3.2.6 (user): back after a reload, the landing time may be off
+local _, _, _, r5, _, w5 = api.flightBarTexts({ from = "A", to = "B", total = 100, close = true, resumed = true, unsure = true }, 10, 1000)
+check("bar texts: reloaded, not sure how -> may be off, a warning", r5:find("may be off", 1, true) and not r5:find("known time", 1, true) and w5 == true)
+local _, _, _, r8, _, w8 = api.flightBarTexts({ from = "A", to = "B", total = 100, close = true, resumed = true }, 10, 1000)
+check("bar texts: reloaded, and the game said how -> no warning", r8:find("known time", 1, true) and w8 == false)
+local _, _, _, r6, _, w6 = api.flightBarTexts({ from = "A", to = "B", resumed = true, unsure = true }, 10, 1000)
+check("bar texts: reloaded, no time known -> may be off", r6:find("may be off", 1, true) and w6 == true)
+local _, _, _, _, _, w7 = api.flightBarTexts({ from = "A", to = "B", total = 100, close = true }, 10, 1000)
+check("bar texts: not reloaded -> no warning", w7 == false)
 date = saveDate
 local hsrc = io.open(dir .. "/Tracker/Helpers.lua"):read("a")
 local fb = hsrc:match("local function buildFlightBar%(%)(.-)\nend\n") or hsrc:match("local function buildFlightBar%(%)(.-)\r\nend\r\n") or ""
@@ -204,6 +254,22 @@ check("reload on the taxi: the flight comes back, 30 s flown", back and back.to 
 	and back.total == 100 and back.resumed and ns.db.flightNow ~= nil)
 -- time on the loading screen or logged out is not flown: 30 s stays 30 s however long ago it was saved
 check("reload: only time in game counts", math.abs((env.GetTime() - back.started) - 30) < 0.01)
+taxi = false; api.flightLanded(); taxi = true
+-- 3.2.6 (user: "The flight pauses" on a logout; a reload keeps flying through the loading screen)
+ns.db.flightNow = { who = savedWho, flown = 30, at = os.time() - 20, from = "Here", to = "Far", total = 100 }
+api.flightRestore(true)
+check("reload: the loading screen time counts (30 + 20 s), no warning", math.abs((env.GetTime() - api.flightNow().started) - 50) < 1.5
+	and not api.flightNow().unsure)
+taxi = false; api.flightLanded(); taxi = true
+ns.db.flightNow = { who = savedWho, flown = 30, at = os.time() - 600, from = "Here", to = "Far", total = 100 }
+api.flightRestore(false)
+check("login: the flight paused, logged-out time does not count", math.abs((env.GetTime() - api.flightNow().started) - 30) < 0.01
+	and not api.flightNow().unsure)
+taxi = false; api.flightLanded(); taxi = true
+ns.db.flightNow = { who = savedWho, flown = 30, at = os.time() - 20, from = "Here", to = "Far", total = 100 }
+api.flightRestore(nil)
+check("the game does not say: a short gap counts, with the warning", math.abs((env.GetTime() - api.flightNow().started) - 50) < 1.5
+	and api.flightNow().unsure == true)
 taxi = false; api.flightLanded()
 check("landed: the kept flight is cleared", api.flightNow() == nil and ns.db.flightNow == nil)
 ns.db.flightNow = { who = savedWho, flown = 30, from = "Here", to = "Far", total = 100 }
@@ -218,5 +284,8 @@ check("a flight saved over a day ago: not shown", api.flightNow() == nil)
 taxi = false
 check("flight bar: you can drag it, and its spot is kept", fb:find('RegisterForDrag("LeftButton")', 1, true)
 	and fb:find("f:SetMovable(true)", 1, true) and fb:find("db.flightBarPos = {", 1, true) and fb:find("db.flightBarPos", 1, true))
+
+check("flight bar: its texts are filled when it shows (no empty bar at take-off)",
+	fb:find('f:SetScript("OnShow", function(self) self.wait = 0; paint(self) end)', 1, true) ~= nil)
 
 print(pass and "ALL OK" or "SOME FAILED")

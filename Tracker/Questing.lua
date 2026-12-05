@@ -145,7 +145,7 @@ local function makeButton(i)
 	b:SetScript("OnDragStop", function() bar:StopMovingOrSizing(); savePos() end)
 	b:SetScript("OnEnter", function(self)
 		if not self.link then return end
-		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_TOP")
 		pcall(GameTooltip.SetHyperlink, GameTooltip, self.link)
 		GameTooltip:AddLine(" ")
 		GameTooltip:AddLine(self.title or "", 1, 0.82, 0)
@@ -494,6 +494,8 @@ function api.declareScreenPage(k)
 	})
 	-- 3.2 (user): the big quest item button (QuestAction.lua)
 	if api.declareQuestActionSettings then api.declareQuestActionSettings(k) end
+	-- 3.2.6: our tooltip look (TooltipSkin.lua)
+	if api.declareTooltipSettings then api.declareTooltipSettings(k) end
 	k.heading("Progress")
 	k.check("Big progress messages", function() return db.toasts ~= false end,
 		function(v) db.toasts = v and true or false; applyHideGame() end)

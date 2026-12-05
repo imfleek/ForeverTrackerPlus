@@ -1,7 +1,7 @@
 -- ForeverTrackerPlus: our own tracker, phase 3 (OWN_TRACKER_PLAN.md): what you can do with a quest row.
 --
 --   clicks    a hover button over each title and objective line (pooled). Left: open the quest in the quest log.
---             Shift+left: stop tracking it. Ctrl+left: find a group (when that setting is on). Right: the quest menu
+--             Shift+left: stop tracking it (3.2.6: with a chat box open, its link in chat instead). Ctrl+left: find a group (when that setting is on). Right: the quest menu
 --             (Focus, Open in quest log, Share). Ctrl+right: link the rewards in chat. The same handler as More quests
 --             (QuestClicks.lua api.questClick).
 --   tooltip   the quest tooltip of the tracked quests (Extras.lua api.showQuestTooltip: overview, objectives, rewards,
@@ -27,10 +27,37 @@ local function inCombat() return InCombatLockdown and InCombatLockdown() end
 -- Clicks and tooltips
 local clickers, clickUsed = {}, 0
 
+-- the quest's link into the open chat box: true when a chat box was open (Blizzard's own helper first, then its parts;
+-- with no quest link from the game, the title in brackets)
+function api.ownLinkQuest(id, title)
+	local open = rawget(_G, "ChatEdit_GetActiveWindow")
+	local ok, box = pcall(open or function() end)
+	if not (ok and box) then return false end
+	local try = rawget(_G, "ChatEdit_TryInsertQuestLinkForQuestID")
+	if type(try) == "function" then
+		local ok2, done = pcall(try, id)
+		if ok2 and done then return true end
+	end
+	local getLink = rawget(_G, "GetQuestLink")
+	local link
+	if type(getLink) == "function" then
+		local ok3, l = pcall(getLink, id)
+		if ok3 and type(l) == "string" and not isSecret(l) and l ~= "" then link = l end
+	end
+	if not link and type(title) == "string" and not isSecret(title) and title ~= "" then
+		link = "[" .. title:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") .. "]"
+	end
+	local insert = rawget(_G, "ChatEdit_InsertLink")
+	if link and type(insert) == "function" then pcall(insert, link) end
+	return true
+end
 local function onClick(self, button)
 	local id = self.questID
 	if not id then return end
 	if button == "LeftButton" and IsShiftKeyDown and IsShiftKeyDown() then
+		-- 3.2.6 (user: "If chat is open, link the quest instead. Just like Blizzard's native tracker"): as on
+		-- Blizzard's tracker, a Shift-click with a chat box open puts the quest's link in it
+		if api.ownLinkQuest and api.ownLinkQuest(id, self.title) then return end
 		-- as on Blizzard's tracker: Shift-click stops tracking the quest
 		if C_QuestLog.RemoveQuestWatch then pcall(C_QuestLog.RemoveQuestWatch, id) end
 		return
@@ -42,9 +69,9 @@ api.ownRowClick = onClick -- for tests
 local function onEnter(self)
 	if self.fs and not self.objective and api.animHover then api.animHover(self, self.fs, true) end
 	if not (api.showQuestTooltip and api.showQuestTooltip(self, self.questID, self.title)) then
-		GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+		self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_LEFT")
 		GameTooltip:SetText(self.title or "", 1, 1, 1, 1, true)
-		GameTooltip:AddLine("Click: open in the quest log. Shift-click: stop tracking. Right-click: its menu.",
+		GameTooltip:AddLine("Click: open in the quest log. Shift-click: stop tracking (chat open: link it). Right-click: its menu.",
 			0.6, 0.6, 0.6, true)
 		GameTooltip:Show()
 	end
@@ -120,7 +147,7 @@ local function itemButton(i)
 	hl:SetColorTexture(1, 0.9, 0.6, 0.15)
 	b:SetScript("OnEnter", function(self)
 		if not self.link or self:GetAlpha() == 0 then return end
-		GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+		self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_LEFT")
 		pcall(GameTooltip.SetHyperlink, GameTooltip, self.link)
 		GameTooltip:Show()
 	end)

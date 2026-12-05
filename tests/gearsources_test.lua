@@ -1,0 +1,236 @@
+-- 3.2.6: gear sources on the character sheet (GearSources.lua; user: "Gear sources on the character sheet (disabled
+-- at level 60)"): hover a slot: the better dungeon drops for it, best first, with the boss and dungeon; off at 60.
+local dir = arg[1]
+local pass = true
+local function check(l, c) print((c and "ok   " or "FAIL ") .. l); pass = pass and c end
+
+local level = 30
+local loaded = true
+local LOC = { [1] = "INVTYPE_HEAD", [2] = "INVTYPE_HEAD", [3] = "INVTYPE_HEAD", [4] = "INVTYPE_HEAD", [5] = "INVTYPE_CHEST",
+	[6] = "INVTYPE_HEAD", [7] = "INVTYPE_HEAD", [8] = "INVTYPE_HEAD" }
+local MINL = { [1] = 25, [2] = 28, [3] = 50, [4] = 30, [5] = 30, [6] = 26, [7] = 27, [8] = 60 }
+local GAIN = { [1] = 10, [2] = 30, [3] = 99, [4] = 0, [5] = 20, [6] = 5, [7] = 2, [8] = 40 }
+local hooks = {}
+local tip
+local function button(name)
+	return { HookScript = function(self, s, fn) hooks[name] = function() tip.owner = self; fn(self) end end }
+end
+local lines = {}
+tip = {
+	AddLine = function(_, t) lines[#lines + 1] = t end,
+	AddDoubleLine = function(_, a, b) lines[#lines + 1] = a .. " | " .. b end,
+	Show = function() end, GetOwner = function(self) return self.owner end,
+}
+local db = {}
+local ns = { api = {}, onLogin = {}, db = db }
+local api = ns.api
+ns.lootData = { instances = {
+	SFK = { name = "Shadowfang Keep", lvl = { 22, 24, 30 }, bosses = {
+		{ name = "Arugal", items = { 1, 2, 5 } }, { name = "Rethilgore", items = { 4, 6, 7, 1 } } } },
+	Strat = { name = "Stratholme", lvl = { 58, 60, 60 }, bosses = { { name = "Baron", items = { 3 } } } },
+	MC = { name = "Molten Core", bosses = { { name = "Rag", items = { 8 } } } },
+} }
+api.lootItemInfo = function(id) if loaded then return { name = "Item" .. id, link = "[Item" .. id .. "]", minLevel = MINL[id] } end end
+api.itemUpgradeGain = function(link) return GAIN[tonumber(link:match("Item(%d+)"))] end
+local env = setmetatable({
+	IsShiftKeyDown = function() return true end,
+	CreateFrame = function() return setmetatable({}, { __index = function() return function() end end }) end,
+	UnitLevel = function() return level end, GetTime = function() return 0 end,
+	GetItemInfoInstant = function(id) return id, nil, nil, LOC[id] end,
+	GameTooltip = tip,
+	CharacterHeadSlot = button("CharacterHeadSlot"), CharacterChestSlot = button("CharacterChestSlot"),
+}, { __index = _G })
+env._G = env
+assert(loadfile(dir .. "/Tracker/GearSources.lua", "t", env))("ForeverTrackerPlus", { tracker = ns })
+for _, fn in ipairs(ns.onLogin) do fn() end
+
+local list = api.gearSourcesFor(1)
+check("head: better drops only, best first (no gain, too high level, a raid: left out)", #list == 4
+	and list[1].id == 2 and list[2].id == 1 and list[3].id == 6 and list[4].id == 7)
+check("each with its boss and dungeon", list[1].boss == "Arugal" and list[1].inst == "Shadowfang Keep")
+check("an item two bosses drop: once", (function() local n = 0 for _, x in ipairs(list) do if x.id == 1 then n = n + 1 end end return n == 1 end)())
+check("chest: its own items", #api.gearSourcesFor(5) == 1 and api.gearSourcesFor(5)[1].id == 5)
+hooks.CharacterHeadSlot()
+local t = table.concat(lines, "\n")
+check("hover the head slot: the heading, the top 3 and the gain", t:find("Better dungeon drops", 1, true)
+	and t:find("+30", 1, true) and t:find("Arugal (Shadowfang Keep)", 1, true) and t:find("and 1 more", 1, true) ~= nil)
+check("3 at most", select(2, t:gsub("|cff5fd068", "")) == 3)
+lines = {}
+db.gearSourcesTip = false
+hooks.CharacterHeadSlot()
+check("switched off: no lines", #lines == 0)
+db.gearSourcesTip = nil
+-- level 60 (user: "It should read SpecBisTooltip at level 60")
+level = 60
+api.gearSourcesForget()
+check("level 60, no SpecBisTooltip: the better drops, raids too", (function()
+	for _, x in ipairs(api.gearSourcesFor(1)) do if x.inst == "Molten Core" then return true end end end)() == true)
+local worn = { [1] = 7 }
+env.GetInventoryItemID = function(_, slot) return worn[slot] end
+local probed
+api.sbtLoaded = function() return true end
+local probes = {}
+api.sbtBisFor = function(probe) probed = probed or probe; probes[probe] = true; return { 3, 7, 99 } end
+api.lootSources = function(id) if id == 3 then return { { boss = "Baron", inst = "Stratholme" } } end end
+lines = {}
+hooks.CharacterHeadSlot()
+t = table.concat(lines, "\n")
+check("level 60: SpecBisTooltip's best items, where they drop, what you wear", t:find("Best in slot for your spec", 1, true)
+	and t:find("[Item3] | Source - Baron (Stratholme)", 1, true) and not t:find("(SpecBisTooltip)", 1, true) and t:find("[Item7] |TInterface\\TargetingFrame\\UI-RaidTargetingIcon_1:12:12:0:0|t | |cff5fd068You wear it", 1, true)
+	and t:find("source not known", 1, true) and not t:find("Better dungeon drops", 1, true) ~= nil)
+check("level 60: read with the item you wear in the slot", probed == 7)
+worn = {}
+probed = nil
+hooks.CharacterHeadSlot()
+check("level 60, empty slot: read with a drop for that slot", probed == 1)
+api.sbtBisFor = function() return nil end
+lines = {}
+hooks.CharacterHeadSlot()
+check("level 60: SpecBisTooltip still reading", table.concat(lines, "\n"):find("Reading items", 1, true) ~= nil)
+api.sbtLoaded, api.sbtBisFor = nil, nil
+lines = {}
+level = 30
+api.gearSourcesForget()
+loaded = false
+local _, pending = api.gearSourcesFor(1)
+check("item data still loading: says so, not kept", pending == true)
+hooks.CharacterHeadSlot()
+check("the loading line", table.concat(lines, "\n"):find("Reading items", 1, true) ~= nil)
+loaded = true
+check("loaded later: the list comes", #api.gearSourcesFor(1) == 4)
+-- (user: "The gear finder should source upgrades from our bis lists, then our bis alternative lists; not stat weights.")
+api.ourPreRaidTiers = function(slot) if slot == 1 then return { 2 }, { 6, 3, 2 } end end
+level = 40
+local gl, from = api.gearListFor(1)
+check("gear list under 60: our pre-raid pick is the best in slot, then its alternatives, no repeats", #gl == 3
+	and gl[1].id == 2 and gl[1].tier == "bis" and gl[2].id == 6 and gl[2].tier == "alt" and gl[3].id == 3
+	and from == "pre-raid list")
+level = 60
+api.sbtLoaded = function() return true end
+api.sbtBisFor = function() return { 3, 7 } end
+gl, from = api.gearListFor(1)
+check("gear list at 60: SpecBisTooltip's best in slot, then our pre-raid pick and list as alternatives", #gl == 4
+	and gl[1].id == 3 and gl[1].tier == "bis" and gl[2].id == 7 and gl[3].id == 2 and gl[3].tier == "alt"
+	and gl[4].id == 6 and from == "level-60 list")
+api.sbtLoaded, api.sbtBisFor, api.ourPreRaidTiers = nil, nil, nil
+check("gear list: no lists: empty", #api.gearListFor(1) == 0)
+-- 3.2.6 (user: "These should be in all gear tooltips, not just in the character pane.")
+do
+	local seen
+	local old = api.gearSourcesLines
+	api.gearSourcesLines = function(_, slot) seen = slot end
+	tip.owner = { GetName = function() return "ContainerFrame1Item3" end }
+	seen = nil; api.gearItemTipLines(tip, 5)
+	check("any gear tooltip: the lines of its slot (a bag item: chest)", seen == 5)
+	tip.owner = { GetName = function() return "CharacterChestSlot" end }
+	seen = nil; api.gearItemTipLines(tip, 5)
+	check("the character pane's slot: not twice (its own hook adds them)", seen == nil)
+	tip.owner = nil
+	seen = nil; api.gearItemTipLines(tip, 999)
+	check("not gear: nothing", seen == nil)
+	db.gearItemTip = false
+	tip.owner = nil
+	seen = nil; api.gearItemTipLines(tip, 5)
+	check("item tooltips off (Keep theirs): nothing", seen == nil)
+	db.gearItemTip = nil
+	api.gearSourcesLines = old
+end
+-- 3.2.6 (user: spec icons, other specs and classes, "Source - ", drop %, Tier 0.5 quest, Reals vendor)
+do
+	ns.lootData.bis = {
+		DRUID = { ["Feral DPS"] = { trinket1 = { -50, 51 } }, ["Feral Tank"] = { trinket1 = { -52, 50 } }, Balance = { trinket1 = { 53 } } },
+		ROGUE = { Combat = { trinket1 = { -50 } }, Subtlety = { trinket1 = { 50 } } },
+	}
+	ns.bisData = { lists = { WARRIOR = { Fury = { trinket = { 50 } } } } }
+	api.ourBisSpecsOf = function(c)
+		return ({ DRUID = { "Balance", "Restoration", "Feral DPS", "Feral Tank", "Feral Both" }, ROGUE = { "Assassination", "Combat", "Subtlety" },
+			WARRIOR = { "Arms", "Fury", "Protection" } })[c] or {}
+	end
+	api.ourBisSpecs = function() return api.ourBisSpecsOf("DRUID") end
+	env.UnitClass = function() return "Druid", "DRUID", 11 end
+	api.ourBisSpec = function() return "DRUID", "Feral DPS" end
+	api.sbtBisFor = function() return { 50, 61, 62 } end
+	api.sbtLoaded, level = function() return true end, 60
+	api.gearSourcesForget()
+	env.GetInventoryItemID = function(_, slot) return slot == 13 and 70 or nil end
+	api.lootSources = function(id)
+		if id == 50 then return { { boss = "Drakk", inst = "UBRS", npc = 9, key = "UBRS" } } end
+		if id == 62 then return { { reals = 30 } } end
+	end
+	api.lootDropChance = function(npc, id) if npc == 9 and id == 50 then return 12.5 end end
+	ns.t05Prereq = { [61] = { 1, 1, "DRUID" } }
+	api.lootOwned = function() return false end
+	lines = {}
+	api.gearSourcesLines(tip, 13, 50)
+	local t = table.concat(lines, "\n")
+	check("tooltip: your spec's icon left of each item; Source - with the drop %", t:find("|T132115:16:16:0:0|t [Item50]", 1, true) and t:find("0:0|t | Source - Drakk (UBRS) 13%", 1, true) ~= nil)
+	check("tooltip: Tier 0.5 piece: Source - Quest: Lord Valthalak Laid to Rest", t:find("[Item61] | Source - Quest: Lord Valthalak Laid to Rest", 1, true) ~= nil)
+	check("tooltip: Reals: Source - Pix Xizzix: Tarnished Undermine Reals, the amount and an icon",
+		t:find("[Item62] | Source - Pix Xizzix: Tarnished Undermine Reals 30 |T", 1, true) ~= nil)
+	local a, b = t:find("Other specs that use this:", 1, true), t:find("Other classes that use this:", 1, true)
+	check("tooltip: other specs (Feral Tank - Alternative), then other classes, one line per spec with BIS or Alternative", a and b and a < b
+		and t:find("|T132276:16:16:0:0|t Feral Tank | Alternative", 1, true) and t:find("|T132282:16:16:0:0|t Rogue | Combat - BIS", 1, true)
+		and t:find("|T132320:16:16:0:0|t Rogue | Subtlety - Alternative", 1, true)
+		and t:find("|T132347:16:16:0:0|t Warrior | Fury - BIS", 1, true) ~= nil)
+	check("tooltip: a blank line before each part", t:find(" \nOther specs", 1, true) and t:find(" \nOther classes", 1, true) ~= nil)
+	api.ourBisSpec = function() return "DRUID", "Feral Both" end
+	lines = {}
+	api.gearSourcesLines(tip, 13, 50)
+	t = table.concat(lines, "\n")
+	check("Feral Both: only the icon of the list it is best in slot on (an alternative on Feral Tank: no bear icon)",
+		t:find("|T132115:16:16:0:0|t [Item50]", 1, true) and not t:find("|T132276:16:16:0:0|t [Item50]", 1, true)
+		and not t:find("Feral Tank |", 1, true) ~= nil)
+	-- (user: "On rings and trinkets, keep the specs together.")
+	local g = api.gearGroupBySpec({ { id = 52 }, { id = 50 }, { id = 53 } }, "DRUID", "Feral Both")
+	check("Feral Both: the Feral DPS items first, then the Feral Tank ones", g[1].id == 50 and g[2].id == 52 and g[3].id == 53)
+	-- (user: "Why does it say this sometimes on tooltip?" - "item 252484")
+	loaded = false
+	lines = {}
+	api.gearSourcesLines(tip, 13, nil)
+	t = table.concat(lines, "|")
+	check("an item not loaded yet: Loading item ..., not item 50; redrawn when it arrives", t:find("Loading item ...", 1, true)
+		and not t:find("item 50", 1, true) and api.gearLoadingOn[50] == tip)
+	loaded = true
+end
+-- 3.2.6 (user: "1, 2, 3, 4, 6(show as N / 75)")
+do
+	local oldGain = api.itemUpgradeGain
+	api.itemUpgradeGain = function(link) local id = tonumber(tostring(link):match("Item(%d+)")); return id == 50 and 12 or id == 52 and -8 or 0 end
+	-- (user: "Remove upgrade arrow.")
+	check("no upgrade arrow any more", api.gearUpgradeText == nil)
+	-- (user: "Yes, preload.")
+	local ids = api.gearPreloadIds()
+	local asked, runs = {}, 0
+	local oldItem, oldTimer = env.C_Item, env.C_Timer
+	env.C_Item = { RequestLoadItemDataByID = function(id) asked[#asked + 1] = id end, GetItemInfo = function(id) if id == 51 then return "Loaded" end end }
+	env.C_Timer = { NewTicker = function(_, fn, n) for _ = 1, n do runs = runs + 1; fn() end end, After = function() end }
+	api.gearPreload()
+	check("preload: your class's list items, the ones not loaded yet asked for, 10 per tick", #ids == 4 and ids[1] == 50 and ids[4] == 53
+		and #asked == 3 and asked[1] == 50 and asked[2] == 52 and runs == 1)
+	env.C_Item, env.C_Timer = oldItem, oldTimer
+	env.C_CurrencyInfo = { GetCurrencyInfo = function(id) if id == 3469 then return { quantity = 40, iconFileID = 1 } end end }
+	check("Reals: N / cost", api.gearTipSource(62):find("Tarnished Undermine Reals |cffffffff40 / 30|r", 1, true) == nil
+		and api.gearTipSource(62):find("40 / 30", 1, true) ~= nil)
+	env.IsShiftKeyDown = function() return false end
+	lines = {}
+	api.gearSourcesLines(tip, 13, 50)
+	local t = table.concat(lines, "|")
+	check("no Shift: other specs and classes hidden, with a hint", t:find("Hold Shift: other specs and classes", 1, true)
+		and not t:find("Other specs that use this", 1, true) and not t:find("Upgrade", 1, true) ~= nil)
+	check("the item hovered: a star on its line, no \"this\"", t:find("[Item50] |TInterface", 1, true) ~= nil and not t:find("this|r", 1, true))
+	env.IsShiftKeyDown = function() return true end
+	api.lootOwned = function(id) return id == 50 end
+	api.gearBisOwnedForget()
+	lines = {}
+	api.gearSourcesLines(tip, 13, 50, true)
+	t = table.concat(lines, "|")
+	local have, total = api.gearBisOwned()
+	check("character sheet: You have N of M best in slot", t:find(("You have %d of %d best in slot"):format(have, total), 1, true)
+		and total > 0 and have >= 1)
+	lines = {}
+	api.gearSourcesLines(tip, 13, 50)
+	check("item tooltips: no owned count", not table.concat(lines, "|"):find("best in slot|", 1, true) and not table.concat(lines, "|"):find(" of %d+ best in slot"))
+	api.itemUpgradeGain = oldGain
+	api.lootOwned = function() return false end
+end
+print(pass and "PASS" or "FAILED")

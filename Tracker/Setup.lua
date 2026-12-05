@@ -49,7 +49,7 @@ local function newSteps(d, out)
 			function(v) d.questOrder = v and "level" or "distance"; call(api.sortNow) end)
 	) }
 	out[#out + 1] = { title = "New in 3.2: reminders", text = "Little nudges while you level (Settings > Helpers > Reminders).", rows = list(
-		row("New spells at your trainer", "visit your class trainer once; then a line at the top says when spells wait there",
+		row("New spells at your trainer", "visit your class trainer once; then a To Train section lists the spells waiting there",
 			function() return d.trainerReminder ~= false end, function(v) d.trainerReminder = v; relayout() end),
 		row("Unspent talent points", "a line at the top while you have points to spend",
 			function() return d.talentReminder ~= false end, function(v) d.talentReminder = v; relayout() end),
@@ -69,11 +69,11 @@ local function newSteps(d, out)
 			function() return d.rewardDisenchant ~= false end, function(v) d.rewardDisenchant = v end),
 		row("Pick the best upgrade for me", "with \"Turn in finished quests\" on; the most valuable reward when none is better",
 			function() return (d.autoReward or "off") ~= "off" end, function(v) d.autoReward = v and "upgrade" or "off" end),
-		row("Dungeon splits", "the run's time and each boss's kill time, with your best",
+		row("Dungeon splits", "a chat line with each boss's kill time, with your best",
 			function() return d.dungeonSplits ~= false end, function(v) d.dungeonSplits = v; relayout() end),
-		row("Your party's dungeon quests", "who has which quest for the dungeon, with a button to share yours",
-			function() return d.dungeonPartyQuests ~= false end,
-			function(v) d.dungeonPartyQuests = v; d.dungeonShare = v; relayout() end),
+		row("Share dungeon quests", "a button on the dungeon card to share your quests for the dungeon",
+			function() return d.dungeonShare ~= false end,
+			function(v) d.dungeonShare = v; relayout() end),
 		row("Next boss's abilities", "hover the line on the dungeon card",
 			function() return d.dungeonAbilities ~= false end, function(v) d.dungeonAbilities = v; relayout() end)
 	) }

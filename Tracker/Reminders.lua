@@ -1,7 +1,11 @@
 -- 3.2 Reminders: a row at the top of the tracker (under the tracked reputation) with
---   "3 new spells at your trainer" (db.trainerReminder): read from the class trainer's window each visit (every spell
---     it lists that you have not learned, with its level and cost) and where you stood; counted against your level.
---     Click: a waypoint to that trainer. Hover: the spells and their cost.
+-- 3.2.6 (user: "It should have it's own section in the tracker "To Train" ... show the available spells in a
+--   collapsible dropdown. Add an X icon next to each spell so the user can skip training that spell"):
+--   the "To Train" section (Own/Frame.lua blocks, db.ownTrainCollapsed folds it; db.trainerReminder): read from the
+--     class trainer's window each visit (every spell it lists that you have not learned, with its level and cost) and
+--     where you stood; counted against your level. Its title: the trainer and the total cost (click: a waypoint to
+--     the trainer). A line for each spell (name, rank, cost); its X skips that spell (that rank) for this character
+--     (trainerLog[char].skip["name|rank"]). Settings > Helpers > Reminders: "Show skipped spells again".
 --   "2 talent points to spend" (db.talentReminder): UnitCharacterPoints or GetUnspentTalentPoints, when the client
 --     has them. Click: the talent window (not in combat).
 -- and an alert when an item in your bags starts a quest you do not have (db.questItemAlert): C_Container's quest
@@ -36,6 +40,11 @@ end
 api.safeCall = api.safeCall or call
 local function charKey() return playerKey(ns.db and ns.db.trainerLog) or "?" end -- 3.2: with the surname
 local function myLevel() return tonumber(call(UnitLevel, "player")) or 1 end
+-- the To Train section (Own/Frame.lua) and the row: laid out again
+local function changed()
+	if api.ownTrainChanged then api.ownTrainChanged() end
+	if api.applyLayout then api.applyLayout() end
+end
 
 ---------------------------------------------------------------------------------------------------------------------
 -- Trainer
@@ -77,18 +86,39 @@ local function scanTrainer()
 	local npc = call(UnitName, "npc")
 	if map then book.trainer = { map = map, x = x, y = y, name = type(npc) == "string" and npc or "Trainer" } end
 	book.at = time and time() or nil
-	if api.applyLayout then api.applyLayout() end
+	changed()
 end
 api.remindersScanTrainer = scanTrainer -- (tests)
--- the spells you can learn now: { list, totalCost }
+local function skipKey(s) return tostring(s.name) .. "|" .. tostring(s.rank or "") end
+-- the spells you can learn now and did not skip: { list, totalCost }
 function api.trainerDue()
 	local book = trainerBook()
 	if not (book and type(book.spells) == "table") then return {}, 0 end
+	local skip = type(book.skip) == "table" and book.skip or {}
 	local level, out, cost = myLevel(), {}, 0
 	for _, s in ipairs(book.spells) do
-		if (tonumber(s.level) or 0) > 0 and s.level <= level then out[#out + 1] = s; cost = cost + (tonumber(s.cost) or 0) end
+		if (tonumber(s.level) or 0) > 0 and s.level <= level and not skip[skipKey(s)] then
+			out[#out + 1] = s; cost = cost + (tonumber(s.cost) or 0)
+		end
 	end
 	return out, cost
+end
+-- skip a spell (that rank) for this character; nil: show all skipped ones again
+function api.trainerSkip(spell)
+	local book = trainerBook()
+	if not book then return end
+	if spell == nil then book.skip = nil
+	else
+		book.skip = type(book.skip) == "table" and book.skip or {}
+		book.skip[skipKey(spell)] = true
+	end
+	changed()
+end
+function api.trainerSkippedCount()
+	local book = trainerBook()
+	local n = 0
+	for _ in pairs(book and type(book.skip) == "table" and book.skip or {}) do n = n + 1 end
+	return n
 end
 
 ---------------------------------------------------------------------------------------------------------------------
@@ -122,31 +152,108 @@ local function money(c)
 	if api.statsMoney then return api.statsMoney(c) end
 	return tostring(math.floor((tonumber(c) or 0) / 100)) .. "s"
 end
--- what the row shows: { { text, onClick, tip = { lines } }, ... }
+local function goTrainer(t)
+	if not t then return end
+	if api.guideWaypoint then api.guideWaypoint(t.map, t.x, t.y, t.name)
+	elseif C_Map and C_Map.SetUserWaypoint and UiMapPoint then
+		pcall(C_Map.SetUserWaypoint, UiMapPoint.CreateFromCoordinates(t.map, t.x, t.y))
+	end
+end
+-- 3.2.6: the "To Train" section (Own/Frame.lua): one entry, the trainer, with a line for each spell
+function api.ownTrainEntries()
+	if not (db and db.trainerReminder ~= false) then return {} end
+	local due, cost = api.trainerDue()
+	if #due == 0 then return {} end
+	local book = trainerBook()
+	local t = book and book.trainer
+	local e = { title = ("%s  |cffaaaaaa%s|r"):format(t and tostring(t.name) or "Your class trainer", money(cost)),
+		item = { trainer = t, cost = cost, count = #due }, lines = {} }
+	for _, s in ipairs(due) do
+		e.lines[#e.lines + 1] = { text = s.name .. (s.rank and (" |cffaaaaaa(" .. s.rank .. ")|r") or "")
+			.. "  |cffaaaaaa" .. money(s.cost) .. "|r", extra = s }
+	end
+	return { e }
+end
+-- the section's clicks: the text (a waypoint to the trainer, a tooltip) and an X at the right of each spell
+local clickers, xs, usedC, usedX = {}, {}, 0, 0
+local function tipOn(self)
+	local d = self.ftpTrain
+	if not d then return end
+	self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+	local t = d.item and d.item.trainer
+	if d.spell then
+		GameTooltip:SetText(tostring(d.spell.name) .. (d.spell.rank and (" (" .. d.spell.rank .. ")") or ""), 1, 1, 1)
+		GameTooltip:AddLine("Cost: " .. money(d.spell.cost), 0.85, 0.85, 0.85)
+	else
+		GameTooltip:SetText(("%d spell%s to train"):format(d.item.count, d.item.count == 1 and "" or "s"), 1, 1, 1)
+		GameTooltip:AddLine("Total: " .. money(d.item.cost), 0.85, 0.85, 0.85)
+	end
+	if t then GameTooltip:AddLine("Click: waypoint to " .. tostring(t.name), 0.6, 0.8, 1) end
+	GameTooltip:Show()
+end
+local function tipOff() GameTooltip:Hide() end
+function api.ownTrainClicker(parent, fs, item, spell)
+	usedC = usedC + 1
+	local b = clickers[usedC]
+	if not b then
+		b = CreateFrame("Button", nil, parent)
+		b:SetScript("OnClick", function(self) local d = self.ftpTrain; goTrainer(d and d.item and d.item.trainer) end)
+		b:SetScript("OnEnter", tipOn)
+		b:SetScript("OnLeave", tipOff)
+		clickers[usedC] = b
+	end
+	b.ftpTrain = { item = item, spell = spell }
+	b:ClearAllPoints()
+	b:SetPoint("TOPLEFT", fs, "TOPLEFT")
+	b:SetPoint("BOTTOMRIGHT", fs, "BOTTOMRIGHT", spell and -16 or 0, 0)
+	b:Show()
+	if not spell then return b end
+	usedX = usedX + 1
+	local x = xs[usedX]
+	if not x then
+		x = CreateFrame("Button", nil, parent)
+		x:SetSize(12, 12)
+		x.icon = x:CreateTexture(nil, "ARTWORK")
+		x.icon:SetAllPoints()
+		x.icon:SetTexture("Interface\\Buttons\\UI-StopButton")
+		x.icon:SetAlpha(0.6)
+		-- 3.2.6 (user: yes to an animation): the spell's line swipes right and fades, then the list closes up
+		x:SetScript("OnClick", function(self)
+			local spell, fs = self.spell, self.fs
+			if not spell then return end
+			self.spell = nil
+			self:Hide()
+			GameTooltip:Hide()
+			if api.animSwipe then api.animSwipe(fs, function() api.trainerSkip(spell) end, "trainskip")
+			else api.trainerSkip(spell) end
+		end)
+		x:SetScript("OnEnter", function(self)
+			self.icon:SetAlpha(1)
+			self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+			GameTooltip:SetText("Skip this spell", 1, 1, 1)
+			GameTooltip:AddLine("It is not shown again (this rank). Settings > Helpers > Reminders shows skipped spells again.",
+				0.85, 0.85, 0.85, true)
+			GameTooltip:Show()
+		end)
+		x:SetScript("OnLeave", function(self) self.icon:SetAlpha(0.6); GameTooltip:Hide() end)
+		xs[usedX] = x
+	end
+	x.spell, x.fs = spell, fs
+	x:ClearAllPoints()
+	x:SetPoint("TOPRIGHT", fs, "TOPRIGHT", 0, 0)
+	x:Show()
+	return b
+end
+function api.ownTrainClickersReset() usedC, usedX = 0, 0 end
+api.ownTrainXForTests = function(i) return xs[i] end -- (tests)
+function api.ownTrainClickersDone()
+	for i = usedC + 1, #clickers do clickers[i]:Hide() end
+	for i = usedX + 1, #xs do xs[i]:Hide() end
+end
+-- what the row shows: { { text, onClick, tip = { lines } }, ... } (3.2.6: the trainer has its own section)
 local function entries()
 	local out = {}
 	if not db then return out end
-	if db.trainerReminder ~= false then
-		local due, cost = api.trainerDue()
-		if #due > 0 then
-			local book = trainerBook()
-			local t = book and book.trainer
-			local tip = {}
-			for i, s in ipairs(due) do
-				if i > 12 then tip[#tip + 1] = ("... and %d more"):format(#due - 12) break end
-				tip[#tip + 1] = s.name .. (s.rank and (" (" .. s.rank .. ")") or "") .. "  " .. money(s.cost)
-			end
-			tip[#tip + 1] = "Total: " .. money(cost)
-			if t then tip[#tip + 1] = "Click: waypoint to " .. tostring(t.name) end
-			out[#out + 1] = { ("|cffffd100%d new spell%s|r at your trainer"):format(#due, #due == 1 and "" or "s"),
-				t and function()
-					if api.guideWaypoint then api.guideWaypoint(t.map, t.x, t.y, t.name)
-					elseif C_Map.SetUserWaypoint and UiMapPoint then
-						pcall(C_Map.SetUserWaypoint, UiMapPoint.CreateFromCoordinates(t.map, t.x, t.y))
-					end
-				end, tip = tip }
-		end
-	end
 	if db.talentReminder ~= false then
 		local n = api.unspentTalents()
 		if n > 0 then
@@ -171,7 +278,7 @@ local function line(i)
 	b:SetScript("OnEnter", function(self)
 		local d = self.data
 		if not (d and d.tip) then return end
-		GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+		self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_LEFT")
 		for i2, t in ipairs(d.tip) do
 			if i2 == 1 then GameTooltip:SetText(t, 1, 1, 1) else GameTooltip:AddLine(t, 0.85, 0.85, 0.85) end
 		end
@@ -278,8 +385,8 @@ events:SetScript("OnEvent", ftpTimed("Tracker/Reminders", function(_, event)
 		end
 	elseif event == "QUEST_ACCEPTED" then
 		-- the quest you took from an item: its alert may come again for a second copy only next session
-	else -- level, talents, spells learned: the row may change
-		if api.applyLayout then api.applyLayout() end
+	else -- level, talents, spells learned: the row and the To Train section may change
+		changed()
 	end
 end))
 ns.onLogin[#ns.onLogin + 1] = function()
@@ -299,10 +406,11 @@ api.pageDeclarers[#api.pageDeclarers + 1] = function(k)
 	local function relayout() if api.applyLayout then api.applyLayout() end end
 	k.page("reminders", "quests", "Reminders")
 	k.pageByKey.reminders.cardTitle = "Little nudges while you level"
-	k.heading("At the top of the tracker")
-	k.check("New spells at your trainer", function() return db.trainerReminder ~= false end,
-		function(v) db.trainerReminder = v and true or false; relayout() end)
-	k.help("after one visit to your class trainer, a line shows when new spells wait there; click it for a waypoint")
+	k.heading("In the tracker")
+	k.check("To Train: new spells at your trainer", function() return db.trainerReminder ~= false end,
+		function(v) db.trainerReminder = v and true or false; changed() end)
+	k.help("after one visit to your class trainer, a To Train section lists the spells waiting there; click it for a waypoint, the X skips a spell")
+	k.buttons("Show skipped spells again", { { "Show skipped spells again", function() api.trainerSkip(nil) end, 180 } })
 	k.check("Unspent talent points", function() return db.talentReminder ~= false end,
 		function(v) db.talentReminder = v and true or false; relayout() end)
 	k.help("a line while you have talent points to spend; click it to open the talent window")

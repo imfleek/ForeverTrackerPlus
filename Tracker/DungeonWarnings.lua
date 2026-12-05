@@ -51,6 +51,12 @@ end
 
 function api.dungeonQuestWarning(id)
 	local f = fdj()
+	-- 3.2.6: without ForeverDungeonJournal, our copy of its warnings (DungeonQuestData.lua, used with permission)
+	if not f and type(id) == "number" then
+		local d = ns.dungeonQuestData
+		local e = d and type(d.q) == "table" and d.q[id]
+		return e and clean(e.w) or nil
+	end
 	if not (f and type(id) == "number") then return nil end
 	if not index then build(f) end
 	local text = index[id]
@@ -81,9 +87,29 @@ local function title(id)
 end
 
 -- { { id, title, warning } } for the quests in your log here
+-- 3.2.6: without ForeverDungeonJournal: our copied quests of the dungeon with that name (DungeonQuestData.lua)
+local function ourWarnings(name)
+	local d, ld = ns.dungeonQuestData, ns.lootData
+	if not (d and ld and type(name) == "string") then return {} end
+	local function norm(s) return (s:lower():gsub("^the ", ""):gsub("[^%w]", "")) end
+	local want, out = norm(name), {}
+	for key, e in pairs(ld.instances) do
+		if type(e.name) == "string" and norm(e.name):find(want, 1, true) == 1 then
+			for _, id in ipairs(d.byInst[key] or {}) do
+				local w = d.q[id] and clean(d.q[id].w)
+				if w and inLog(id) then out[#out + 1] = { id = id, title = title(id), warning = w } end
+			end
+		end
+	end
+	local seen, uniq = {}, {}
+	for _, x in ipairs(out) do if not seen[x.id] then seen[x.id] = true; uniq[#uniq + 1] = x end end
+	table.sort(uniq, function(a, b) return a.title < b.title end)
+	return uniq
+end
+api.dungeonOurWarnings = ourWarnings -- (tests)
 function api.dungeonWarnings(name, isHere)
 	local f = fdj()
-	if not f then return {} end
+	if not f then return ourWarnings(name) end
 	if not index then build(f) end
 	local dungeon = api.dungeonJournalName and api.dungeonJournalName(name) or name
 	local seen, out = {}, {}

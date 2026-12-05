@@ -3,7 +3,8 @@
 -- api.ownBuild() returns the list our frame draws:
 --   { groups = { { zone = "Elwynn Forest" or nil, folded = bool, quests = { quest, ... } }, ... }, count = n }
 --   quest = { id, title, level, r, g, b, complete, failed, superTracked, zone, campaign, marker, tagName,
---             progress (0-1), objectives = { { text, done, have, need }, ... } }
+--             progress (0-1), objectives = { { text, done, have, need }, ... },
+--             timer = { ends = GetTime() when the time runs out, total } (3.2.6: a timed quest) }
 --
 -- Which quests: "Track all quests" (db.trackMode "all") is every quest in the log (no watch-list cap, so More quests
 -- is not needed here); the other modes are the watched quests. "Show quests in my zone" (db.zoneFilter) keeps only the
@@ -86,6 +87,14 @@ local function questData(id, db)
 		end
 	end
 	q.progress = q.complete and 1 or (n > 0 and sum / n or 0)
+	-- 3.2.6 (user: "Yes, add the timer", Blizzard's tracker has it): a timed quest's time, as Blizzard's tracker reads it
+	if not q.complete and not q.failed and C_QuestLog.GetTimeAllowed and GetTime then
+		local ok, total, elapsed = pcall(C_QuestLog.GetTimeAllowed, id)
+		total, elapsed = ok and tonumber(clean(total)), ok and tonumber(clean(elapsed))
+		if total and elapsed and total > 0 and elapsed < total then
+			q.timer = { total = total, ends = GetTime() + total - elapsed }
+		end
+	end
 	return q
 end
 

@@ -7,6 +7,7 @@
 --   auto pick (db.autoReward, off by default): with "Turn in finished quests" on (AutoQuest.lua), the best upgrade
 --     ("upgrade", the reward that sells for the most when none is better) or the reward that sells for the most
 --     ("value") is taken for you. Shift held: you pick, as every automation.
+--   3.2.6: "sells for the most" uses the auction price (TradeSkillMaster or Auctionator) when it is higher.
 -- CONSTRAINT: GetNumQuestChoices, GetQuestItemLink and GetQuestReward are old globals (not in the Forever ledger):
 -- each is checked before use. An item whose data is not loaded yet makes the pick wait (asked again shortly).
 local ftpTimed = (type((select(2, ...))) == "table" and (select(2, ...)).timedFn) or function(_, f) return f end -- (Bootstrap.lua: slow handlers written down)
@@ -74,8 +75,193 @@ local function canWear(info)
 	end
 	return true
 end
+-- 3.2.6 (user: "Pawn and stat weights"): how items are scored (db.upgradeScore): "auto" (Pawn when it is loaded and
+-- has a scale on, else the simple score), "simple", "pawn" (Pawn's public PawnGetItemData and
+-- PawnGetSingleValueFromItem with your first visible scale; nothing of Pawn is copied) or "weights" (your own stat
+-- weights, db.statWeights, set on Quests > Rewards). The same score drives the reward arrows, the auto pick, the loot
+-- journal's arrows and the Gear finder.
+local WEIGHTS = { -- the stats you can weigh: parts of the game's stat keys (GetItemStats)
+	{ key = "str", name = "Strength", m = { "STRENGTH" } }, { key = "agi", name = "Agility", m = { "AGILITY" } },
+	{ key = "sta", name = "Stamina", m = { "STAMINA" } }, { key = "int", name = "Intellect", m = { "INTELLECT" } },
+	{ key = "spi", name = "Spirit", m = { "SPIRIT" } }, { key = "ap", name = "Attack Power", m = { "ATTACK_POWER" } },
+	{ key = "sp", name = "Spell Damage", m = { "SPELL_DAMAGE", "SPELL_POWER" } }, { key = "heal", name = "Healing", m = { "HEALING" } },
+	{ key = "crit", name = "Critical Strike", m = { "CRIT" } }, { key = "hit", name = "Hit", m = { "HIT" } },
+	{ key = "mp5", name = "Mana per 5 sec.", m = { "MANA_REGEN", "POWER_REGEN0" } }, { key = "def", name = "Defense", m = { "DEFENSE" } },
+	{ key = "armor", name = "Armor", m = { "RESISTANCE0_NAME" } }, { key = "dps", name = "Weapon damage per second", m = { "DAMAGE_PER_SECOND" } },
+}
+api.statWeightList = WEIGHTS
+-- the starting weights: the simple score's (your class's main stat 1, stamina 0.6, spirit 0.3 for casters, armor 0.03,
+-- weapon damage per second 3)
+function api.defaultStatWeights()
+	local main = CLASS_STAT[myClass()] or "str"
+	local w = { sta = 0.6, armor = 0.03, dps = 3 }
+	w[main] = 1
+	if main == "int" then w.spi = 0.3 end
+	return w
+end
+local function weights()
+	if not db then return api.defaultStatWeights() end
+	if type(db.statWeights) ~= "table" then db.statWeights = api.defaultStatWeights() end
+	return db.statWeights
+end
+local function weightScore(link)
+	local s = itemStats(link)
+	local w = weights()
+	local total = 0
+	for k, v in pairs(s) do
+		v = tonumber(v) or 0
+		if type(k) == "string" and v ~= 0 then
+			for _, st in ipairs(WEIGHTS) do
+				local found = false
+				for _, part in ipairs(st.m) do if k:find(part, 1, true) then found = true end end
+				if found then total = total + v * (tonumber(w[st.key]) or 0); break end
+			end
+		end
+	end
+	return total
+end
+-- Pawn's first visible scale: its name and its shown name, or nil (asked again after 2 seconds at most)
+local pawnCache = { at = nil }
+local function pawnScaleNow()
+	local list = g("PawnGetAllScalesEx")
+	if not list or not g("PawnGetItemData") or not g("PawnGetSingleValueFromItem") or not rawget(_G, "PawnIsInitialized") then return nil end
+	local ok, scales = pcall(list)
+	if not ok or type(scales) ~= "table" then return nil end
+	for _, sc in ipairs(scales) do
+		if type(sc) == "table" and sc.IsVisible and type(sc.Name) == "string" then return sc.Name, sc.LocalizedName or sc.Name end
+	end
+	return nil
+end
+local function pawnScale()
+	local now = GetTime and GetTime() or 0
+	if pawnCache.at and now - pawnCache.at < 2 then return pawnCache.name, pawnCache.shown end
+	pawnCache.at = now
+	pawnCache.name, pawnCache.shown = pawnScaleNow()
+	return pawnCache.name, pawnCache.shown
+end
+local function pawnScore(link, scale)
+	local okD, item = pcall(PawnGetItemData, link)
+	if not okD or type(item) ~= "table" then return 0 end
+	local okV, v = pcall(PawnGetSingleValueFromItem, item, scale)
+	return okV and tonumber(v) or 0
+end
+-- 3.2.6 (user: "Yes, weights"): your spec's stat weights (GearWeights.lua, from Geared Forever): the talent tree
+-- with the most points; level 60 = its raid weights, below 60 = its curve at your level, no talent points = the
+-- class's leveling curve. Ratings count per 1 %; spell and melee hit (and crit) count at the higher weight; spell power
+-- at the higher of its damage and healing weights; weapon damage per second by hand (main, off hand, ranged, wand).
+local function curveAt(curve, level)
+	if type(curve) ~= "table" or #curve == 0 then return nil end
+	local a, b = curve[1], curve[#curve]
+	if level <= a[1] then b = a
+	elseif level >= b[1] then a = b
+	else
+		for i = 1, #curve - 1 do
+			if level >= curve[i][1] and level <= curve[i + 1][1] then a, b = curve[i], curve[i + 1]; break end
+		end
+	end
+	local t = b[1] > a[1] and (level - a[1]) / (b[1] - a[1]) or 0
+	local out = {}
+	for k, v in pairs(a[2]) do out[k] = v + ((b[2][k] or 0) - v) * t end
+	for k, v in pairs(b[2]) do if out[k] == nil then out[k] = v * t end end
+	return out
+end
+local simpleScore -- (below)
+local specCache = { key = nil }
+function api.specWeights()
+	local G = ns.gearWeights
+	if type(G) ~= "table" then return nil end
+	local class, tree
+	if api.ourTalentTree then class, tree = api.ourTalentTree() end
+	local c = class and G.classes[class]
+	if not c then return nil end
+	local okL, level = pcall(UnitLevel, "player")
+	level = okL and type(level) == "number" and not isSecret(level) and level or 60
+	local key = class .. tostring(tree) .. level
+	if specCache.key == key then return specCache.w, specCache.name end
+	local spec = tree and c[tree]
+	local w
+	if spec and level >= 60 then w = spec.raid
+	elseif spec then w = curveAt(spec.curve, level)
+	else w = curveAt(c.leveling, level) end
+	specCache.key, specCache.w, specCache.name = key, w, spec and spec.name or "Leveling"
+	return w, specCache.name
+end
+local function specScore(link)
+	local G, W = ns.gearWeights, api.specWeights()
+	if not (G and W) then return simpleScore(link) end
+	local info = itemInfo(link)
+	local loc = info and info.equipLoc or ""
+	local off = loc == "INVTYPE_WEAPONOFFHAND" or loc == "INVTYPE_HOLDABLE" or loc == "INVTYPE_SHIELD"
+	local melee = loc == "INVTYPE_WEAPON" or loc == "INVTYPE_2HWEAPON" or loc == "INVTYPE_WEAPONMAINHAND"
+	local wand = info and info.classID == 2 and info.subclassID == 19
+	local total = 0
+	for k, v in pairs(itemStats(link)) do
+		local s = G.keys[k]
+		v = tonumber(v)
+		if s and v and v ~= 0 then
+			local w
+			if s == "dps" then
+				w = (off and (W.dpsoh or (W.dpsmelee or 0) * 0.5)) or (melee and W.dpsmelee) or (wand and W.dpswand)
+					or W.dpsranged or W.dps or 0
+			elseif s == "hit" or s == "shit" then w = math.max(W.hit or 0, W.shit or 0)
+			elseif s == "crit" or s == "scrit" then w = math.max(W.crit or 0, W.scrit or 0)
+			elseif k == "ITEM_MOD_SPELL_POWER_SHORT" then w = math.max(W.sp or 0, W.heal or 0)
+			else w = W[s] or 0 end
+			if w > 0 then total = total + (G.rating[s] and v / G.rating[s] or v) * w end
+		end
+	end
+	return total
+end
+api.specScore = specScore -- (tests)
+-- 3.2.6 (user picked "Enchants for the gear planner"): an enchant's stats by your spec's weights (VendorData.lua:
+-- GetItemStats keys; PCT_<key> = that rating in percent; WEAPON_DAMAGE = flat damage, as about damage / 2.5 per
+-- second); nil without weights
+function api.specStatsScore(stats)
+	local G, W = ns.gearWeights, api.specWeights()
+	if not (G and W and type(stats) == "table") then return nil end
+	local total = 0
+	for k, v in pairs(stats) do
+		v = tonumber(v) or 0
+		local pct = type(k) == "string" and k:match("^PCT_(.+)$")
+		local s = G.keys[pct or k]
+		if k == "WEAPON_DAMAGE" then
+			total = total + v / 2.5 * (W.dpsmelee or W.dps or W.dpsranged or 0)
+		elseif s then
+			local w
+			if s == "hit" or s == "shit" then w = math.max(W.hit or 0, W.shit or 0)
+			elseif s == "crit" or s == "scrit" then w = math.max(W.crit or 0, W.scrit or 0)
+			elseif (pct or k) == "ITEM_MOD_SPELL_POWER_SHORT" then w = math.max(W.sp or 0, W.heal or 0)
+			else w = W[s] or 0 end
+			if w > 0 then total = total + ((not pct and G.rating[s]) and v / G.rating[s] or v) * w end
+		end
+	end
+	return total
+end
+-- the way items are scored now: "pawn" (with the scale), "spec", "weights" or "simple"
+local function scoreMode()
+	local mode = db and db.upgradeScore or "auto"
+	if mode == "auto" or mode == "pawn" then
+		local scale, shown = pawnScale()
+		if scale then return "pawn", scale, shown end
+		if mode == "pawn" then return "simple" end
+		return ns.gearWeights and "spec" or "simple"
+	end
+	if mode == "weights" then return "weights" end
+	if mode == "spec" and ns.gearWeights then return "spec" end
+	return "simple"
+end
+function api.upgradeScoreName()
+	local mode, _, shown = scoreMode()
+	if mode == "pawn" then return "Pawn: " .. tostring(shown) end
+	if mode == "weights" then return "your stat weights" end
+	if mode == "spec" then
+		local _, name = api.specWeights()
+		return ("your spec's weights (%s)"):format(name or "?")
+	end
+	return "the simple score"
+end
 -- main stat 1, stamina 0.6, spirit 0.3 for casters, armor 0.03, weapon damage per second 3
-local function score(link)
+function simpleScore(link)
 	local s = itemStats(link)
 	local main = mainStat()
 	local function v(key) return tonumber(s[key]) or 0 end
@@ -83,6 +269,13 @@ local function score(link)
 		+ v("ITEM_MOD_DAMAGE_PER_SECOND_SHORT") * 3
 	if main == "int" then total = total + v(STAT_KEY.spi) * 0.3 end
 	return total
+end
+local function score(link)
+	local mode, scale = scoreMode()
+	if mode == "pawn" then return pawnScore(link, scale) end
+	if mode == "weights" then return weightScore(link) end
+	if mode == "spec" then return specScore(link) end
+	return simpleScore(link)
 end
 api.rewardScore = score
 local function equippedScore(slots)
@@ -110,6 +303,17 @@ local function disenchantText(info)
 	return nil
 end
 api.rewardDisenchantText = disenchantText
+-- 3.2.6 (user: "Gear finder"): how much better an item is than what you wear in its slot (the same score as the
+-- reward arrows); nil: not gear, armor you cannot wear, or not loaded yet (pending true)
+function api.itemUpgradeGain(link)
+	local info = itemInfo(link)
+	if not info then return nil, true end
+	local slots = SLOTS[info.equipLoc or ""]
+	if not slots or not canWear(info) then return nil end
+	-- (3.2.6 gear finder sheet: the third value is what you wear's score, for the gain in percent)
+	local base = equippedScore(slots)
+	return score(link) - base, nil, base
+end
 
 -- every reward choice: { link, info, value, gain, upgrade, de }; pending: an item's data is not loaded yet
 function api.rewardChoices()
@@ -126,7 +330,13 @@ function api.rewardChoices()
 		local count = 1
 		local getInfo = g("GetQuestItemInfo")
 		if getInfo then local okC, _, _, c = pcall(getInfo, "choice", i); count = okC and tonumber(c) or 1 end
-		local r = { index = i, link = link, info = info, value = info and info.price * math.max(count, 1) or 0 }
+		-- 3.2.6 (user): with TradeSkillMaster or Auctionator, the auction price when it is higher than the vendor's
+		-- (a soulbound reward has no auction price, so its vendor price stays)
+		local price = info and info.price or 0
+		local id = link and tonumber(link:match("item:(%d+)"))
+		local ah = id and api.auctionPrice and api.auctionPrice(id)
+		if ah and ah > price then price = ah end
+		local r = { index = i, link = link, info = info, value = info and price * math.max(count, 1) or 0, auction = ah }
 		local slots = info and SLOTS[info.equipLoc or ""]
 		if slots and canWear(info) then
 			r.gain = score(link) - equippedScore(slots)
@@ -242,14 +452,31 @@ api.pageDeclarers[#api.pageDeclarers + 1] = function(k)
 	k.page("rewards", "quests", "Rewards")
 	k.pageByKey.rewards.cardTitle = "Picking a quest reward"
 	k.heading("Marks")
-	k.check("Arrow on upgrades", function() return db.rewardArrow ~= false end,
+	k.check("Arrow on upgrades (also in the loot journal)", function() return db.rewardArrow ~= false end,
 		function(v) db.rewardArrow = v and true or false end)
-	k.help("a green arrow on a reward that is better than what you wear")
+	k.help("a green arrow on a reward, and on a loot journal item, that is better than what you wear")
 	k.choice("Stat to weigh", function()
 		return { { "auto", "Your class's" }, { "str", "Strength" }, { "agi", "Agility" }, { "int", "Intellect" },
 			{ "spi", "Spirit" }, { "sta", "Stamina" } }
 	end, function() return db.rewardStat or "auto" end, function(v) db.rewardStat = v end,
 		function() return db.rewardArrow ~= false or (db.autoReward or "off") == "upgrade" end, 24)
+	-- 3.2.6 (user: "Pawn and stat weights")
+	k.choice("Score items with", function()
+		return { { "auto", "Pawn if loaded, else my spec's weights" }, { "spec", "My spec's weights" },
+			{ "simple", "Simple (main stat, stamina)" }, { "pawn", "Pawn" }, { "weights", "My stat weights" } }
+	end, function() return db.upgradeScore or "auto" end, function(v) db.upgradeScore = v end, nil, 24)
+	k.help("for the green arrows, the auto pick, the loot journal's arrows and its Gear finder. Pawn uses your first scale that is on in Pawn. My spec's weights: Geared Forever's weights for your talent tree with the most points, at your level")
+	local function weightsOn() return db.upgradeScore == "weights" end
+	for _, st in ipairs(WEIGHTS) do
+		local max, step = 3, 0.05
+		if st.key == "armor" then max, step = 0.2, 0.01 elseif st.key == "dps" then max, step = 6, 0.1 end
+		k.slider(st.name, 0, max, step, "%.2f", function() return tonumber(weights()[st.key]) or 0 end,
+			function(v) weights()[st.key] = v end, weightsOn, 48)
+	end
+	k.buttons("Weights for my class", {
+		{ "Weights for my class", function() db.statWeights = api.defaultStatWeights(); if k.refresh then k.refresh() end end, 170 },
+	})
+	k.help("puts the weights back to your class's simple score. Then set the stats your spec needs, for example Hit and Critical Strike")
 	k.check("Disenchant icon", function() return db.rewardDisenchant ~= false end,
 		function(v) db.rewardDisenchant = v and true or false end)
 	k.help("on rewards that can be disenchanted; hover to see what they most likely give")

@@ -462,7 +462,7 @@ local STYLE = {
 }
 
 local function lineEnter(self)
-	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+	self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 	GameTooltip:SetText(mapName(self.map), 1, 0.82, 0)
 	GameTooltip:AddLine(("Click: waypoint to %.1f, %.1f."):format(self.x * 100, self.y * 100), 1, 1, 1, true)
 	GameTooltip:Show()
@@ -531,7 +531,7 @@ end
 -- tooltip on hover.
 local iconPool, iconsUsed = {}, 0
 local function itemEnter(self)
-	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+	self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 	if GameTooltip.SetItemByID then GameTooltip:SetItemByID(self.item) else GameTooltip:SetHyperlink("item:" .. self.item) end
 	GameTooltip:Show()
 end
@@ -1031,7 +1031,7 @@ local function build()
 		b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
 		b:SetScript("OnClick", function() stepGuide(delta) end)
 		b:SetScript("OnEnter", function(self)
-			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+			self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 			GameTooltip:SetText(tip, 1, 0.82, 0)
 			GameTooltip:AddLine("Shows that guide's missing prerequisites here; your RestedXP guide stays as it is.", 1, 1, 1, true)
 			GameTooltip:Show()
@@ -1228,7 +1228,7 @@ local function build()
 		end)
 		previousSwitch:SetPoint("RIGHT", prevGuideButton, "LEFT", -6, 0)
 		previousSwitch:HookScript("OnEnter", function(self)
-			GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+			self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
 			GameTooltip:SetText("Previous guides", 1, 0.82, 0)
 			GameTooltip:AddLine("On: the Guides list shows the guides before your current one too. Off: only your current guide and those after it.", 1, 1, 1, true)
 			GameTooltip:Show()

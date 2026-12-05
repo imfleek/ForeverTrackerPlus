@@ -153,7 +153,7 @@ local function build()
 	end)
 	b:SetScript("OnEnter", function(self)
 		if self:GetAlpha() == 0 then return end
-		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_TOP")
 		if self.link then pcall(GameTooltip.SetHyperlink, GameTooltip, self.link) else GameTooltip:SetText("Quest item button") end
 		if self.title then GameTooltip:AddLine(self.title, 1, 0.82, 0) end
 		GameTooltip:AddLine("Ctrl+right-drag: move this button", 0.6, 0.6, 0.6)

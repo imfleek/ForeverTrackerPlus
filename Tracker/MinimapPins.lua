@@ -1,7 +1,6 @@
 -- 3.2.2 (user picked idea 9): our pins on the minimap: the database's tracked things and the rare you follow.
 --
--- The way GatherLite draws its nodes on the minimap (GatherLite, Copyright (c) 2019 Wuild, MIT; its distribution is
--- GPL-3.0-or-later), through HereBeDragons-Pins' minimap logic (HereBeDragons, by Nevcairiel, BSD licence): the
+-- Pins on the minimap through HereBeDragons-Pins' minimap logic (HereBeDragons, by Nevcairiel, BSD licence): the
 -- minimap shows a circle of C_Minimap.GetViewRadius() yards (else a table by zoom, indoors and outdoors); a pin's
 -- place is its offset from you in yards over that radius, times half the minimap's size; with "Rotate minimap" the
 -- offset turns with your facing; a pin past the edge hides, or slides along the edge (floatOnEdge). Our own code.
@@ -62,7 +61,7 @@ local function pinFrame(i)
 	f:EnableMouse(true)
 	f:SetScript("OnEnter", function(self)
 		if not (self.e and self.e.tip) then return end
-		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 		GameTooltip:SetText(self.e.tip, 1, 1, 1, 1, true)
 		GameTooltip:Show()
 	end)

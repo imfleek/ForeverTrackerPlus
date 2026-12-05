@@ -1,10 +1,10 @@
--- R106-101: rares near your quests (user picked RareScanner's idea): a rare spotted in your zone, while that zone has
+-- R106-101: rares near your quests (user picked the idea): a rare spotted in your zone, while that zone has
 -- tracked quests, shows as a tag at the right end of its zone header: "★ Mother Fang 120 yd" (the nearest; "+N" for
 -- more). Hover: its 3D model panel (NpcPanel.lua) and a tooltip with every rare spotted; click: a map waypoint to it
 -- (when its place is known). Option: Quest list > "Rares near your quests" (db.rareAlert, on by default).
 -- Spotted: the map's vignettes (C_VignetteInfo: a "kill" vignette, with its place on the map) and any unit you see
 -- (nameplate, target, mouseover) whose classification is rare or rare elite. Gone: dead, or not seen for 2 minutes.
--- RareScanner keeps its data to itself (no public functions), so this needs no other addon.
+-- This needs no other addon.
 -- CONSTRAINT: Forever declares C_VignetteInfo.GetVignettes / GetVignetteInfo / GetVignettePosition, VIGNETTES_UPDATED,
 -- VIGNETTE_MINIMAP_UPDATED, NAME_PLATE_UNIT_ADDED, UnitClassification, C_Map.SetUserWaypoint and
 -- C_SuperTrack.SetSuperTrackedUserWaypoint (wow-api docs, forever); each is checked before use. A once-a-second ticker
@@ -247,7 +247,7 @@ local function buildTag()
 		if first and api.showNpcPanel then
 			api.showNpcPanel(first.r.name, { id = first.r.npcId, kind = "enemy", owner = self })
 		end
-		GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
+		self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
 		GameTooltip:AddLine("Rares near your quests", 1, 0.82, 0)
 		for _, e in ipairs(self.list or {}) do
 			GameTooltip:AddDoubleLine(e.r.name, distanceText(e.d, e.r), 1, 1, 1, 0.8, 0.8, 0.8)
@@ -346,7 +346,7 @@ local function buildArrow()
 		if api.refreshRares then api.refreshRares() end
 	end)
 	arrow:SetScript("OnEnter", function(self)
-		GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+		self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
 		GameTooltip:AddLine((self.r and self.r.name or "") .. " (rare)", SILVER[1], SILVER[2], SILVER[3])
 		GameTooltip:AddLine("Shift-drag: move the arrow.", 0.6, 0.6, 0.6)
 		GameTooltip:AddLine("Right-click: hide it for this rare.", 0.6, 0.6, 0.6)

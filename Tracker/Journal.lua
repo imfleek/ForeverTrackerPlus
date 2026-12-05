@@ -118,7 +118,7 @@ local function addKillLine(tip, unit)
 	local id = npcIdOf(guid)
 	if not id then return end
 	local n = api.killCount(id)
-	if n > 0 then tip:AddLine(("Killed: |cffffffff%d|r"):format(n), 0.75, 0.75, 0.75) end
+	if n > 0 then tip:AddLine(("Killed: |cfff0c060%d|r"):format(n), 0.75, 0.75, 0.75) end
 end
 local function hookTooltip()
 	if tipHooked then return end

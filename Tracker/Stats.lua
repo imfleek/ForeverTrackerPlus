@@ -1,5 +1,4 @@
--- 3.0 Statistics (Settings > Statistics: Overview, Run analysis, Level splits). The ideas come from QuestMaster's
--- statistics overview, Run Report and Level Splits; the code is our own.
+-- 3.0 Statistics (Settings > Statistics: Overview, Run analysis, Level splits). Our own code.
 --
 -- What is recorded, per character, account-wide in ForeverTrackerPlusDB.statsRuns["Name-Realm"] (so any character can
 -- be compared with any other; never part of a profile, Profiles.lua EXCLUDE_TRACKER):
@@ -1262,7 +1261,7 @@ do
 					end)
 					m:SetScript("OnEnter", function(self)
 						if not GameTooltip then return end
-						GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+						self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 						GameTooltip:SetText(self.dir < 0 and "Move up" or "Move down")
 						GameTooltip:Show()
 					end)
@@ -1843,7 +1842,7 @@ local function periodSwitch(page, onChange)
 			end)
 			b:SetScript("OnEnter", function(self)
 				if not GameTooltip then return end
-				GameTooltip:SetOwner(self, "ANCHOR_TOP")
+				self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_TOP")
 				GameTooltip:SetText(dir < 0 and "Previous period" or "Next period")
 				GameTooltip:Show()
 			end)

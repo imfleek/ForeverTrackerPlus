@@ -91,7 +91,7 @@ check("re-checked every 15 s while moving (was 4)", zsrc:find("local MOVE_CHECK 
 	and zsrc:find("C_Timer.NewTicker(MOVE_CHECK", 1, true) ~= nil)
 check("a new zone still sorts at once", zsrc:find('"ZONE_CHANGED_NEW_AREA" })', 1, true) ~= nil)
 
--- 3.2.2 (StutterAlert: 457 ms, 50 watch changes on one frame): the watch order is never changed; the game's own sort
+-- 3.2.2 (stutter report: 457 ms, 50 watch changes on one frame): the watch order is never changed; the game's own sort
 -- is not hooked; "Track all quests" changes only the quests that leave or join
 do
 	local hooks, calls = {}, 0
