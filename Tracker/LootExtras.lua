@@ -495,6 +495,11 @@ function api.lootUsable(id)
 	if subID <= 4 then
 		local level = UnitLevel and UnitLevel("player") or 60
 		local mine = (c.low and type(level) == "number" and level < 40) and c.low or c.armor
+		-- 3.2.9 (user: "Why is Belt of the Archmage not being suggested BIS here?" - a Balance druid): a lighter armor
+		-- type you can wear counts when your spec's list has it (a guide's word, or our own best in slot pick)
+		if subID < mine and c.armor >= subID and ((api.ourBisRank and api.ourBisRank(id)) or (api.ourBisPick and api.ourBisPick(id))) then
+			return true
+		end
 		return subID == mine
 	end
 	return c.extra[subID] == true

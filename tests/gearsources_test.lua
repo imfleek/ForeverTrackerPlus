@@ -276,4 +276,19 @@ do
 	check("not on the list: no line", api.gearListPlaceText(15, 99) == nil)
 	api.gearListFor, api.ourBisRank = oldList, oldRank
 end
+-- 3.2.9 (user: "This should say "Exalted with Alterac Valley"")
+do
+	local oldC, oldUFG = ns.lootData.collections, env.UnitFactionGroup
+	ns.lootData.collections = { pvpAV = { name = "Alterac Valley", groups = {
+		{ name = "Exalted", side = "Horde", items = { 19309, 17348 } },
+		{ name = "Honored", side = "Horde", items = { 17348 } },
+		{ name = "Exalted", side = "Alliance", items = { 19030 } } } } }
+	env.UnitFactionGroup = function() return "Horde" end
+	api.gearBgForget()
+	check("battleground reward: \"Exalted with Alterac Valley\"", api.gearBgStanding(19309) == "Exalted with Alterac Valley")
+	check("battleground reward in two groups: the lower standing", api.gearBgStanding(17348) == "Honored with Alterac Valley")
+	check("not a battleground reward: nil", api.gearBgStanding(1) == nil)
+	ns.lootData.collections, env.UnitFactionGroup = oldC, oldUFG
+	api.gearBgForget()
+end
 print(pass and "PASS" or "FAILED")

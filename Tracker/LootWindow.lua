@@ -1879,6 +1879,18 @@ function api.lootOpenInJournal(name, itemID)
 end
 api.lootJournalName = journalName -- (tests)
 
+-- "AH 72g  Craft 40g+" (whole gold, else the short coins), or nil when neither is known
+function api.lootPriceShort(id)
+	local function coins(c) return c >= 10000 and ("%dg"):format(math.floor(c / 10000 + 0.5)) or api.lootShortCoins(c) end
+	local parts = {}
+	local ah = api.auctionPrice and api.auctionPrice(id)
+	if ah then parts[#parts + 1] = "AH " .. coins(ah) end
+	local cc, miss
+	if api.lootCraftCost then cc, miss = api.lootCraftCost(id) end
+	if cc then parts[#parts + 1] = "Craft " .. coins(cc) .. (miss and "+" or "") end
+	if #parts == 0 then return nil end
+	return "|cffe8c860" .. table.concat(parts, "  ") .. "|r"
+end
 local function sheetTag(x)
 	if x.collected then return "|cff5fd068BiS Collected|r" end
 	if x.standIn then return "|cffe8c860BiS|r" end
@@ -2245,6 +2257,12 @@ local function paintCell(c, slot, x)
 		c.border:SetColorTexture(tonumber(hex:sub(1, 2), 16) / 255, tonumber(hex:sub(3, 4), 16) / 255, tonumber(hex:sub(5, 6), 16) / 255, 0.9)
 		c.name:SetText(info and ("|cff%s%s%s|r"):format(hex, info.name, x.sfx and (" " .. x.sfx) or "") or ("|cff9d9d9dItem %d|r"):format(x.id))
 		local where = ("|cffd8d0c0%s|r"):format(tostring(x.where or x.instName))
+		-- 3.2.9 (user: "I still dont see AH Value/Craft Cost on the gearfinder char sheet"): an item still to get shows
+		-- its auction price and its craft cost, in whole gold
+		if not x.collected and api.lootPriceShort then
+			local p = api.lootPriceShort(x.id)
+			if p then where = where .. "  " .. p end
+		end
 		c.sub:SetText(c.right and (sheetTag(x) .. "  " .. where) or (where .. "  " .. sheetTag(x)))
 	else
 		local tex = "Interface\\PaperDoll\\UI-PaperDoll-Slot-" .. (SLOT_ART[slot[1]] or "Chest")

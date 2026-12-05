@@ -4,6 +4,14 @@ All notable changes to ForeverTrackerPlus (called RXP ForeverTracker before 3.1.
 
 ## 3.2.9
 
+### Changed
+- **Prices on the gear sheet.** An item still to get shows its auction price and craft cost, like the slot lists.
+- **Battleground rewards name their standing** on the gear sheet, for example "Exalted with Alterac Valley".
+
+### Fixed
+- **Level 60 enchants from Wowhead.** Balance druids get Wowhead's level 60 enchants, for example Arcanum of Focus on legs, instead of its leveling list. When Wowhead lists several armor kits for a slot, the strongest is "Best" and the others are alternatives.
+- **Lighter armor from your list shows.** A best in slot item of a lighter armor type you can wear is no longer hidden, for example Belt of the Archmage (cloth) for Balance druids.
+
 ## 3.2.8
 
 ### Added

@@ -84,6 +84,38 @@ end
 function api.gearSourcesForget() for k in pairs(cache) do cache[k] = nil end; if api.gearBisOwnedForget then api.gearBisOwnedForget() end end
 
 local function on() return ns.db and ns.db.gearSourcesTip ~= false end
+-- the battleground reward collections (LootData.lua): [itemID] = { [side] = { standing rank, standing, battleground } }
+local BG_COLL = { "pvpAV", "pvpWSG", "pvpAB" }
+local STAND_RANK = { Friendly = 5, Honored = 6, Revered = 7, Exalted = 8 }
+local bgIndex
+function api.gearBgStanding(id)
+	if not bgIndex then
+		bgIndex = {}
+		local C = ns.lootData and ns.lootData.collections or {}
+		for _, key in ipairs(BG_COLL) do
+			local coll = C[key]
+			for _, g in ipairs(coll and coll.groups or {}) do
+				local r = STAND_RANK[g.name]
+				if r then
+					for _, it in ipairs(g.items or {}) do
+						if type(it) == "number" then
+							local e = bgIndex[it] or {}
+							bgIndex[it] = e
+							local side = g.side or "both"
+							if not e[side] or e[side][1] > r then e[side] = { r, g.name, coll.name } end
+						end
+					end
+				end
+			end
+		end
+	end
+	local e = type(id) == "number" and bgIndex[id]
+	if not e then return nil end
+	local okF, fac = pcall(UnitFactionGroup or function() end, "player")
+	local x = (okF and e[fac]) or e.both or e.Alliance or e.Horde
+	return x and ("%s with %s"):format(x[2], x[3]) or nil
+end
+function api.gearBgForget() bgIndex = nil end -- (tests)
 
 local function wearing(id)
 	for slot = 1, 19 do
@@ -170,6 +202,10 @@ function api.gearWhereShort(id)
 		end
 		return ("%s with %s"):format(api.vendorStanding(vc.st), rep)
 	end
+	-- 3.2.9 (user: "This should say "Exalted with Alterac Valley""): a battleground reward with no known cost yet: the
+	-- standing its group in our loot data needs, for your side ("Exalted with Alterac Valley")
+	local bg = api.gearBgStanding and api.gearBgStanding(id)
+	if bg then return bg end
 	return api.gearWhere(id)
 end
 -- (user: "I don't see bis alternatives in the gear finder, only the BIS. The gear finder should source upgrades from

@@ -16,7 +16,10 @@ local ICON = "Interface\\Icons\\"
 -- a version's notes: { "h", icon, heading } a heading, { "b", text } a bullet, { "p", text } a line of text
 local NOTES = {
 	["3.2.9"] = {
-		{ "p", "Small fixes." },
+		{ "p", "Fixes for the Gear Finder." },
+		{ "b", "The gear sheet shows auction prices and craft costs, and the standing a battleground reward needs." },
+		{ "b", "Enchants: Wowhead's level 60 picks for Balance (Arcanum of Focus on legs), and the strongest armor kit first." },
+		{ "b", "A best in slot item of a lighter armor type shows, for example Belt of the Archmage for Balance druids." },
 	},
 	["3.2.8"] = {
 		{ "p", "Wowhead and Icy Veins lists in the Gear Finder, other classes, and more." },

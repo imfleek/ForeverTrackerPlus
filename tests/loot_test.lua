@@ -960,6 +960,13 @@ do
 	local he = api.bisGuideEnchants("head")
 	check("Wowhead words and enchants: Ironfoe BiS, a Defensive head enchant first, an Offensive one next",
 		api.ourBisRank(11684) == "BiS" and api.ourBisRank(13952) == "Great" and he and he[1][2] == "Defensive" and he[2][2] == "Offensive")
+	-- 3.2.9 (user: "a mystic medium armor kit is NOT the best enchant" / "Arcanum of Focus would be best ... Were you
+	-- looking at the level 60 list or leveling list"): Wowhead's Level 60 tab for Balance
+	do
+		local E = ns.bisGuideEnchants and ns.bisGuideEnchants.wowhead.DRUID.Balance
+		check("Wowhead Balance (level 60): Arcanum of Focus on legs, Mystic Rugged Armor Kit on feet", E and E.legs[1][1] == -22844
+			and E.legs[1][2] == "Best" and E.feet[1][1] == 252487 and E.neck ~= nil)
+	end
 	ns.db.gearBisSource = "icyveins"
 	bis, from = api.ourBisFor(9)
 	check("Icy Veins: its own wrist pick", from == "Icy Veins list" and bis and bis[1] ~= nil and api.bisGuide() == "icyveins")
@@ -1083,6 +1090,29 @@ end
 check("chance per run: two items of 50% make 75%; none known: nil", api.lootRunChance({ { 1, "bis", 1, nil, 50 }, { 1, "alt", 2, nil, 50 } }) == 75
 	and api.lootRunChance({ { 1, "bis", 1 } }) == nil)
 check("shopping total: a string", type(api.lootShopText()) == "string")
+-- 3.2.9 (user: "I still dont see AH Value/Craft Cost on the gearfinder char sheet")
+do
+	local oldAP, oldCC = api.auctionPrice, api.lootCraftCost
+	api.auctionPrice = function() return 721968 end
+	api.lootCraftCost = function() return 400000, true end
+	local t = api.lootPriceShort(19050) or ""
+	check("sheet prices: \"AH 72g  Craft 40g+\"", t:find("AH 72g  Craft 40g+", 1, true) ~= nil)
+	api.auctionPrice, api.lootCraftCost = function() return nil end, function() return nil end
+	check("sheet prices: none known: nil", api.lootPriceShort(19050) == nil)
+	api.auctionPrice, api.lootCraftCost = oldAP, oldCC
+end
+-- 3.2.9 (user: "Why is Belt of the Archmage not being suggested BIS here?"): a druid can wear a cloth item on its list
+do
+	local oldUC, oldGII, oldRank, oldPick = env.UnitClass, env.C_Item and env.C_Item.GetItemInfoInstant, api.ourBisRank, api.ourBisPick
+	env.UnitClass = function() return "Druid", "DRUID", 11 end
+	env.C_Item = env.C_Item or {}
+	env.C_Item.GetItemInfoInstant = function(id) return id, "Armor", "Cloth", "INVTYPE_WAIST", 1, 4, 1 end
+	api.ourBisRank = function(id) return id == 18405 and "BiS" or nil end
+	api.ourBisPick = function() return false end
+	check("druid: Belt of the Archmage (cloth, on the Balance list) is usable", api.lootUsable(18405) == true)
+	check("druid: a cloth item not on the list is not", api.lootUsable(18406) == false)
+	env.UnitClass, env.C_Item.GetItemInfoInstant, api.ourBisRank, api.ourBisPick = oldUC, oldGII, oldRank, oldPick
+end
 -- 3.2.8 (user: "also show crafted costs for profession items")
 do
 	local oldAP, oldVC = api.auctionPrice, api.vendorCost
