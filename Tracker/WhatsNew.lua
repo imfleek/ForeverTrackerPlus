@@ -15,6 +15,9 @@ ns.onLogin[#ns.onLogin + 1] = function() db = ns.db end
 local ICON = "Interface\\Icons\\"
 -- a version's notes: { "h", icon, heading } a heading, { "b", text } a bullet, { "p", text } a line of text
 local NOTES = {
+	["3.2.10"] = {
+		{ "p", "Small fixes." },
+	},
 	["3.2.9"] = {
 		{ "p", "Fixes for the Gear Finder." },
 		{ "b", "The gear sheet shows auction prices and craft costs, and the standing a battleground reward needs." },

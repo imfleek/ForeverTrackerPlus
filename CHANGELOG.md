@@ -2,6 +2,8 @@
 
 All notable changes to ForeverTrackerPlus (called RXP ForeverTracker before 3.1.1). Newest first. Settings window: `/ftp` (`/qt` still works).
 
+## 3.2.10
+
 ## 3.2.9
 
 ### Changed
