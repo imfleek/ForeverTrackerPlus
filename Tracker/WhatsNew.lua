@@ -15,6 +15,9 @@ ns.onLogin[#ns.onLogin + 1] = function() db = ns.db end
 local ICON = "Interface\\Icons\\"
 -- a version's notes: { "h", icon, heading } a heading, { "b", text } a bullet, { "p", text } a line of text
 local NOTES = {
+	["3.3.1"] = {
+		{ "p", "Small fixes." },
+	},
 	["3.3"] = {
 		{ "p", "Gold per Hour, the Gold Journal and Gear Finder fixes." },
 		{ "b", "A loot bag on the Quests header: click for a Gold per Hour card, right-click for the Gold Journal (best farms and crafts by gold an hour)." },
