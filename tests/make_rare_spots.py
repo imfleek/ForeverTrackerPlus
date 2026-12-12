@@ -5,6 +5,8 @@ import io, re, sys
 
 src = sys.argv[1] if len(sys.argv) > 1 else r"D:\BattleNet\World of Warcraft\_forever_\Interface\AddOns\HandyNotes_RaresTreasuresForever"
 text = io.open(src + "/data.lua", encoding="utf-8").read()
+# not in the game yet (user, 2026-12-12): Avalanchion, Baron Charr, The Windreaver, Princess Tempestria
+NOT_YET = {14464, 14461, 14454, 14457}
 maps = {}
 current = None
 for line in text.splitlines():
@@ -18,7 +20,7 @@ for line in text.splitlines():
     body = m.group(2)
     nid = re.search(r"\bid=(\d+)", body)
     name = re.search(r'\bn="((?:[^"\\]|\\.)*)"', body)
-    if not (nid and name):
+    if not (nid and name) or int(nid.group(1)) in NOT_YET:
         continue
     lv = re.search(r"\blv=(\d+)", body)
     elite = re.search(r"\bel=true", body) is not None

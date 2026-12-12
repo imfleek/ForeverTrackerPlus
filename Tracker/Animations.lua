@@ -78,13 +78,30 @@ api.animKinds = {
 	{ key = "coinflip", label = "Gold icon flip", sub = "click the gold: the coin turns over and shows the money bag" },
 	{ key = "party", label = "Party bump", sub = "the players number bumps when someone joins or leaves" },
 	{ key = "cap", label = "Instance limit shake", sub = "the instance line shakes when you reach the hourly limit" },
+	-- 3.2.10 (user: "Yes, add it"): the Gold per Hour card's number glows when loot comes in
+	{ key = "goldrate", label = "Gold per hour glow", sub = "on the Gold per Hour card, the gold an hour glows, a light runs over it and \"+\" what you looted rises from it" },
+	-- 3.2.10 (user: "Yes add it"): the gold goal reached
+	{ key = "goalreached", label = "Gold goal reached", sub = "on the Gold per Hour card, the goal bar turns green and a gold light runs along it once" },
+	-- 3.2.10 (user: "Yes, add it"): gold per hour comes onto the dungeon card
+	{ key = "goldopen", label = "Gold per hour opens", sub = "on the dungeon card, the gold per hour part slides open when you say Yes" },
+	-- 3.2.10 (user: "Yes, add it"): the farm route on the world map
+	{ key = "routedraw", label = "Farm route draws itself", sub = "on the world map, the gold line runs round the loop when you turn the farm route on" },
+	-- 3.2.10 (user: "Yes, add it"): a killed unit is back (NodeTimers.lua)
+	{ key = "nodeback", label = "Unit is back glow", sub = "on the world map and the minimap, a grey pin gets its colour back with a short gold glow when its unit respawns" },
+	-- 3.2.10 (user: "Yes, add it"): a farm deleted from the Gold Journal's log
+	{ key = "logdelete", label = "Deleted farm fades", sub = "on the Gold Journal's Log tab, the farm you delete fades out and the rows below slide up" },
 	{ key = "stratfade", label = "Stratholme side fade", sub = "when you pick Live or Undead, the other side's bosses fade out" },
 	{ key = "runlight", label = "Run light", sub = "a red dot pulses on the card while the run goes on" },
 	{ key = "newbest", label = "New best time", sub = "\"NEW BEST\" flashes when a boss dies faster than ever" },
 	{ key = "lootsparkle", label = "Loot you want sparkle", sub = "the \"Loot you want\" line sparkles once when you enter" },
 	{ key = "loottab", label = "Loot journal page change", sub = "a gold light runs down the loot journal tab you pick, and the new page fades in" },
 	{ key = "sheetslide", label = "Suggested dungeon slides", sub = "on the Gear Finder page, the next or last dungeon slides in from the side you click" },
+	-- 3.2.10 (user picked: a slide-in when a slot's list opens)
+	{ key = "sheetlist", label = "Slot list slides in", sub = "on the Gear Finder page, a slot's list slides in beside the sheet when you click the slot" },
 	{ key = "summary", label = "Run summary counts up", sub = "gold and experience count up from the last card's numbers" },
+	{ area = "Guides" },
+	-- 3.2.10 (user picked: one gold pulse when a writ comes into your bags)
+	{ key = "writbag", label = "Writ in your bags pulse", sub = "on the Craftsman's Writs page, a writ that came into your bags glows gold once" },
 	{ area = "Battlegrounds" },
 	{ key = "bgcapture", label = "Base captured flash", sub = "a base bar flashes in its side's colour, then fades" },
 	{ key = "bgpulse", label = "Last 10 seconds pulse", sub = "a base bar pulses red in its last 10 seconds" },
@@ -704,6 +721,30 @@ function api.animPulse(frame)
 	frame.qtsPulse.loops = 0
 	frame.qtsPulse:Stop()
 	frame.qtsPulse:Play()
+end
+
+-- 3.2.10 (user picked "one gold pulse"): a writ came into your bags: a soft gold glow swells over its bag icon and fades
+function api.animWritBag(icon)
+	if not (icon and icon.GetParent and on("writbag")) then return end
+	local glow = icon.ftpWritGlow
+	if not glow then
+		glow = icon:GetParent():CreateTexture(nil, "OVERLAY")
+		glow:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
+		glow:SetBlendMode("ADD")
+		glow:SetVertexColor(1, 0.82, 0.25)
+		icon.ftpWritGlow = glow
+	end
+	local w = (icon.GetWidth and icon:GetWidth() or 16)
+	glow:ClearAllPoints()
+	glow:SetPoint("CENTER", icon, "CENTER", 0, 0)
+	start("writbag" .. tostring(icon), { dur = 0.9,
+		apply = function(e, p)
+			local s = w * (1.6 + 0.8 * p)
+			glow:SetSize(s, s)
+			glow:SetAlpha(math.sin(math.pi * p) * 0.95)
+			glow:Show()
+		end,
+		finish = function() glow:Hide() end })
 end
 
 -- 7. a red line draws through a killed boss's name, left to right
@@ -1851,6 +1892,184 @@ function api.animSheetSlide(place, parts, dir)
 		apply = function(e, p)
 			place((dir or 1) * 28 * (1 - easeOut(p)))
 			for _, f in ipairs(parts or {}) do if f.SetAlpha then f:SetAlpha(0.1 + 0.9 * easeOut(p)) end end
+		end,
+		finish = function()
+			place(0)
+			for _, f in ipairs(parts or {}) do if f.SetAlpha then f:SetAlpha(1) end end
+		end })
+end
+
+-- 3.2.10 (user: "Yes, add it"): the Gold per Hour card's number glows gold and bumps once (GoldFarm.lua)
+-- (user: "our gold per hour glow animation could use some polishing"): now in three parts over 1.1 s:
+--   halo   a soft gold glow behind the number: up fast (0.12 s), then a slow ease out, a little wider than the text
+--   shine  a warm band of light sweeps over the number, left to right
+--   gain   "+12s 40c" (what came in) rises 12 px from the right of the number and fades
+-- The text grows 6% and settles with a soft ease (no jump back). Loot in a quick row (a corpse with several items)
+-- does not start it over and over: within 0.35 s the gain adds up and the halo just stays lit.
+local function goldEnvelope(p)
+	if p < 0.12 then return p / 0.12 end
+	return 1 - easeOut((p - 0.12) / 0.88)
+end
+function api.animGoldRate(fs, gain, fmt)
+	if not (fs and on("goldrate")) then return end
+	local parent = fs:GetParent()
+	local old = effects.goldrate
+	local t0 = now()
+	local sum = (tonumber(gain) or 0)
+	if old and old.fs == fs and t0 - old.start < 0.35 then
+		old.gain = (old.gain or 0) + sum
+		if old.label and old.fmt then old.label:SetText("+" .. old.fmt(old.gain)) end
+		return old
+	end
+	if old then finish("goldrate") end
+	local halo = texture(parent, "BACKGROUND")
+	halo:SetVertexColor(GOLD[1], GOLD[2], GOLD[3], 1)
+	local band = texture(parent, "OVERLAY")
+	band:SetVertexColor(1, 0.95, 0.75, 1)
+	local label
+	if sum > 0 and type(fmt) == "function" then
+		label = parent.ftpGoldGain
+		if not label then
+			label = parent:CreateFontString(nil, "OVERLAY")
+			label:SetShadowOffset(1, -1)
+			parent.ftpGoldGain = label
+		end
+		local font, size, flags = fs:GetFont()
+		if font then label:SetFont(font, math.max((size or 14) - 3, 9), flags) end
+		label:SetText("+" .. fmt(sum))
+	end
+	return start("goldrate", { dur = 1.1, fs = fs, keepFs = true, tex = halo, band = band, label = label, gain = sum, fmt = fmt,
+		apply = function(e, p)
+			local f = e.fs
+			if not (f and f:IsShown()) then e.tex:Hide(); e.band:Hide(); if e.label then e.label:Hide() end return end
+			local w, h = f:GetStringWidth() or 100, f:GetStringHeight() or 14
+			local env = goldEnvelope(p)
+			if f.SetTextScale then f:SetTextScale(1 + 0.06 * env) end
+			e.tex:ClearAllPoints()
+			e.tex:SetPoint("CENTER", f, "LEFT", w / 2, 0)
+			e.tex:SetSize(w + 28 + 10 * env, h + 14)
+			e.tex:SetAlpha(0.55 * env)
+			e.tex:Show()
+			local bw = math.max(h * 2, 24)
+			local q = math.min(p / 0.7, 1)
+			e.band:ClearAllPoints()
+			e.band:SetPoint("LEFT", f, "LEFT", -bw + (w + bw) * easeOut(q), 0)
+			e.band:SetSize(bw, h + 8)
+			e.band:SetAlpha(q < 1 and 0.8 * math.sin(math.pi * q) or 0)
+			e.band:Show()
+			if e.label then
+				e.label:ClearAllPoints()
+				e.label:SetPoint("BOTTOMLEFT", f, "LEFT", w + 6, 2 + 12 * easeOut(p))
+				e.label:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
+				e.label:SetAlpha(p < 0.15 and p / 0.15 or 1 - (p - 0.15) / 0.85)
+				e.label:Show()
+			end
+		end,
+		finish = function(e)
+			if e.fs.SetTextScale then e.fs:SetTextScale(1) end
+			release(e.tex)
+			release(e.band)
+			if e.label then e.label:Hide() end
+		end })
+end
+
+-- 3.2.10 (user: "Yes add it"): the gold goal is reached: the bar (already green) gets a gold light that runs along it
+-- left to right, the goal text glows behind, and both fade (1.2 s, once). row: GoldFarm.lua's goal row (text, back)
+function api.animGoalReached(row)
+	if not (row and row.text and on("goalreached")) then return end
+	local glow = texture(row, "BACKGROUND")
+	glow:SetVertexColor(0.45, 1, 0.45, 1)
+	local run = texture(row, "OVERLAY")
+	run:SetVertexColor(1, 0.85, 0.3, 1)
+	return start("goalreached", { dur = 1.2, tex = glow, run = run,
+		apply = function(e, p)
+			if not row:IsShown() then e.tex:Hide(); e.run:Hide() return end
+			local w = row:GetWidth() or 200
+			local tw, th = row.text:GetStringWidth() or 100, row.text:GetStringHeight() or 12
+			local env = goldEnvelope(p)
+			e.tex:ClearAllPoints()
+			e.tex:SetPoint("CENTER", row.text, "TOPLEFT", tw / 2, -th / 2)
+			e.tex:SetSize(tw + 30, th + 14)
+			e.tex:SetAlpha(0.5 * env)
+			e.tex:Show()
+			local q = math.min(p / 0.8, 1)
+			e.run:ClearAllPoints()
+			e.run:SetPoint("CENTER", row, "BOTTOMLEFT", w * easeOut(q), 2)
+			e.run:SetSize(34, 16)
+			e.run:SetAlpha(q < 1 and math.sin(math.pi * q) or 0)
+			e.run:Show()
+		end,
+		finish = function(e) release(e.tex); release(e.run) end })
+end
+
+-- 3.2.10 (user: "Yes, add it"): the dungeon card's gold part slides open. place(k): k = 0 closed, 1 open (Dungeon.lua)
+function api.animGoldOpen(place)
+	if not on("goldopen") or type(place) ~= "function" then return end
+	start("goldopen", { dur = 0.35,
+		apply = function(_, p) place(easeOut(p)) end,
+		finish = function() place(1) end })
+end
+
+-- 3.2.10 (user: "Yes, add it"): the farm route's gold line runs round its loop (FarmRoute.lua; reveal(0 to 1))
+function api.animRouteDraw(reveal)
+	if not on("routedraw") or type(reveal) ~= "function" then return false end
+	start("routedraw", { dur = 1.2,
+		apply = function(_, p) reveal(p * p * (3 - 2 * p)) end,
+		finish = function() reveal(1) end })
+	return true
+end
+
+-- 3.2.10 (user: "Yes, add it"): a killed unit is back: its pin (tex: its picture) gets its colour back and glows gold
+-- once. Also in combat (our own plain frames only). Pins are used again for other units: it ends when that happens.
+function api.animNodeBack(pin, tex, mine)
+	if not enabled("nodeback") or not pin then return false end
+	local glow = texture(pin, "OVERLAY")
+	glow:SetVertexColor(1, 0.8, 0.3, 1)
+	glow:SetPoint("CENTER", pin, "CENTER")
+	glow:Show()
+	start("nodeback" .. tostring(pin), { dur = 1.1,
+		apply = function(_, p)
+			if mine and not mine() then error("another pin now", 0) end -- (the runner ends it)
+			local s = (pin:GetWidth() or 10) * (1.6 + 1.2 * easeOut(p))
+			glow:SetSize(s, s)
+			glow:SetAlpha(math.sin(math.pi * math.min(p * 1.15, 1)))
+			if tex and tex.SetDesaturation then tex:SetDesaturation(1 - easeOut(p)) end
+		end,
+		finish = function()
+			release(glow)
+			if tex and tex.SetDesaturation and (not mine or mine()) then tex:SetDesaturation(0) end
+		end })
+	return true
+end
+
+-- 3.2.10 (user: "Yes, add it"): a farm deleted from the Gold Journal's log: its row fades out, refresh() fills the rows
+-- again (once, also when this ends early), then slide(1 to 0) moves the rows below up into place
+function api.animLogDelete(row, refresh, slide)
+	if not on("logdelete") or not row then return false end
+	local filled = false
+	local function fill()
+		if filled then return end
+		filled = true
+		row:SetAlpha(1)
+		refresh()
+	end
+	start("logdelete", { dur = 0.45,
+		apply = function(_, p)
+			if p < 0.4 then row:SetAlpha(1 - p / 0.4) return end
+			fill()
+			slide(1 - easeOut((p - 0.4) / 0.6))
+		end,
+		finish = function() fill(); slide(0) end })
+	return true
+end
+
+-- 3.2.10 (user: "Yes, add it"): a Gear Finder slot's list slides in from the right and fades in
+function api.animSheetList(place, parts)
+	if not on("sheetlist") or type(place) ~= "function" then return end
+	start("sheetlist", { dur = 0.25,
+		apply = function(e, p)
+			place(36 * (1 - easeOut(p)))
+			for _, f in ipairs(parts or {}) do if f.SetAlpha then f:SetAlpha(easeOut(p)) end end
 		end,
 		finish = function()
 			place(0)

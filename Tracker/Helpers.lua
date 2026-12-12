@@ -522,10 +522,19 @@ local function rewardButton(i)
 end
 local function clearRewardMarks() for _, m in pairs(rewardMarks) do m:Hide() end end
 local pendingReward
+-- 3.2.10 (user: "Take all data"): Leatrix Plus marks the best reward too (its "Automate quests" with "Highlight the best
+-- reward"): our coin stays away then. It only saves its switches at logout, so a change there counts after a reload;
+-- for the same reason we cannot turn its mark off for the player (no CLASHES row).
+local function leatrixMarks()
+	if not loaded("Leatrix_Plus") then return false end
+	local d = rawget(_G, "LeaPlusDB")
+	return type(d) == "table" and d.AutomateQuests == "On" and d.AutoQuestHighlightReward == "On"
+end
+api.leatrixMarksReward = leatrixMarks -- (tests)
 local function markReward()
 	clearRewardMarks()
 	pendingReward = nil
-	if not opt("rewardHint") then return end
+	if not opt("rewardHint") or leatrixMarks() then return end
 	if type(GetNumQuestChoices) ~= "function" or type(GetQuestItemLink) ~= "function" then return end
 	local n = GetNumQuestChoices() or 0
 	if n < 2 then return end

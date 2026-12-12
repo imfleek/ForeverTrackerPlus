@@ -12,7 +12,9 @@ local function frame()
 			IsShown = function(s) return s.shown end,
 			SetScript = function(s, n, fn) s.scripts[n] = fn end,
 			SetPoint = function(s, ...) setPoints = setPoints + 1; s.points = { ... } end,
-			CreateTexture = function() return frame() end,
+			CreateTexture = function() return frame() end, CreateFontString = function() return frame() end, CreateLine = function() return frame() end,
+			SetStartPoint = function(s, _, _, x, y) s.from = { x, y } end,
+			SetEndPoint = function(s, _, _, x, y) s.to = { x, y } end,
 			GetWidth = function() return 140 end, GetHeight = function() return 140 end,
 			GetZoom = function() return 0 end, GetFrameLevel = function() return 1 end,
 		}
@@ -86,6 +88,46 @@ api.refreshMinimapPins()
 check("switch on: back", at("north") ~= nil)
 api.minimapPinsSet("database", nil); api.minimapPinsSet("rare", {})
 check("no pins: all hidden", at("north") == nil and at("rare") == nil)
+
+-- 3.2.10: the farm route's lines
+do
+	me.x, me.y, me.continent = 0, 0, 0
+	local function at(i) local l = api.minimapLines()[i]; return l and l.shown and l.front end
+	local function near(a, b) return math.abs(a - b) < 1e-6 end
+	api.minimapLinesSet({ { c = 0, x1 = 50, y1 = 0, x2 = 0, y2 = -50 }, { c = 0, x1 = 900, y1 = 0, x2 = 900, y2 = 50 },
+		{ c = 0, x1 = 0, y1 = -1000, x2 = 0, y2 = 1000 }, { c = 1, x1 = 0, y1 = 0, x2 = 9, y2 = 9 } })
+	local l = at(1)
+	check("line: 50 yd north to 50 yd east", l and near(l.from[1], 0) and near(l.from[2], 35) and near(l.to[1], 35) and near(l.to[2], 0))
+	l = at(2)
+	check("line: a long one is cut at the edge", l and near(l.from[1], 66.5) and near(l.to[1], -66.5) and near(l.to[2], 0))
+	check("line: far ones and other continents do not show", not at(3))
+	me.x = 2000
+	api.minimapPinsPlace()
+	check("line: you went away: gone", not at(1) and not at(2))
+	me.x = 0
+	api.minimapPinsPlace()
+	check("line: back again", at(1) and at(2))
+	check("line: square minimap, to the corner", select(2, api.minimapLineInside(0, 0, 2, 2, true)) == 0.475)
+	ns.db.minimapPins = false; api.refreshMinimapPins()
+	check("line: the minimap switch hides them", not at(1))
+	ns.db.minimapPins = true; api.refreshMinimapPins()
+	api.minimapLinesSet(nil)
+	check("line: no route, no lines", not at(1) and not at(2))
+end
+
+-- 3.2.10: a killed unit's pin shows its time
+do
+	api.nodeTimeText = function() return "~1:00" end
+	api.minimapPinsSet("database", { { c = 0, x = 10, y = 0, tex = "t", tip = "dead", dead = 5, point = {} } })
+	local f
+	for _, g in ipairs(api.minimapPinFrames()) do if g.shown and g.e and g.e.tip == "dead" then f = g end end
+	check("killed: a time under the pin", f and type(f.time) == "table")
+	local said
+	rawset(f.time, "SetText", function(_, t) said = t end)
+	api.minimapPinTimers()
+	check("killed: the time runs", said == "~1:00")
+	api.minimapPinsSet("database", nil)
+end
 
 -- 3.2.2 (user: "Yes, add pulse"): the rare's star pulses, with its own switch
 local played, stopped = 0, 0

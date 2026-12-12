@@ -297,8 +297,13 @@ local DE_BLUE = { { 25, "Small Glimmering Shard" }, { 30, "Large Glimmering Shar
 	{ 55, "Small Brilliant Shard" }, { 999, "Large Brilliant Shard" } }
 local function disenchantText(info)
 	if not info or not (info.classID == 2 or info.classID == 4) or info.quality < 2 then return nil end
-	local list = info.quality == 2 and DE_GREEN or DE_BLUE
-	if info.quality >= 4 then return "Nexus Crystal or a Large Brilliant Shard" end
+	-- (what players got in WoW Forever): a blue up to item level 20 gives dust or essence like a green, an epic gives
+	-- a Nexus Crystal from item level 56 and shards below it, a green weapon of 21-30 still Greater Magic Essence
+	if info.quality >= 4 and info.ilvl >= 56 then return "Nexus Crystal" end
+	if info.quality == 2 and info.classID == 2 and info.ilvl > 20 and info.ilvl <= 30 then
+		return (info.ilvl <= 25 and "Strange Dust" or "Soul Dust") .. ", Greater Magic Essence"
+	end
+	local list = (info.quality == 2 or info.quality == 3 and info.ilvl <= 20) and DE_GREEN or DE_BLUE
 	for _, r in ipairs(list) do if info.ilvl <= r[1] then return r[2] end end
 	return nil
 end

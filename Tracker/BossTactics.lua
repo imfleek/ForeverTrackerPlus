@@ -26,9 +26,28 @@ ns.bossTactics = {
 			{ id = 3490, name = "Frenzied Rage", text = "Below 30% health: bursts of attacks 75% faster, over and over.", flags = { "Enrage", "Tank" } },
 		},
 	},
+	["Amethrax"] = {
+		abil = {
+			{ id = 1305867, name = "Geode Pulse", text = "Arcane damage to the whole raid, then more over time: heal through it.", flags = { "Damage", "Healer" } },
+		},
+	},
 	["Amnennar the Coldbringer"] = {
 		abil = {
 			{ id = 12642, name = "Summon Frost Spectres", text = "Calls three Frost Spectres into the fight, twice per fight. Kill them quickly.", flags = { "Important" } },
+		},
+	},
+	["Anara Chillwind"] = {
+		abil = {
+			{ id = 1271351, name = "Lunar Mark", text = "Arcane damage over time on random players; when it ends a collapsing star forms where they stand: step away from the raid first.", flags = { "Damage", "Important" } },
+			{ id = 1271352, name = "Umbral Mark", text = "Shadow damage over time on random players; when it ends a black hole forms where they stand: step away from the raid first.", flags = { "Damage", "Important" } },
+			{ id = 1288388, name = "Lunar Cascade", text = "Three stars strike her spot: Arcane damage and a knockback near her.", flags = { "Damage" } },
+			{ id = 1293989, name = "Singularity", text = "A gravity well at her spot pulls everyone in and deals Shadow damage: move against the pull.", flags = { "Deadly" } },
+		},
+	},
+	["Ancient of Decay"] = {
+		abil = {
+			{ id = 1315237, name = "Breath of Decay", text = "Nature damage to everyone near it, who then take more Nature damage for a while.", flags = { "Damage", "Healer" } },
+			{ id = 1258041, name = "Marked for Detonation", text = "It fixes on one player.", flags = { "Important" } },
 		},
 	},
 	["Antu'sul"] = {
@@ -211,6 +230,11 @@ ns.bossTactics = {
 			{ id = 6077, name = "Renew", text = "Heals a wounded ally, or herself, over 15 seconds. A priest or a shaman can remove it.", flags = { "Magic" } },
 		},
 	},
+	["Chillhowl"] = {
+		abil = {
+			{ id = 1302987, name = "Stalagmite Upheaval", text = "A stalagmite bursts up under a player and hits everyone within 5 yards of them: spread out.", flags = { "Damage" } },
+		},
+	},
 	["Cho'Rush the Observer"] = {
 		fight = "Each fight he takes one of three sets of spells, at random: a priest's, a shaman's or a mage's.",
 	},
@@ -234,6 +258,15 @@ ns.bossTactics = {
 		abil = {
 			{ id = 6306, name = "Acid Splash", text = "Nature damage every 5 seconds for 30 seconds to everyone near him.", flags = { "Healer" } },
 			{ id = 5174, name = "Cookie's Cooking", text = "Below half health he heals himself (2-second cast). Interrupt it.", flags = { "Interruptible" } },
+		},
+	},
+	["Council of Thorns"] = {
+		abil = {
+			{ id = 1288548, name = "Thorns Aura", text = "A member wrapped in thorns takes almost no damage and reflects it: switch targets.", flags = { "Important" } },
+			{ id = 1279523, name = "Remove Protection", text = "Players can strip a member's warding magic.", flags = { "Important" } },
+			{ id = 1286050, name = "Crystallize", text = "Frozen in ice, they take more Fire damage.", flags = { "Important" } },
+			{ id = 1288525, name = "Chakram", text = "A glaive circles its thrower: stay out of its path.", flags = { "Damage" } },
+			{ id = 1288558, name = "Enfeeble", text = "A curse that, when it ends, deals Shadow damage and lowers the player's damage: remove it.", flags = { "Curse" } },
 		},
 	},
 	["Crowd Pummeler 9-60"] = {
@@ -310,8 +343,18 @@ ns.bossTactics = {
 			{ id = 5200, name = "VanCleef's Allies", text = "At half health he calls two Defias Blackguards.", flags = { "Important" } },
 		},
 	},
+	["Elder Minderel"] = {
+		abil = {
+			{ id = 1293889, name = "Crystallize", text = "Frozen in a block of ice, he takes more Fire damage: save Fire cooldowns for it.", flags = { "Important" } },
+		},
+	},
 	["Elder Shaman Bloodmane"] = {
 		notes = { "The clan's elder shaman, a caster: bring interrupts.", "Carries the Blackmaw Ritual Totem for Blackmaw Magic, and the Reliquary of Tyr for paladins." },
+	},
+	["Elder Tangleclaw"] = {
+		abil = {
+			{ id = 1302131, name = "Chain Lightning", text = "It jumps between players standing close: spread out.", flags = { "Damage" } },
+		},
 	},
 	["Electrocutioner 6000"] = {
 		abil = {
@@ -436,7 +479,7 @@ ns.bossTactics = {
 		},
 	},
 	["Impaan the Imprisoner"] = {
-		notes = { "A demon the corrupted clan let into its home. Its abilities are not recorded yet." },
+		notes = { "A demon the corrupted clan let into its home, fought on the Defiled Peak." },
 		abil = {
 			{ id = 1243268, name = "Impervious", text = "While any of his imps are alive, Impaan takes almost no damage.", flags = { "Important" } },
 		},
@@ -474,6 +517,20 @@ ns.bossTactics = {
 	["Katerina the Cleaner"] = {
 		notes = { "On the lower floor. Two Alcaz Chaplains fight beside her and heal: crowd-control or kill them first.", "Grievous Garrote hits a random player hard, then bleeds until they are healed above 90%. Dispel Deadly Poison from the tank quickly.", "Leave the prisoners chained around her room alone during the fight." },
 	},
+	["Kathris the Haunted"] = {
+		abil = {
+			{ id = 1269546, name = "Shriek", text = "Interrupt it: it hits the raid and silences everyone for a few seconds.", flags = { "Interruptible", "Important" } },
+			{ id = 1289435, name = "Tortured Mind", text = "A curse on seven players for 12 seconds; anyone still cursed when it ends is mind-controlled for good. Druids and mages: remove all seven.", flags = { "Curse", "Deadly" } },
+			{ id = 1269872, name = "Haunt", text = "A short cast, then 5 seconds of light Shadow damage pulsing around her.", flags = { "Damage" } },
+			{ id = 1269404, name = "Shrouding Bolt", text = "Hits the tank hard and doubles the next bolt for 25 seconds: swap tanks after each one.", flags = { "Tank" } },
+			{ id = 1269555, name = "Soul Rip", text = "Do not dispel it carelessly: the dispeller takes damage and a Phantasm appears that walks to her.", flags = { "Magic", "Important" } },
+		},
+	},
+	["Khalith the Dreadspinner"] = {
+		abil = {
+			{ id = 1292328, name = "Ruinous Blight", text = "Nature damage to everyone near her, then more over time.", flags = { "Damage", "Healer" } },
+		},
+	},
 	["Kirtonos the Herald"] = {
 		abil = {
 			{ id = 16467, name = "Kirtonos Transform", text = "Switches between a human form, where he curses and disarms, and a winged gargoyle form." },
@@ -484,6 +541,9 @@ ns.bossTactics = {
 		abil = {
 			{ id = 26064, name = "Shell Shield", text = "For 12 seconds he takes 60% less damage, and attacks slower but harder.", flags = { "Damage" } },
 		},
+	},
+	["Kroog"] = {
+		notes = { "A rare, listed here as a best guess. Where it spawns is not known yet." },
 	},
 	["Lady Anacondra"] = {
 		notes = { "One of the four Fanglords; killing all four lets the Disciple of Naralex begin the ritual." },
@@ -621,6 +681,15 @@ ns.bossTactics = {
 			{ id = 21707, name = "Summon Noxxion's Spawns", text = "He disappears for a while and summons spawns to fight in his place, then returns." },
 		},
 	},
+	["Nythus the Dreambound"] = {
+		abil = {
+			{ id = 1270810, name = "Unstable Dream", text = "The Dream seeps out of him: the raid gets mana back faster and more haste, while his own mana stops coming back.", flags = { "Important" } },
+			{ id = 1270648, name = "Dreamless Waking", text = "Woken from the dream, he is stunned and takes more damage: burn him then.", flags = { "Important" } },
+			{ id = 1270650, name = "Lunar Fire", text = "Arcane damage over time; when it ends it hurts players near the target: move away.", flags = { "Damage" } },
+			{ id = 1270651, name = "Umbral Fire", text = "Shadow damage over time; when it ends it hurts players near the target: move away.", flags = { "Damage" } },
+			{ id = 1319611, name = "Emerald Stasis", text = "Players commune with the Emerald Dream to subdue him.", flags = { "Important" } },
+		},
+	},
 	["Obsidian Sentinel"] = {
 		abil = {
 			{ id = 10061, name = "Summon Obsidian Shard", text = "As he takes hits, pieces break off him as Obsidian Shards that join the fight.", flags = { "Damage" } },
@@ -639,14 +708,26 @@ ns.bossTactics = {
 			{ id = 5532, name = "Cleave", text = "Hits his target and the player nearest to it.", flags = { "Tank" } },
 		},
 	},
+	["Old Gloomlurker"] = {
+		abil = {
+			{ id = 1271844, name = "Revolting Strike", text = "The tank takes more physical damage for a while after it.", flags = { "Tank" } },
+			{ id = 1271853, name = "Beseech the Mists", text = "A Mist-Forgotten Horror appears somewhere in the room.", flags = { "Important" } },
+			{ id = 1289927, name = "Renewing Fog", text = "Anything near him heals every few seconds: pull his adds away from him.", flags = { "Important" } },
+			{ id = 1289941, name = "Cyclonic Winds", text = "A cyclone goes out and comes back, throwing up and stunning anyone it hits; they are healed less for a while.", flags = { "Damage" } },
+		},
+	},
 	["Old Serra'kis"] = {
 		notes = { "A threshadon in the underwater cave; optional. He only melees." },
 		fight = "He waits in an underwater cave below Twilight Lord Kelris's temple, where groups often miss him. Swim under the temple to reach him.",
 	},
 	["Onyxia"] = {
 		abil = {
-			{ id = 17086, name = "Breath", text = "In the air phase she breathes fire over part of the room; watch where she flies and stand in a safe spot.", flags = { "Deadly" } },
-			{ id = 18431, name = "Bellowing Roar", text = "In phase 3 her roar makes players flee in fear; remove the fear however you can." },
+			{ id = 18435, name = "Flame Breath", text = "Fire in a cone in front of her: keep her turned away from the raid.", flags = { "Damage" } },
+			{ id = 15847, name = "Tail Sweep", text = "Knocks back and hurts everyone behind her: never stand at her tail.", flags = { "Important" } },
+			{ id = 17086, name = "Breath", text = "Her Deep Breath: from the air she breathes fire across the room; watch where she flies and stand clear of its lane.", flags = { "Deadly" } },
+			{ id = 18431, name = "Bellowing Roar", text = "Her roar makes players flee in fear; remove the fear however you can." },
+			{ id = 17731, name = "Eruption", text = "Lava bursts from the cracks in the floor: stand between them.", flags = { "Damage" } },
+			{ id = 1298428, name = "Blast Nova", text = "Fire around the guard for 5 seconds. Tank them away from the raid, and melee step out while it lasts.", flags = { "Damage", "Important" } },
 		},
 	},
 	["Overlord Ramtusk"] = {
@@ -782,6 +863,12 @@ ns.bossTactics = {
 			{ id = 22833, name = "Booze Spit", text = "Spits booze: players it hits miss more often with their attacks." },
 		},
 	},
+	["Sylvestris Dusksong"] = {
+		abil = {
+			{ id = 1272371, name = "Everlasting Bond", text = "She shares her health with Stormwraith.", flags = { "Important" } },
+			{ id = 1272794, name = "Elune's Grace", text = "Elune blesses her, or Stormwraith, and that one takes less damage.", flags = { "Important" } },
+		},
+	},
 	["Taragaman the Hungerer"] = {
 		notes = { "A felguard standing in the middle of the lava lake, and the hardest-hitting boss here.", "His Uppercut can throw a player back into lava or into nearby enemies." },
 		abil = {
@@ -817,6 +904,19 @@ ns.bossTactics = {
 	},
 	["The Questioner"] = {
 		notes = { "The prison's torturer. He has far more health than the other bosses: expect a long fight and save cooldowns for it.", "If you want the Alcaz Operative Insignia toy, or the Alliance's Somber News and Shaw Needs To Know, skip him on your way in: his key is for Mason Connery's quest at the end, The Man in the Iron Chains, which they all need." },
+	},
+	["The Wild King"] = {
+		abil = {
+			{ id = 1269934, name = "Crown of the Heavens", text = "From then on Convoke the Spirits, Assimilation and Dreamfall stay active until the fight ends.", flags = { "Deadly" } },
+			{ id = 1269047, name = "Convoke the Spirits", text = "A Wild Spirit appears every few seconds, closes on a player and explodes.", flags = { "Important" } },
+			{ id = 1269532, name = "Assimilation", text = "A pool that drains health from players in it to heal him: get out.", flags = { "Important" } },
+			{ id = 1269045, name = "Dreamfall", text = "Nature damage to the whole raid every few seconds.", flags = { "Damage", "Healer" } },
+			{ id = 1269585, name = "Dreadful Screech", text = "Everyone near him runs in fear.", flags = { "Important" } },
+			{ id = 1269603, name = "Dire Laceration", text = "A bleed on the tank that also cuts the healing they receive.", flags = { "Tank", "Bleed" } },
+			{ id = 1294510, name = "Kingly Conviction", text = "He takes less damage for a while.", flags = { "Important" } },
+			{ id = 1298874, name = "Royal Defiance", text = "He draws on Nordrassil for more damage and haste.", flags = { "Important" } },
+			{ id = 1269150, name = "Wild Form", text = "He takes a new form with the powers of several Wild Gods.", flags = { "Important" } },
+		},
 	},
 	["Thunderhoof"] = {
 		notes = { "A thunder lizard by the water west of the Pillar of Assimilation, across from the island's green crystals.", "Lightning Cloud takes 3 seconds to cast: agree who interrupts it, and move out of any cloud that lands. Chain Lightning is instant, so spread out.", "Optional." },
@@ -909,11 +1009,16 @@ ns.bossTactics = {
 	["Weaver"] = {
 		notes = { "Appears in the pit with Dreamscythe once Jammal'an is dead. The two fight together." },
 	},
+	["Well of Sorrow"] = {
+		abil = {
+			{ id = 1293537, name = "Power Overwhelming", text = "Its stacks build on you. Stand in a green puddle to clear them; 30 seconds pass before they build again.", flags = { "Important" } },
+		},
+	},
 	["Witherfang"] = {
 		notes = { "Nothing special on the boss itself: clear the other spiders of the courtyard first, or they join the fight." },
 	},
 	["Withermaw"] = {
-		notes = { "The clan's great bear. If it is the rotting bear of the cavern route, it leaves pools of lava: fight out of them.", "Drops the Claws of the Great Bear for Claws That Rend, Tusks that Gore." },
+		notes = { "The clan's great bear, the rotting bear of the Festering Grotto. It may leave pools of lava (a best guess, not yet seen in a run): fight out of them.", "Drops the Claws of the Great Bear for Claws That Rend, Tusks that Gore." },
 	},
 	["Zerillis"] = {
 		abil = {

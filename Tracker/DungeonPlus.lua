@@ -486,11 +486,94 @@ local function aucApi()
 	local v1 = type(auc) == "table" and type(auc.API) == "table" and auc.API.v1
 	return type(v1) == "table" and type(v1.GetAuctionPriceByItemID) == "function" and v1 or nil
 end
+-- 3.2.10 (user: "use the most recently updated price source by default, TSM or Auctionator"; then, of TSM's tooltip
+-- "TSM AuctionDB 354 auctions (3 Hr 33 Min ago)": "It shows price age."): how old each source's prices are.
+--   TSM          the age its tooltip shows: the newest download time of its realm AuctionDB data. TSM has no public
+--                call for it, so the data's own "downloadTime=" is read as TSM_AppHelper hands it to TSM's global
+--                TSM_APPHELPER_LOAD_DATA (a hook, put on once TradeSkillMaster has loaded, before its AppHelper loads).
+--   Auctionator  its last full or browse scan (AUCTIONATOR_SAVEDVARS TimeOfLast*Scan), else the newest day any of a
+--                few common items was seen (its public GetAuctionAgeByItemID, in days).
+-- db.auctionSource nil or "newest" (the default): the source with the newest prices; an unknown age counts as oldest,
+-- and with no age known TSM goes first, as before.
+local tsmTime
+local function sanitizedRealm(s) return (tostring(s or ""):gsub("[%s'%-]", ""):lower()) end
+local function noteTsmData(tag, realm, data)
+	if type(tag) ~= "string" or not tag:find("^AUCTIONDB_NON_COMMODITY") or type(data) ~= "string" then return end
+	local me = sanitizedRealm(GetRealmName and GetRealmName() or "")
+	if me ~= "" and type(realm) == "string" and sanitizedRealm(realm):sub(1, #me) ~= me then return end -- another realm
+	local t = tonumber(data:sub(1, 300):match("downloadTime=(%d+)"))
+	if t and (not tsmTime or t > tsmTime) then tsmTime = t end
+end
+api.auctionNoteTsmData = noteTsmData -- (tests)
+local tsmHooked = false
+local function hookTsm()
+	if tsmHooked or type(rawget(_G, "TSM_APPHELPER_LOAD_DATA")) ~= "function" or not hooksecurefunc then return end
+	tsmHooked = pcall(hooksecurefunc, "TSM_APPHELPER_LOAD_DATA", noteTsmData) or false
+end
+do
+	local f = CreateFrame and CreateFrame("Frame")
+	if f then
+		f:RegisterEvent("ADDON_LOADED")
+		f:SetScript("OnEvent", function(self, _, name)
+			if name == "TradeSkillMaster" then hookTsm() end
+			if tsmHooked then self:UnregisterEvent("ADDON_LOADED") end
+		end)
+	end
+	hookTsm()
+end
+local AGE_ITEMS = { 2589, 2592, 4306, 4338, 14047, 2447, 2770, 2318, 4234, 8170, 2840, 3575 }
+local function aucTime()
+	local sv = rawget(_G, "AUCTIONATOR_SAVEDVARS")
+	local best
+	if type(sv) == "table" then
+		for _, k in ipairs({ "TimeOfLastGetAllScan", "TimeOfLastReplicateScan", "TimeOfLastBrowseScan" }) do
+			local t = tonumber(sv[k])
+			if t and (not best or t > best) then best = t end
+		end
+	end
+	local v1 = aucApi()
+	if not best and v1 and type(v1.GetAuctionAgeByItemID) == "function" and time then
+		local days
+		for _, id in ipairs(AGE_ITEMS) do
+			local ok, d = pcall(v1.GetAuctionAgeByItemID, "ForeverTrackerPlus", id)
+			if ok and type(d) == "number" and (not days or d < days) then days = d end
+		end
+		if days then best = time() - days * 86400 end
+	end
+	return best
+end
+-- seconds since each source's prices were made: { TSM = n, Auctionator = n } (a source missing: not loaded or not known)
+function api.auctionAges()
+	local now = time and time() or 0
+	local out = {}
+	if tsmApi() and tsmTime then out.TSM = math.max(0, now - tsmTime) end
+	local a = aucApi() and aucTime()
+	if a then out.Auctionator = math.max(0, now - a) end
+	return out
+end
 function api.auctionSource()
-	local want = ns.db and ns.db.auctionSource or "tsm"
+	local want = ns.db and ns.db.auctionSource or "newest"
 	local t, a = tsmApi() and "TSM" or nil, aucApi() and "Auctionator" or nil
 	if want == "auctionator" then return a or t end
+	if want == "tsm" then return t or a end
+	if t and a then
+		local ages = api.auctionAges()
+		if ages.Auctionator and (not ages.TSM or ages.Auctionator < ages.TSM) then return a end
+	end
 	return t or a
+end
+-- the prices in use: their age in seconds (nil: not known) and the source's name
+function api.auctionAge()
+	local src = api.auctionSource()
+	if not src then return nil end
+	return api.auctionAges()[src], src
+end
+-- "35 min", "3 h", "2 days"
+function api.auctionAgeText(sec)
+	if not sec then return nil end
+	if sec < 3600 then return math.max(1, math.floor(sec / 60)) .. " min" end
+	if sec < 86400 * 2 then return math.floor(sec / 3600) .. " h" end
+	return math.floor(sec / 86400) .. " days"
 end
 function api.auctionPrice(id)
 	if type(id) ~= "number" then return nil end

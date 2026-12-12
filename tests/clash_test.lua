@@ -82,4 +82,12 @@ check("Keep theirs: our best in slot tooltip module off (character sheet and ite
 	ns.db.gearItemTip == false and ns.db.gearSourcesTip == false and enabled.SpecBisTooltip == 2
 	and not said[#said]:find("SpecBisTooltip", 1, true))
 
+-- 3.2.10: Leatrix Plus's best reward mark: our coin stays away while it is on
+on.Leatrix_Plus, env.LeaPlusDB = true, { AutomateQuests = "On", AutoQuestHighlightReward = "On" }
+check("Leatrix Plus marks the reward: seen", api.leatrixMarksReward() == true)
+env.LeaPlusDB.AutomateQuests = "Off"
+check("its Automate quests off: no mark, our coin shows", api.leatrixMarksReward() == false)
+env.LeaPlusDB, on.Leatrix_Plus = "broken", true
+check("odd Leatrix data: no error, our coin shows", api.leatrixMarksReward() == false)
+
 print(pass and "ALL OK" or "SOME FAILED")

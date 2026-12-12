@@ -4,21 +4,24 @@
 
 ## 🏆 Top features
 
-- 🎒 **Gear Finder** – your spec's best in slot from **Wowhead or Icy Veins**, where it drops, the drop chance and what it costs; only your faction's items
+- 🎒 **Gear Finder** – your spec's best in slot from **Wowhead, wowtbc.gg or Icy Veins**, where it drops, the drop chance and what it costs; only your faction's items
 - 🧭 **Our own quest tracker** – scrollable, sorted by zone, closest quest first; no "secret auras" errors in instances
 - 📜 **Your RestedXP guide in the tracker** – steps, item buttons, a waypoint arrow and "Why did guide skip?"
+- 💰 **Gold per Hour and Gold Journal** – what you earn now, and the best farms and crafts at your prices
 - 🏰 **Dungeon card** – boss splits, party quests, loot you want, a run summary for Discord and loot history
 - ⭐ **Best in slot on every gear tooltip** – your list, the item's place on it and its source
 - 📊 **Statistics** – where your time went, time per level and level splits
 
-## ✨ New in 3.2.8
+## ✨ New in 3.3
 
-- 📚 **Wowhead or Icy Veins** – pick where your best in slot lists come from, with the guides' own words ("Offensive BiS", "Great") and enchants
-- 👥 **Other classes and more specs** – look at another class's best in slot, or tick two specs to use their lists together
-- ✅ **A smarter gear sheet** – best in slot progress, "BiS Collected" checks, random suffixes, and only your faction's items
-- 💰 **Prices and costs** – TSM or Auctionator prices, craft costs, and a "Still to do & buy" line with Reals, honor, marks, gold, rank and reputation
-- 🔎 **Search by stat** – type "stamina, hit" in the search bar
+- 💰 **Gold per Hour and the Gold Journal** – a loot bag on the tracker: click it for your gold an hour, right-click it for the best farms and crafts
+- 🗺️ **Farm route** – the shortest loop through every spot of a mob or object, on the world map and the minimap, with respawn timers and unit pictures
+- 🎒 **A new Gear Finder look** – your slots round your character, enchant buttons, wowtbc.gg lists, and Pre-Raid or Current BiS
+- 🐉 **More raid loot** – bosses, drops and tips for Barrow Deeps, Mount Hyjal and Onyxia
+- 📜 **Craftsman's Writs** – every writ, what it costs, what it pays and which ones you have done
 
+**Also new in 3.2.9:** auction prices and craft costs on the gear sheet, and better enchant picks.<br>
+**Also new in 3.2.8:** Wowhead and Icy Veins lists, other classes and more specs, a smarter gear sheet, and search by stat.<br>
 **Also new in 3.2.7:** no tooltip error on Shift over a player, and portraits for Mopes, Sabella No-Eyes and Umbra.<br>
 **Also new in 3.2.6:** the Gear Finder, best in slot on every gear tooltip, our own dungeon card, loot history, a run log and the whole tier 0.5 questline.<br>
 **Also new in 3.2.5:** our own Quests tab and quest log tabs you can drag.<br>
@@ -39,13 +42,23 @@
 
 ## 🎒 Gear Finder
 
-- 📚 **Wowhead or Icy Veins lists** – best in slot and alternatives for every spec, with the guides' words ("Offensive BiS", "Great") and enchants
+- 📚 **Wowhead, wowtbc.gg or Icy Veins lists** – Pre-Raid, Current or level lists: best in slot and alternatives for every spec, with the guides' words ("Offensive BiS", "Great") and enchants
 - 👥 **Other classes and more specs** – look at another class, or tick two specs to use their lists together
 - 🧾 **Gear sheet** – what you still need, "BiS Collected" checks, best in slot progress and the suggested dungeon with its chance per run
 - 💰 **Costs** – auction price (TSM or Auctionator), craft cost, Reals, honor, marks, PvP rank and reputation, in one "Still to do & buy" line
 - 🔎 **Search by stat** – type "stamina, hit"
+- ✨ **Enchant buttons** – the best in slot enchant first for each slot
+- 🎚️ **Switches** – show or hide PvP, reputation and Tier 0.5 items
 - ⭐ **Best-in-slot tooltips** – on every gear tooltip: spec icons, your list place, sources, drop chance, and "Drops from" at the bottom
 - ⌨️ **/gf** or the minimap button opens it
+
+## 💰 Gold farming
+
+- 👜 **Gold per Hour card** – gold an hour, time, coin, items, kills and a gold goal; also on the dungeon card when you are alone
+- 📒 **Gold Journal** – the best farms and crafts by gold an hour, with prices from TSM or Auctionator, and a log of your farms
+- 🧪 **Disenchant results** – each result of a craft, its chance, and your profit or loss
+- 🗺️ **Farm route** – Alt-click a Database pin for the shortest loop; Ctrl-click takes a spot out
+- ⏳ **Respawn timers** – a killed unit's pin turns grey and shows about when it is back
 
 ## 📜 Quest tracker
 
@@ -80,6 +93,7 @@
 
 - 🔍 **Secrets** – hidden toys, quests and mysteries; steps tick themselves, click one for a waypoint
 - 🏆 **Legacy Challenges** – every challenge, what is still to do, and a filter for what your character can do
+- ✍️ **Craftsman's Writs** – every writ by tier, its cost and its pay
 - 📖 **Library books** (Questie) – done, in your bags or open; click one for a waypoint
 - 🛏️ **Cozy Sleeping Bag** (Questie) – the chain from level 14; click a step for a waypoint
 - 🔗 **Quest chains** – attunements, class quests, the whole tier 0.5 questline and every dungeon's quests
@@ -104,7 +118,7 @@
 - 🧭 **RestedXP Guides** – guide steps in the tracker
 - ❗ **Questie** – quest locations, chains, party progress, nearby quests, library books and the sleeping bag chain
 - 🏰 **DungeonJournal** – quest warnings on the dungeon card
-- 📈 **Pawn, TradeSkillMaster, Auctionator** – Pawn scores upgrades; TSM or Auctionator give auction prices and craft costs
+- 📈 **Pawn, TradeSkillMaster, Auctionator** – Pawn scores upgrades; TSM or Auctionator give auction prices, craft costs and farm values
 
 ## ⌨️ Commands
 

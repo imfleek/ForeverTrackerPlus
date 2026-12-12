@@ -64,6 +64,88 @@ function api.mapWatch(layer, map, fn)
 	end)
 end
 
+-- 3.2.10 (user: "All our map pins disappear during combat"): in a fight OpenMap makes the game's canvas see-through
+-- and shows its map on a canvas of its own over it (same size and places, its own scale). Our layers were on the
+-- see-through one. So while that canvas is up, our layers go onto it, and back when it goes. Only our own frames are
+-- moved. The canvas has no public name: it is the child with the game canvas's size, in a shown frame beside it.
+local view, own -- OpenMap's view frame and its canvas, once found
+local searchAt = -math.huge
+local function gameCanvas()
+	local m = _G.WorldMapFrame
+	return m and m.ScrollContainer and m.ScrollContainer.Child, m and m.ScrollContainer, m
+end
+local function findOwn(sc, child)
+	if type(sc.GetChildren) ~= "function" then return end
+	local w, h = child:GetWidth() or 0, child:GetHeight() or 0
+	for _, v in ipairs({ sc:GetChildren() }) do
+		if v ~= child and v:IsShown() and type(v.GetChildren) == "function" then
+			for _, c in ipairs({ v:GetChildren() }) do
+				if w > 0 and math.abs((c:GetWidth() or 0) - w) < 1 and math.abs((c:GetHeight() or 0) - h) < 1 then
+					view, own = v, c
+					return
+				end
+			end
+		end
+	end
+end
+-- OpenMap's own canvas while it is up, or nil
+local function ownCanvas()
+	local child, sc, m = gameCanvas()
+	if not (child and type(rawget(_G, "OpenMapAPI")) == "table" and m:IsShown()) then return nil end
+	if view then return view:IsShown() and own or nil end
+	local a = child.GetAlpha and child:GetAlpha()
+	if type(a) ~= "number" or (issecretvalue and issecretvalue(a)) or a > 0.01 then return nil end
+	local t = GetTime()
+	if t - searchAt < 0.2 then return nil end
+	searchAt = t
+	local ok = pcall(findOwn, sc, child)
+	return ok and view and own or nil
+end
+-- the canvas our layers are on now, and whether it is OpenMap's own
+local host
+function api.mapCanvas()
+	if host then return host, true end
+	return (gameCanvas()), false
+end
+-- the canvas scale to size pins by while on OpenMap's own canvas (the game's does not move then), or nil
+function api.mapOwnScale()
+	local s = host and host:GetScale()
+	return type(s) == "number" and s > 0 and s or nil
+end
+local followers = {} -- { layer, fn }
+local follower
+local function fighting() return InCombatLockdown ~= nil and InCombatLockdown() and true or false end
+local function follow()
+	local want = ownCanvas()
+	if want ~= host then
+		host = want
+		local to = want or (gameCanvas())
+		if not to then return end
+		for _, l in ipairs(followers) do
+			l[1]:SetParent(to)
+			l[1]:ClearAllPoints()
+			l[1]:SetAllPoints(to)
+			-- (over the map's art there, as OpenMap's own icons)
+			l[1]:SetFrameStrata(want and "HIGH" or to:GetFrameStrata())
+			local ok, err = pcall(l[2])
+			if not ok and geterrorhandler then geterrorhandler()(err) end
+		end
+	end
+	if not host and not fighting() then follower:Hide() end
+end
+api.mapFollowStep = follow -- (tests)
+-- layer: one of our frames on the map's canvas; fn draws it again after a move
+function api.mapFollow(layer, fn)
+	followers[#followers + 1] = { layer, fn }
+	if not follower then
+		follower = CreateFrame("Frame")
+		follower:SetScript("OnUpdate", ftpTimed("Tracker/MapSafe follow", follow))
+		follower:SetScript("OnEvent", function(self) self:Show() end)
+		pcall(follower.RegisterEvent, follower, "PLAYER_REGEN_DISABLED")
+		if not fighting() then follower:Hide() end
+	end
+end
+
 -- clicks on plain-frame pins
 local hovered, pressed, pressedButton
 local listener

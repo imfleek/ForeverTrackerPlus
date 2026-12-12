@@ -3,7 +3,7 @@
 local ADDON, root = ...; local ns = root.tracker
 if not ns or ns.disabled then return end
 ns.dungeonInfo = {
-	["BarrowDeepsRaid"] = { where = "Mount Hyjal", desc = "A raid new in WoW: Forever. Its bosses and loot are not known yet." },
+	["BarrowDeepsRaid"] = { where = "Winterspring", desc = "A raid new in WoW: Forever." },
 	["BlackfathomDeeps"] = { where = "Zoram Strand, Ashenvale", way = { 1440, 0.1450, 0.1420 } },
 	["BlackrockDepths"] = { where = "Blackrock Mountain", way = { 1427, 0.3480, 0.8530 } },
 	["ExcavationSiteWetlands"] = { where = "Wetlands", desc = "A Titan dig site above Whelgar's Excavation, caught out of time, where the Titans' constructs answer to no one now. Inside: the Lost Marsh, Stalker's Thicket, the Site of the Guardian and the Lost Dig Site.", way = { 1437, 0.4780, 0.5650 } },
@@ -20,7 +20,7 @@ ns.dungeonInfo = {
 	["ScarletMonasteryLibrary"] = { where = "Tirisfal Glades", way = { 1420, 0.8260, 0.3380 } },
 	["Scholomance"] = { where = "Western Plaguelands" },
 	["ShadowfangKeep"] = { where = "Silverpine Forest", way = { 1421, 0.4480, 0.6780 } },
-	["ShapersTerrace"] = { where = "The northern rim of Un'Goro Crater, up the stairs from Marshal's Refuge", desc = "A titan site hidden in Un'Goro Crater, guarding secrets of the makers among the crater's dinosaurs.", way = { 1449, 0.4810, 0.0610 } },
+	["ShapersTerrace"] = { where = "The northern rim of Un'Goro Crater, up the stairs from Marshal's Refuge", desc = "A titan site hidden in Un'Goro Crater, guarding secrets of the makers among the crater's dinosaurs.", way = { 1449, 0.4823, 0.0540 } },
 	["Stratholme"] = { where = "Eastern Plaguelands" },
 	["TheAlcazPrison"] = { where = "The basement of the keep on Alcaz Island, Dustwallow Marsh", desc = "The prison on Alcaz Island still holds Defias Brotherhood inmates, but naga have taken the island and made the prison their own.", way = { 1445, 0.7530, 0.1410 } },
 	["TheBlackmawHold"] = { where = "A furbolg tunnel in northern Azshara, its portal at the far end by the Winterspring border", desc = "Behind the furbolg gates in the far north of Azshara lies one of the largest furbolg dens, and something is corrupting it from the depths.", way = { 1447, 0.3840, 0.3260 } },

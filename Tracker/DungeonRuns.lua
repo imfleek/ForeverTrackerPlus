@@ -40,7 +40,7 @@ local function history()
 	return db.dungeonRuns
 end
 local function me()
-	local name = UnitName and UnitName("player") or "?"
+	local name = api.playerName and api.playerName() or UnitName and UnitName("player") or "?" -- (with the surname)
 	local realm = GetRealmName and GetRealmName() or ""
 	return tostring(name) .. (realm ~= "" and ("-" .. realm) or "")
 end

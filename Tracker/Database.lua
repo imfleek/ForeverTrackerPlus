@@ -43,7 +43,7 @@ local function has()
 	return api.questieOn and api.questieOn() and true or false
 end
 local function allIds(q)
-	local lib = rawget(_G, "LibQuestieDB")
+	local lib = root.questieLib and root.questieLib() or rawget(_G, "LibQuestieDB")
 	if type(lib) == "table" and type(lib[q]) == "table" and type(lib[q].GetAllIds) == "function" then
 		local ok, ids = pcall(lib[q].GetAllIds)
 		if ok and type(ids) == "table" then return ids end
@@ -364,7 +364,7 @@ local function addSpawns(points, q, id, style, sub)
 			for _, p in ipairs(type(list) == "table" and list or {}) do
 				if #points >= MAX_PINS then return end
 				if type(p) == "table" and type(p[1]) == "number" and type(p[2]) == "number" and p[1] >= 0 and p[2] >= 0 then
-					points[#points + 1] = { map, p[1] / 100, p[2] / 100, style, name, sub, nil, icon }
+					points[#points + 1] = { map, p[1] / 100, p[2] / 100, style, name, sub, nil, icon, npc = q == "Npc" and id or nil }
 				end
 			end
 		end
@@ -452,7 +452,7 @@ local function screenSize(px, fallback)
 	local pct = call(sc, "GetCanvasZoomPercent") or 0
 	local grow = 1 + GROW * math.min(math.max(pct, 0), 1)
 	local global = call(map, "GetGlobalPinScale") or 1
-	local cur = call(sc, "GetCanvasScale")
+	local cur = api.mapOwnScale and api.mapOwnScale() or call(sc, "GetCanvasScale")
 	if cur and cur > 0 then return px * grow * global / cur end
 	-- no canvas scale: the canvas's effective scale against the map frame's
 	local es, ms = sc.Child and call(sc.Child, "GetEffectiveScale"), call(map, "GetEffectiveScale")
@@ -461,14 +461,39 @@ local function screenSize(px, fallback)
 end
 api.dbScreenSize = screenSize
 
+-- 3.2.10 (user: "Instead of the red dots for units, show a 2d picture of the unit instead"): the display ID of a
+-- unit's point (NpcFaces.lua), or nil (no picture known yet: the red dot)
+local function faceOf(d)
+	return d.npc and d[4] == "unit" and api.npcFace and api.npcFace(d.npc) or nil
+end
+local function isRound(d) return d[8] ~= nil or d.face ~= nil end
 local function sizePin(p, size)
 	local d = p.data
 	local st = STYLE[d[4]] or STYLE.unit
 	-- quest ! and ? and round object icons a little bigger than the dots; a thin dark edge only (not a halo)
-	local s = ((st.big and size * 1.4) or (d[8] and size * 1.8) or size) * (p.grow or 1)
+	local s = ((st.big and size * 1.4) or (isRound(d) and size * 1.8) or size) * (p.grow or 1)
 	p:SetSize(s, s)
 	p.shade:SetSize(s * 1.35, s * 1.35)
 	p.ring:SetSize(s * 1.12, s * 1.12)
+	if p.time and p.time:IsShown() then p.time:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", math.max(size * 0.95, 4), "OUTLINE") end
+end
+-- 3.2.10 (user: "When you kill a pinned unit, grey out the pin and add a respawn timer"): NodeTimers.lua
+local function pinTime(p)
+	local d = p.data
+	local show = type(d) == "table" and d.dead and (p.count or 1) == 1
+	if show and not p.time then
+		p.time = p:CreateFontString(nil, "OVERLAY")
+		p.time:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 12, "OUTLINE")
+		p.time:SetPoint("TOP", p, "BOTTOM", 0, 0)
+		p.time:SetTextColor(1, 1, 1)
+	end
+	if not p.time then return end
+	p.time:SetShown(show and true or false)
+	if show then p.time:SetText(api.nodeTimeText(d)) end
+end
+function api.dbPinTimers()
+	if not (layer and layer:IsVisible()) then return end
+	for _, p in ipairs(pins) do if p.time and p.time:IsShown() then pinTime(p) end end
 end
 
 local function pin(i)
@@ -487,6 +512,7 @@ local function pin(i)
 	p.ring:SetPoint("CENTER")
 	p.icon = p:CreateTexture(nil, "ARTWORK")
 	p.icon:SetAllPoints()
+	p.time = false -- (made when a unit is dead)
 	p.round = p:CreateTexture(nil, "ARTWORK")
 	p.round:SetAllPoints()
 	-- (user: "The icons don't look right"): the mask only, no crop of the icon (a crop and a mask together cut the
@@ -505,6 +531,15 @@ local function pin(i)
 		else
 			GameTooltip:AddLine(("%.1f, %.1f"):format(d[2] * 100, d[3] * 100), 0.6, 0.6, 0.6)
 		end
+		if api.nodeTip and (self.count or 1) == 1 and api.nodeTip(d) then GameTooltip:AddLine(api.nodeTip(d), 1, 1, 1) end
+		if api.farmRouteTip then
+			local route, hint, nodeHint = api.farmRouteTip(d)
+			if route then GameTooltip:AddLine(route, 1, 0.82, 0.3) end
+			if nodeHint then
+				GameTooltip:AddLine((self.count or 1) > 1 and "Zoom in to take one spot out of the route" or nodeHint, 0.4, 0.8, 1)
+			end
+			if hint then GameTooltip:AddLine(hint, 0.4, 0.8, 1) end
+		end
 		GameTooltip:AddLine("Shift-click: take it off the map", 0.4, 0.8, 1)
 		GameTooltip:Show()
 	end
@@ -513,6 +548,13 @@ local function pin(i)
 		if button == "LeftButton" and self.data and self.data[7] and IsShiftKeyDown and IsShiftKeyDown() then
 			GameTooltip:Hide()
 			untrack(self.data[7])
+		elseif button == "LeftButton" and self.data and IsControlKeyDown and IsControlKeyDown() then
+			-- 3.2.10 (user: "Control-click a pin to remove that specific node from the route")
+			if (self.count or 1) == 1 and api.farmRouteToggleNode and api.farmRouteToggleNode(self.data) then GameTooltip:Hide() end
+		elseif button == "LeftButton" and self.data and IsAltKeyDown and IsAltKeyDown() and api.farmRouteTip
+			and select(2, api.farmRouteTip(self.data)) then
+			GameTooltip:Hide()
+			api.setFarmRoute(not api.farmRouteOn())
 		end
 	end
 	p.ftpClick = onClick -- (tests)
@@ -524,6 +566,17 @@ local function pin(i)
 	end
 	pins[i] = p
 	return p
+end
+
+-- units that are back: their pins glow once (is(d): whether the point is one of them)
+function api.dbPinsBack(is)
+	if not (layer and layer:IsVisible() and api.animNodeBack) then return end
+	for _, p in ipairs(pins) do
+		local d = p.data
+		if type(d) == "table" and not d.dead and (p.count or 1) == 1 and is(d) then
+			api.animNodeBack(p, p.round, function() return p.data == d and not d.dead end)
+		end
+	end
 end
 
 local lastScale
@@ -548,6 +601,7 @@ local function resizePins()
 	local canvas = _G.WorldMapFrame and _G.WorldMapFrame.ScrollContainer and _G.WorldMapFrame.ScrollContainer.Child
 	if not canvas then return end
 	local size = baseSize(canvas:GetWidth() or 0)
+	if api.farmRouteResize then api.farmRouteResize() end
 	-- (3.2.2 speed) zone maps: each pin keeps its nearest neighbour's distance (drawPins), so a zoom step only
 	-- divides it by the new size. Zoomed out past the distance it was looked for up to: drawn again once.
 	if zoneMode then
@@ -566,7 +620,7 @@ end
 api.dbResizePins = resizePins -- (tests)
 -- the canvas's real (effective) scale: it changes when you zoom, also with OpenMap
 local function canvasScale(sc)
-	local c = sc.Child
+	local c = api.mapCanvas and api.mapCanvas() or sc.Child
 	if not c or type(c.GetEffectiveScale) ~= "function" then return nil end
 	local ok, v = pcall(c.GetEffectiveScale, c)
 	return ok and v or nil
@@ -658,7 +712,8 @@ api.dbShrinkPoints = shrinkPoints -- (tests)
 function drawPins()
 	local map = _G.WorldMapFrame
 	if not (map and map.ScrollContainer and map.ScrollContainer.Child) then return end
-	local canvas = map.ScrollContainer.Child
+	local canvas, isOwn = map.ScrollContainer.Child, false
+	if api.mapCanvas then canvas, isOwn = api.mapCanvas() end -- (OpenMap's own in a fight: MapSafe.lua)
 	if not layer then
 		-- 3.2.2 (MapSafe.lua, ForeverCore's rules): made with no parent; no script on the map's show or close: the
 		-- layer's OnUpdate (it runs only while the map shows) sees the map open and change, and draws then
@@ -686,10 +741,11 @@ function drawPins()
 			end
 		end
 		if api.mapWatch then api.mapWatch(layer, map, tick) else layer:SetScript("OnUpdate", function() tick("frame") end) end
+		if api.mapFollow then api.mapFollow(layer, drawPins) end
 	end
 	local om = api.journalOpenMap and api.journalOpenMap()
 	local top = om and type(om.ArtTopLevel) == "function" and tonumber((select(2, pcall(om.ArtTopLevel)))) or 0
-	layer:SetFrameLevel(math.max((canvas:GetFrameLevel() or 1) + 7, top + 2))
+	layer:SetFrameLevel(isOwn and (canvas:GetFrameLevel() or 1) + 7 or math.max((canvas:GetFrameLevel() or 1) + 7, top + 2))
 	local used = 0
 	local id = map.GetMapID and map:GetMapID()
 	local w, h = canvas:GetWidth() or 0, canvas:GetHeight() or 0
@@ -701,8 +757,10 @@ function drawPins()
 			if px then
 				-- how near is "touching": the pin's own size (round icons and quest icons are bigger than dots)
 				local st = STYLE[d[4]] or STYLE.unit
-				local s = ((st.big and 1.4) or (d[8] and 1.8) or 1) * size
-				list[#list + 1] = { d = d, x = px * w, y = py * h, s = s, r = s * 1.3, group = tostring(d[7]) .. (d[4] or "") .. tostring(d[8]) }
+				d.face = faceOf(d)
+				d.dead = api.nodeDead and api.nodeDead(d) or false
+				local s = ((st.big and 1.4) or (isRound(d) and 1.8) or 1) * size
+				list[#list + 1] = { d = d, x = px * w, y = py * h, s = s, r = s * 1.3, group = tostring(d[7]) .. (d[4] or "") .. tostring(d[8] or d.face) .. (d.dead and "dead" or "") }
 			end
 		end
 		-- zone maps (and smaller): no merging, touching pins get smaller; continent and world maps: merge
@@ -732,15 +790,30 @@ function drawPins()
 				p.cx, p.cy, p.tf = c.x, c.y, c.tf or false -- kept for the zoom (resizePins)
 				p.near, p.nearCap = c.near or false, c.cap or 0
 				p.grow = c.grow or (c.n > 1 and math.min(1 + 0.1 * math.log(c.n) / math.log(2), 1.3)) or 1
+				pinTime(p)
 				sizePin(p, size)
-				if d[8] then
-					p.round:SetTexture(d[8]); p.round:Show(); p.ring:Show(); p.icon:Hide()
+				-- grey: killed. Half clear: taken out of the farm route
+				p:SetAlpha(api.farmRouteSkips and api.farmRouteSkips(d) and 0.4 or 1)
+				local v = d.dead and 0.55 or 1
+				p.round:SetDesaturated(d.dead and true or false)
+				p.round:SetVertexColor(v, v, v, 1)
+				if d.dead then p.ring:SetVertexColor(0.5, 0.5, 0.5, 1) else p.ring:SetVertexColor(1, 0.82, 0.3, 1) end
+				if isRound(d) then
+					-- (a picture is set again only when the pin shows another one)
+					local look = d[8] or ("npc" .. d.face)
+					if p.look ~= look then
+						p.look = look
+						if d[8] then p.round:SetTexture(d[8])
+						else pcall(SetPortraitTextureFromCreatureDisplayID, p.round, d.face) end
+					end
+					p.round:Show(); p.ring:Show(); p.icon:Hide()
 				else
 					p.round:Hide(); p.ring:Hide(); p.icon:Show()
 					centreIcon(p.icon, st.tex) -- 3.2.2: the "?" and "!" in the middle of the spot
-					if st.color then p.icon:SetVertexColor(st.color[1], st.color[2], st.color[3], 1) else p.icon:SetVertexColor(1, 1, 1, 1) end
+					if d.dead then p.icon:SetVertexColor(0.5, 0.5, 0.5, 1)
+					elseif st.color then p.icon:SetVertexColor(st.color[1], st.color[2], st.color[3], 1) else p.icon:SetVertexColor(1, 1, 1, 1) end
 				end
-				p:SetFrameLevel(layer:GetFrameLevel() + ((st.big and 3) or (d[8] and 2) or 1))
+				p:SetFrameLevel(layer:GetFrameLevel() + ((st.big and 3) or (isRound(d) and 2) or 1))
 				p:ClearAllPoints()
 				p:SetPoint("CENTER", layer, "TOPLEFT", c.x, -c.y)
 				p:Show()
@@ -748,6 +821,7 @@ function drawPins()
 		end
 	end
 	for i = used + 1, #pins do pins[i]:Hide(); pins[i].data = false end
+	if api.farmRouteDraw then api.farmRouteDraw(layer, shown.points, id, w, h, om) end -- (FarmRoute.lua)
 end
 api.dbDrawPins = drawPins
 function api.dbPinsShown() return shown end -- (tests)
@@ -766,12 +840,15 @@ local function rebuild()
 	if api.minimapPinsSet then
 		local mm = {}
 		for _, d in ipairs(all) do
+			local face = faceOf(d) or false
+			d.dead = api.nodeDead and api.nodeDead(d) or false
+			if d.mm and (d.mm.face ~= face or d.mm.dead ~= d.dead) then d.mm = nil end -- (its picture is known now; killed or back)
 			if d.mm == nil then
 				local c, x, y
 				if api.minimapWorld then c, x, y = api.minimapWorld(d[1], d[2], d[3]) end
 				local st = STYLE[d[4]] or STYLE.unit
-				d.mm = c and { c = c, x = x, y = y, tex = d[8] or st.tex, color = not d[8] and st.color or nil,
-					size = (st.big and 14) or (d[8] and 13) or 9, tip = d[5] } or false
+				d.mm = c and { c = c, x = x, y = y, tex = d[8] or st.tex, color = not d[8] and not face and st.color or nil,
+					size = (st.big and 14) or ((d[8] or face) and 13) or 9, tip = d[5], face = face, dead = d.dead, point = d } or false
 			end
 			if d.mm then mm[#mm + 1] = d.mm end
 		end
@@ -781,6 +858,9 @@ local function rebuild()
 	-- rows are painted again; the search is not run again (it went through every name of all four tabs)
 	if frame and frame:IsShown() and frame.paint then pcall(frame.paint) end
 end
+-- unit pictures arrived, or their switch changed (NpcFaces.lua, Config.lua)
+function api.dbPicturesReady() if #tracked > 0 then rebuild() end end
+api.dbRebuildPins = api.dbPicturesReady -- (NodeTimers.lua: a unit died or is back)
 local function findTracked(key, id)
 	for i, e in ipairs(tracked) do if e.key == key and e.id == id then return i, e end end
 	return nil
@@ -1004,7 +1084,7 @@ local function build()
 	-- the search box and Clean Map
 	local box = CreateFrame("EditBox", nil, f)
 	box:SetPoint("TOPLEFT", 10, -40)
-	box:SetPoint("TOPRIGHT", -130, -40)
+	box:SetPoint("TOPRIGHT", -244, -40)
 	box:SetHeight(28)
 	box:SetAutoFocus(false)
 	box:SetFontObject(ChatFontNormal or GameFontHighlight)
@@ -1019,6 +1099,21 @@ local function build()
 	f.box = box
 	local clean = kit.makeButton(f, "Clean Map", 110, function() api.dbCleanMap() end)
 	clean:SetPoint("TOPRIGHT", -10, -42)
+	-- 3.2.10: the farm route (FarmRoute.lua)
+	local route = kit.makeButton(f, "Route: off", 108, function() if api.setFarmRoute then api.setFarmRoute(not api.farmRouteOn()) end end)
+	route:SetPoint("TOPRIGHT", -126, -42)
+	route:SetScript("OnEnter", function(self)
+		self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:SetText("Farm route", 1, 0.82, 0)
+		GameTooltip:AddLine("A gold line on the world map: the shortest loop through all units and objects you show there.", 1, 1, 1, true)
+		GameTooltip:Show()
+	end)
+	route:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	function api.dbRouteButton()
+		local text = api.farmRouteOn and api.farmRouteOn() and "Route: on" or "Route: off"
+		if type(route.qtsText) == "table" then route.qtsText:SetText(text) else route:SetText(text) end
+	end
+	api.dbRouteButton()
 
 	-- the list
 	local list = CreateFrame("Frame", nil, f)

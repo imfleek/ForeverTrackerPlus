@@ -24,7 +24,11 @@ local function list()
 	ns.db.lootHistory = type(ns.db.lootHistory) == "table" and ns.db.lootHistory or {}
 	return ns.db.lootHistory
 end
+-- 3.2.10 (user: full names in the run log and the loot history): Forever's characters have a surname. UnitFullName gives
+-- it where other clients give the realm, so old entries say "On-Fleek", "On-" or "On": all become the full name
 local function me()
+	local key = api.playerKey and api.playerKey()
+	if key then return key end
 	local ok, name, realm = pcall(UnitFullName, "player")
 	if not ok or isSecret(name) or type(name) ~= "string" then return "?" end
 	return name .. "-" .. (type(realm) == "string" and realm ~= "" and not isSecret(realm) and realm or (GetRealmName and GetRealmName() or ""))
@@ -212,8 +216,31 @@ local function rollPatterns()
 end
 local function shortName(n)
 	if type(n) ~= "string" then return nil end
+	if api.playerName then
+		local full, first = api.playerName()
+		if full and full ~= first then -- Forever: a name after a "-" is the surname, there are no realm names
+			n = n:gsub("%-$", ""):gsub("%-", " ")
+			return n == first and full or n
+		end
+	end
 	return (n:match("^([^%-]+)")) or n
 end
+-- entries saved without the surname (the loot history and the dungeon runs), once at login
+function api.lootHistoryNames()
+	local full, first
+	if api.playerName then full, first = api.playerName() end
+	if not (ns.db and full) or full == first then return end
+	local realm = GetRealmName and GetRealmName() or ""
+	if type(realm) ~= "string" or isSecret(realm) then realm = "" end
+	local old = { [first] = true, [first .. "-"] = true, [first .. "-" .. realm] = true,
+		[first .. "-" .. full:sub(#first + 2)] = true }
+	for _, x in ipairs(list()) do if old[x.char] then x.char = full .. "-" .. realm end end
+	local run = realm ~= "" and (full .. "-" .. realm) or full -- (as DungeonRuns.lua writes it)
+	for _, r in ipairs(type(ns.db.dungeonRuns) == "table" and ns.db.dungeonRuns or {}) do if old[r.char] then r.char = run end end
+	local last = ns.db.runSummaryLast
+	if type(last) == "table" and old[last.char] then last.char = run end
+end
+ns.onLogin[#ns.onLogin + 1] = api.lootHistoryNames
 function api.lootHistoryRollLine(msg)
 	if type(msg) ~= "string" or isSecret(msg) or not msg:find("item:", 1, true) then return false end
 	for _, rp in ipairs(rollPatterns()) do

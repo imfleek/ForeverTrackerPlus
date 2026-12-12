@@ -101,6 +101,30 @@ gl, from = api.gearListFor(1)
 check("gear list at 60: SpecBisTooltip's best in slot, then our pre-raid pick and list as alternatives", #gl == 4
 	and gl[1].id == 3 and gl[1].tier == "bis" and gl[2].id == 7 and gl[3].id == 2 and gl[3].tier == "alt"
 	and gl[4].id == 6 and from == "level-60 list")
+-- 3.2.10 (user: "Add a checkbox to show/hide pvp items, and items that require a reputation. If theyre BIS, show the
+-- next option as BIS now."): 3 and 7 are PvP, 2 needs a reputation
+do
+	local oldP, oldR = api.lootItemPvp, api.lootItemNeedsRep
+	api.lootItemPvp = function(id) return id == 3 or id == 7 end
+	api.lootItemNeedsRep = function(id) return id == 2 end
+	ns.db.gearHidePvp = true
+	gl = api.gearListFor(1)
+	check("PvP items off: both best in slot leave; the next two stand in as best in slot", #gl == 2
+		and gl[1].id == 2 and gl[1].tier == "bis" and gl[1].standIn and gl[2].id == 6 and gl[2].tier == "bis")
+	-- (user: "BIS Tooltips still show pvp or reputation items when the gearfinder has them disabled.")
+	local tb = api.gearTipBis(1)
+	check("PvP items off: the tooltip's best in slot follows (no PvP item, the stand-ins)", tb and #tb == 2
+		and tb[1].id == 2 and tb[2].id == 6)
+	ns.db.gearHideRep = true
+	gl = api.gearListFor(1)
+	check("PvP and reputation items off: only 6 is left, as best in slot", #gl == 1 and gl[1].id == 6 and gl[1].tier == "bis"
+		and api.gearHideKey() == "pr")
+	ns.db.gearHidePvp, ns.db.gearHideRep = nil, nil
+	check("both on: the whole list", #api.gearListFor(1) == 4 and api.gearHideKey() == "")
+	tb = api.gearTipBis(1)
+	check("both on: the tooltip shows the list's own best in slot", tb and #tb == 2 and tb[1].id == 3 and tb[2].id == 7)
+	api.lootItemPvp, api.lootItemNeedsRep = oldP, oldR
+end
 api.ourBisFor, api.ourPreRaidTiers = oldOurBis, nil
 check("gear list: no lists: empty", #api.gearListFor(1) == 0)
 -- 3.2.6 (user: "These should be in all gear tooltips, not just in the character pane.")

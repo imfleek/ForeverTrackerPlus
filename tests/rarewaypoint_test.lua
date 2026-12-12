@@ -161,6 +161,12 @@ for _, e in ipairs(api.raresSpotted()) do if e.r.npcId == 777 then tr = e.r end 
 check("the rare gets that spot", tr and tr.known == true and math.abs(tr.x - 0.2) < 1e-9)
 fire("UNIT_DIED", "Creature-0-1-0-5-777-1")
 check("the data file credits HandyNotes_RaresTreasuresForever", io.open(dir .. "/Tracker/RareSpots.lua"):read("a"):find("HandyNotes_RaresTreasuresForever", 1, true) ~= nil)
+
+do
+	local src, bad = io.open(dir .. "/Tracker/RareSpots.lua"):read("a"), nil
+	for _, id in ipairs({ 14464, 14461, 14454, 14457 }) do bad = bad or src:find("{ " .. id .. ",", 1, true) end
+	check("bosses not in the game yet are not listed", not bad)
+end
 
 -- the switch
 vignettes.v3 = { atlasName = "VignetteKill", objectGUID = "Creature-0-1-0-5-63-1", name = "Gruff", pos = { x = 0.4, y = 0 } }

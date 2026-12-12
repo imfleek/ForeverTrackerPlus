@@ -7,6 +7,24 @@ local ADDON, root = ...
 root.objectives, root.tracker = {}, {}
 root.BRAND = "ForeverTrackerPlus"
 
+-- 3.2.10: QuestieDB's library, asked for by name (GetLibQuestieDB, contract 6). QuestieDB 1.1.12 says its
+-- LibQuestieDB global is going away; an older QuestieDB has only the global. Asked once QuestieDB is there: a refused
+-- contract (QuestieDB tells the player) gives nil and is not asked again.
+local QUESTIEDB_CONTRACT = 6
+local questieLib, questieAsked
+function root.questieLib()
+	if questieAsked then return questieLib end
+	local get = rawget(_G, "GetLibQuestieDB")
+	if type(get) == "function" then
+		questieAsked = true
+		local ok, lib = pcall(get, QUESTIEDB_CONTRACT, ADDON)
+		questieLib = ok and type(lib) == "table" and lib or nil
+		return questieLib
+	end
+	local lib = rawget(_G, "LibQuestieDB")
+	return type(lib) == "table" and lib or nil
+end
+
 -- 3.2.2 (user: "What about other icons? Are they also centered properly"): two game icons we use have their shape off
 -- the middle of their own picture (measured from the game files: tests/icon_centre.py). The gossip "?" (16 px) sits
 -- 1 px right; the gossip "!" sits half a pixel right and half a pixel up. root.centreIcon(tex, path) sets the texture

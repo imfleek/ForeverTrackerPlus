@@ -75,6 +75,55 @@ check("(speed) not hovered: the mouse events are not listened to", not listener.
 
 local toc = io.open(dir .. "/ForeverTrackerPlus.toc"):read("a")
 check("in the toc before Journal.lua", toc:find("Tracker/MapSafe.lua\r?\nTracker/MinimapPins.lua\r?\nTracker/Journal.lua") ~= nil)
+-- 3.2.10 (user: "All our map pins disappear during combat"): OpenMap's own canvas in a fight
+do
+	local fight, all = false, {}
+	env.InCombatLockdown = function() return fight end
+	local function box(w, kids)
+		local b = frame("Frame")
+		b.w, b.kids, b.alpha, b.scale = w, kids or {}, 1, 1
+		b.GetWidth = function(s) return s.w end
+		b.GetHeight = function(s) return s.w / 2 end
+		b.GetChildren = function(s) return (table.unpack or unpack)(s.kids) end
+		b.IsShown = function(s) return s.shown end
+		b.Show = function(s) s.shown = true end
+		b.Hide = function(s) s.shown = false end
+		b.GetAlpha = function(s) return s.alpha end
+		b.GetScale = function(s) return s.scale end
+		b.GetFrameStrata = function() return "MEDIUM" end
+		b.SetFrameStrata = function(s, v) s.strata = v end
+		return b
+	end
+	local game, ownC = box(1000), box(1000)
+	local viewF = box(600, { ownC, box(600) })
+	viewF.shown = false
+	local sc = box(600, { game, box(30), viewF })
+	sc.Child, map.ScrollContainer = game, sc
+	map.IsShown = function() return true end
+	ownC.scale = 0.5
+	local layer, draws = box(1000), 0
+	layer.parent = game
+	api.mapFollow(layer, function() draws = draws + 1 end)
+	api.mapFollowStep()
+	check("fight: out of combat the pins stay on the game's map", layer.parent == game and api.mapCanvas() == game and draws == 0)
+	fight = true
+	api.mapFollowStep()
+	check("fight, without OpenMap: the same", layer.parent == game and draws == 0)
+	env.OpenMapAPI = {}
+	game.alpha, viewF.shown = 0, true
+	now = now + 1
+	api.mapFollowStep()
+	local c, isOwn = api.mapCanvas()
+	check("fight: OpenMap's own map is up: the pins go onto it", layer.parent == ownC and c == ownC and isOwn and draws == 1
+		and layer.strata == "HIGH" and api.mapOwnScale() == 0.5)
+	api.mapFollowStep()
+	check("fight: moved once", draws == 1)
+	fight, viewF.shown, game.alpha = false, false, 1
+	api.mapFollowStep()
+	check("fight over: back on the game's map", layer.parent == game and layer.strata == "MEDIUM" and draws == 2 and api.mapOwnScale() == nil)
+	env.OpenMapAPI = nil
+end
+
 local src = io.open(dir .. "/Tracker/MapSafe.lua"):read("a")
 check("credits ForeverCore (GPL-3.0-or-later)", src:find("cjber", 1, true) and src:find("GPL-3.0-or-later", 1, true))
 for _, file in ipairs({ "Database.lua", "Journal.lua", "MapTab.lua" }) do

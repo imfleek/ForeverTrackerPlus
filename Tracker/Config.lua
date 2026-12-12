@@ -353,7 +353,7 @@ local SECTIONS = {
 	-- 3.2.6 (user: "Move the gear finder into /qt under COLLECTIONS, above the Challenges section."; LootWindow.lua)
 	{ key = "gearfinder", group = "collections", title = "Gear Finder", sub = "Upgrades for your spec", icon = "Interface\\Icons\\INV_Chest_Chain_15" },
 	{ key = "challenges", group = "collections", title = "Challenges", sub = "Legacy Challenges", icon = "Interface\\Icons\\INV_Misc_Book_07" },
-	{ key = "chains", group = "collections", title = "Quest chains", sub = "Attunements, class, 0.5, dungeons, books, secrets", icon = "Interface\\Icons\\INV_Misc_Note_02" },
+	{ key = "chains", group = "collections", title = "Quest chains", sub = "Attunements, class, 0.5, dungeons, books, writs, secrets", icon = "Interface\\Icons\\INV_Misc_Note_02" },
 	-- 3.2 (user): INSTANCES: dungeons (out of Helpers) and the Battleground section of our own tracker
 	{ key = "dungeons", group = "instances", title = "Dungeons", sub = "Cards, bosses, loot", icon = "Interface\\Icons\\INV_Misc_Key_03" },
 	{ key = "battleground", group = "instances", title = "Battleground", sub = "Timers, queues, flags", icon = "Interface\\Icons\\INV_BannerPVP_02" },
@@ -391,7 +391,7 @@ local PAGE_SECTION = {
 	dungeonextras = "dungeons", -- 3.2 (user): INSTANCES
 	gearfinder = "gearfinder", -- 3.2.6 (user): COLLECTIONS > Gear Finder (LootWindow.lua)
 	legacy = "challenges", -- 3.2 (user): COLLECTIONS (Unexplored areas removed, user)
-	attunements = "chains", classquests = "chains", profquests = "chains", t05chain = "chains", dungeonquests = "chains", books = "chains", secrets = "chains", -- 3.2 (user): Sleeping bag is in Secrets
+	attunements = "chains", classquests = "chains", profquests = "chains", t05chain = "chains", dungeonquests = "chains", books = "chains", writs = "chains", secrets = "chains", -- 3.2 (user): Sleeping bag is in Secrets
 	guidetracker = "guidesteps", guide = "guidesteps", orphans = "orphans",
 	arrow = "arrow",
 	statsoverview = "overview", statsoptions = "overview",
@@ -2117,13 +2117,17 @@ local function declareItems(db)
 	check("Show the FTP Gear Finder minimap button", function() return not (type(db.minimapLoot) == "table" and db.minimapLoot.hide) end,
 		function(v) if api.setLootMinimapShown then api.setLootMinimapShown(v) end end)
 	help("click it to open the Gear Finder (also /ftp gear)")
+	-- 3.2.10 (user added a BiS button to the character window, then: "Yes, fix and add")
+	check("Show the BiS button on the character window", function() return db.bisButton ~= false end,
+		function(v) db.bisButton = v and true or false; if api.bisButtonUpdate then api.bisButtonUpdate() end end)
+	help("at level 60: click it to open the Gear Finder; right-click locks it; drag it to move it")
 	-- 3.2.8 (user: "Add an option to choose between Auctionator or TSM Auction Price source.")
 	choice("Auction prices from", function()
-		return { { "tsm", "TSM (Recent Value, else Market Value)" }, { "auctionator", "Auctionator" } }
-	-- (user: "Default to Auctionator if the user doesn't have TSM installed"): no pick yet shows the source in use
-	end, function() return db.auctionSource or (api.auctionSource and api.auctionSource() == "Auctionator" and "auctionator") or "tsm" end, function(v) db.auctionSource = v; if api.lootChanged then api.lootChanged() end end)
+		-- 3.2.10 (user: "use the most recently updated price source by default, TSM or Auctionator")
+		return { { "newest", "The newest prices (TSM or Auctionator)" }, { "tsm", "TSM (Recent Value, else Market Value)" }, { "auctionator", "Auctionator" } }
+	end, function() return db.auctionSource or "newest" end, function(v) db.auctionSource = v; if api.lootChanged then api.lootChanged() end end)
 	-- (user: "If user doesnt have either addon, add a hint to install one of the addons."): checked when the window is built
-	help("for the auction and craft prices in the Gear Finder and the dungeon run values. A source that is not loaded falls back to the other one"
+	help("for the auction and craft prices in the Gear Finder, the Gold Journal and the dungeon run values. The newest: the source scanned last (TSM: its app download; Auctionator: its last scan). A source that is not loaded falls back to the other one"
 		.. ((api.auctionSource and api.auctionSource()) and "" or
 			". |cffff7060No price addon found: install TSM (TradeSkillMaster) or Auctionator to see auction and craft prices|r"))
 	-- 3.2 (user): one switch for every sound of the addon (Bootstrap.lua root.playSound)
@@ -2150,6 +2154,16 @@ local function declareItems(db)
 	check("Pins on the minimap", function() return db.minimapPins ~= false end,
 		function(v) db.minimapPins = v and true or false; if api.refreshMinimapPins then api.refreshMinimapPins() end end)
 	help("the database's tracked things and the rare you follow (a silver star, on the edge when far) on the minimap")
+	-- 3.2.10 (user: "routing between nodes for farming", "a 2d picture of the unit instead"): FarmRoute.lua, NpcFaces.lua
+	check("Farm route on the world map", function() return db.farmRoute == true end,
+		function(v) if api.setFarmRoute then api.setFarmRoute(v) end end)
+	help("a gold line, also on the minimap: the shortest loop through all units and objects the database shows on the map. Alt-click a pin does the same. Ctrl-click a pin takes that spot out of the route. With the Shortest Path addon it follows the real walking paths")
+	check("Unit pictures on the map", function() return db.unitPictures ~= false end,
+		function(v) db.unitPictures = v and true or false; if api.dbPicturesReady then api.dbPicturesReady() end end)
+	help("the database's units show their picture on the world map and the minimap. Off: red dots")
+	check("Respawn timers on the map", function() return db.respawnTimers ~= false end,
+		function(v) if api.setNodeTimers then api.setNodeTimers(v) end end)
+	help("kill a unit from the database and its pin turns grey, with the time until it is back. \"~\" is a guess (5 minutes): the game does not tell. A rare counts up")
 	buttons("What's new", {
 		{ "What's new", function() if api.showWhatsNew then api.showWhatsNew(true) end end, 140,
 			glow = function() return api.whatsNewUnread and api.whatsNewUnread() end },
@@ -2246,6 +2260,10 @@ local function declareItems(db)
 		help(isLS and "LayerSwap fills its mini bar's text only while the bar is on: we turn it on for you, make it invisible and show its text here. Right-click the text to open the LayerSwap window"
 			or "Layer Anarchy fills its text only while its window is on: we keep it on, make it invisible and show its text here. Right-click the text to see the window")
 	end
+	-- 3.2.10 (user): the gold bag (GoldFarm.lua): the Gold per Hour card and the Gold Journal
+	check("Gold bag button", function() return db.goldButton ~= false end,
+		function(v) db.goldButton = v and true or false; if api.applyLayerSwapButton then api.applyLayerSwapButton() end end)
+	help("a loot bag on the header, out in the world: a click shows the Gold per Hour card; a right-click opens the Gold Journal (/ftp gold)")
 	color("\"Quests\" header and collapse button", function()
 		return type(db.questsHeaderColor) == "table" and db.questsHeaderColor or { 1, 0.82, 0, 1 }
 	end, function(v) db.questsHeaderColor = v; headerLook() end, nil, nil, 1)
@@ -2345,6 +2363,11 @@ local function declareItems(db)
 		function(v) db.dungeonHeader = v and true or false; api.applyLayout() end,
 		function() return db.dungeonCard ~= false end, 16,
 		"the \"Dungeon\" or \"Raid\" header with its line and collapse button; off: hidden, and the card stays open")
+	-- 3.2.10 (user): gold per hour on the dungeon card (GoldFarm.lua)
+	check("Ask about gold farming when alone", function() return db.dungeonGoldAsk ~= false end,
+		function(v) db.dungeonGoldAsk = v and true or false; api.applyLayout() end,
+		function() return db.dungeonCard ~= false end, 16,
+		"alone in a dungeon, the dungeon card asks if you farm gold; yes: your gold per hour shows on the card")
 	-- R106-100: the card's instance line (InstanceCap.lua)
 	check("Instances this hour and saved lockout", function() return db.instanceCap ~= false end,
 		function(v) db.instanceCap = v and true or false; api.applyLayout() end,

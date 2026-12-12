@@ -57,6 +57,9 @@ local function countKill(guid)
 	if not id then return end
 	counted[guid] = true
 	fought[guid] = nil
+	if api.goldOnKill then api.goldOnKill(guid) end -- (3.2.10: the Gold per Hour card's kills)
+	if api.nodeKill then api.nodeKill(guid, id) end -- (3.2.10: the respawn timers on the map pins)
+	if db and db.killCounts == false then return end
 	local book = killBook()
 	if not book then return end
 	book[id] = (tonumber(book[id]) or 0) + 1
@@ -88,7 +91,7 @@ local UNITS = { "target", "focus", "mouseover" }
 for i = 1, 40 do UNITS[#UNITS + 1] = "nameplate" .. i end
 local sinceScan = 0
 local function scan()
-	if not (db and db.killCounts ~= false) then return end
+	if not (db and (db.killCounts ~= false or (api.nodeTimersOn and api.nodeTimersOn()))) then return end
 	for _, unit in ipairs(UNITS) do look(unit) end
 end
 local fightCount = 0
@@ -247,7 +250,7 @@ local function beadSize(fallback)
 end
 -- the canvas's real (effective) scale: it changes when you zoom, also with OpenMap
 local function canvasScale(sc)
-	local c = sc.Child
+	local c = api.mapCanvas and api.mapCanvas() or sc.Child
 	if not c or type(c.GetEffectiveScale) ~= "function" then return nil end
 	local ok, v = pcall(c.GetEffectiveScale, c)
 	return ok and v or nil
@@ -308,7 +311,8 @@ local lastScale
 function drawPath()
 	local map = _G.WorldMapFrame
 	if not (map and map.ScrollContainer and map.ScrollContainer.Child) then return end
-	local canvas = map.ScrollContainer.Child
+	local canvas, isOwn = map.ScrollContainer.Child, false
+	if api.mapCanvas then canvas, isOwn = api.mapCanvas() end -- (OpenMap's own in a fight: MapSafe.lua)
 	if not layer then
 		-- 3.2.2 (MapSafe.lua, ForeverCore's rules): made with no parent; no script on the map's show or close: the
 		-- layer's OnUpdate (only while the map shows) puts the path down when the map opens or changes
@@ -322,10 +326,11 @@ function drawPath()
 			if v ~= lastScale then lastScale = v; layout() end
 		end
 		if api.mapWatch then api.mapWatch(layer, map, tick) else layer:SetScript("OnUpdate", function() tick("frame") end) end
+		if api.mapFollow then api.mapFollow(layer, drawPath) end
 	end
 	local om = openMap()
 	local top = om and type(om.ArtTopLevel) == "function" and tonumber((select(2, pcall(om.ArtTopLevel)))) or 0
-	layer:SetFrameLevel(math.max((canvas:GetFrameLevel() or 1) + 5, top + 1))
+	layer:SetFrameLevel(isOwn and (canvas:GetFrameLevel() or 1) + 5 or math.max((canvas:GetFrameLevel() or 1) + 5, top + 1))
 	-- 3.2.2 (user: "Make the beads smooth too"): each point is put on the canvas once here (its place, its colour, its
 	-- thread's end); while you zoom only layout() runs: the sizes, which beads are left out and the threads' starts
 	placedN = 0

@@ -509,6 +509,23 @@ do
 	check("sheet slide off: no movement", #xs == n)
 	db.animOff = nil
 end
+-- 3.2.10 (user: "Yes, add it"): a Gear Finder slot's list slides in beside the sheet
+do
+	local has = false
+	for _, k in ipairs(api.animKinds) do if k.key == "sheetlist" then has = true end end
+	local xs, part = {}, methods(obj("Frame"))
+	api.animSheetList(function(x) xs[#xs + 1] = x end, { part })
+	run(0.1)
+	local mid = xs[#xs]
+	run(1)
+	check("slot list slide: its switch, starts to the right, ends in place and fully seen", has and mid and mid > 0
+		and xs[#xs] == 0 and part.alpha == 1)
+	db.animOff = { sheetlist = true }
+	local n = #xs
+	api.animSheetList(function(x) xs[#xs + 1] = x end, { part })
+	check("slot list slide off: no movement", #xs == n)
+	db.animOff = nil
+end
 
 -- set 7 (3.2, user): battlegrounds, corpse, run summary, loot
 local keys5 = {}
@@ -581,5 +598,96 @@ db.animOff = { standing = true }
 api.animStandingUp(parent, sbar, slab)
 check("standing: switched off, nothing", api.animEffects()["standing"] == nil)
 db.animOff = nil
+
+-- 3.2.10 (user: "our gold per hour glow animation could use some polishing"; "Yes add it": the goal reached)
+do
+	combat = false
+	local keys = {}
+	for _, k in ipairs(api.animKinds) do if k.key then keys[k.key] = true end end
+	check("gold kinds have switches", keys.goldrate and keys.goalreached)
+	local card = methods(obj("Frame")); card.shown = true
+	local rate = card:CreateFontString()
+	local fmt = function(c) return tostring(c) .. "c" end
+	api.animGoldRate(rate, 50, fmt)
+	local e = api.animEffects().goldrate
+	check("gold glow: runs with its gain label", e ~= nil and e.label ~= nil and e.label.text == "+50c")
+	run(0.1)
+	api.animGoldRate(rate, 25, fmt)
+	check("gold glow: loot in a quick row adds up, not started again", api.animEffects().goldrate == e and e.label.text == "+75c")
+	run(0.3)
+	local mid = rate.textScale
+	run(2)
+	check("gold glow: grows a little, then the text is back to its size and all is hidden", mid and mid > 1 and mid < 1.07
+		and rate.textScale == 1 and api.animEffects().goldrate == nil and e.label.shown == false)
+	db.animOff = { goldrate = true }
+	api.animGoldRate(rate, 10, fmt)
+	check("gold glow off: nothing", api.animEffects().goldrate == nil)
+	db.animOff = nil
+	local row = methods(obj("Frame")); row.shown = true; row.w = 200
+	row.text = row:CreateFontString()
+	api.animGoalReached(row)
+	check("goal reached: runs", api.animEffects().goalreached ~= nil)
+	run(2)
+	check("goal reached: ends", api.animEffects().goalreached == nil)
+	local ks = {}
+	api.animGoldOpen(function(k) ks[#ks + 1] = k end)
+	check("gold part opens: starts closed, has a switch", keys.goldopen and ks[1] == 0)
+	run(0.1)
+	check("gold part opens: on its way", ks[#ks] > 0 and ks[#ks] < 1)
+	run(1)
+	check("gold part opens: ends open", ks[#ks] == 1 and api.animEffects().goldopen == nil)
+	do -- a unit is back
+		local pin, sat, mine = methods(obj("Frame")), {}, true
+		pin.GetWidth = function() return 10 end
+		local tex = { SetDesaturation = function(_, v) sat[#sat + 1] = v end }
+		local function running() for k in pairs(api.animEffects()) do if tostring(k):find("^nodeback") then return true end end return false end
+		check("unit is back: plays, grey at first, has a switch", keys.nodeback and api.animNodeBack(pin, tex, function() return mine end) and sat[1] == 1)
+		run(0.4)
+		check("unit is back: colour on its way", sat[#sat] > 0 and sat[#sat] < 1)
+		run(1.5)
+		check("unit is back: ends in full colour", sat[#sat] == 0 and not running())
+		api.animNodeBack(pin, tex, function() return mine end)
+		run(0.2)
+		mine = false
+		local n = #sat
+		run(0.1)
+		check("unit is back: ends when the pin shows another unit", not running() and #sat == n)
+		db.animOff = { nodeback = true }
+		check("unit is back off: not played", api.animNodeBack(pin, tex) == false)
+		db.animOff = nil
+	end
+	do -- a farm deleted from the log
+		local r, alpha, filled, ks = methods(obj("Frame")), {}, 0, {}
+		r.SetAlpha = function(_, v) alpha[#alpha + 1] = v end
+		local function go() return api.animLogDelete(r, function() filled = filled + 1 end, function(k) ks[#ks + 1] = k end) end
+		check("log delete: starts, the row still there, has a switch", keys.logdelete and go() and alpha[1] == 1 and filled == 0)
+		run(0.1)
+		check("log delete: the row fades", alpha[#alpha] > 0 and alpha[#alpha] < 1 and filled == 0)
+		run(0.15)
+		check("log delete: then the rows below come up", filled == 1 and alpha[#alpha] == 1 and ks[#ks] > 0 and ks[#ks] < 1)
+		run(1)
+		check("log delete: ends in place, filled once", filled == 1 and ks[#ks] == 0 and api.animEffects().logdelete == nil)
+		db.animOff = { logdelete = true }
+		check("log delete off: not played", go() == false)
+		db.animOff = nil
+	end
+	local rs = {}
+	api.animRouteDraw(function(k) rs[#rs + 1] = k end)
+	check("farm route: starts with no line, has a switch", keys.routedraw and rs[1] == 0)
+	run(0.5)
+	check("farm route: on its way", rs[#rs] > 0 and rs[#rs] < 1)
+	run(1.5)
+	check("farm route: ends whole", rs[#rs] == 1 and api.animEffects().routedraw == nil)
+	db.animOff = { routedraw = true }
+	check("farm route off: not played", api.animRouteDraw(function() end) == false)
+	db.animOff = { goldopen = true }
+	local n = #ks
+	api.animGoldOpen(function(k) ks[#ks + 1] = k end)
+	check("gold part off: no movement", #ks == n)
+	db.animOff = { goalreached = true }
+	api.animGoalReached(row)
+	check("goal reached off: nothing", api.animEffects().goalreached == nil)
+	db.animOff = nil
+end
 
 if fails > 0 then print("SOME FAILED") else print("ALL OK") end

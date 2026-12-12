@@ -236,7 +236,8 @@ local function mirrorHeaderArt(h)
 	return #sources > 0
 end
 
-local function createHeader(parent)
+local function createHeader(parent, toggle)
+	toggle = toggle or function() setCollapsed(not db.dungeonCollapsed) end
 	local h = CreateFrame("Frame", nil, parent)
 	local quests = _G.QuestObjectiveTracker and _G.QuestObjectiveTracker.Header
 	if not mirrorHeaderArt(h) then
@@ -280,7 +281,7 @@ local function createHeader(parent)
 		b:SetPushedTexture("Interface\\Buttons\\UI-MinusButton-Down")
 		b:SetHighlightTexture("Interface\\Buttons\\UI-PlusButton-Hilight", "ADD")
 	end
-	b:SetScript("OnClick", function() setCollapsed(not db.dungeonCollapsed) end)
+	b:SetScript("OnClick", function() toggle() end)
 	h.MinimizeButton = b
 	h.SetCollapsed = function(self, collapsed)
 		local nt, pt = b:GetNormalTexture(), b:GetPushedTexture()
@@ -293,8 +294,37 @@ local function createHeader(parent)
 		end
 	end
 	h:EnableMouse(true)
-	h:SetScript("OnMouseUp", function(_, mouse) if mouse == "LeftButton" then setCollapsed(not db.dungeonCollapsed) end end)
+	h:SetScript("OnMouseUp", function(_, mouse) if mouse == "LeftButton" then toggle() end end)
 	return h
+end
+-- 3.2.10 (GoldFarm.lua: the Gold per Hour card): the same header, art and fonts for other cards in the tracker's top slot
+api.cardHeader = createHeader
+api.cardMirrorHeaderArt = function(h) if type(h.art) == "table" then pcall(mirrorHeaderArt, h) end end
+api.cardFontOf = function(name, size) return fontOf(name, size) end
+api.cardArt = CARD
+-- nine slices of the card art on a frame; returns a function(w, h) that places them
+function api.cardSlices(frame)
+	local own = {}
+	for i = 1, 9 do
+		local tex = frame:CreateTexture(nil, "BACKGROUND")
+		tex:SetTexture(CARD)
+		own[i] = tex
+	end
+	return function(w, h)
+		local c = math.min(CARD_CORNER, w / 2, h / 2)
+		local t = CARD_CORNER / CARD_TEX
+		local cols = { { 0, c, 0, t }, { c, w - 2 * c, t, 1 - t }, { w - c, c, 1 - t, 1 } }
+		local rows = { { 0, c, 0, t }, { c, h - 2 * c, t, 1 - t }, { h - c, c, 1 - t, 1 } }
+		for r = 1, 3 do
+			for col = 1, 3 do
+				local tex, cx, cy = own[(r - 1) * 3 + col], cols[col], rows[r]
+				tex:ClearAllPoints()
+				tex:SetPoint("TOPLEFT", frame, "TOPLEFT", cx[1], -cy[1])
+				tex:SetSize(math.max(cx[2], 0.01), math.max(cy[2], 0.01))
+				tex:SetTexCoord(cx[3], cx[4], cy[3], cy[4])
+			end
+		end
+	end
 end
 
 local function createCard()
@@ -509,6 +539,14 @@ function api.dungeonCardMenu(owner)
 			db.bossPortrait2D = (not flat) or nil
 			if api.dungeonBossesRepaint then api.dungeonBossesRepaint() end
 		end)
+		-- 3.2.10: the gold rows by hand (also in a group); hidden details come back with them
+		if api.goldDungeonSet and instance() == "party" then
+			local goldOn = api.goldDungeonOn() and not bossesHidden()
+			root:CreateButton(goldOn and "Hide gold per hour" or "Show gold per hour", function()
+				if not goldOn then setBossesHidden(false) end
+				api.goldDungeonSet(not goldOn)
+			end)
+		end
 		root:CreateButton("Card settings", function() if api.openConfigTab then api.openConfigTab("dungeonextras") end end)
 		if e and e.area and api.showCopyURL then
 			root:CreateButton("|cff33ff99Wowhead URL|r", function()
@@ -600,6 +638,24 @@ local function layoutAsk(top, width, lFile, lSize, lFlags)
 	return (lSize + 6) + rows * ASK_BTN_H + (rows - 1) * ASK_GAP + ROW_GAP
 end
 
+-- 3.2.10 (user: "Yes, add it"): the gold part slides open when you say Yes (Animations.lua animGoldOpen). Only the
+-- card's art and the gold rows' height move; the room in the tracker is the full card's from the start
+local goldPart = { k = 1, h = 0 } -- how far open (0-1); the last layout's width, card height without gold, gold height
+local function placeGold(k)
+	goldPart.k = k
+	local rows = api.dungeonGoldFrame and api.dungeonGoldFrame()
+	if not (rows and body and goldPart.h > 0) then return end
+	if rows.SetClipsChildren then rows:SetClipsChildren(k < 1) end
+	rows:SetHeight(math.max(goldPart.h * k, 1))
+	rows:SetAlpha(k)
+	local h = goldPart.base + (goldPart.h + PAD - 4) * k
+	body:SetSize(goldPart.width, h)
+	layoutSlices(goldPart.width, h)
+end
+function api.dungeonGoldOpen()
+	if body and body:IsShown() and goldPart.h > 0 and api.animGoldOpen then api.animGoldOpen(placeGold) end
+end
+
 function api.layoutDungeonCard(anchor, base, alpha)
 	local kind, name, instID = instance()
 	-- (hidden with the menu's "Hide card" until you leave this instance)
@@ -609,6 +665,7 @@ function api.layoutDungeonCard(anchor, base, alpha)
 	if not on then
 		if card then card:Hide() end
 		if api.dungeonBossesHide then api.dungeonBossesHide() end
+		if not kind and api.goldDungeonQuestion then api.goldDungeonQuestion() end -- (forgets the group you were in)
 		return 0
 	end
 	if not card then createCard() end
@@ -662,6 +719,7 @@ function api.layoutDungeonCard(anchor, base, alpha)
 			askQ = nil
 			if q.fallback then pcall(q.fallback) end
 		end
+		if api.dungeonGoldHide then api.dungeonGoldHide() end
 		body:Hide()
 		if api.dungeonBossesHide then api.dungeonBossesHide() end
 	else
@@ -689,7 +747,13 @@ function api.layoutDungeonCard(anchor, base, alpha)
 		local contentTop = math.max(PAD + nameH + capH + ROW_GAP, BANNER_H + 2)
 		local cardH = math.max(PAD + nameH + capH + PAD, BANNER_H + 4)
 		-- 3.2.6: the run question, when one waits for an answer; the bosses go under it
+		-- 3.2.10: alone in a dungeon: "Solo gold farm?" (GoldFarm.lua), after the run question; none while the bosses,
+		-- time and gold are hidden
 		do
+			local gq = api.goldDungeonQuestion and api.goldDungeonQuestion()
+			if bossesHidden() then gq = nil end
+			if askQ and askQ.gold and not gq then askQ = nil end
+			askQ = askQ or gq or nil
 			local aFile, _, aFlags = fontOf("ObjectiveTrackerLineFont", 12)
 			local askH = layoutAsk(contentTop, width, aFile, lSize, aFlags)
 			if askH > 0 then
@@ -726,10 +790,22 @@ function api.layoutDungeonCard(anchor, base, alpha)
 		elseif api.dungeonBossesHide then
 			api.dungeonBossesHide()
 		end
+		-- 3.2.10: gold per hour at the bottom (GoldFarm.lua), when you said yes
+		goldPart.h = 0
+		if not bossesHidden() and api.dungeonGoldLayout then
+			local okG, gh = pcall(api.dungeonGoldLayout, body, cardH, width)
+			if okG and type(gh) == "number" and gh > 0 then
+				goldPart.width, goldPart.base, goldPart.h = width, cardH, gh
+				cardH = cardH + gh + PAD - 4
+			end
+		elseif api.dungeonGoldHide then
+			api.dungeonGoldHide()
+		end
 		body:ClearAllPoints()
 		body:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, -4)
 		body:SetSize(width, cardH)
 		layoutSlices(width, cardH)
+		if goldPart.k < 1 then placeGold(goldPart.k) end -- (laid out again while it slides open)
 		banner:SetSize(BANNER_W, BANNER_H)
 		banner:ClearAllPoints()
 		banner:SetPoint("TOPRIGHT", body, "TOPRIGHT", -PAD, 1)
@@ -849,6 +925,9 @@ ns.onLogin[#ns.onLogin + 1] = function()
 			countDeaths()
 			if event == "GROUP_ROSTER_UPDATE" and bannerText then
 				bannerText:SetText(tostring(math.max((GetNumGroupMembers and GetNumGroupMembers()) or 0, 1)))
+				-- 3.2.10: no longer alone: the gold question goes
+				local gq = api.goldDungeonQuestion and api.goldDungeonQuestion()
+				if askQ and askQ.gold and not gq and api.applyLayout then api.applyLayout() end
 			end
 			if deathText then deathText:SetText(tostring(api.dungeonDeaths())) end
 		end

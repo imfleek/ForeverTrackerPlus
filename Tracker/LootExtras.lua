@@ -86,6 +86,77 @@ local function buildOrigins()
 		end
 	end
 end
+-- 3.2.10 (user: "Add a checkbox to show/hide pvp items, and items that require a reputation."): which items are PvP
+-- rewards (honor gear, battleground rewards) and which need a reputation (a faction's rewards, battleground
+-- reputation rewards)
+local kinds
+local BG_STANDINGS = { Friendly = true, Honored = true, Revered = true, Exalted = true }
+local function buildKinds()
+	kinds = { pvp = {}, rep = {} }
+	local d = ns.lootData
+	local function add(t, it) local id = type(it) == "table" and it[1] or it; if type(id) == "number" then t[id] = true end end
+	for _, f in ipairs(d and d.factions or {}) do
+		for _, g in ipairs(f.groups or {}) do for _, it in ipairs(g.items or {}) do add(kinds.rep, it) end end
+	end
+	for key, c in pairs(d and d.collections or {}) do
+		if type(key) == "string" and key:find("^pvp") then
+			for _, g in ipairs(c.groups or {}) do
+				for _, it in ipairs(g.items or {}) do
+					add(kinds.pvp, it)
+					if BG_STANDINGS[g.name] then add(kinds.rep, it) end
+				end
+				for _, sid in ipairs(g.sets or {}) do
+					for _, id in ipairs((d.pvpSets and d.pvpSets[sid]) or (d.sets and d.sets[sid]) or {}) do add(kinds.pvp, id) end
+				end
+			end
+		end
+	end
+	for id, p in pairs(ns.pvpCosts or {}) do
+		if type(id) == "number" and type(p) == "table" then
+			kinds.pvp[id] = true
+			if p.st then kinds.rep[id] = true end
+		end
+	end
+end
+function api.lootItemPvp(id)
+	if type(id) ~= "number" then return false end
+	if not kinds then buildKinds() end
+	if kinds.pvp[id] then return true end
+	local vc = api.vendorCost and api.vendorCost(id)
+	return vc and vc.r and true or false
+end
+function api.lootItemNeedsRep(id)
+	if type(id) ~= "number" then return false end
+	if not kinds then buildKinds() end
+	if kinds.rep[id] then return true end
+	local vc = api.vendorCost and api.vendorCost(id)
+	return vc and vc.st and vc.rep and true or false
+end
+-- 3.2.10 (user: "Add an on/off to show 0.5 Dungeon Items as BIS, similar to our on/off for reputation/pvp gear."): an
+-- item of a Tier 0.5 set (Dungeon Set 2: the classic sets in its collection group, and WoW Forever's own versions, which
+-- carry the same set names)
+local T05_NAMES = { ["Feralheart Raiment"] = true, ["Beastmaster's Garb"] = true, ["Sorcerer's Regalia"] = true,
+	["Soulforge Armor"] = true, ["Vestments of the Virtuous"] = true, ["Darkmantle Armor"] = true,
+	["The Five Thunders"] = true, ["Deathmist Raiment"] = true, ["Battlegear of Heroism"] = true }
+local t05
+function api.lootItemT05(id)
+	if type(id) ~= "number" then return false end
+	if not t05 then
+		t05 = {}
+		local d = ns.lootData
+		local function addSet(sid) for _, i in ipairs(d.sets and d.sets[sid] or {}) do t05[i] = true end end
+		for sid, name in pairs(d and d.setNames or {}) do
+			if T05_NAMES[(tostring(name):gsub(" %(.*%)$", ""))] then addSet(sid) end
+		end
+		for _, c in pairs(d and d.collections or {}) do
+			for _, g in ipairs(c.groups or {}) do
+				if g.name == "Dungeon Set 2" then for _, sid in ipairs(g.sets or {}) do addSet(sid) end end
+			end
+		end
+	end
+	return t05[id] or false
+end
+api.lootKindsReset = function() kinds = nil; t05 = nil end -- (tests)
 local function first(t) return type(t) == "table" and t[1] or nil end
 -- 3.2.6 (user: "Update + 1, 2, 3, 6"): where a recipe scroll comes from (RecipeSources.lua, used with permission):
 -- "Sold by Name", "Quest: Title", "Drop: Name", "World drop", "In chests", or nil. A vendor or quest of your side first.
@@ -442,7 +513,8 @@ local CLASS = {
 	[7] = { armor = 3, low = 2, extra = set({ 6, 9 }), weapons = set({ 0, 1, 4, 5, 10, 13, 15 }) }, -- Shaman
 	[8] = { armor = 1, extra = {}, weapons = set({ 7, 10, 15, 19 }) }, -- Mage
 	[9] = { armor = 1, extra = {}, weapons = set({ 7, 10, 15, 19 }) }, -- Warlock
-	[11] = { armor = 2, extra = set({ 8 }), weapons = set({ 4, 5, 10, 13, 15 }) }, -- Druid
+	-- 3.2.10 (user: "is it known that druids can use polearms?"): druids use polearms on Forever
+	[11] = { armor = 2, extra = set({ 8 }), weapons = set({ 4, 5, 6, 10, 13, 15 }) }, -- Druid
 }
 api.lootClassTable = CLASS -- (tests)
 -- can you wear a weapon in each hand? (the game's CanDualWield; else warriors, rogues and hunters)

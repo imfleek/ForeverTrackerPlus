@@ -369,4 +369,63 @@ check("Forever Style always on", ons.forever and ons.forever() == true)
 local config = io.open(dir .. "/Tracker/Config.lua"):read("a")
 check("settings: no theme choice", not config:find("RXP Style", 1, true) and not config:find('choice("Theme"', 1, true))
 
+-- 3.2.10 (user: "Add a \"Craftman's Writ\" section next to our library books section." and "It should also show if
+-- you've already completed a writ."): every writ, its cost and its pay, done once per character
+do
+	assert(loadfile(dir .. "/Tracker/WritData.lua", "t", env))("ForeverTrackerPlus", { tracker = ns })
+	local tiers, quests, dup, spots = {}, {}, false, 0
+	for _, w in ipairs(ns.writs) do
+		tiers[w[4]] = (tiers[w[4]] or 0) + 1
+		if quests[w[2]] then dup = true end
+		quests[w[2]] = true
+		if w[8] then spots = spots + 1 end
+	end
+	check("writs: 150 writs in three tiers, no quest twice", #ns.writs == 150 and tiers.Journeyman == 45
+		and tiers.Expert == 60 and tiers.Artisan == 45 and not dup)
+	check("writs: nearly every writ has a customer spot", spots >= 145)
+	api.lootShortCoins = function(c) return ("%dg %ds"):format(math.floor(c / 10000), math.floor(c / 100) % 100) end
+	api.auctionPrice = function(id) if id == 264011 then return 2000 elseif id == 3391 then return 3000 end end
+	done[94004] = nil
+	local ogre
+	for _, w in ipairs(ns.writs) do if w[1] == 264011 then ogre = w end end
+	local total = api.guideWritCost(ogre)
+	check("writs: cost = the writ + the item it asks for", total == 5000)
+	local rows = api.guideWritRows()
+	local function find(name) for _, r in ipairs(rows) do if r[2] == name then return r end end end
+	local r = find("Elixir of Ogre's Strength")
+	local function plain(s) return (tostring(s or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+	check("writs: a row shows cost and pay", r and plain(r[3]) == "cost 0g 50s  pays 0g 50s - 1g 0s")
+	-- 3.2.10 (user picked "Green = profit"): green when the lowest pay covers the cost, red when the highest does not
+	local pay = { 5000, 10000 }
+	check("writs: cost colour: green, orange, red", api.guideWritCostText(5000, pay):find("^|cff73e673")
+		and api.guideWritCostText(7000, pay):find("^|cffff9940") and api.guideWritCostText(12000, pay):find("^|cffff6b52")
+		and api.guideWritCostText(nil, pay) == "?" and r[3]:find("|cff73e673", 1, true) ~= nil)
+	-- 3.2.10 (user: "Show if you have a writ in your bags."): the bag icon, "(in bags)", and one pulse when it comes in
+	local bagN = {}
+	local saveGIC = env.GetItemCount
+	env.GetItemCount = function(id, bank) return bank == false and bagN[id] or 0 end
+	local saveCI = env.C_Item; env.C_Item = nil
+	rows = api.guideWritRows()
+	r = find("Elixir of Ogre's Strength")
+	check("writs: not in your bags: no bag mark", r and not r.bag and not r.pulse)
+	bagN[264011] = 1
+	rows = api.guideWritRows()
+	local function findBag() for _, x in ipairs(rows) do if x.bag and x[2]:find("^Elixir of Ogre's Strength") then return x end end end
+	r = findBag()
+	check("writs: in your bags: the bag icon, (in bags), the tooltip line and one pulse", r and r[1]:find("Bag", 1, true)
+		and r[2]:find("(in bags)", 1, true) and r.pulse ~= nil)
+	rows = api.guideWritRows()
+	r = findBag()
+	check("writs: the pulse plays once", r and r.pulse == nil)
+	bagN[264011] = nil
+	env.GetItemCount = saveGIC; env.C_Item = saveCI
+	local h = find("Artisan writs")
+	check("writs: the Artisan header pays 4g 50s - 5g 50s", h and h[3]:find("pays 4g 50s - 5g 50s", 1, true) ~= nil)
+	done[94004] = true
+	rows = api.guideWritRows()
+	r = find("Elixir of Ogre's Strength")
+	check("writs: a done writ says done", r and r[3] == "done" and rows[1][3]:find("^1 of 45 done") ~= nil)
+	done[94004] = nil
+end
+
 print(pass and "ALL OK" or "SOME FAILED")

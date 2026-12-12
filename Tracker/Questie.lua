@@ -32,7 +32,7 @@ local getters = {}
 local function getter(kind)
 	local fn = getters[kind]
 	if fn then return fn end
-	local lib = _G.LibQuestieDB
+	local lib = root.questieLib and root.questieLib() or rawget(_G, "LibQuestieDB")
 	if type(lib) == "table" and type(lib[kind]) == "table" and type(lib[kind].Get) == "function" then
 		fn = lib[kind].Get
 	else
@@ -63,7 +63,7 @@ end
 
 -- Questie is installed and enabled (its options are listed only then)
 function api.questieLoaded()
-	return questieAddOn() and (type(_G.LibQuestieDB) == "table" or type(_G.QuestieLoader) == "table")
+	return questieAddOn() and ((root.questieLib and root.questieLib() or rawget(_G, "LibQuestieDB")) ~= nil or type(_G.QuestieLoader) == "table")
 end
 
 -- Questie data is used: installed, ready, and the option on
@@ -282,7 +282,7 @@ local function buildRewardIndex()
 	if rewardIndex or building then return end
 	-- every item Questie knows: LibQuestieDB's list, else the QuestieDB module's item pointers (keys)
 	local ok, ids
-	local lib = _G.LibQuestieDB
+	local lib = root.questieLib and root.questieLib() or rawget(_G, "LibQuestieDB")
 	if type(lib) == "table" and type(lib.Item) == "table" and type(lib.Item.GetAllIds) == "function" then
 		ok, ids = pcall(lib.Item.GetAllIds)
 	else
@@ -370,7 +370,7 @@ local QUESTS_PER_FRAME = 1500
 local function buildUnlockIndex()
 	if unlockIndex or unlockBuilding then return end
 	local ok, ids
-	local lib = _G.LibQuestieDB
+	local lib = root.questieLib and root.questieLib() or rawget(_G, "LibQuestieDB")
 	if type(lib) == "table" and type(lib.Quest) == "table" and type(lib.Quest.GetAllIds) == "function" then
 		ok, ids = pcall(lib.Quest.GetAllIds)
 	else
@@ -926,7 +926,7 @@ end
 
 -- 3.1 guides (Guides.lua): every quest ID Questie knows, or nil
 local function allQuestIds()
-	local lib = _G.LibQuestieDB
+	local lib = root.questieLib and root.questieLib() or rawget(_G, "LibQuestieDB")
 	if type(lib) == "table" and type(lib.Quest) == "table" and type(lib.Quest.GetAllIds) == "function" then
 		local ok, ids = pcall(lib.Quest.GetAllIds)
 		if ok and type(ids) == "table" then return ids end

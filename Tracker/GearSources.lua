@@ -124,6 +124,13 @@ local function wearing(id)
 	end
 	return false
 end
+-- 3.2.10 (user: "Add all three"): an item you have: where it is (red: in the bank)
+local function haveText(id)
+	local w = api.lootOwnedWhere and api.lootOwnedWhere(id)
+	if w == "bank" then return "|cffff6050In your bank|r" end
+	if w == "bags" then return "|cff5fd068In your bags|r" end
+	return "|cff5fd068You have it|r"
+end
 -- level 60: SpecBisTooltip's best items for the slot: { { id, link, where } }, or nil and why ("none", "reading")
 -- 3.2.6 (user: the data compare, "6"): without SpecBisTooltip, our own pre-raid lists (LootCore.lua api.ourBisFor);
 -- the third value says whose list it is
@@ -150,7 +157,7 @@ local T05_QUEST = "Quest: 0.5 Dungeon Chain"
 -- where an item comes from, or that you wear or have it
 function api.gearWhere(id)
 	if wearing(id) then return "|cff5fd068You wear it|r" end
-	if api.lootOwned and api.lootOwned(id) then return "|cff5fd068You have it|r" end
+	if api.lootOwned and api.lootOwned(id) then return haveText(id) end
 	local s = api.lootSources and api.lootSources(id)
 	s = s and s[1]
 	if s and s.reals then return "Pix Xizzix: Tarnished Undermine Reals" end
@@ -171,7 +178,7 @@ api.gearWearing = wearing
 -- the gear sheet's short source line (also: PvP gear its cost and rank)
 function api.gearWhereShort(id)
 	if wearing(id) then return "|cff5fd068You wear it|r" end
-	if api.lootOwned and api.lootOwned(id) then return "|cff5fd068You have it|r" end
+	if api.lootOwned and api.lootOwned(id) then return haveText(id) end
 	local s = api.lootSources and api.lootSources(id)
 	s = s and s[1]
 	if s and s.reals then
@@ -235,7 +242,34 @@ function api.gearListFor(slot)
 	for _, id in ipairs(picks or {}) do add(id, pickTier) end
 	if not from and hasBis then from = "pre-raid list" end
 	for _, id in ipairs(rest or {}) do add(id, "alt") end
+	-- 3.2.10 (user: "Add a checkbox to show/hide pvp items, and items that require a reputation. If theyre BIS, show
+	-- the next option as BIS now."): hidden kinds leave the list (one you wear or have stays); for each best in slot
+	-- item left out, the next item stands in as best in slot
+	local hidePvp = ns.db and ns.db.gearHidePvp
+	local hideRep = ns.db and ns.db.gearHideRep
+	local hideT05 = ns.db and ns.db.gearHideT05 -- (3.2.10: Tier 0.5 dungeon set items, the same way)
+	if hidePvp or hideRep or hideT05 then
+		local kept, lost = { reading = out.reading }, 0
+		for _, x in ipairs(out) do
+			local hide = ((hidePvp and api.lootItemPvp and api.lootItemPvp(x.id))
+				or (hideRep and api.lootItemNeedsRep and api.lootItemNeedsRep(x.id))
+				or (hideT05 and api.lootItemT05 and api.lootItemT05(x.id)))
+				and not wearing(x.id) and not (api.lootOwned and api.lootOwned(x.id))
+			if hide then
+				if x.tier == "bis" then lost = lost + 1 end
+			else
+				if x.tier ~= "bis" and lost > 0 then x, lost = { id = x.id, tier = "bis", standIn = true }, lost - 1 end
+				kept[#kept + 1] = x
+			end
+		end
+		out = kept
+	end
 	return out, from
+end
+-- (the hidden kinds, for the caches' keys)
+function api.gearHideKey()
+	return (ns.db and ns.db.gearHidePvp and "p" or "") .. (ns.db and ns.db.gearHideRep and "r" or "")
+		.. (ns.db and ns.db.gearHideT05 and "t" or "")
 end
 
 
@@ -387,7 +421,7 @@ end
 -- required.")
 function api.gearTipSource(id)
 	if wearing(id) then return "|cff5fd068You wear it|r" end
-	if api.lootOwned and api.lootOwned(id) then return "|cff5fd068You have it|r" end
+	if api.lootOwned and api.lootOwned(id) then return haveText(id) end
 	local s = api.lootSources and api.lootSources(id)
 	s = s and s[1]
 	if s and s.reals then
@@ -601,6 +635,21 @@ local function placeLine(tip, slot, hid)
 	local t = api.gearListPlaceText(slot, hid)
 	if t then tip:AddLine(t, 0.56, 0.75, 0.94) end
 end
+-- 3.2.10 (user: "BIS Tooltips still show pvp or reputation items when the gearfinder has them disabled."): the best
+-- in slot items the tooltip shows follow the Gear Finder's PvP and reputation switches (gearListFor: a hidden one
+-- leaves, the next item stands in as best in slot)
+function api.gearTipBis(slot)
+	local bis, why = api.gearBisFor(slot)
+	if not (ns.db and (ns.db.gearHidePvp or ns.db.gearHideRep or ns.db.gearHideT05)) or not bis then return bis, why end
+	local out = {}
+	for _, x in ipairs(api.gearListFor(slot)) do
+		if x.tier == "bis" then
+			local info = api.lootItemInfo and api.lootItemInfo(x.id)
+			out[#out + 1] = { id = x.id, link = info and info.link or ("item " .. x.id), where = api.gearWhere(x.id), loaded = info ~= nil }
+		end
+	end
+	return out, why
+end
 -- the tooltip lines for a slot (the slot button's OnEnter); hid: the item hovered (other specs and classes);
 -- sheet: hovered on the character sheet
 function api.gearSourcesLines(tip, slot, hid, sheet)
@@ -608,7 +657,7 @@ function api.gearSourcesLines(tip, slot, hid, sheet)
 	local class = myClass()
 	local spec = api.ourBisSpec and select(2, api.ourBisSpec())
 	if myLevel() >= MAX_LEVEL then
-		local bis, why = api.gearBisFor(slot)
+		local bis, why = api.gearTipBis(slot)
 		if bis or why == "reading" then
 			heading(tip, "Best in slot for your spec:")
 			for _, x in ipairs(groupBySpec(bis or {}, class, spec)) do

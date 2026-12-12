@@ -1074,7 +1074,13 @@ do
 	api.bgEnter()
 	api.bgSystemMessage("CHAT_MSG_BG_SYSTEM_ALLIANCE", "The Alliance have taken the flag!")
 	e = api.ownBattleground()[1]
-	check("bg: Darkspear Islands uses the Eye of the Storm rules: 21 s", e.lines[1].text == "Flag respawns" and e.lines[1].bar.dur == 21)
+	check("bg: Darkspear Islands: its flag respawns in 23 s (3.2.10)", e.lines[1].text == "Flag respawns" and e.lines[1].bar.dur == 23)
+	-- 3.2.10: its instance ID 2997 is enough (a game in another language)
+	inst = { "Islas Lanza Negra", "pvp", 0, "", 15, 0, false, 2997 }
+	api.bgEnter()
+	api.bgSystemMessage("CHAT_MSG_BG_SYSTEM_ALLIANCE", "The Alliance have taken the flag!")
+	e = api.ownBattleground()[1]
+	check("bg: Darkspear Islands found by instance 2997, not its name", e and e.lines[1] and e.lines[1].bar.dur == 23)
 	inst = { "Alterac Valley", "pvp", 0, "", 40, 0, false, 30 }
 	pois = { [7] = { name = "Snowfall Graveyard", textureIndex = 0 } }
 	api.bgEnter()
@@ -1230,6 +1236,27 @@ do
 	api.bgScoreTick()
 	sl = scoreLine()
 	check("bg: a base changes hands: set again at once", sl.bar.start ~= start and sl.text:find("^Horde wins") ~= nil)
+	-- 3.2.10: Darkspear Islands: fixed points from the bases held (widget 7860): 2/3/4/50 every 2 s for 1-4 bases
+	inst = { "Darkspear Islands", "pvp", 0, "", 15, 0, false, 2997 }
+	api.bgEnter()
+	sa, sh, held = 1000, 500, { 3, 1 }
+	env.C_UIWidgetManager.GetDoubleStatusBarWidgetVisualizationInfo = function(id)
+		if id == 7467 then return { shownState = 1, leftBarValue = sa, rightBarValue = sh, leftBarMax = 2000 } end
+	end
+	env.C_UIWidgetManager.GetDoubleStateIconRowVisualizationInfo = function(id)
+		if id == 7860 then return { shownState = 1, leftIcons = icons(held[1]), rightIcons = icons(held[2]) } end
+	end
+	api.bgScoreTick()
+	sl = scoreLine()
+	-- Alliance: 1000 to go, 4 a step: 250 steps, the first in 2 s: 500 s; the Horde gets 250 steps of 2 by then
+	check("bg: Darkspear Islands: the win time from the bases held", sl ~= nil and sl.text == "Alliance wins 2000-1000"
+		and math.abs(sl.bar.dur - 500) < 0.1)
+	held = { 4, 0 }
+	t = t + 1
+	api.bgScoreTick()
+	sl = scoreLine()
+	-- 4 bases: 50 a step: 20 steps; the Horde holds none: it stays at 500
+	check("bg: Darkspear Islands: 4 bases: 50 points a tick", sl.text == "Alliance wins 2000-500" and math.abs(sl.bar.dur - 39) < 1.01)
 	env.C_UIWidgetManager = nil
 	-- user: queue timers, outside the battleground too
 	inst = { "Orgrimmar", "none", 0, "", 0, 0, false, 1 }

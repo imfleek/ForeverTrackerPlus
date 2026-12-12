@@ -30,9 +30,14 @@ local ADDON, root = ...; local ns = root.tracker
 if not ns or ns.disabled then return end
 local api = ns.api
 
-local W, H = 860, 566
+-- 3.2.10 (user: "Make the gear finder window wider, the suggestion area can use 30% room. Our gear finder character
+-- pane can use 70%."): 1100 wide (was 860); the sheet takes 70% of its width, the right panel 30%
+local W, H = 1100, 566
 local TOP = 70 -- the columns start under the two bars
 local NAV_W, SUB_W = 210, 200
+local DOLL_W = 720 -- 3.2.10: the Gear Finder's character sheet (its first width; drawSheet sets 70% of the room)
+local DOLL_SHARE = 0.7
+local DOLL_GAP = 190 -- the room between the two slot columns, where you drag your character to turn it
 local ROW_H, ITEM_H = 20, 34
 local REAL_CURRENCY = 3469 -- Tarnished Undermine Real (a game fact)
 local REAL_VENDOR = { name = "Pix Xizzix", where = "Booty Bay", map = 1434, x = 0.285, y = 0.758 } -- (a game fact)
@@ -369,6 +374,16 @@ local function enchantRows(slotKey)
 	-- word for it ("Defensive", "Offensive", "AoE"); our own picks by your spec's stats after them
 	local guided = {}
 	local gslot = (slotKey == "onehand" or slotKey == "twohand") and "weapon" or slotKey
+	-- 3.2.10 (user: "Use [the] enchant recommendations for our enchant list"): the recommended enchant first, "BiS"
+	local pick = api.enchantPick and api.enchantPick(gslot)
+	local po = pick and api.lootEnchantByPick(pick)
+	if po and mine(po) then
+		seen[po.n] = true
+		local st = po.e and d.enchantStats[po.e]
+		local cur = api.lootWornEnchant and api.lootWornEnchant(inv)
+		guided[#guided + 1] = { kind = "enchant", o = po, text = st and st[1] or "", label = "BiS",
+			worn = cur ~= nil and cur == po.e }
+	end
 	for _, x in ipairs(api.bisGuideEnchants and api.bisGuideEnchants(gslot) or {}) do
 		local ref, o = x[1], nil
 		for _, e in ipairs(d.enchants) do
@@ -411,18 +426,65 @@ local function enchantRows(slotKey)
 	local best = list[1] and list[1].score or 0
 	local out = {}
 	for _, x in ipairs(guided) do out[#out + 1] = x end
+	-- 3.2.10 (user: "remove our pre-raid list and our own enchant list suggestions. List our source's choices only."):
+	-- the recommended enchant and the guide's picks only; our own picks by your stats only when there are none
+	if #guided > 0 then list = {} end
 	for _, x in ipairs(list) do
 		if #out >= 8 + #guided then break end
 		if not (best > 0 and x.score and x.score < best * 0.2) then out[#out + 1] = x end
 	end
 	if #out > 0 then
-		table.insert(out, 1, { kind = "head", text = "Enchants", sub = #guided > 0
-			and (api.bisGuideNames[api.bisGuide()] .. "'s picks first, then the best for your spec")
+		table.insert(out, 1, { kind = "head", text = "Enchants", sub = po and "the best in slot enchant first, then the guide's picks"
+			or #guided > 0 and (api.bisGuideNames[api.bisGuide()] .. "'s picks")
 			or "for what you wear, best for your spec first" })
 	end
 	return out
 end
 api.lootEnchantRows = enchantRows -- (tests)
+-- 3.2.10: our entry for a recommended enchant { enchant ID, spell } (the spell's own entry first); else the spell's name
+function api.lootEnchantByPick(p)
+	local d = data()
+	if not (d and d.enchants and type(p) == "table") then return nil end
+	local o
+	for _, e in ipairs(d.enchants) do
+		if e.e == p[1] and (e.s == p[2] or not o) then o = e; if e.s == p[2] then break end end
+	end
+	if o then return o end
+	local fn = (C_Spell and C_Spell.GetSpellName) or rawget(_G, "GetSpellInfo")
+	local ok, nm = pcall(fn or function() end, p[2])
+	if ok and type(nm) == "string" and not isSecret(nm) then return { e = p[1], s = p[2], n = nm } end
+end
+-- the enchant on the item you wear in a character slot (its ID), or nil
+function api.lootWornEnchant(inv)
+	if not (inv and GetInventoryItemLink) then return nil end
+	local ok, link = pcall(GetInventoryItemLink, "player", inv)
+	if not ok or type(link) ~= "string" or isSecret(link) then return nil end
+	local e = tonumber(link:match("item:%-?%d+:(%d*)"))
+	return e and e > 0 and e or nil
+end
+-- can anything on our lists go on the item you wear in a character slot?
+function api.lootSlotEnchantable(inv)
+	local d = data()
+	if not (d and d.enchants and GetInventoryItemID) then return false end
+	local ok, worn = pcall(GetInventoryItemID, "player", inv)
+	if not ok or type(worn) ~= "number" or isSecret(worn) then return false end
+	local loc, classID, subID = instant(worn)
+	local invNum = INVTYPE_NUM[loc or ""]
+	if not (invNum and classID) then return false end
+	for _, o in ipairs(d.enchants) do if enchantFits(o, classID, subID, invNum) then return true end end
+	return false
+end
+-- a recommended or worn enchant's name and picture
+function api.lootEnchantLook(o)
+	if not o then return nil end
+	local icon = o.i and itemIcon(o.i)
+	if not icon and o.s then
+		local fn = (C_Spell and C_Spell.GetSpellTexture) or rawget(_G, "GetSpellTexture")
+		local ok, ic = pcall(fn or function() end, o.s)
+		if ok and ic and not isSecret(ic) then icon = ic end
+	end
+	return icon or "Interface\\Icons\\Trade_Engraving"
+end
 api.lootEnchantFits = enchantFits -- (tests)
 
 -- per dungeon: its bosses, then the groups that are no boss (Trash, Keys, Books, Plans ...: "other", in the boss
@@ -552,6 +614,7 @@ local sel = { nav = nil, sub = 1 }   -- nav: the key of an instance or a collect
 sel.tab, sel.home, sel.raids = "gear", true, false
 local gridOffset = 0 -- 3.2.6: the tiles scrolled, in pixels (a row cut at the top or bottom shows in part)
 local navOffset, subOffset, itemOffset = 0, 0, 0
+local sheetPick -- 3.2.10: the Gear Finder sheet's picked slot (openSheetSlot)
 local tabCache, tabCacheFor, tabCacheList, tabCacheNav
 -- the entries of the tab (the column on the left; the Record tab has no head)
 local function tabList()
@@ -812,7 +875,15 @@ local function itemRows()
 		local view = api.gearViewing and api.gearViewing()
 		local ck = table.concat({ tostring(g.key), myLevel(), search, tostring(api.gearAt60 and api.gearAt60()),
 			tostring(view), api.bisGuide and api.bisGuide() or "",
-			tostring(api.ourBisSpec and select(2, api.ourBisSpec())) }, "|")
+			tostring(api.ourBisSpec and select(2, api.ourBisSpec())), api.gearHideKey and api.gearHideKey() or "" }, "|")
+		-- 3.2.10: a sheet slot's enchant button: only what you can put on the item you wear there
+		if isHome() and sheetPick and sheetPick.ench then
+			local list = enchantRows(g.key)
+			if #list == 0 then
+				list = { { kind = "head", text = "No enchants", sub = "nothing on our lists fits the item you wear here" } }
+			end
+			return list
+		end
 		local now = GetTime and GetTime() or 0
 		if gearCache.key == ck and now - gearCache.at < 20 then return gearCache.rows end
 		-- 3.2.6 (user: "The gear finder should source upgrades from our bis lists, then our bis alternative lists; not stat
@@ -838,16 +909,17 @@ local function itemRows()
 			-- (user: "In the gear finder, only show things available to the player's faction.")
 			if fits and (view or not api.lootUsableIn or api.lootUsableIn(x.id, inv)) and matches(x.id)
 				and (not api.lootItemForMe or api.lootItemForMe(x.id))
-				-- (user: "The gear finder shouldn't recommend items you own"): worn, in your bags or in the bank
-				and (view or not (api.lootOwned and api.lootOwned(x.id)))
+				-- (3.2.10, user: "Items you own should continue to show in the list, just with a completion marker."): an item
+				-- you wear or have stays, with the green check (r.owned); it does not stand in for a best in slot item
 				and x.tier ~= "skip" and (x.tier == "bis" or nAlt < 12) then
-				if x.tier ~= "bis" and lost > 0 then lost, x = lost - 1, { id = x.id, tier = "bis", standIn = true } end
+				local mine = not view and api.lootOwned and api.lootOwned(x.id)
+				if x.tier ~= "bis" and lost > 0 and not mine then lost, x = lost - 1, { id = x.id, tier = "bis", standIn = true } end
 				if not heads[x.tier] then
 					heads[x.tier] = true
 					local who = view and (select(2, api.ourBisSpec()) .. " " .. api.lootClassName(view)) or "your spec"
 					rows[#rows + 1] = x.tier == "bis" and { kind = "head", text = "Best in slot for " .. who, sub = from or "pre-raid list" }
 						or { kind = "head", text = "Alternatives", sub = ((from and (from:find("Wowhead", 1, true) or from:find("Icy Veins", 1, true)))
-							and (from:gsub(" list$", "") .. " and our pre-raid list for ") or "our pre-raid list for ") .. who }
+							and (from:gsub(" list$", "") .. " list for ") or "our pre-raid list for ") .. who }
 				end
 				if x.tier == "alt" then nAlt = nAlt + 1 end
 				local info = api.lootItemInfo(x.id)
@@ -1196,6 +1268,10 @@ local function itemRow(col, i)
 	r.name = makeText(r, "GameFontHighlight", 13)
 	r.name:SetPoint("TOPLEFT", 40, -3)
 	r.name:SetPoint("RIGHT", -150, 0)
+	-- 3.2.10 (user: "Wordwrap to avoid ..."): the name wraps too (two lines at most); the row grows with it
+	r.name:SetWordWrap(true)
+	r.name:SetJustifyV("TOP")
+	if r.name.SetMaxLines then pcall(r.name.SetMaxLines, r.name, 2) end
 	-- 3.2.6 (user: "Wordwrap so it never cuts off in gearfinder"): the second line wraps; the row grows with it
 	-- (drawItems sets its width and the row's height)
 	r.kind = makeText(r, "GameFontHighlightSmall", 11, { 0.6, 0.55, 0.45 })
@@ -1486,7 +1562,7 @@ local function drawItems()
 			end
 			r.icon:SetTexture(icon or "Interface\\Icons\\Spell_Holy_GreaterHeal")
 			r.iconBorder:SetColorTexture(0.541, 0.416, 0.184, 0.9)
-			r.name:SetText("|cff5fd0ff" .. o.n .. "|r")
+			r.name:SetText("|cff5fd0ff" .. o.n .. "|r" .. (e.worn and "  |cff5fd068(on your item)|r" or ""))
 			-- 3.2.6 (user: "Text is overlapping on enchants"): where it comes from goes on the wrapped line
 			local from = o.p and ("%s %d"):format(o.p, o.req or 0) or (o.src or "")
 			r.kind:SetText((e.label and ("|cffe8c860%s|r  "):format(e.label) or "") .. e.text .. (e.score and e.score > 0 and ("  |cff5fd068+%d|r"):format(math.floor(e.score + 0.5)) or "")
@@ -1566,7 +1642,9 @@ local function drawItems()
 			r.extra:SetText(extra)
 			local v = api.lootVerdict and api.lootVerdict(e.id)
 			r.tag:SetText(v == "bis" and "|cff5fd068BiS|r" or v == "pre" and "|cffe8d050Pre-BiS|r" or "")
-			r.owned:SetShown(api.lootOwned(e.id))
+			local mine = api.lootOwned(e.id)
+			r.owned:SetShown(mine)
+			if mine then api.lootPaintOwned(r.owned, e.id) end
 			r.pin:SetShown(pins()[e.id] == true)
 			local up = false
 			if ns.db and ns.db.rewardArrow ~= false and api.itemUpgradeGain then
@@ -1639,6 +1717,7 @@ local function drawItems()
 	win.empty:SetText(emptyText)
 end
 
+local footerBase, sheetLine -- (3.2.10: the footer's text, and the gear sheet's line after it)
 local function drawTitle()
 	local n = navEntry()
 	local g = groups()[sel.sub]
@@ -1725,6 +1804,12 @@ local function drawTitle()
 		win.way:Hide()
 	end
 	win.title:SetText("Gear Finder")
+	-- 3.2.10 (user: "Move this line to after the Still to do & buy text."): on the gear sheet, the sheet's line
+	-- ("Click a slot to see its list. You have best in slot in N of N slots", drawSheet) follows the to do & buy text
+	footerBase = footer
+	if isHome() and sel.tab == "gear" and sheetLine and sheetLine ~= "" then
+		footer = footer ~= "" and (footer .. "    " .. sheetLine) or sheetLine
+	end
 	win.footer:SetText(footer)
 	win.model:SetShown(not isHome() and n and n.kind == "inst" and g and g.d and not g.other and true or false)
 	win.abil:SetShown(abil and true or false)
@@ -1732,7 +1817,10 @@ local function drawTitle()
 	-- 3.2.6 (user: "Polish up the loot journal"): the shown footer buttons sit in one row from the right, with no gap
 	-- for a hidden one, and the footer text ends before them
 	local x = 22
-	for _, b in ipairs({ win.way, win.model, win.abil, win.wayIn }) do
+	-- 3.2.10 (user: "Move \"Find items by stats >\" to the right side in the hint line box."): the footer's right end
+	-- (not on that page itself)
+	if win.statsLink then win.statsLink:SetShown(not (n and n.key == "statsearch")) end
+	for _, b in ipairs({ win.statsLink, win.way, win.model, win.abil, win.wayIn }) do
 		if b:IsShown() then
 			b:ClearAllPoints()
 			b:SetPoint("BOTTOMRIGHT", -x, 5)
@@ -1894,6 +1982,8 @@ end
 local function sheetTag(x)
 	if x.collected then return "|cff5fd068BiS Collected|r" end
 	if x.standIn then return "|cffe8c860BiS|r" end
+	-- (3.2.10: one of several good picks for a ring or trinket place the guide has no second best in slot item for)
+	if x.option then return "|cffe8c860BiS Option|r" end
 	-- (3.2.8: the guide's own word, "Offensive BiS" or "Good", when it has one)
 	local w = x.id and api.ourBisRank and api.gearWithView(api.ourBisRank, x.id)
 	if x.tier == "bis" then return "|cffe8c860" .. (w or "Best in slot") .. "|r" end
@@ -1938,12 +2028,16 @@ local function gearSheet()
 	local view = api.gearViewing and api.gearViewing()
 	local at60 = api.gearAt60 and api.gearAt60()
 	local ck = table.concat({ myLevel(), tostring(view), tostring(at60),
-		tostring(api.ourBisSpec and select(2, api.ourBisSpec())) }, "|")
+		tostring(api.ourBisSpec and select(2, api.ourBisSpec())), api.gearHideKey and api.gearHideKey() or "" }, "|")
 	local now = GetTime and GetTime() or 0
 	if sheetCache.key == ck and now - sheetCache.at < 60 then return sheetCache.res end
 	local res = { slots = {}, dungeons = {}, waiting = 0 }
 	local top, perInst, done = (view or at60) and 60 or myLevel() + 5, {}, {}
 	local wearing = (not view and api.gearWearing) or function() return false end
+	-- 3.2.10 (user: "If an item is unique, only suggest it once. For example persuader on fury warriors. The off-hand
+	-- suggested should be an ironfoe for example."): a unique item shown or worn in one slot is skipped in the next
+	local usedUnique = {}
+	local isUnique = api.lootItemUnique or function() return false end
 	for _, slot in ipairs({ SHEET_LEFT, SHEET_RIGHT, { SHEET_RANGED } }) do
 		for _, sl in ipairs(slot) do
 			local sk, inv = sl[1], sl[2]
@@ -1976,6 +2070,41 @@ local function gearSheet()
 				local lost = {}
 				local outN = {} -- (items shown, per list)
 				local groupOf = api.gearSpecGroup or function() return 1 end
+				-- (user: "Remember weapon rules; Ironfoe is a mainhand only weapon. It has to be equiped in the main hand,
+				-- which would put Persuader in the off-hand."): a unique one-hand weapon the off hand list has too goes to
+				-- the off hand (where it is best in slot) when a main-hand-only weapon of the main hand list can take the main hand
+				-- 3.2.10 (user: "Instead of listing nothing is better for a feral tank's second trinket, signify multiple
+				-- utility options as BiS instead of one hard BiS."): a ring or trinket list with fewer best in slot items
+				-- than places: its alternatives are best in slot options for the other place
+				local bisN = {}
+				if pairsSlot then for _, y in ipairs(list) do if y.tier == "bis" then local gg = groupOf(y.id); bisN[gg] = (bisN[gg] or 0) + 1 end end end
+				local function optAlt(gg) return pairsSlot and (bisN[gg] or 0) < limit end
+				local giveOH = {}
+				if sk == "mainhand" then
+					local ohList = api.gearListFor(17) or {}
+					local ohHas = {}
+					for _, y in ipairs(ohList) do if y.tier == "bis" then ohHas[y.id] = true end end
+					local mainOnly = false
+					for _, y in ipairs(list) do
+						if y.tier ~= "skip" and instant(y.id) == "INVTYPE_WEAPONMAINHAND" and not wearing(y.id)
+							and not (not view and api.lootOwned and api.lootOwned(y.id))
+							and (view or not api.lootUsableIn or api.lootUsableIn(y.id, 16))
+							and (not api.lootItemForMe or api.lootItemForMe(y.id)) then mainOnly = y; break end
+					end
+					if mainOnly then
+						local any = false
+						for _, y in ipairs(list) do
+							if ohHas[y.id] and instant(y.id) == "INVTYPE_WEAPON" and isUnique(y.id)
+								and (view or not api.lootUsableIn or api.lootUsableIn(y.id, 17)) then giveOH[y.id], any = true, true end
+						end
+						-- (then the main-hand-only weapon is the main hand's pick)
+						if any then
+							local re = { mainOnly }
+							for _, y in ipairs(list) do if y ~= mainOnly then re[#re + 1] = y end end
+							list = re
+						end
+					end
+				end
 				for _, x in ipairs(list) do
 					local g = groupOf(x.id)
 					local loc = instant(x.id)
@@ -1986,9 +2115,13 @@ local function gearSheet()
 					-- the items shown and the ones you have together fill the slot's places
 					if (worn[g] or 0) + (outN[g] or 0) >= limit then
 						-- (this list is done)
+					elseif usedUnique[x.id] or giveOH[x.id] then
+						-- (a unique item another slot already has, or one the off hand gets)
 					elseif wearing(x.id) or (not view and api.lootOwned and api.lootOwned(x.id)) then
 						worn[g] = (worn[g] or 0) + 1
-						if x.tier == "bis" then got[#got + 1] = x end
+						if isUnique(x.id) then usedUnique[x.id] = true end
+						if x.tier == "bis" then got[#got + 1] = x
+						elseif x.tier == "alt" and optAlt(g) then got[#got + 1] = { id = x.id, tier = "bis", g = g, option = true } end
 					-- (a one-hand weapon in the off hand: when you can wear one there, LootExtras.lua api.lootUsableIn)
 					elseif x.tier == "bis" and ((api.lootItemForMe and not api.lootItemForMe(x.id))
 						or (api.lootItemMissing and not api.lootItemInfo(x.id) and api.lootItemMissing(x.id))) then
@@ -2009,8 +2142,10 @@ local function gearSheet()
 							out[#out + 1] = { id = x.id, tier = tier, standIn = standIn, inst = key, boss = src and src.boss, npc = src and src.npc, g = g,
 								instName = src and (src.inst or (src.reals and "Pix Xizzix: Tarnished Undermine Reals"))
 									or (api.gearWhere and api.gearWhere(x.id)) or "",
-								where = api.gearWhereShort and api.gearWhereShort(x.id), sfx = api.ourBisSuffix and api.ourBisSuffix(x.id) }
+								where = api.gearWhereShort and api.gearWhereShort(x.id), sfx = api.ourBisSuffix and api.ourBisSuffix(x.id),
+								option = tier == "alt" and optAlt(g) or nil }
 							outN[g] = (outN[g] or 0) + 1
+							if isUnique(x.id) then usedUnique[x.id] = true end
 						end
 					end
 				end
@@ -2100,7 +2235,9 @@ function api.lootShopText()
 		end
 	end
 	local function count(x)
-		if not x then return end
+		-- 3.2.10 (user: "I have the Amulet of the Darkmoon, but it still says I still have 1200 darkmoon faire tickets
+		-- to acquire"): a best in slot item you have shows on the sheet (collected) but costs nothing more
+		if not x or x.collected then return end
 		local src = api.lootSources and api.lootSources(x.id)
 		src = src and src[1]
 		if src and type(src.reals) == "number" then reals = reals + src.reals; return end
@@ -2160,22 +2297,52 @@ function api.lootShopText()
 	-- (user: "Change line to "Still to do:"" / ""Still to do & buy:"")
 	return "  |cffe8c860Still to do & buy: " .. table.concat(parts, "  ") .. "|r"
 end
--- open the Gear finder's list of a sheet slot
-local function openSheetSlot(sk, id)
-	local want = SHEET_LIST[sk] or sk
-	if sk == "mainhand" and id and instant(id) == "INVTYPE_2HWEAPON" then want = "twohand" end
-	goTo("gearfinder")
-	for i, sl in ipairs(GEAR_SLOTS) do if sl.key == want then sel.sub = i end end
-	if api.animLootTab then api.animLootTab(nil, win.page) end
+-- 3.2.10 (user: "Instead of our gear finder looking like the first picture, and clicking an item opens a new page with
+-- list. Make it look more like the second picture, where clicking an item opens a list beside seamlessly."): a slot
+-- click opens its Gear finder list on the right of the sheet (the sheet stays); a second click on it closes the list
+-- (the suggested dungeon shows again). sheetPick: { cell, sub = the GEAR_SLOTS index, ench = the enchants only }
+-- 3.2.10 (user: "the new buttons to select the enchant on that item slot"): ench: the slot's enchant button
+local function openSheetSlot(sk, id, cell, ench)
+	ench = ench and true or false
+	if sheetPick and cell and sheetPick.cell == cell and sheetPick.ench == ench then
+		sheetPick = nil
+	else
+		local want = SHEET_LIST[sk] or sk
+		if sk == "mainhand" and id and instant(id) == "INVTYPE_2HWEAPON" then want = "twohand" end
+		local sub = 1
+		for i, sl in ipairs(GEAR_SLOTS) do if sl.key == want then sub = i end end
+		sheetPick = { cell = cell, sub = sub, key = sk, ench = ench }
+		itemOffset = 0
+	end
+	sel.tab, sel.home = "gear", true
 	refresh()
+	if sheetPick and sheetFrame and api.animSheetList then
+		api.animSheetList(sheetFrame.placeList, { sheetFrame.listHead, win.items })
+	end
 end
-local function sheetCell(parent, right)
+api.lootSheetPick = function() return sheetPick end -- (tests)
+local function sheetCell(parent, right, compact)
 	local C = kit.C
 	local c = CreateFrame("Button", nil, parent)
 	c.right = right
+	c.compact = compact
 	c.iconBg = c:CreateTexture(nil, "BACKGROUND")
-	c.iconBg:SetSize(36, 36)
+	c.iconBg:SetSize(compact and 40 or 36, compact and 40 or 36)
 	c.iconBg:SetPoint(right and "RIGHT" or "LEFT", c, right and "RIGHT" or "LEFT", 0, 0)
+	-- (3.2.10, user: "Show the item info text next to the icons again": on the sheet, over your character, the text has
+	-- a dark band behind it and room for the enchant button between it and the picture)
+	if compact then
+		c.textBg = c:CreateTexture(nil, "BACKGROUND", nil, -2)
+		if right then c.textBg:SetPoint("LEFT", c, "LEFT", 0, 0); c.textBg:SetPoint("RIGHT", c.iconBg, "LEFT", -2, 0)
+		else c.textBg:SetPoint("LEFT", c.iconBg, "RIGHT", 2, 0); c.textBg:SetPoint("RIGHT", c, "RIGHT", 0, 0) end
+		c.textBg:SetColorTexture(0, 0, 0, 0.5)
+	end
+	-- (the picked slot: a gold frame around it)
+	c.glow = c:CreateTexture(nil, "BACKGROUND", nil, -1)
+	c.glow:SetPoint("TOPLEFT", c.iconBg, "TOPLEFT", -3, 3)
+	c.glow:SetPoint("BOTTOMRIGHT", c.iconBg, "BOTTOMRIGHT", 3, -3)
+	c.glow:SetColorTexture(1, 0.82, 0.25, 0.85)
+	c.glow:Hide()
 	c.iconBg:SetColorTexture(0, 0, 0, 0.9)
 	c.border = c:CreateTexture(nil, "BORDER")
 	c.border:SetPoint("TOPLEFT", c.iconBg, "TOPLEFT", 0, 0)
@@ -2198,17 +2365,25 @@ local function sheetCell(parent, right)
 	c.cross:Hide()
 	c.name = makeText(c, "GameFontNormal", 13)
 	c.sub = makeText(c, "GameFontHighlightSmall", 11, { 0.85, 0.85, 0.85 })
+	-- 3.2.10 (user: "Wordwrap to avoid ... on character text lines"): on the sheet, the name and the line under it wrap
+	-- (two lines each at most); the dark band grows with them
 	for _, t in ipairs({ c.name, c.sub }) do
 		t:SetJustifyH(right and "RIGHT" or "LEFT")
-		t:SetWordWrap(false)
+		t:SetWordWrap(compact and true or false)
+		if compact and t.SetMaxLines then pcall(t.SetMaxLines, t, 2) end
+		local pad = compact and 28 or 6
 		if right then
-			t:SetPoint("RIGHT", c.iconBg, "LEFT", -6, 0); t:SetPoint("LEFT", c, "LEFT", 0, 0)
+			t:SetPoint("RIGHT", c.iconBg, "LEFT", -pad, 0); t:SetPoint("LEFT", c, "LEFT", 4, 0)
 		else
-			t:SetPoint("LEFT", c.iconBg, "RIGHT", 6, 0); t:SetPoint("RIGHT", c, "RIGHT", 0, 0)
+			t:SetPoint("LEFT", c.iconBg, "RIGHT", pad, 0); t:SetPoint("RIGHT", c, "RIGHT", -4, 0)
 		end
 	end
 	c.name:SetPoint("BOTTOM", c, "CENTER", 0, 1)
 	c.sub:SetPoint("TOP", c, "CENTER", 0, -2)
+	if c.textBg then
+		c.textBg:SetPoint("TOP", c.name, "TOP", 0, 3)
+		c.textBg:SetPoint("BOTTOM", c.sub, "BOTTOM", 0, -3)
+	end
 	c.hl = c:CreateTexture(nil, "HIGHLIGHT")
 	c.hl:SetAllPoints()
 	c.hl:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], 0.08)
@@ -2220,17 +2395,26 @@ local function sheetCell(parent, right)
 			GameTooltip:AddLine(" ")
 			if self.item.collected then
 				GameTooltip:AddLine("Best in slot: you have it", 0.37, 0.82, 0.41)
+				local at = api.lootOwnedWhere(self.item.id)
+				if at == "bank" then GameTooltip:AddLine("It is in your bank", 1, 0.38, 0.31)
+				elseif at == "bags" then GameTooltip:AddLine("It is in your bags", 0.37, 0.82, 0.41) end
 			else
 				GameTooltip:AddLine(self.item.boss and ("%s, %s"):format(tostring(self.item.boss), tostring(self.item.instName))
 					or tostring(self.item.instName), 0.85, 0.85, 0.85)
 			end
-			GameTooltip:AddLine(("Click: every upgrade for your %s"):format(self.slotName:lower()), 0.56, 0.75, 0.94)
+			if self.item.where or self.item.instName then
+				local p = not self.item.collected and api.lootPriceShort and api.lootPriceShort(self.item.id)
+				if p then GameTooltip:AddLine(p) end
+			end
+			GameTooltip:AddLine(sheetTag(self.item))
+			GameTooltip:AddLine(sheetPick and sheetPick.cell == self and "Click: close the list"
+				or ("Click: every upgrade for your %s, on the right"):format(self.slotName:lower()), 0.56, 0.75, 0.94)
 			GameTooltip:AddLine("Shift-click: link it", 0.56, 0.75, 0.94)
 		else
 			GameTooltip:SetText(self.slotName, 1, 0.82, 0)
 			GameTooltip:AddLine(self.unused and "Not used: the main hand is a two-hand weapon."
 				or "No drop for your level is better than what you wear.", 0.85, 0.85, 0.85, true)
-			GameTooltip:AddLine("Click: this slot's list", 0.56, 0.75, 0.94)
+			GameTooltip:AddLine("Click: this slot's list, on the right", 0.56, 0.75, 0.94)
 		end
 		GameTooltip:Show()
 	end)
@@ -2239,14 +2423,16 @@ local function sheetCell(parent, right)
 		local info = self.item and api.lootItemInfo(self.item.id)
 		if info and info.link and IsShiftKeyDown and IsShiftKeyDown() and HandleModifiedItemClick
 			and HandleModifiedItemClick(info.link) then return end
-		openSheetSlot(self.key, self.item and self.item.id)
+		openSheetSlot(self.key, self.item and self.item.id, self)
 	end)
 	return c
 end
 local function paintCell(c, slot, x)
-	c.key, c.slotName, c.item = slot[1], slot[3], x
+	c.key, c.slotName, c.item, c.inv = slot[1], slot[3], x, slot[2]
 	c.check:SetShown(x and x.collected and true or false)
+	if x and x.collected then api.lootPaintOwned(c.check, x.id) end
 	c.cross:SetShown(c.unused and true or false)
+	c.glow:SetShown(sheetPick ~= nil and sheetPick.cell == c and not sheetPick.ench)
 	local info, icon = x and api.lootItemInfo(x.id)
 	if x then
 		local q = info and info.quality or 1
@@ -2277,46 +2463,134 @@ end
 local function makeSheet()
 	local C = kit.C
 	local s = CreateFrame("Frame", nil, win.page)
-	s:SetPoint("TOPLEFT", win.page, "TOPLEFT", 12, -(TOP + 4))
+	-- 3.2.10 (user: "use the space better now that I've made empty space below the gear finder header"): the sheet starts
+	-- right under the switches row (the path row's place)
+	s:SetPoint("TOPLEFT", win.page, "TOPLEFT", 12, -(TOP - 2))
 	s:SetPoint("BOTTOMRIGHT", win.page, "BOTTOMRIGHT", -10, 38)
-	s.side = CreateFrame("Frame", nil, s)
-	s.side:SetPoint("TOPRIGHT", 0, 0); s.side:SetPoint("BOTTOMRIGHT", 0, 0)
-	s.side:SetWidth(220)
-	s.sideBg = s.side:CreateTexture(nil, "BACKGROUND")
-	s.sideBg:SetAllPoints()
-	kit.gradient(s.sideBg, { 0.12, 0.09, 0.06 }, { 0.05, 0.04, 0.03 })
-	s.line = s:CreateTexture(nil, "ARTWORK")
-	s.line:SetPoint("TOPRIGHT", s.side, "TOPLEFT", -6, 0); s.line:SetPoint("BOTTOMRIGHT", s.side, "BOTTOMLEFT", -6, 0)
-	s.line:SetWidth(1)
-	s.line:SetColorTexture(C.titleLine[1], C.titleLine[2], C.titleLine[3], 1)
+	-- 3.2.10: the sheet on the left (slots round your character, weapons under it), the picked slot's list or the
+	-- suggested dungeon on the right
+	local function panel(f)
+		local bg = f:CreateTexture(nil, "BACKGROUND", nil, -8)
+		bg:SetAllPoints()
+		kit.gradient(bg, { 0.12, 0.09, 0.06 }, { 0.05, 0.04, 0.03 })
+		local edge = { { "TOPLEFT", "TOPRIGHT", 0, 1 }, { "BOTTOMLEFT", "BOTTOMRIGHT", 0, 1 },
+			{ "TOPLEFT", "BOTTOMLEFT", 1, 0 }, { "TOPRIGHT", "BOTTOMRIGHT", 1, 0 } }
+		for _, e in ipairs(edge) do
+			local t = f:CreateTexture(nil, "BORDER")
+			t:SetPoint(e[1]); t:SetPoint(e[2])
+			if e[3] == 1 then t:SetWidth(1) else t:SetHeight(1) end
+			t:SetColorTexture(C.titleLine[1], C.titleLine[2], C.titleLine[3], 0.8)
+		end
+	end
 	s.main = CreateFrame("Frame", nil, s)
-	s.main:SetPoint("TOPLEFT", 0, 0); s.main:SetPoint("BOTTOMRIGHT", s.side, "BOTTOMLEFT", -14, 0)
-	s.title = makeText(s.main, "GameFontNormalLarge", 18, C.gold)
+	-- 3.2.10 (user: "Remove the two \"Gear Finder\" below the main header", "Remove \"Lists for: SPEC\" line"): no title
+	-- and no lines above the sheet; only the "Suggested dungeon >" link's row (top right)
+	s.main:SetPoint("TOPLEFT", 0, 0); s.main:SetPoint("BOTTOMLEFT", 0, 0)
+	s.main:SetWidth(DOLL_W)
+	panel(s.main)
+	s.right = CreateFrame("Frame", nil, s)
+	s.right:SetPoint("TOPLEFT", s.main, "TOPRIGHT", 10, 0); s.right:SetPoint("BOTTOMRIGHT", 0, 0)
+	panel(s.right)
+	s.side = CreateFrame("Frame", nil, s.right)
+	s.side:SetAllPoints()
+	s.title = makeText(s, "GameFontNormalLarge", 18, C.gold)
 	s.title:SetPoint("TOPLEFT", 2, -2)
 	s.title:SetText("Gear Finder")
-	s.scoring = makeText(s.main, "GameFontHighlightSmall", 11, { 0.85, 0.85, 0.85 })
+	s.title:Hide()
+	s.scoring = makeText(s, "GameFontHighlightSmall", 11, { 0.85, 0.85, 0.85 })
 	s.scoring:SetPoint("TOPRIGHT", -2, -6)
 	s.scoring:SetPoint("LEFT", s.title, "RIGHT", 16, 0)
 	s.scoring:SetJustifyH("RIGHT")
 	s.scoring:SetWordWrap(false)
-	s.looking = makeText(s.main, "GameFontHighlightSmall", 11, { 0.85, 0.85, 0.85 })
+	s.scoring:Hide()
+	s.looking = makeText(s, "GameFontHighlightSmall", 11, { 0.85, 0.85, 0.85 })
 	s.looking:SetPoint("TOPLEFT", 2, -26)
+	s.looking:Hide() -- (3.2.10: its text shows in the footer, sheetLine)
 	-- Find items by stats (this tab's other page)
-	s.stats = CreateFrame("Button", nil, s.main)
+	s.stats = CreateFrame("Button", nil, s)
 	s.stats:SetHeight(16)
 	s.stats.text = makeText(s.stats, "GameFontHighlightSmall", 11, C.hint)
 	s.stats.text:SetPoint("RIGHT", 0, 0)
 	s.stats.text:SetText("Find items by stats >")
 	s.stats:SetWidth((s.stats.text:GetStringWidth() or 110) + 4)
 	s.stats:SetPoint("TOPRIGHT", -2, -24)
+	s.stats:Hide() -- (3.2.10: the link moved to the bar above, win.statsLink)
 	s.stats:SetScript("OnClick", function()
 		goTo("statsearch")
 		if api.animLootTab then api.animLootTab(nil, win.page) end
 		refresh()
 	end)
+	-- your character in the middle (drag to turn it)
+	local okM, model = pcall(CreateFrame, "DressUpModel", nil, s.main)
+	if okM and model then
+		s.model = model
+		-- 3.2.10 (user: "Make our 3d character model smaller, and fit within the frame."): the model sits in the room
+		-- between the two slot columns, and the camera stands back so the whole character shows (head to feet)
+		model:SetPoint("TOP", s.main, "TOP", 0, -8)
+		model:SetPoint("BOTTOM", s.main, "BOTTOM", 0, 58)
+		model:SetWidth(DOLL_GAP + 40)
+		local shade = s.main:CreateTexture(nil, "BACKGROUND", nil, -7)
+		shade:SetPoint("TOPLEFT", s.main, "TOPLEFT", 6, -6)
+		shade:SetPoint("BOTTOMRIGHT", s.main, "BOTTOMRIGHT", -6, 58)
+		kit.gradient(shade, { 0.2, 0.15, 0.09 }, { 0.03, 0.02, 0.02 }, 0.55, 0.9)
+		local function dress(m)
+			pcall(m.SetUnit, m, "player")
+			pcall(m.SetFacing, m, m.facing or 0)
+			if m.SetPortraitZoom then pcall(m.SetPortraitZoom, m, 0) end
+			if m.SetCamDistanceScale then pcall(m.SetCamDistanceScale, m, 1.35) end
+		end
+		model:SetScript("OnShow", dress)
+		model:EnableMouse(true)
+		-- (turning runs only while the mouse is held)
+		model:SetScript("OnMouseDown", function(m)
+			m.lastX = GetCursorPosition and GetCursorPosition() or 0
+			m:SetScript("OnUpdate", function(self)
+				local x = GetCursorPosition and GetCursorPosition() or self.lastX
+				self.facing = (self.facing or 0) + (x - self.lastX) / 90
+				self.lastX = x
+				pcall(self.SetFacing, self, self.facing)
+			end)
+		end)
+		model:SetScript("OnMouseUp", function(m) m:SetScript("OnUpdate", nil) end)
+		model:SetScript("OnHide", function(m) m:SetScript("OnUpdate", nil) end)
+		dress(model)
+	end
 	s.cells = {}
-	for i = 1, #SHEET_LEFT do s.cells[i] = sheetCell(s.main, false) end
-	for i = 1, #SHEET_RIGHT do s.cells[#SHEET_LEFT + i] = sheetCell(s.main, true) end
+	for i = 1, #SHEET_LEFT do s.cells[i] = sheetCell(s.main, false, true) end
+	for i = 1, #SHEET_RIGHT do s.cells[#SHEET_LEFT + i] = sheetCell(s.main, true, true) end
+	-- the list of the picked slot: a head (its name, a close button), then the Gear finder's item column
+	s.listHead = CreateFrame("Frame", nil, s.right)
+	-- (x: the slide-in's offset; the item column hangs under the head, its bottom right moves too)
+	function s.placeList(x)
+		s.listHead:SetPoint("TOPLEFT", s.right, "TOPLEFT", 8 + x, -6)
+		s.listHead:SetPoint("TOPRIGHT", s.right, "TOPRIGHT", -8 + x, -6)
+		if win.items:GetParent() == s.right then win.items:SetPoint("BOTTOMRIGHT", s.right, "BOTTOMRIGHT", -6 + x, 6) end
+	end
+	s.listHead:SetPoint("TOPLEFT", 8, -6); s.listHead:SetPoint("TOPRIGHT", -8, -6)
+	s.listHead:SetHeight(26)
+	s.listHead.icon = s.listHead:CreateTexture(nil, "ARTWORK")
+	s.listHead.icon:SetSize(22, 22)
+	s.listHead.icon:SetPoint("LEFT", 0, 0)
+	s.listHead.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+	s.listHead.text = makeText(s.listHead, "GameFontNormal", 14, C.gold)
+	s.listHead.text:SetPoint("LEFT", s.listHead.icon, "RIGHT", 8, 0)
+	s.listHead.close = CreateFrame("Button", nil, s.listHead)
+	s.listHead.close:SetHeight(18)
+	s.listHead.close.text = makeText(s.listHead.close, "GameFontHighlightSmall", 11, C.hint)
+	s.listHead.close.text:SetPoint("RIGHT", 0, 0)
+	s.listHead.close.text:SetText("Suggested dungeon >")
+	s.listHead.close:SetWidth((s.listHead.close.text:GetStringWidth() or 110) + 4)
+	-- 3.2.10 (user: "Put Suggested dungeon > where \"Find items by stats >\" is."): top right of the sheet
+	s.listHead.close:SetParent(s)
+	s.listHead.close:SetPoint("BOTTOMRIGHT", s, "TOPRIGHT", -2, 4)
+	s.listHead.close.text:SetFont((s.listHead.close.text:GetFont()), 12, "")
+	s.listHead.close:SetWidth((s.listHead.close.text:GetStringWidth() or 110) + 4)
+	s.listHead.close:SetScript("OnClick", function() sheetPick = nil; refresh() end)
+	s.listHead.line = s.listHead:CreateTexture(nil, "ARTWORK")
+	s.listHead.line:SetPoint("BOTTOMLEFT", 0, -3); s.listHead.line:SetPoint("BOTTOMRIGHT", 0, -3)
+	s.listHead.line:SetHeight(1)
+	s.listHead.line:SetColorTexture(C.titleLine[1], C.titleLine[2], C.titleLine[3], 1)
+	s.listHead:Hide()
 	-- the side panel: the suggested dungeon
 	local sd = s.side
 	sd.head = makeText(sd, "GameFontNormal", 13, C.gold)
@@ -2431,11 +2705,63 @@ local function makeSheet()
 			end
 		end)
 	end
-	-- the ranged slot: under the side panel's list
-	s.ranged = sheetCell(sd, false)
-	s.ranged:SetPoint("BOTTOMLEFT", 8, 8); s.ranged:SetPoint("BOTTOMRIGHT", -8, 8)
-	s.ranged:SetHeight(40)
-	sd.page:SetPoint("BOTTOM", s.ranged, "TOP", 0, 14)
+	-- the ranged slot: with the weapons under your character
+	s.ranged = sheetCell(s.main, false, true)
+	-- 3.2.10 (user: "the new buttons to select the enchant on that item slot"): a small button beside each slot whose
+	-- worn item can take an enchant: it shows what is on it (green frame: the recommended one; a gold "+": nothing);
+	-- a click lists what fits, on the right
+	local function enchButton(c, where)
+		local e = CreateFrame("Button", nil, s.main)
+		e:SetSize(20, 20)
+		e:SetFrameLevel((s.model and s.model:GetFrameLevel() or s.main:GetFrameLevel() or 1) + 5)
+		if where == "right" then e:SetPoint("LEFT", c.iconBg, "RIGHT", 4, 0)
+		else e:SetPoint("RIGHT", c.iconBg, "LEFT", -4, 0) end
+		e.edge = e:CreateTexture(nil, "BACKGROUND")
+		e.edge:SetAllPoints()
+		e.edge:SetColorTexture(0.28, 0.25, 0.20, 0.9)
+		e.bg = e:CreateTexture(nil, "BORDER")
+		e.bg:SetPoint("TOPLEFT", 1, -1); e.bg:SetPoint("BOTTOMRIGHT", -1, 1)
+		e.bg:SetColorTexture(0.05, 0.05, 0.06, 0.95)
+		e.icon = e:CreateTexture(nil, "ARTWORK")
+		e.icon:SetPoint("TOPLEFT", 2, -2); e.icon:SetPoint("BOTTOMRIGHT", -2, 2)
+		e.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+		-- 3.2.10 (user: "The + inside the enchant box looks ugly and not centered."): a drawn plus (two bars, even sizes
+		-- in the 20 x 20 box: exactly in the middle), not the font's "+"
+		e.plus = CreateFrame("Frame", nil, e)
+		e.plus:SetAllPoints()
+		for _, sz in ipairs({ { 10, 2 }, { 2, 10 } }) do
+			local bar = e.plus:CreateTexture(nil, "OVERLAY")
+			bar:SetSize(sz[1], sz[2])
+			bar:SetPoint("CENTER", e.plus, "CENTER", 0, 0)
+			bar:SetColorTexture(0.85, 0.66, 0.3, 1)
+		end
+		e.hl = e:CreateTexture(nil, "HIGHLIGHT")
+		e.hl:SetAllPoints(e.icon)
+		e.hl:SetColorTexture(1, 1, 1, 0.15)
+		e:SetScript("OnEnter", function(self)
+			self.ftpTip = true; api.lootTipOwner(self)
+			GameTooltip:SetText(self.curName or "Not enchanted", 1, 0.82, 0)
+			if self.pickName then
+				if self.onPick then GameTooltip:AddLine("This is the best in slot enchant.", 0.37, 0.82, 0.41, true)
+				else GameTooltip:AddLine("Best in slot: " .. self.pickName, 0.91, 0.78, 0.38, true) end
+			end
+			GameTooltip:AddLine("Click: what you can put on this item (enchants, armor kits and the like).", 0.56, 0.75, 0.94, true)
+			GameTooltip:Show()
+		end)
+		e:SetScript("OnLeave", function() GameTooltip:Hide() end)
+		e:SetScript("OnClick", function() openSheetSlot(c.key, c.item and c.item.id, c, true) end)
+		e:Hide()
+		c.ench = e
+	end
+	for i = 1, #SHEET_LEFT do enchButton(s.cells[i], "right") end
+	for i = 1, #SHEET_RIGHT do enchButton(s.cells[#SHEET_LEFT + i], "left") end
+	enchButton(s.ranged, "right")
+	-- 3.2.10 (user: "only the idol is clickable to view more BIS"): your character covered every slot but the idol (it
+	-- takes the mouse to turn): the slots sit above it now; you turn it in the room between the two columns
+	local base = (s.model and s.model:GetFrameLevel() or s.main:GetFrameLevel() or 1)
+	for _, c in ipairs(s.cells) do c:SetFrameLevel(base + 3) end
+	s.ranged:SetFrameLevel(base + 3)
+	sd.page:SetPoint("BOTTOM", sd, "BOTTOM", 0, 14)
 	sd.prev:SetPoint("RIGHT", sd.page, "LEFT", -8, 0)
 	sd.next:SetPoint("LEFT", sd.page, "RIGHT", 8, 0)
 	sd.empty = makeText(sd, "GameFontDisable", 12)
@@ -2449,29 +2775,83 @@ local function drawSheet()
 	local s = sheetFrame or makeSheet()
 	local res = gearSheet()
 	local mainH = s.main:GetHeight() or 360
-	if mainH < 100 then mainH = 360 end
-	local rowH = math.max(math.floor((mainH - 48) / #SHEET_LEFT), 38)
-	local colW = math.floor(((s.main:GetWidth() or 480) - 12) / 2)
-	local function place(c, i, right)
+	if mainH < 200 then mainH = 400 end
+	-- (3.2.10: two columns round your character, each picture with its text toward the middle; ranged under them)
+	local span = mainH - 16 - 44 - 6
+	-- 3.2.10: the sheet is 70% of the room, the right panel the rest
+	local room = tonumber(s:GetWidth()) or 0
+	if room < 300 then room = (win and tonumber(win:GetWidth()) or W) - 22 end
+	local dollW = math.max(460, math.floor((room - 10) * DOLL_SHARE))
+	if math.abs((tonumber(s.main:GetWidth()) or 0) - dollW) > 0.5 then s.main:SetWidth(dollW) end
+	local colW = math.max(180, math.floor((dollW - 12 - DOLL_GAP) / 2))
+	local function place(c, i, right, n)
 		c:ClearAllPoints()
-		c:SetSize(colW, 38)
-		c:SetPoint(right and "TOPRIGHT" or "TOPLEFT", s.main, right and "TOPRIGHT" or "TOPLEFT",
-			right and -2 or 2, -(46 + (i - 1) * rowH + math.floor((rowH - 38) / 2)))
+		c:SetSize(colW, 44)
+		local step = n > 1 and math.max(math.floor((span - 44) / (n - 1)), 46) or 0
+		c:SetPoint(right and "TOPRIGHT" or "TOPLEFT", s.main, right and "TOPRIGHT" or "TOPLEFT", right and -6 or 6, -(8 + (i - 1) * step))
+	end
+	local function placeWeapon(c)
+		c:ClearAllPoints()
+		c:SetSize(colW, 44)
+		c:SetPoint("BOTTOMLEFT", s.main, "BOTTOMLEFT", math.floor(dollW / 2) - 22, 8)
 	end
 	for i, slot in ipairs(SHEET_LEFT) do
 		local c = s.cells[i]
-		place(c, i, false)
+		place(c, i, false, #SHEET_LEFT)
 		c.unused = res.unused and res.unused[slot[1]] or false
 		paintCell(c, slot, res.slots[slot[1]] and res.slots[slot[1]][1])
 	end
 	for i, slot in ipairs(SHEET_RIGHT) do
 		local c = s.cells[#SHEET_LEFT + i]
-		place(c, i, true)
+		place(c, i, true, #SHEET_RIGHT)
 		c.unused = res.unused and res.unused[slot[1]] or false
 		paintCell(c, slot, res.slots[slot[1]] and res.slots[slot[1]][slot[4] or 1])
 	end
 	s.ranged.unused = false
+	placeWeapon(s.ranged)
 	paintCell(s.ranged, SHEET_RANGED, res.slots.ranged and res.slots.ranged[1])
+	-- 3.2.10 (user: "Center the range weapon/idol slot."): the slot (picture, enchant button and text) as wide as its
+	-- text, in the middle under your character
+	do
+		local c = s.ranged
+		local tw = math.max(tonumber(c.name:GetStringWidth()) or 0, tonumber(c.sub:GetStringWidth()) or 0)
+		local w = math.min(colW, math.ceil(40 + 28 + tw + 8))
+		c:SetSize(w, 44)
+		c:ClearAllPoints()
+		c:SetPoint("BOTTOM", s.main, "BOTTOM", 0, 8)
+	end
+	-- 3.2.10: the enchant buttons (your own gear only, not another class's view)
+	local d = data()
+	local viewing = api.gearViewClass and api.gearViewClass()
+	local PICK_SLOT = { mainhand = "weapon" }
+	local all = {}
+	for _, c in ipairs(s.cells) do all[#all + 1] = c end
+	all[#all + 1] = s.ranged
+	for _, c in ipairs(all) do
+		local e = c.ench
+		if e then
+			local can = not viewing and c.inv and api.lootSlotEnchantable(c.inv)
+			e:SetShown(can and true or false)
+			if can then
+				local cur = api.lootWornEnchant(c.inv)
+				local pick = api.enchantPick and api.enchantPick(PICK_SLOT[c.key] or c.key)
+				local po = pick and api.lootEnchantByPick(pick)
+				local co
+				if cur and d and d.enchants then for _, o in ipairs(d.enchants) do if o.e == cur then co = o; break end end end
+				local st = cur and d and d.enchantStats and d.enchantStats[cur]
+				e.curName = cur and (st and st[1] or co and co.n or "Enchanted") or nil
+				e.pickName = po and po.n or nil
+				e.onPick = po ~= nil and cur == po.e
+				e.icon:SetShown(cur ~= nil)
+				e.plus:SetShown(cur == nil)
+				if cur then e.icon:SetTexture(api.lootEnchantLook(co or { s = nil })) end
+				local picked = sheetPick and sheetPick.ench and sheetPick.cell == c
+				if picked then e.edge:SetColorTexture(1, 0.82, 0.25, 1)
+				elseif e.onPick then e.edge:SetColorTexture(0.37, 0.82, 0.41, 1)
+				else e.edge:SetColorTexture(0.28, 0.25, 0.20, 0.9) end
+			end
+		end
+	end
 	local view = api.gearViewClass and api.gearViewClass()
 	local spec = view and api.gearViewSpec(view) or (api.ourBisSpec and select(2, api.ourBisSpec()))
 	s.scoring:SetText(spec and ("Lists for: |cffffd100%s%s|r"):format(spec, view and (" " .. api.lootClassName(view)) or "")
@@ -2480,8 +2860,29 @@ local function drawSheet()
 	local have, total = 0, 0
 	if not view and api.gearSheetBisOwned then have, total = api.gearSheetBisOwned() end
 	s.looking:SetText(res.waiting > 0 and ("Reading %d items ..."):format(res.waiting)
-		or total > 0 and ("Click a tile to open it.  |cff5fd068You have best in slot in %d of %d slots|r"):format(have, total)
-		or "Click a tile to open it.")
+		or total > 0 and ("Click a slot to see its list.  |cff5fd068You have best in slot in %d of %d slots|r"):format(have, total)
+		or "Click a slot to see its list.")
+	-- 3.2.10 (user: "Move this line to after the Still to do & buy text."): in the footer, after the to do & buy text
+	sheetLine = s.looking:GetText() or ""
+	if win.footer and footerBase then
+		local base = footerBase
+		win.footer:SetText(base ~= "" and (base .. "    " .. sheetLine) or sheetLine)
+	end
+	-- 3.2.10: the picked slot's list, or the suggested dungeon
+	s.side:SetShown(sheetPick == nil)
+	s.listHead:SetShown(sheetPick ~= nil)
+	s.listHead.close:SetShown(sheetPick ~= nil)
+	if sheetPick and sheetPick.cell then
+		local c = sheetPick.cell
+		local sl = GEAR_SLOTS[sheetPick.sub]
+		s.listHead.icon:SetTexture(c.icon:GetTexture() or "Interface\\Icons\\INV_Misc_QuestionMark")
+		if sheetPick.ench then
+			s.listHead.icon:SetTexture("Interface\\Icons\\Trade_Engraving")
+			s.listHead.text:SetText("Enchants: " .. (c.slotName or ""))
+		else
+			s.listHead.text:SetText((c.slotName or "") .. ((sl and c.slotName ~= sl.name) and ("  |cffb8a888" .. sl.name .. "|r") or ""))
+		end
+	end
 	-- the side panel
 	local sd = s.side
 	local n = #res.dungeons
@@ -2561,7 +2962,9 @@ local function drawCrumbs()
 	-- 3.2.6 (user: "The text from "Instances > Dungeon > Boss > Loot" overlaps with dropdowns"): the path gets the room
 	-- left of the dropdowns and the search box; too long, its widest parts are cut short (hover: in full)
 	-- (3.2.6, user: "Top bar": the dropdowns moved up; only the search box shares the path's row)
-	local room = (win:GetWidth() or 900) - 14 - 12 - 12 - (win.search:GetWidth() or 190)
+	local room = (win:GetWidth() or 900) - 14 - 12 - 12
+	-- 3.2.10 (user: "Remove the two \"Gear Finder\" below the main header."): a path of one part (the sheet) is not shown
+	if #parts == 1 then parts = {} end
 	local SEP, MIN = 14, 50
 	local function fit(list)
 		local need, n = {}, math.min(#list, #win.crumbs)
@@ -2634,6 +3037,10 @@ local function layout(home, inst)
 	win.grid:SetPoint("TOPLEFT", win.page, "TOPLEFT", 12, -(TOP + (sel.tab == "instances" and 36 or 8)))
 	win.grid:SetPoint("BOTTOMRIGHT", win.page, "BOTTOMRIGHT", -10, 38)
 	if sheetFrame then sheetFrame:SetShown(sheet) end
+	-- (3.2.10: the PvP and reputation dials: with the gear sheet only)
+	for _, t in ipairs({ win.showPvp, win.showRep, win.showT05 }) do
+		if t then t:SetShown(sheet and true or false); if sheet then t.redraw() end end
+	end
 	-- (the Dungeons and Raids headers: the Instances tab only)
 	local heads = home and sel.tab == "instances"
 	win.heads[1]:SetShown(heads); win.heads[2]:SetShown(heads)
@@ -2647,6 +3054,26 @@ local function layout(home, inst)
 	if not inst then win.abilEmpty:Hide() end
 end
 
+-- 3.2.10: the item column sits in the sheet's right panel while a sheet slot is picked, else in its own place
+local itemsDocked = false
+local function dockItems(on)
+	local col = win.items
+	if on == itemsDocked then return end
+	itemsDocked = on
+	col:ClearAllPoints()
+	if on then
+		col:SetParent(sheetFrame.right)
+		col:SetPoint("TOPLEFT", sheetFrame.listHead, "BOTTOMLEFT", 0, -8)
+		col:SetPoint("BOTTOMRIGHT", sheetFrame.right, "BOTTOMRIGHT", -6, 6)
+	else
+		col:SetParent(win.page)
+		local x = 10 + NAV_W + SUB_W + 20
+		col:SetPoint("TOPLEFT", win.page, "TOPLEFT", x, -TOP)
+		col:SetPoint("BOTTOMLEFT", win.page, "BOTTOMLEFT", x, 34)
+		col:SetPoint("TOPRIGHT", win.page, "TOPRIGHT", -10, -TOP)
+		col:SetPoint("BOTTOMRIGHT", win.page, "BOTTOMRIGHT", -10, 34)
+	end
+end
 refresh = function()
 	if not (win and win:IsShown()) then return end
 	navList = navList or buildNav()
@@ -2659,9 +3086,15 @@ refresh = function()
 	local n = navEntry()
 	layout(home, false)
 	if home then
+		local pick = sel.tab == "gear" and sheetPick
+		if pick then sel.nav, sel.sub = "gearfinder", pick.sub end
 		drawSheet()
 		sheetFrame:Show()
+		dockItems(pick and true or false)
+		win.items:SetShown(pick and true or false)
+		if pick then drawItems() end
 	else
+		dockItems(false)
 		drawNav()
 		drawSub()
 		drawItems()
@@ -2670,6 +3103,7 @@ refresh = function()
 	drawCrumbs()
 	drawTabs()
 	win.source.redraw()
+	if win.phase then win.phase.redraw() end
 end
 -- a tab picked: its home page, or its first entry (or the last one picked there)
 local function pickTab(key)
@@ -2914,19 +3348,42 @@ local function build()
 	-- 3.2.8 (user: "add a dropdown in gearfinder to choose where you source BIS from; wowhead or icyveins"; "Replace the
 	-- future content dial with that new dropdown."): the guide whose lists are used (LootCore.lua api.bisGuide; 3.2.8:
 	-- no future content setting at all)
-	f.source = dropdown(130, function()
-		local out = {}
-		for _, k in ipairs(api.bisGuideOrder or {}) do out[#out + 1] = { k, "BIS: " .. api.bisGuideNames[k] } end
-		return out
-	end, function() return api.bisGuide and api.bisGuide() or "wowhead" end,
-	function(v)
-		if ns.db then ns.db.gearBisSource = v ~= "wowhead" and v or nil end
+	local function listChanged()
 		api.lootGearForget()
 		if api.gearSourcesForget then api.gearSourcesForget() end
 		refresh()
 		if api.applyLayout and not (InCombatLockdown and InCombatLockdown()) then pcall(api.applyLayout) end
+	end
+	f.source = dropdown(120, function()
+		local out = {}
+		for _, k in ipairs(api.bisGuideOrder or {}) do out[#out + 1] = { k, "BIS: " .. api.bisGuideNames[k] } end
+		return out
+	end, function() return api.bisGuideSource and api.bisGuideSource() or "wowhead" end,
+	function(v)
+		if ns.db then ns.db.gearBisSource = v ~= "wowhead" and v or nil end
+		listChanged()
 	end)
-	f.source:SetPoint("TOPRIGHT", f, "TOPRIGHT", -40, -10)
+	-- 3.2.10 (user: "Add a dropdown beside the source dropdown, which will choose which phase/level/bislist is shown. The
+	-- dropdown options should reflect the source's data accordingly"): the source's lists ("Current BiS", "Pre Raid",
+	-- "Level 50" ...), right of the source; db.gearBisList[source]
+	f.phase = dropdown(140, function() return api.bisGuideLists(api.bisGuideSource()) end,
+	function() return api.bisGuide() end,
+	function(v)
+		if ns.db then
+			ns.db.gearBisList = type(ns.db.gearBisList) == "table" and ns.db.gearBisList or {}
+			ns.db.gearBisList[api.bisGuideSource()] = v
+		end
+		listChanged()
+	end)
+	f.phase:SetPoint("TOPRIGHT", f, "TOPRIGHT", -40, -10)
+	f.phase:HookScript("OnEnter", function(self)
+		self.ftpTip = true; api.lootTipOwner(self)
+		GameTooltip:SetText("Phase & level", 1, 0.82, 0)
+		GameTooltip:AddLine("Which of the guide's lists is used: what it has now (with raid gear), before the raids, or for a lower level.", 0.85, 0.85, 0.85, true)
+		GameTooltip:Show()
+	end)
+	f.phase:HookScript("OnLeave", function() GameTooltip:Hide() end)
+	f.source:SetPoint("RIGHT", f.phase, "LEFT", -6, 0)
 	f.source:HookScript("OnEnter", function(self)
 		self.ftpTip = true; api.lootTipOwner(self)
 		GameTooltip:SetText("Best in slot lists from", 1, 0.82, 0)
@@ -2976,6 +3433,22 @@ local function build()
 	end)
 	box:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	f.search = box
+	-- 3.2.10 (user: "Replace the Search by stat searchbar with the \"Find items by stats >\""): the box is hidden (the
+	-- page "Find items by stats" has the stat ticks); a link in its place opens that page
+	box:Hide()
+	f.statsLink = CreateFrame("Button", nil, f)
+	f.statsLink:SetHeight(20)
+	f.statsLink.text = makeText(f.statsLink, "GameFontHighlightSmall", 12, C.hint)
+	f.statsLink.text:SetPoint("RIGHT", 0, 0)
+	f.statsLink.text:SetText("Find items by stats >")
+	f.statsLink:SetWidth((f.statsLink.text:GetStringWidth() or 120) + 4)
+	f.statsLink:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -22, 6)
+	f.statsLink:SetScript("OnClick", function()
+		goTo("statsearch")
+		abilitiesMode, itemOffset = false, 0
+		if api.animLootTab then api.animLootTab(nil, f.page) end
+		refresh()
+	end)
 	f.crumbs = {}
 	local prev
 	for i = 1, 5 do
@@ -3016,6 +3489,28 @@ local function build()
 		f.crumbs[i] = c
 		prev = c
 	end
+	-- 3.2.10 (user: "Add a checkbox to show/hide pvp items, and items that require a reputation. If theyre BIS, show the
+	-- next option as BIS now."): two of our dials in the row under the title bar, on the gear sheet (GearSources.lua
+	-- api.gearListFor leaves the hidden kinds out); on by default
+	local function hideSet(key)
+		return function(v)
+			if ns.db then ns.db[key] = (not v) or nil end
+			api.lootGearForget()
+			if api.gearSourcesForget then api.gearSourcesForget() end
+			if api.gearBisOwnedForget then api.gearBisOwnedForget() end
+			refresh()
+		end
+	end
+	f.showPvp = toggle("PvP items", function() return not (ns.db and ns.db.gearHidePvp) end, hideSet("gearHidePvp"),
+		{ "PvP items", "Off: honor gear and battleground rewards leave the lists. A best in slot one that leaves is replaced by the next item, as best in slot. One you wear or have stays." })
+	f.showPvp:SetPoint("TOPLEFT", f, "TOPLEFT", 14, -42)
+	f.showRep = toggle("Reputation items", function() return not (ns.db and ns.db.gearHideRep) end, hideSet("gearHideRep"),
+		{ "Reputation items", "Off: items that need a reputation leave the lists. A best in slot one that leaves is replaced by the next item, as best in slot. One you wear or have stays." })
+	f.showRep:SetPoint("LEFT", f.showPvp, "RIGHT", 18, 0)
+	-- 3.2.10 (user: "Add an on/off to show 0.5 Dungeon Items as BIS, similar to our on/off for reputation/pvp gear.")
+	f.showT05 = toggle("Tier 0.5 items", function() return not (ns.db and ns.db.gearHideT05) end, hideSet("gearHideT05"),
+		{ "Tier 0.5 items", "Off: the Tier 0.5 dungeon set items leave the lists. A best in slot one that leaves is replaced by the next item, as best in slot. One you wear or have stays." })
+	f.showT05:SetPoint("LEFT", f.showRep, "RIGHT", 18, 0)
 	-- 3.2.8 (user: "I want the level dropdown to show Current Level or Level 60"): the Gear Finder's lists and "Find items
 	-- by stats" for your level, or for level 60 (db.lootLevel60; LootCore.lua api.gearWithView)
 	f.level = dropdown(110, function() return { { false, "Current level" }, { true, "Level 60" } } end,
@@ -3645,3 +4140,127 @@ function api.gfAddCommand()
 	return true
 end
 ns.onLogin[#ns.onLogin + 1] = function() api.gfAddCommand() end
+
+-- 3.2.10 (user added it, then: "Yes, fix and add"): a "BiS" button on the character window (bottom left, level 60).
+-- Click: open or close the Gear Finder. Right-click: lock or unlock it. Drag (unlocked, not in combat or a
+-- battleground): move it; let go and it snaps inside the character window. Its place (db.bisButtonPos, offsets from the window's bottom
+-- left) and lock (db.bisButtonLocked) are saved; db.bisButton = false hides it (/qt > Main).
+-- 3.2.10 (user: "I don't see the BIS button in my character pane"): a window skin (EllesmereUI's) rebuilds the character
+-- window over the paper doll, which hid the button. It sits on the whole character window now (CharacterFrame), one
+-- strata above it, and shows only while the paper doll (the Character tab) shows
+do
+	local btn
+	local DEF_X, DEF_Y = 18, 16
+	-- the frame the button sits on: the whole character window, else the paper doll
+	local function host() return rawget(_G, "CharacterFrame") or rawget(_G, "PaperDollFrame") end
+	local function dollShown()
+		local pdf = rawget(_G, "PaperDollFrame")
+		return not pdf or not pdf.IsVisible or pdf:IsVisible() and true or false
+	end
+	local STRATA_UP = { BACKGROUND = "LOW", LOW = "MEDIUM", MEDIUM = "HIGH", HIGH = "DIALOG", DIALOG = "FULLSCREEN" }
+	local function canDrag()
+		if ns.db and ns.db.bisButtonLocked then return false end
+		if InCombatLockdown and InCombatLockdown() then return false end
+		local okI, inInst, kind = pcall(IsInInstance or function() end)
+		return not (okI and inInst and kind == "pvp")
+	end
+	-- the offsets from the character window's bottom left, kept inside it
+	local function clamp(x, y)
+		local pdf = host()
+		local pw, ph = pdf and pdf:GetWidth() or 0, pdf and pdf:GetHeight() or 0
+		local bw, bh = btn:GetWidth(), btn:GetHeight()
+		if pw > bw then x = math.max(0, math.min(x, pw - bw)) end
+		if ph > bh then y = math.max(0, math.min(y, ph - bh)) end
+		return x, y
+	end
+	local function place()
+		local pos = ns.db and type(ns.db.bisButtonPos) == "table" and ns.db.bisButtonPos
+		local x, y = clamp(pos and tonumber(pos[1]) or DEF_X, pos and tonumber(pos[2]) or DEF_Y)
+		btn:ClearAllPoints()
+		btn:SetPoint("BOTTOMLEFT", host(), "BOTTOMLEFT", x, y)
+	end
+	-- where the button is now, as offsets (both frames share one scale: the button is the window's child)
+	local function offsets()
+		local pdf = host()
+		local l, b, pl, pb = btn:GetLeft(), btn:GetBottom(), pdf:GetLeft(), pdf:GetBottom()
+		if not (l and b and pl and pb) then return DEF_X, DEF_Y end
+		return clamp(l - pl, b - pb)
+	end
+	local function stopDrag()
+		if not btn or not btn.dragging then return end
+		btn:StopMovingOrSizing()
+		btn.dragging, btn.dragged = false, true
+		local x, y = offsets()
+		if ns.db then ns.db.bisButtonPos = { math.floor(x + 0.5), math.floor(y + 0.5) } end
+		place()
+	end
+	local function tip(self)
+		api.lootTipOwner(self)
+		GameTooltip:SetText("Gear Finder")
+		GameTooltip:AddLine("Click: open or close the Gear Finder.", 1, 1, 1, true)
+		if ns.db and ns.db.bisButtonLocked then
+			GameTooltip:AddLine("Locked. Right-click: unlock, then drag it.", 1, 0.4, 0.4, true)
+		else
+			GameTooltip:AddLine("Drag: move it inside the character window. Right-click: lock it.", 0.4, 1, 0.4, true)
+		end
+		GameTooltip:Show()
+	end
+	local function make()
+		local pdf = host()
+		if btn or not pdf then return btn end
+		btn = CreateFrame("Button", "ForeverTrackerPlusBiSButton", pdf, "UIPanelButtonTemplate")
+		btn:SetSize(44, 22)
+		btn:SetText("BiS")
+		btn.dragging, btn.dragged = false, false
+		local okS, strata = pcall(pdf.GetFrameStrata, pdf)
+		pcall(btn.SetFrameStrata, btn, STRATA_UP[okS and strata or "MEDIUM"] or "HIGH")
+		btn:SetFrameLevel((pdf:GetFrameLevel() or 1) + 20)
+		btn:SetMovable(true)
+		btn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+		btn:RegisterForDrag("LeftButton")
+		btn:SetScript("OnDragStart", function(self)
+			if not canDrag() then return end
+			self.dragging = true
+			self:StartMoving()
+		end)
+		btn:SetScript("OnDragStop", stopDrag)
+		btn:SetScript("OnClick", function(self, button)
+			-- (the release that ends a drag is no click)
+			if self.dragged then self.dragged = false; return end
+			if button == "RightButton" then
+				if ns.db then ns.db.bisButtonLocked = not ns.db.bisButtonLocked or nil end
+				if GameTooltip:IsOwned(self) then tip(self) end
+				return
+			end
+			api.toggleLootWindow()
+		end)
+		btn:SetScript("OnEnter", tip)
+		btn:SetScript("OnLeave", function() GameTooltip:Hide() end)
+		place()
+		return btn
+	end
+	function api.bisButtonUpdate(level)
+		local on = ns.db and ns.db.bisButton ~= false
+		local lv = type(level) == "number" and level or (UnitLevel and UnitLevel("player"))
+		if on and lv == 60 then
+			if make() then btn:SetShown(dollShown()); place() end
+		elseif btn then
+			stopDrag(); btn:Hide()
+		end
+	end
+	api.bisButtonFrame = function() return btn end -- (tests)
+	ns.onLogin[#ns.onLogin + 1] = function()
+		local pdf = rawget(_G, "PaperDollFrame")
+		if pdf and pdf.HookScript then
+			pdf:HookScript("OnShow", function() api.bisButtonUpdate() end)
+			-- (another tab of the character window: the button goes with the paper doll)
+			pdf:HookScript("OnHide", function() if btn then stopDrag(); btn:Hide() end end)
+		end
+		local ev = CreateFrame("Frame")
+		for _, e in ipairs({ "PLAYER_LEVEL_UP", "PLAYER_REGEN_DISABLED" }) do pcall(ev.RegisterEvent, ev, e) end
+		ev:SetScript("OnEvent", function(_, e, newLevel)
+			if e == "PLAYER_REGEN_DISABLED" then stopDrag() else api.bisButtonUpdate(newLevel) end
+		end)
+		api.bisButtonUpdate()
+	end
+end

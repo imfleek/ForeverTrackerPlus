@@ -5,18 +5,20 @@
 -- widget IDs) were looked up.
 --
 --   battlegrounds  by GetInstanceInfo's instance ID: Warsong Gulch, Arathi Basin, Alterac Valley, Eye of the Storm, and
---                  Darkspear Islands (WoW Forever: Eye of the Storm with other art, so its rules; zone 16606, user)
+--                  Darkspear Islands (WoW Forever: Eye of the Storm with other art, so its rules; instance 2997, also
+--                  16606 (user) and its English name)
 --   start          START_TIMER, else the "begins in 1 minute / 30 seconds" battleground message: "Battle begins"
 --   nodes          AREA_POIS_UPDATED: a map node whose art turns to "taken by Alliance / Horde" starts a bar for the
 --                  time until it is captured (Arathi Basin 60 s, Alterac Valley 300 s on Forever); its art changing
 --                  again stops it. The first look after you enter only notes the nodes (their start time is unknown).
 --   warnings       a node of your side taken: a chat line and a sound, again 10 s before it is lost (db.ownBgWarn)
 --   flags          the battleground message "... captured the ...": "Flag respawns" (Warsong Gulch 12 s; Eye of the
---                  Storm and Darkspear Islands 21 s, also on "taken the flag"); who holds each flag, from the
+--                  Storm 21 s, Darkspear Islands 23 s, also on "taken the flag"); who holds each flag, from the
 --                  "picked up / taken / dropped / returned / captured" messages (English)
 --   queues         each battleground queue: time waited (against the estimate), the time left to enter on an invite
 --   score          the score bars at the top of the screen (a double status bar widget) and each side's points per
---                  second: in Arathi Basin from the bases held (widget 1645, fixed points per base count), else
+--                  second: in Arathi Basin and Darkspear Islands from the bases held (widgets 1645 / 7860, fixed
+--                  points per base count), else
 --                  measured over the last 30 s (a flag capture's jump left out); who wins, when, the end score. The
 --                  bar is set again only when the bases change or its end moves by more than 3 s
 --   time left      a top-of-screen widget whose text holds the time left ("12 min", "4:30")
@@ -44,14 +46,16 @@ local KINDS = {
 	[30] = "av", [2197] = "av",
 	[566] = "eots", [968] = "eots",
 	[16606] = "eots", -- Darkspear Islands (user)
+	[2997] = "eots", -- Darkspear Islands (its instance ID, a game fact; 3.2.10)
 }
 local NAMES = { ["Darkspear Islands"] = "eots" }
+local function isDarkspear(id, name) return id == 2997 or id == 16606 or name == "Darkspear Islands" end
 local isRetail = WOW_PROJECT_ID and WOW_PROJECT_MAINLINE and WOW_PROJECT_ID == WOW_PROJECT_MAINLINE
 -- seconds from "taken" to "captured" for a node
 local function captureTime(kind, id, name)
 	if kind == "ab" then return 60 end
 	-- 3.2 (user): Darkspear Islands' bases (Cove, Tower, Camp, Ruins) are taken as Arathi Basin's: 60 s
-	if id == 16606 or name == "Darkspear Islands" then return 60 end
+	if isDarkspear(id, name) then return 60 end
 	if kind == "av" then
 		if id == 2197 then return 241 end
 		return isRetail and 242 or 300
@@ -326,6 +330,8 @@ local function onSystem(event, msg)
 		setCarrier(flag, nil)
 	end
 	local respawn = FLAG_RESPAWN[bg.kind]
+	-- 3.2.10: Darkspear Islands' flag comes back after 23 s (a game fact), not Eye of the Storm's 21 s
+	if respawn and isDarkspear(bg.id, bg.name) then respawn = 23 end
 	if respawn and (m:find("captured the", 1, true) or (bg.kind == "eots" and m:find("taken the flag", 1, true)
 		and not who)) then
 		startBar("flag", "Flag respawns", "none", respawn, { poi = FLAG_POI, icon = ICON.flag })
@@ -405,13 +411,16 @@ local function readScore()
 		end
 	end
 end
--- bases each side holds, from the base icons at the top of the screen (Arathi Basin on Forever: widget 1645, an icon
--- per base, state 2 = held): Alliance, Horde, or nil
-local BASES_WIDGET = 1645
+-- bases each side holds, from the base icons at the top of the screen (Arathi Basin on Forever: widget 1645;
+-- 3.2.10: Darkspear Islands: 7860; an icon per base, state 2 = held): Alliance, Horde, or nil
+local BASES_WIDGET, DSI_BASES_WIDGET = 1645, 7860
+local function basesWidget()
+	return (bg and isDarkspear(bg.id, bg.name)) and DSI_BASES_WIDGET or BASES_WIDGET
+end
 local function readBases()
 	local w = C_UIWidgetManager
 	if not (w and w.GetDoubleStateIconRowVisualizationInfo) then return end
-	local ok, info = pcall(w.GetDoubleStateIconRowVisualizationInfo, BASES_WIDGET)
+	local ok, info = pcall(w.GetDoubleStateIconRowVisualizationInfo, basesWidget())
 	if not ok or type(info) ~= "table" or info.shownState == 0 then return end
 	local function held(icons)
 		local n = 0
@@ -424,6 +433,24 @@ end
 -- points per second for 0..5 bases held (Arathi Basin on Forever; a game fact)
 local AB_RATE = { [0] = 0, 0.8333, 1.1111, 1.6667, 3.3333, 30 }
 local AB_STEP = 10 -- the score goes up 10 at a time (user)
+-- 3.2.10: Darkspear Islands (game facts): a tick each 2 s, its points by the bases held (1-4); a flag capture
+-- adds more at once (75/85/100/200), which the next look takes in
+local DSI_TICK, DSI_POINTS = 2, { [0] = 0, 2, 3, 4, 50 }
+-- the fixed score rules here: { step = points a step, interval = seconds a step } for n bases, or nil
+local function fixedRule(n)
+	if not bg then return nil end
+	if isDarkspear(bg.id, bg.name) then
+		local p = DSI_POINTS[n]
+		if not p then return nil end
+		return { step = p > 0 and p or 1, interval = p > 0 and DSI_TICK or math.huge }
+	end
+	if bg.kind == "ab" then
+		local r = AB_RATE[n]
+		if not r then return nil end
+		return { step = AB_STEP, interval = r > 0 and AB_STEP / r or math.huge }
+	end
+end
+local function fixedScore() return bg and (bg.kind == "ab" or isDarkspear(bg.id, bg.name)) end
 -- 3.2 (user: "the win timer is off by 3 seconds"): the score goes up 10 at a time, once each AB_STEP / rate seconds;
 -- the next step comes one interval after the last one seen, not one interval from now. When each side's score last
 -- went up is kept (the score is looked at 5 times a second), so the time is to the step, not up to a step too long.
@@ -445,7 +472,7 @@ api.bgStepSeenForTests = stepSeen
 -- 3 s): it counts down steadily
 local function showScore(side, secs, fa, fh, fill, force)
 	local b = find(bars, "score")
-	local slack = (bg and bg.kind == "ab") and 0.5 or 3 -- (an estimate from the last 30 s moves more)
+	local slack = fixedScore() and 0.5 or 3 -- (an estimate from the last 30 s moves more)
 	if b and not force and math.abs(left(b) - secs) <= slack then b.fill = fill return end
 	-- 3.2 (user): your side's score on the left ("Alliance wins 1160-2000" for a Horde player)
 	local first, second = fa, fh
@@ -455,34 +482,33 @@ end
 local function scoreTick()
 	local a, h, max = readScore()
 	if not a then stopBar("score") return end
-	-- Arathi Basin: the exact rate from the bases held, at once (user: another estimate is steady, ours jumped)
+	-- Arathi Basin and (3.2.10) Darkspear Islands: the exact rate from the bases held, at once (user: another
+	-- estimate is steady, ours jumped)
 	local ba, bh = nil, nil
-	if bg and bg.kind == "ab" then ba, bh = readBases() end
-	if ba and AB_RATE[ba] and AB_RATE[bh] then
-		-- the score goes up in steps of 10 (user): the winner needs whole steps, the loser gets only whole steps by then
-		local ra, rh = AB_RATE[ba], AB_RATE[bh]
+	if fixedScore() then ba, bh = readBases() end
+	local qa, qh = ba and fixedRule(ba), bh and fixedRule(bh)
+	if qa and qh then
+		-- the score goes up in whole steps (user): the winner needs whole steps, the loser gets only whole steps by then
 		noteStep("Alliance", a); noteStep("Horde", h)
-		local function steps(score) return math.ceil((max - score) / AB_STEP) end
 		-- the time of the last step needed: the first step, then one interval each
-		local function finish(sideName, score, r)
-			if r <= 0 then return math.huge end
-			local n, interval = steps(score), AB_STEP / r
+		local function finish(sideName, score, q)
+			if q.interval == math.huge then return math.huge end
+			local n = math.ceil((max - score) / q.step)
 			if n <= 0 then return 0 end
-			return firstStep(sideName, interval) + (n - 1) * interval
+			return firstStep(sideName, q.interval) + (n - 1) * q.interval
 		end
-		local ta, th = finish("Alliance", a, ra), finish("Horde", h, rh)
+		local ta, th = finish("Alliance", a, qa), finish("Horde", h, qh)
 		if ta == math.huge and th == math.huge then stopBar("score") return end
 		local side, secs = "Alliance", ta
 		if th < ta then side, secs = "Horde", th end
 		-- the steps a side gets by then
-		local function at(sideName, score, r)
-			if r <= 0 then return score end
-			local interval = AB_STEP / r
-			local first = firstStep(sideName, interval)
+		local function at(sideName, score, q)
+			if q.interval == math.huge then return score end
+			local first = firstStep(sideName, q.interval)
 			if secs + 1e-6 < first then return score end
-			return math.min(max, score + (math.floor((secs - first) / interval + 1e-6) + 1) * AB_STEP)
+			return math.min(max, score + (math.floor((secs - first) / q.interval + 1e-6) + 1) * q.step)
 		end
-		local fa, fh = at("Alliance", a, ra), at("Horde", h, rh)
+		local fa, fh = at("Alliance", a, qa), at("Horde", h, qh)
 		local key = ba .. ":" .. bh
 		showScore(side, secs, fa, fh, (side == "Alliance" and a or h) / max, key ~= lastBases)
 		lastBases = key
@@ -882,7 +908,7 @@ if api.addSlash then api.addSlash("bg", "list what the game reports in a battleg
 	local a, h, max, wid = readScore()
 	say(a and ("score widget %s: Alliance %d, Horde %d of %d"):format(wid, a, h, max) or "no score widget found")
 	local ba, bh = readBases()
-	say(ba and ("bases widget %d: Alliance %d, Horde %d held"):format(BASES_WIDGET, ba, bh) or "no bases widget found")
+	say(ba and ("bases widget %d: Alliance %d, Horde %d held"):format(basesWidget(), ba, bh) or "no bases widget found")
 	local w = C_UIWidgetManager
 	if w and w.GetTopCenterWidgetSetID and w.GetAllWidgetsBySetID then
 		local okS, set = pcall(w.GetTopCenterWidgetSetID)

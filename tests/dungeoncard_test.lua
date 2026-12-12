@@ -255,7 +255,7 @@ api.setDungeonCard(true)
 local core = io.open(dir .. "/Tracker/Core.lua"):read("a")
 local own = io.open(dir .. "/Tracker/Own/Frame.lua"):read("a")
 check("our tracker: the card first in the top strip, then the reputation",
-	own:find('{ "layoutDungeonCard", "layoutTrackedReputation", "layoutReminders" }', 1, true) ~= nil)
+	own:find('{ "layoutDungeonCard", "layoutGoldCard", "layoutTrackedReputation", "layoutReminders" }', 1, true) ~= nil)
 check("on by default", core:find("dungeonCard = true", 1, true) ~= nil)
 check("in the toc", io.open(dir .. "/ForeverTrackerPlus.toc"):read("a"):find("Tracker/Dungeon.lua", 1, true) ~= nil)
 check("its option", io.open(dir .. "/Tracker/Config.lua"):read("a"):find('"Dungeon card at the top"', 1, true) ~= nil)
@@ -332,4 +332,50 @@ check("outside: not on the card (its own window)", api.dungeonCardAsk(q(3)) == f
 inside = true
 check("DungeonPlus asks on the card first", io.open(dir .. "/Tracker/DungeonPlus.lua"):read("a")
 	:find("api.dungeonCardAsk({", 1, true) ~= nil)
+-- 3.2.10: the solo gold question and the gold rows (GoldFarm.lua, stubbed)
+do
+	local ask, on, goldTop, hides = true, false, nil, 0
+	api.goldDungeonQuestion = function()
+		return ask and { gold = true, text = "Solo gold farm?", choices = { { "Yes", true }, { "No", false } },
+			pick = function(a) ask, on = false, a end } or nil
+	end
+	api.goldDungeonOn = function() return on end
+	api.goldDungeonSet = function(v) on = v end
+	api.dungeonGoldLayout = function(_, top) goldTop = top; return on and 50 or 0 end
+	api.dungeonGoldHide = function() hides = hides + 1 end
+	kind = "party"
+	local plain = h0
+	local hq = api.layoutDungeonCard(ghost, 0, 1)
+	check("gold: the question on the card", hq > plain and api.dungeonCardAskShown().gold == true)
+	api.dungeonCardAsk(q(3))
+	check("gold: the run question goes first", api.dungeonCardAskShown().gold == nil)
+	api.dungeonCardAskPick("a1")
+	api.layoutDungeonCard(ghost, 0, 1)
+	check("gold: then the gold question", api.dungeonCardAskShown().gold == true)
+	ns.db.dungeonBossesHidden = true
+	api.layoutDungeonCard(ghost, 0, 1)
+	check("gold: details hidden: no question, no rows", api.dungeonCardAskShown() == nil and hides > 0)
+	ns.db.dungeonBossesHidden = nil
+	api.layoutDungeonCard(ghost, 0, 1)
+	api.dungeonCardAskPick(true)
+	check("gold: Yes: the rows at the bottom, the card taller", api.layoutDungeonCard(ghost, 0, 1) == plain + 56 and goldTop > 60
+		and api.dungeonCardAskShown() == nil)
+	-- the gold part slides open: the card's art grows, the tracker's room stays
+	local rows, place = frame("rows"), nil
+	api.dungeonGoldFrame = function() return rows end
+	api.animGoldOpen = function(fn) place = fn end
+	api.dungeonGoldOpen()
+	local fullH = bodyF.h
+	place(0.5)
+	check("gold: half open: the card and rows half way", bodyF.h == fullH - 28 and rows.h == 25 and rows.alpha == 0.5)
+	local room = api.layoutDungeonCard(ghost, 0, 1)
+	check("gold: laid out meanwhile: goes on, same room", bodyF.h == fullH - 28 and room == plain + 56)
+	place(1)
+	check("gold: open", bodyF.h == fullH and rows.h == 50 and rows.alpha == 1)
+	bodyF.scripts.OnMouseUp(bodyF, "RightButton")
+	check("gold: the menu can hide it", click("Hide gold per hour") and not on and api.layoutDungeonCard(ghost, 0, 1) == plain)
+	ns.db.dungeonBossesHidden = true
+	bodyF.scripts.OnMouseUp(bodyF, "RightButton")
+	check("gold: and show it, with the details", click("Show gold per hour") and on and ns.db.dungeonBossesHidden == nil)
+end
 print(pass and "PASS" or "FAILED")

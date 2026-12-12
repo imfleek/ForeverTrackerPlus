@@ -48,7 +48,8 @@ local lastFX, lastFY, lastC -- where the short list was made
 local lastX, lastY, lastFacing, lastZoom, lastW, lastRadius
 
 local function on() return db and db.minimapPins ~= false end
-local function any() return next(owners) ~= nil end
+local segments, nearSeg = {}, {} -- 3.2.10: lines (api.minimapLinesSet), and those within reach
+local function any() return next(owners) ~= nil or #segments > 0 end
 
 local function pinFrame(i)
 	local f = frames[i]
@@ -57,12 +58,14 @@ local function pinFrame(i)
 	f:SetFrameLevel((Minimap:GetFrameLevel() or 1) + 6)
 	f.tex = f:CreateTexture(nil, "OVERLAY")
 	f.tex:SetAllPoints()
-	f.pulsing, f.glow, f.pulseGroup = false, false, false -- (made when a pulse is needed)
+	f.pulsing, f.glow, f.pulseGroup, f.ring, f.time = false, false, false, false, false -- (made when a pulse is needed)
 	f:EnableMouse(true)
 	f:SetScript("OnEnter", function(self)
 		if not (self.e and self.e.tip) then return end
 		self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 		GameTooltip:SetText(self.e.tip, 1, 1, 1, 1, true)
+		local dead = self.e.dead and api.nodeTip and api.nodeTip(self.e.point)
+		if dead then GameTooltip:AddLine(dead, 1, 1, 1, true) end
 		GameTooltip:Show()
 	end)
 	f:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -109,10 +112,50 @@ local function dress(f, e)
 	if f.e == e then return end
 	f.e = e
 	setPulse(f, e.pulse)
-	f.tex:SetTexture(e.tex)
+	-- 3.2.10: a unit's picture (NpcFaces.lua), with a thin gold edge
+	local face = e.face and SetPortraitTextureFromCreatureDisplayID and pcall(SetPortraitTextureFromCreatureDisplayID, f.tex, e.face)
+	if not face then f.tex:SetTexture(e.tex) end
+	if face and not f.ring then
+		f.ring = f:CreateTexture(nil, "ARTWORK")
+		f.ring:SetTexture("Interface\\AddOns\\" .. ADDON .. "\\Textures\\CircleHD")
+		f.ring:SetVertexColor(1, 0.82, 0.3, 1)
+		f.ring:SetPoint("TOPLEFT", -1, 1)
+		f.ring:SetPoint("BOTTOMRIGHT", 1, -1)
+	end
+	if f.ring then
+		f.ring:SetShown(face and true or false)
+		if e.dead then f.ring:SetVertexColor(0.5, 0.5, 0.5, 1) else f.ring:SetVertexColor(1, 0.82, 0.3, 1) end
+	end
 	local c = e.color
 	if c then f.tex:SetVertexColor(c[1], c[2], c[3], 1) else f.tex:SetVertexColor(1, 1, 1, 1) end
+	-- 3.2.10: a killed unit is grey, with its respawn time under it (NodeTimers.lua)
+	f.tex:SetDesaturated(e.dead and true or false)
+	if e.dead then f.tex:SetVertexColor(0.55, 0.55, 0.55, 1) end
+	if e.dead and not f.time then
+		f.time = f:CreateFontString(nil, "OVERLAY")
+		f.time:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 9, "OUTLINE")
+		f.time:SetPoint("TOP", f, "BOTTOM", 0, 1)
+	end
+	if f.time then
+		f.time:SetShown(e.dead and true or false)
+		f.time:SetText(e.dead and api.nodeTimeText and api.nodeTimeText(e.point) or "")
+	end
 	f:SetSize(e.size or 10, e.size or 10)
+end
+-- units that are back: their pins glow once (NodeTimers.lua)
+function api.minimapPinsBack(is)
+	if not api.animNodeBack then return end
+	for _, f in ipairs(frames) do
+		local e = f.e
+		if e and e.point and not e.dead and f:IsShown() and is(e.point) then
+			api.animNodeBack(f, f.tex, function() return f.e == e end)
+		end
+	end
+end
+function api.minimapPinTimers()
+	for _, f in ipairs(frames) do
+		if f.time and f.e and f.e.dead and f:IsShown() then f.time:SetText(api.nodeTimeText(f.e.point)) end
+	end
 end
 
 local function radius()
@@ -126,7 +169,63 @@ local function radius()
 	return (SIZE[outdoor and "outdoor" or "indoor"][zoom] or 300) / 2
 end
 
+-- 3.2.10 (user: "The route should show on the minimap as well"): lines on the minimap, under the pins. A segment is
+-- { c = continent, x1, y1, x2, y2 } in world yards, as the pins; the part inside the minimap's edge shows.
+local EDGE = 0.95 -- of the minimap's half size
+local lineFrame
+local lines = {}
+local function lineAt(i)
+	local l = lines[i]
+	if l then return l end
+	if not lineFrame then
+		lineFrame = CreateFrame("Frame", nil, Minimap)
+		lineFrame:SetAllPoints(Minimap)
+		lineFrame:SetFrameLevel((Minimap:GetFrameLevel() or 1) + 5)
+	end
+	l = { back = lineFrame:CreateLine(nil, "BACKGROUND"), front = lineFrame:CreateLine(nil, "BORDER"), shown = false }
+	l.back:SetColorTexture(0, 0, 0, 0.55)
+	l.front:SetColorTexture(1, 0.82, 0.3, 0.9)
+	l.back:SetThickness(3.5)
+	l.front:SetThickness(1.75)
+	lines[i] = l
+	return l
+end
+local function hideLines(from)
+	for i = from, #lines do
+		local l = lines[i]
+		if l.shown then l.shown = false; l.back:Hide(); l.front:Hide() end
+	end
+end
+-- the part of a line (in half minimap sizes, the middle is 0, 0) inside the edge: its start and end, 0 to 1, or nil
+local function inside(ax, ay, bx, by, square)
+	local dx, dy = bx - ax, by - ay
+	local t0, t1 = 0, 1
+	if square then
+		for i = 1, 2 do
+			local a, d = i == 1 and ax or ay, i == 1 and dx or dy
+			if math.abs(d) < 1e-9 then
+				if math.abs(a) > EDGE then return nil end
+			else
+				local p, q = (-EDGE - a) / d, (EDGE - a) / d
+				if p > q then p, q = q, p end
+				t0, t1 = math.max(t0, p), math.min(t1, q)
+			end
+		end
+	else
+		local a, b, c = dx * dx + dy * dy, 2 * (ax * dx + ay * dy), ax * ax + ay * ay - EDGE * EDGE
+		if a < 1e-12 then return nil end
+		local disc = b * b - 4 * a * c
+		if disc <= 0 then return nil end
+		disc = math.sqrt(disc)
+		t0, t1 = math.max(t0, (-b - disc) / (2 * a)), math.min(t1, (-b + disc) / (2 * a))
+	end
+	if t0 >= t1 then return nil end
+	return t0, t1
+end
+api.minimapLineInside = inside -- (tests)
+
 local function hideAll()
+	hideLines(1)
 	for i = 1, #frames do if frames[i]:IsShown() then frames[i]:Hide() end end
 end
 
@@ -145,6 +244,17 @@ local function refilter(me, r)
 		end
 	end
 	for i = nearN + 1, #near do near[i] = nil end
+	local k = 0
+	for _, s in ipairs(segments) do
+		if s.c == me.continent then
+			-- the segment's nearest place to you
+			local dx, dy = s.x2 - s.x1, s.y2 - s.y1
+			local len2 = dx * dx + dy * dy
+			local t = len2 > 0 and math.min(math.max(((me.x - s.x1) * dx + (me.y - s.y1) * dy) / len2, 0), 1) or 0
+			if (s.x1 + dx * t - me.x) ^ 2 + (s.y1 + dy * t - me.y) ^ 2 <= reach2 then k = k + 1; nearSeg[k] = s end
+		end
+	end
+	for i = k + 1, #nearSeg do nearSeg[i] = nil end
 	lastFX, lastFY, lastC, dirty = me.x, me.y, me.continent, false
 end
 
@@ -185,7 +295,28 @@ local function place(force)
 		end
 	end
 	for i = used + 1, #frames do if frames[i]:IsShown() then frames[i]:Hide() end end
+	local k = 0
+	for _, s in ipairs(nearSeg) do
+		local ax, ay, bx, by = (me.y - s.y1) / r, (s.x1 - me.x) / r, (me.y - s.y2) / r, (s.x2 - me.x) / r
+		if rotate then
+			ax, ay = ax * cosF + ay * sinF, -ax * sinF + ay * cosF
+			bx, by = bx * cosF + by * sinF, -bx * sinF + by * cosF
+		end
+		local t0, t1 = inside(ax, ay, bx, by, square)
+		if t0 then
+			k = k + 1
+			local l = lineAt(k)
+			local dx, dy = bx - ax, by - ay
+			for _, t in ipairs({ l.back, l.front }) do
+				t:SetStartPoint("CENTER", Minimap, (ax + dx * t0) * w, (ay + dy * t0) * h)
+				t:SetEndPoint("CENTER", Minimap, (ax + dx * t1) * w, (ay + dy * t1) * h)
+			end
+			if not l.shown then l.shown = true; l.back:Show(); l.front:Show() end
+		end
+	end
+	hideLines(k + 1)
 end
+api.minimapLines = function() return lines end -- (tests)
 api.minimapPinsPlace = place -- (tests)
 api.minimapPinFrames = function() return frames end -- (tests)
 
@@ -208,6 +339,14 @@ end
 
 function api.minimapPinsSet(owner, list)
 	if type(list) == "table" and #list > 0 then owners[owner] = list else owners[owner] = nil end
+	wake()
+end
+
+-- the farm route's segments (FarmRoute.lua); an empty list or nil: none
+function api.minimapLinesSet(list)
+	list = type(list) == "table" and list or {}
+	if #list == 0 and #segments == 0 then return end
+	segments = list
 	wake()
 end
 

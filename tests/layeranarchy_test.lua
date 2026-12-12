@@ -42,6 +42,10 @@ local env = setmetatable({
 	SlashCmdList = { LAYERANARCHY = function(msg) hostCmd = msg end },
 }, { __index = _G })
 env._G = env
+env.hooksecurefunc = function(t, name, fn)
+	local orig = t[name]
+	rawset(t, name, function(...) local r = orig(...); fn(...); return r end)
+end
 env.LayerAnarchy_Swap = function() swapped = swapped + 1 end
 -- its window: the layer line (a button with .text and .back), the status, the Swap button with a label
 local box = frame("LayerAnarchyBox"); box.shown = true; box.mouse = true
@@ -137,6 +141,10 @@ check("its window hidden: shown again through LayerAnarchy_Toggle", box.shown ==
 env.LayerAnarchyDB.settings.minimized = true; box.shown = false
 api.layerSwapKeepMini()
 check("its window small: full size again", env.LayerAnarchyDB.settings.minimized == nil and box.shown == true)
+-- 3.2.10 (user: "sometimes Anarchy's own swap window shows momentarily"): it sets its own alpha on every redraw
+check("hidden by us before its redraw", box.alpha == 0)
+box:SetAlpha(1)
+check("its redraw sets alpha 1: back to 0 at once", box.alpha == 0)
 -- the setting off: its window as it draws it
 ns.db.layerSwapHideMini = false
 api.layerSwapKeepMini()

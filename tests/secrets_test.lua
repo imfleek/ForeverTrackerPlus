@@ -65,13 +65,23 @@ check("an echo alone ticks no other echo", find("Swamp Echo")[3] == "done" and f
 bags[278030] = 1
 check("Scarlet Banner held: found", find("Scarlet Banner")[3] == "found")
 
--- mysteries: unsolved never found
+-- 3.2.10: Dawn Waker is solved: found with Eluvi'tor (or the Shen'dorei Wisp pet)
 done[93161] = true
 local dawn = find("Dawn Waker")
-check("Dawn Waker: unsolved, earlier steps ticked by a later one", dawn[3]:find("unsolved", 1, true)
-	and find("Ancient Heirloom ring")[3] == "done" and find("The hilt and Altairus")[3] == "unsolved")
+check("Dawn Waker: solved now, earlier steps ticked by a later one", not dawn[3]:find("unsolved", 1, true)
+	and find("Ancient Heirloom ring")[3] == "done" and find("Forge Eluvi'tor at Altairus")[3] ~= "done")
 for _, id in ipairs({ 282404, 282548, 282547, 282431, 282699, 282707, 283387 }) do bags[id] = 1 end
-check("every known Dawn Waker step done: still not found", find("Dawn Waker")[3] ~= "found")
+check("every step before the forge done: not found yet", find("Dawn Waker")[3] ~= "found"
+	and find("Quel'Serrar in your group")[3] ~= "done")
+bags[284042] = 1
+check("Eluvi'tor held: Dawn Waker found", find("Dawn Waker")[3] == "found")
+bags[284042] = nil
+ns.db.secretsProgress = nil
+local wisp = rawget(env, "C_PetJournal")
+env.C_PetJournal = { GetPetInfoByItemID = function(id) if id == 282291 then return nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, 4242 end end,
+	GetNumCollectedInfo = function(sp) return sp == 4242 and 1 or 0 end }
+check("the Shen'dorei Wisp owned: Dawn Waker found", find("Dawn Waker")[3] == "found")
+env.C_PetJournal = wisp
 
 -- the other two secrets count
 done[79976] = true; done[82208] = true

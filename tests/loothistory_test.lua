@@ -127,4 +127,20 @@ local tt = table.concat(tl, " // ")
 check("tooltip: boss, dungeon, rolls high first, winner", tt:find("Edwin VanCleef, The Deadmines", 1, true)
 	and tt:find("Alice  |cff5fd068(won)|r | |cff5fd068Need|r  87", 1, true) and tt:find("Won by Alice", 1, true)
 	and (tt:find("Alice", 1, true) < tt:find("Bob |", 1, true)))
+-- 3.2.10: the full name on Forever (old entries: first name only, or the surname where the realm goes)
+do
+	local keep = db.lootHistory
+	api.playerName = function() return "Bob Stone", "Bob" end
+	api.playerKey = function() return "Bob Stone-" end
+	env.GetRealmName = function() return "" end
+	db.lootHistory = { { id = 1, char = "Bob-Stone", at = 10 }, { id = 2, char = "Bob-", at = 10 }, { id = 3, char = "Bob-Hill", at = 10 } }
+	db.dungeonRuns = { { char = "Bob", at = 5, dur = 20 }, { char = "Ana", at = 5 } }
+	api.lootHistoryNames()
+	local h, r = db.lootHistory, db.dungeonRuns
+	check("full name: old loot entries", h[1].char == "Bob Stone-" and h[2].char == "Bob Stone-" and h[3].char == "Bob-Hill")
+	check("full name: old runs, not another character's", r[1].char == "Bob Stone" and r[2].char == "Ana")
+	check("full name: a run still finds its drops", #api.lootHistoryForRun(r[1]) == 2)
+	api.playerName, api.playerKey, db.lootHistory, db.dungeonRuns = nil, nil, keep, nil
+end
+
 print(pass and "PASS" or "FAILED")

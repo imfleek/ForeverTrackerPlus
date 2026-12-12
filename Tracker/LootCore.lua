@@ -22,10 +22,106 @@ do
 		for _, b in ipairs(new.bosses or {}) do
 			for _, it in ipairs(b.items or {}) do if type(it) == "number" and it > 0 then known = true end end
 		end
-		if not known then new.bosses = old.bosses end
+		if not known then new.bosses = old.bosses
+		else
+			-- 3.2.10 (AtlasLoot v1.6.5 lists its loot, but not its NPC, model or level): taken from the old one's boss
+			local byName = {}
+			for _, b in ipairs(old.bosses or {}) do if b.name then byName[b.name] = b end end
+			for _, b in ipairs(new.bosses or {}) do
+				local o = byName[b.name]
+				if o then b.npc, b.d, b.lvl = b.npc or o.npc, b.d or o.d, b.lvl or o.lvl end
+			end
+		end
 		new.map, new.inst, new.area = new.map or old.map, new.inst or old.inst, new.area or old.area
 		d.instances.Onyxia = nil
+	elseif new then
+		-- 3.2.10 (AtlasLoot v1.6.6 has no old Onyxia entry): the same game facts, fixed here
+		for _, b in ipairs(new.bosses or {}) do
+			if b.name == "Onyxia" then
+				b.npc, b.d, b.lvl = b.npc or 10184, b.d or 8570, b.lvl or 999
+				-- Key to the Kingdom (Wowhead, 12 December 2026: dropped by Onyxia), a best in slot staff
+				local has
+				for _, i in ipairs(b.items or {}) do if i == 228166 then has = true end end
+				if b.items and not has then b.items[#b.items + 1] = 228166 end
+			end
+		end
+		new.map, new.inst = new.map or 2159, new.inst or 249
 	end
+end
+
+-- 3.2.10 (user: "use this page for other ids"): AtlasLoot lists the new raids' loot without NPC or model IDs. Game facts,
+-- used with permission (Barrow Deeps' four also checked in the game's creature cache): name = { NPC ID, display ID }
+local FOREVER_RAID_BOSSES = {
+	BarrowDeepsRaid = {
+		["Chillhowl"] = { 259867, 141938 }, ["Elder Tangleclaw"] = { 259904, 145087 },
+		["Khalith the Dreadspinner"] = { 259902, 144154 }, ["Amethrax"] = { 259907, 144670 },
+	},
+	MountHyjal = {
+		["Bandalar"] = { 249790, 136071 }, ["Old Gloomlurker"] = { 250070, 140148 },
+		["Gharalis the Abyssal"] = { 250075, 138177 }, ["Kathris the Haunted"] = { 250077, 136184 },
+		["Anara Chillwind"] = { 249787, 136065 }, ["Tracker Stillwind"] = { 250074, 136167 },
+	},
+}
+-- the raids' instance (map) IDs, so the loot page opens inside them; their boss fights (encounter IDs) for kills.
+-- Hyjal's fights are 3337-3349 and Barrow Deeps' 3483-3491; only those with a known boss are here.
+local FOREVER_RAID_INST = { BarrowDeepsRaid = 3052, MountHyjal = 2981 }
+local FOREVER_RAID_FIGHTS = {
+	[3484] = { "Amethrax", npc = 259907 }, [3486] = { "Elder Tangleclaw", npc = 259904 },
+	[3487] = { "Del'lynar Songwood", npc = 259911 }, [3489] = { "Khalith the Dreadspinner", npc = 259902 },
+	[3490] = { "Sonya Darkhallow", npc = 259912 }, [3491] = { "Chillhowl", npc = 259867 },
+	[3345] = { "Gharalis the Abyssal", npc = 250075 },
+	-- 3.2.10: the other known fights (boss fights with no single NPC have only the name)
+	[3483] = { "Well of Sorrow" }, [3485] = { "Ravus and Darlissa" },
+	[3339] = { "Time-Lost Battalion" }, [3340] = { "Sylvestris Dusksong", npc = 257638 },
+	[3342] = { "Elder Minderel", npc = 253861 }, [3347] = { "Council of Thorns" },
+	[3348] = { "Nythus the Dreambound", npc = 250078 },
+}
+do
+	local d = data()
+	for key, ids in pairs(FOREVER_RAID_BOSSES) do
+		local inst = d and d.instances[key]
+		if inst then inst.inst = inst.inst or FOREVER_RAID_INST[key] end
+		for _, b in ipairs(inst and inst.bosses or {}) do
+			local id = b.name and ids[b.name]
+			if id then b.npc, b.d, b.lvl = b.npc or id[1], b.d or id[2], b.lvl or 999 end
+		end
+	end
+	if d then
+		d.encounters = d.encounters or {}
+		for id, e in pairs(FOREVER_RAID_FIGHTS) do d.encounters[id] = d.encounters[id] or e end
+	end
+end
+
+-- 3.2.10 (user: "Take all data"): AtlasLoot lists the new raids' drops with no known boss as one made-up boss. It is no
+-- boss here, has a plain name, and leaves out what a real boss of that raid already lists.
+do
+	local d = data()
+	for _, e in pairs(d and d.instances or {}) do
+		for _, b in ipairs(e.bosses or {}) do
+			if type(b.name) == "string" and b.name:find("^UNCONFIRMED") then
+				b.name, b.notBoss = "Boss not known yet", true
+				local placed, left = {}, {}
+				for _, o in ipairs(e.bosses) do
+					if o ~= b then for _, id in ipairs(o.items or {}) do if type(id) == "number" then placed[id] = true end end end
+				end
+				for _, id in ipairs(b.items or {}) do if not placed[id] then left[#left + 1] = id end end
+				b.items = left
+			end
+		end
+	end
+	-- Legplates of Mourning drop from Kathris the Haunted (newer lists agree), not from Nythus
+	local hyjal = d and d.instances.MountHyjal
+	for _, b in ipairs(hyjal and hyjal.bosses or {}) do
+		if b.name == "Nythus the Dreambound" then
+			for i = #(b.items or {}), 1, -1 do if b.items[i] == 278474 then table.remove(b.items, i) end end
+		end
+	end
+	-- (Del'lynar Songwood, Ravus and Darlissa, Sonya Darkhallow: no loot known yet, so the raid's place line says it)
+	local info = ns.dungeonInfo and ns.dungeonInfo.BarrowDeepsRaid
+	if info and info.where then info.where = info.where .. ". Its last 3 bosses need Honored with The Watchers" end
+	-- A Binding Contract needs a Sulfuron Ingot from Molten Core, which WoW Forever does not have
+	local quests = ns.dungeonQuestData and ns.dungeonQuestData.byInst and ns.dungeonQuestData.byInst.BlackrockDepths
+	for i = #(quests or {}), 1, -1 do if quests[i] == 7604 then table.remove(quests, i) end end
 end
 
 -- 3.2.6 (user: "Dungeons should only show keys related to that dungeon."): AtlasLoot gives every dungeon the same
@@ -210,6 +306,25 @@ local function owned(id)
 	return okE and worn == true
 end
 api.lootOwned = owned
+-- 3.2.10 (user: "Add all three"): where an item you have is: "worn", "bags" or "bank"; nil when you do not have it. The
+-- count without the bank has your bags and what you wear; only more with the bank: it is in the bank.
+function api.lootOwnedWhere(id)
+	if not api.lootOwned(id) then return nil end
+	if api.gearWearing and api.gearWearing(id) then return "worn" end
+	local fn = (C_Item and C_Item.GetItemCount) or rawget(_G, "GetItemCount")
+	if not fn then return "worn" end
+	local ok, n = pcall(fn, id, false)
+	if ok and type(n) == "number" and n > 0 then return "bags" end
+	local okB, all = pcall(fn, id, true)
+	if ok and okB and type(all) == "number" and all > 0 then return "bank" end
+	return nil
+end
+-- the green check of an item you have; a red one: it is in your bank
+function api.lootPaintOwned(tex, id)
+	local bank = id and api.lootOwnedWhere(id) == "bank" or false
+	tex:SetDesaturated(bank)
+	if bank then tex:SetVertexColor(1, 0.25, 0.2) else tex:SetVertexColor(1, 1, 1) end
+end
 
 -- the instance you are in -----------------------------------------------------------------------------------------
 local function norm(s) return type(s) == "string" and s:lower():gsub("[^%w]", "") or "" end
@@ -412,12 +527,41 @@ end
 -- 3.2.8 (user: "add a dropdown in gearfinder to choose where you source BIS from; wowhead or icyveins"): the guide
 -- whose lists the Gear Finder, the tooltips and "Loot you want" use (db.gearBisSource; BisGuides.lua). A spec the
 -- guide has no list for (Shockadin on Wowhead) keeps our own lists.
-api.bisGuideOrder = { "wowhead", "icyveins" }
-api.bisGuideNames = { wowhead = "Wowhead", icyveins = "Icy Veins" }
-function api.bisGuide()
+-- 3.2.10 (user: "Include wowtbc.gg as a new source."; "Put wowtbc.gg above Icy Veins"): three sources. (User: "Add a
+-- dropdown beside the source dropdown, which will choose which phase/level/bislist is shown. The dropdown options should
+-- reflect the source's data"): each source has one or more lists (ns.bisGuideLists: "Current BiS", "Pre Raid",
+-- "Level 50" ...); db.gearBisList[source] is the list picked, else its first. api.bisGuide() is the list's key, which
+-- every lookup (ns.bisGuides, Ranks, Enchants, Suffixes) uses; api.bisGuideNames[list key] is its source's name.
+api.bisGuideOrder = { "wowhead", "wowtbc", "icyveins" }
+local SOURCE_NAMES = { wowhead = "Wowhead", wowtbc = "wowtbc.gg", icyveins = "Icy Veins" }
+local sourceOfList = {}
+api.bisGuideNames = setmetatable({}, { __index = function(_, k)
+	return SOURCE_NAMES[k] or SOURCE_NAMES[sourceOfList[k]] or tostring(k)
+end })
+local function listsOf(src)
+	local l = ns.bisGuideLists and ns.bisGuideLists[src]
+	if type(l) ~= "table" or #l == 0 then l = { { src, "BiS" } } end -- (an older BisGuides.lua: one list per source)
+	for _, e in ipairs(l) do sourceOfList[e[1]] = src end
+	return l
+end
+api.bisGuideLists = listsOf -- { { list key, label } }, in menu order
+function api.bisGuideSource()
 	local s = ns.db and ns.db.gearBisSource
-	if s ~= "icyveins" then s = "wowhead" end
+	if not SOURCE_NAMES[s] then s = "wowhead" end
 	return s
+end
+function api.bisGuide()
+	local src = api.bisGuideSource()
+	local lists = listsOf(src)
+	local want = ns.db and type(ns.db.gearBisList) == "table" and ns.db.gearBisList[src]
+	for _, e in ipairs(lists) do if e[1] == want then return want end end
+	return lists[1][1]
+end
+-- the picked list's label ("Pre Raid")
+function api.bisGuideListName()
+	local key = api.bisGuide()
+	for _, e in ipairs(listsOf(api.bisGuideSource())) do if e[1] == key then return e[2] end end
+	return ""
 end
 local function guideSpec(class, spec)
 	local g = ns.bisGuides and ns.bisGuides[api.bisGuide()]
@@ -457,11 +601,24 @@ function api.bisGuideEnchants(slotName)
 	end
 	return #out > 0 and out or nil
 end
+-- 3.2.10 (user: "Use [the] enchant recommendations for our enchant list"): the recommended enchant of a slot for your
+-- spec (or the class the Gear Finder views): { enchant ID, spell }, or nil. Slot names as bisGuideEnchants.
+function api.enchantPick(slotName)
+	local class, spec = api.ourBisSpec()
+	local P = ns.enchantPicks and class and ns.enchantPicks[class]
+	if not (P and spec and slotName) then return nil end
+	for _, part in ipairs(comboParts(spec) or { spec }) do
+		local p = P[part] and P[part][slotName]
+		if p then return p end
+	end
+	return nil
+end
 -- 3.2.8 (user: "multiple items can be in the bis list portion if the guide has multiple BIS, for example "BIS vs
 -- Undead""): is the guide's word a best in slot word? ("BiS vs Undead", "Offensive BiS": yes; "Near BiS",
--- "Alternative BiS": no)
+-- "Alternative BiS", "Pre-Raid BiS": no)
 local function bisWord(w)
 	return type(w) == "string" and w:find("BiS", 1, true) ~= nil and not w:find("^Near") and not w:find("^Alternative")
+		and not w:find("^Pre%-Raid")
 end
 api.bisGuideBisWord = bisWord
 function api.bisGuideIsBis(class, spec, id) return bisWord(api.bisGuideRank(class, spec, id)) end
@@ -708,12 +865,8 @@ function api.ourPreRaidTiers(slot)
 				if api.bisGuideIsBis(class, spec, id) then picks[#picks + 1] = id else rest[#rest + 1] = id end
 			end
 		end
-		for _, nm in ipairs(s and names or {}) do
-			for _, id in ipairs(type(s[nm]) == "table" and s[nm] or {}) do
-				local x = id < 0 and -id or id
-				if not seen[x] then seen[x] = true; rest[#rest + 1] = x end
-			end
-		end
+		-- 3.2.10 (user: "remove our pre-raid list and our own enchant list suggestions. List our source's choices
+		-- only."): with a guide's list, only its items (our own pre-raid list is not added)
 		return picks, rest
 	end
 	if not s then return nil end
@@ -756,7 +909,8 @@ function api.ourListTier(id)
 		end
 		local b60 = not g and max and ns.bisData and ns.bisData.lists[class] and ns.bisData.lists[class][spec]
 		if b60 then for _, list in pairs(b60) do for _, x in ipairs(list) do tierOf[x] = "bis" end end end
-		local pre = d and type(d.bis) == "table" and d.bis[class] and d.bis[class][spec]
+		-- (3.2.10: a spec the guide has a list for: only the guide's items)
+		local pre = not g and d and type(d.bis) == "table" and d.bis[class] and d.bis[class][spec]
 		for _, list in pairs(pre or {}) do
 			for _, x in ipairs(list) do
 				local i = x < 0 and -x or x
@@ -848,6 +1002,25 @@ local function classesOf(id)
 	return false
 end
 api.lootItemClasses = classesOf -- (tests)
+-- 3.2.10 (user: "If an item is unique, only suggest it once. For example persuader on fury warriors."): is the item
+-- "Unique" or "Unique-Equipped"? The game's item tooltip; false when it does not say so (or cannot be read yet)
+local uniq = {}
+function api.lootItemUnique(id)
+	if type(id) ~= "number" then return false end
+	if uniq[id] ~= nil then return uniq[id] end
+	local fn = C_TooltipInfo and C_TooltipInfo.GetItemByID
+	if not fn then uniq[id] = false; return false end
+	local ok, tip = pcall(fn, id)
+	if not ok or type(tip) ~= "table" or type(tip.lines) ~= "table" or #tip.lines < 2 then return false end
+	local u = type(rawget(_G, "ITEM_UNIQUE")) == "string" and ITEM_UNIQUE or "Unique"
+	local ue = type(rawget(_G, "ITEM_UNIQUE_EQUIPPABLE")) == "string" and ITEM_UNIQUE_EQUIPPABLE or "Unique-Equipped"
+	for i = 2, math.min(#tip.lines, 6) do
+		local t = type(tip.lines[i]) == "table" and tip.lines[i].leftText
+		if type(t) == "string" and not isSecret(t) and (t == u or t:sub(1, #ue) == ue) then uniq[id] = true; return true end
+	end
+	uniq[id] = false
+	return false
+end
 function api.lootSetForMe(set, sid)
 	if type(set) ~= "table" then return true end
 	local _, _, classID = UnitClass("player")

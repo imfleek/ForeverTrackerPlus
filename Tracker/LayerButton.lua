@@ -273,6 +273,14 @@ local function keepMini()
 	if w and not hookedOn[w] and w.HookScript then
 		hookedOn[w] = true
 		pcall(w.HookScript, w, "OnShow", function() hideMini(wantHidden() and button ~= nil) end)
+		-- 3.2.10 (user: "sometimes Anarchy's own swap window shows momentarily, when the world refresh timer is counting
+		-- down"): Layer Anarchy (0.2.6+, its Opacity option) sets its window's alpha on every redraw; set back to 0 in
+		-- the same frame, so it is never drawn
+		if type(hooksecurefunc) == "function" then
+			pcall(hooksecurefunc, w, "SetAlpha", function(self, a)
+				if self.ftpHidden and a ~= 0 then pcall(self.SetAlpha, self, 0) end
+			end)
+		end
 	end
 	if not button then return end
 	local ok, err = pcall(ensureMini)
@@ -285,6 +293,9 @@ api.layerSwapHideMini = function() hideMini(wantHidden() and button ~= nil and b
 -- 3.2.6 (user: "fits without wordwrapping on both lines"): a line still too wide for the room left of the quest
 -- count gets a smaller font (down to 7), not "..."; back to its own size when it fits
 local MIN_SIZE = 7
+-- 3.2.10 (GoldFarm.lua; user: "Move the lootbag icon before the layerswap icon"): "Quests", the gold bag, then the
+-- layer icon and its text
+local function textLeft(b) return b end
 local function fitLine(b, fs)
 	if not (fs and fs.GetFont and fs.SetFont) then return end
 	local ok = pcall(function()
@@ -293,7 +304,8 @@ local function fitLine(b, fs)
 		fs.ftpSize = rawget(fs, "ftpSize") or size
 		local base = fs.ftpSize
 		if size ~= base then fs:SetFont(font, base, flags) end
-		local left = b.GetRight and b:GetRight()
+		local lb = textLeft(b)
+		local left = lb.GetRight and lb:GetRight()
 		local right = b.labelRight and b.labelRight.GetLeft and b.labelRight:GetLeft()
 		if type(left) ~= "number" or type(right) ~= "number" then return end
 		local room = right - left - 10
@@ -315,7 +327,7 @@ local function paintText(b)
 		b.labelText, b.labelText2 = false, false -- a secret cannot be compared: drawn each time
 	else
 		-- the same text: refit only when the room changed (the tracker made wider or narrower)
-		local okR, room = pcall(function() return b.labelRight:GetLeft() - b:GetRight() end)
+		local okR, room = pcall(function() return b.labelRight:GetLeft() - textLeft(b):GetRight() end)
 		room = okR and type(room) == "number" and math.floor(room) or nil
 		local sameRoom = room == rawget(b, "ftpRoom")
 		b.ftpRoom = room
@@ -330,10 +342,10 @@ local function paintText(b)
 	-- height, and nothing showed (user: "now there's no layer text")
 	local hasTwo = lines and lines[2] ~= nil
 	if hasTwo then
-		top:SetPoint("BOTTOMLEFT", b, "RIGHT", 4, 0)
+		top:SetPoint("BOTTOMLEFT", textLeft(b), "RIGHT", 4, 0)
 		if b.labelRight then top:SetPoint("BOTTOMRIGHT", b.labelRight, "LEFT", -6, 0) end
 	else
-		top:SetPoint("LEFT", b, "RIGHT", 4, 0)
+		top:SetPoint("LEFT", textLeft(b), "RIGHT", 4, 0)
 		if b.labelRight then top:SetPoint("RIGHT", b.labelRight, "LEFT", -6, 0) end
 	end
 	top:SetText(one)
@@ -393,6 +405,7 @@ local function place()
 	if not want then
 		if button then button:Hide() end
 		hideMini(false)
+		if api.placeGoldBag then pcall(api.placeGoldBag, nil) end
 		return header ~= nil
 	end
 	if not button then
@@ -508,18 +521,23 @@ local function place()
 	end
 	button:SetParent(header)
 	button:ClearAllPoints()
-	-- right after the word "Quests"
-	if header.text then button:SetPoint("LEFT", header.text, "RIGHT", 5, 0) else button:SetPoint("LEFT", header, "LEFT", 60, 0) end
+	-- right after the word "Quests", or after the gold bag when it shows
+	if api.placeGoldBag then pcall(api.placeGoldBag, button) end
+	local bag = api.goldBagFrame and api.goldBagFrame()
+	if bag and bag:IsShown() then button:SetPoint("LEFT", bag, "RIGHT", 4, 0)
+	elseif header.text then button:SetPoint("LEFT", header.text, "RIGHT", 5, 0) else button:SetPoint("LEFT", header, "LEFT", 60, 0) end
 	button:SetFrameLevel((header:GetFrameLevel() or 1) + 3)
 	button.labelRight = header.count
+	button:Show()
+	local left = textLeft(button)
 	button.label2:ClearAllPoints()
-	button.label2:SetPoint("TOPLEFT", button, "RIGHT", 4, -1)
+	button.label2:SetPoint("TOPLEFT", left, "RIGHT", 4, -1)
 	-- it stops short of the quest count on the right
 	if header.count then button.label2:SetPoint("TOPRIGHT", header.count, "LEFT", -6, -1) end
 	local hit = button.textHit
 	hit:ClearAllPoints()
-	hit:SetPoint("TOPLEFT", button, "TOPRIGHT", 2, 4)
-	hit:SetPoint("BOTTOMLEFT", button, "BOTTOMRIGHT", 2, -4)
+	hit:SetPoint("TOPLEFT", left, "TOPRIGHT", 2, 4)
+	hit:SetPoint("BOTTOMLEFT", left, "BOTTOMRIGHT", 2, -4)
 	if header.count then hit:SetPoint("RIGHT", header.count, "LEFT", -6, 0) else hit:SetWidth(110) end
 	hit:SetFrameLevel(button:GetFrameLevel() + 1)
 	button:Show()

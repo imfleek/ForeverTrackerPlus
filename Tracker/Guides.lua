@@ -190,6 +190,8 @@ local function rowList(rows, emptyText, maxRows)
 					r.right:SetWidth(math.floor(width * 0.4))
 					r.right:SetText(d[3] or "")
 					r:EnableMouse(d.onClick ~= nil or d.tip ~= nil)
+					-- 3.2.10: pulse(icon) = a one-time effect on the row's icon (a writ that came into your bags)
+					if d.pulse and r.icon:IsShown() then pcall(d.pulse, r.icon); d.pulse = nil end
 					y = y + h
 				end
 			end
@@ -684,6 +686,135 @@ local function bookRows()
 	return rows
 end
 
+---------------------------------------------------------------------------------------------------------------------
+-- 3.2.10 (user: "Add a \"Craftman's Writ\" section next to our library books section. It should show all of the
+-- available writs in the game, how much it costs to fulfill the writ, and how much you'll get from doing it." and
+-- "It should also show if you've already completed a writ."): every Craftsman's Writ (WritData.lua), by tier. The cost:
+-- the writ's auction price plus the asked-for items (auction price, else the craft cost); the pay: the tier's range
+-- (the user's numbers). Each writ is done once per character (its quest). Click: the customer's waypoint.
+---------------------------------------------------------------------------------------------------------------------
+local WRIT_PAY = { Journeyman = { 5000, 10000 }, Expert = { 15000, 25000 }, Artisan = { 45000, 55000 } }
+local WRIT_TIERS = { "Journeyman", "Expert", "Artisan" }
+local function coins(c) return api.lootShortCoins and api.lootShortCoins(c) or tostring(c) end
+local function priceOf(id)
+	local ah = api.auctionPrice and api.auctionPrice(id)
+	if ah then return ah, "auction" end
+	local cc, miss
+	if api.lootCraftCost then cc, miss = api.lootCraftCost(id) end
+	if cc then return cc, miss and "craft+" or "craft" end
+end
+-- the cost of one writ: total (nil when a part has no price), and the tooltip lines
+local function writCost(w)
+	local writId, item, n = w[1], w[5], w[6] or 1
+	local lines, total = {}, 0
+	local wp = priceOf(writId)
+	if wp then total = total + wp; lines[#lines + 1] = "The writ: " .. coins(wp) .. " (auction house)"
+	else total = nil; lines[#lines + 1] = "The writ: no auction price" end
+	local have = itemCount(item)
+	local need = math.max(0, n - have)
+	local name = (GetItemInfo and GetItemInfo(item)) or w[3]
+	if need == 0 then
+		lines[#lines + 1] = { ("%s%s: in your bags"):format(n > 1 and n .. "x " or "", name), GREEN[1], GREEN[2], GREEN[3] }
+	else
+		local ip, how = priceOf(item)
+		if ip then
+			if total then total = total + ip * need end
+			lines[#lines + 1] = ("%s%s: %s (%s)"):format(need > 1 and need .. "x " or "", name, coins(ip * need),
+				how == "auction" and "auction house" or how == "craft" and "craft cost" or "craft cost, some reagents have no price")
+		else
+			total = nil
+			lines[#lines + 1] = ("%s%s: no price"):format(need > 1 and need .. "x " or "", name)
+		end
+	end
+	return total, lines
+end
+api.guideWritCost = writCost -- (tests)
+
+-- 3.2.10 (user: "Show the cost as red if less than pay amount, and green if more", then picked "Green = profit"): the
+-- cost is green when the lowest pay covers it, red when even the highest pay does not, orange in between
+local function hex(c)
+	local function b(v) return math.floor(v * 255 + 0.5) end
+	return ("|cff%02x%02x%02x"):format(b(c[1]), b(c[2]), b(c[3]))
+end
+local function costText(total, pay)
+	if not total then return "?" end
+	local c = total <= pay[1] and GREEN or total >= pay[2] and RED or ORANGE
+	return hex(c) .. coins(total) .. "|r"
+end
+api.guideWritCostText = costText -- (tests)
+-- 3.2.10 (user: "Show if you have a writ in your bags."): bags only (not the bank). The user picked "one gold pulse":
+-- a writ that came into your bags since the page last looked pulses once (writSeen: the writs seen in the bags; the
+-- first look this session only notes them, so nothing pulses at login)
+local writSeen
+local function inBags(id)
+	local n = (C_Item and C_Item.GetItemCount and C_Item.GetItemCount(id, false)) or (GetItemCount and GetItemCount(id, false))
+	return (tonumber(n) or 0) > 0
+end
+api.guideWritInBags = inBags -- (tests)
+local function pulseBag(icon) if api.animWritBag then api.animWritBag(icon) end end
+
+local function writRows()
+	local firstLook = writSeen == nil
+	writSeen = writSeen or {}
+	local list = ns.writs or {}
+	local showDone = not (db and db.writsShowDone == false)
+	local rows = {}
+	local byTier = {}
+	for _, w in ipairs(list) do
+		byTier[w[4]] = byTier[w[4]] or {}
+		table.insert(byTier[w[4]], w)
+	end
+	for _, tier in ipairs(WRIT_TIERS) do
+		local tierList = byTier[tier] or {}
+		local pay = WRIT_PAY[tier]
+		local payText = coins(pay[1]) .. " - " .. coins(pay[2])
+		local done, shown = 0, {}
+		for _, w in ipairs(tierList) do
+			local isDone = questDone(w[2])
+			if isDone then done = done + 1 end
+			if not isDone or showDone then
+				local inLog = not isDone and questInLog(w[2])
+				local bag = not isDone and inBags(w[1])
+				local pulse
+				if bag and not writSeen[w[1]] then
+					writSeen[w[1]] = true
+					if not firstLook then pulse = pulseBag end
+				elseif not bag then
+					writSeen[w[1]] = nil
+				end
+				local tip = {}
+				local right, color
+				if isDone then
+					tip[#tip + 1] = { "Done. Each writ can be done once per character.", GREEN[1], GREEN[2], GREEN[3] }
+					right, color = "done", GREEN
+				else
+					local total, lines = writCost(w)
+					for _, l in ipairs(lines) do tip[#tip + 1] = l end
+					tip[#tip + 1] = { "Cost: " .. (total and coins(total) or "unknown"), GOLD[1], GOLD[2], GOLD[3] }
+					tip[#tip + 1] = { "Pays: " .. payText .. " (" .. tier .. ")", GOLD[1], GOLD[2], GOLD[3] }
+					if inLog then tip[#tip + 1] = { "In your quest log.", GOLD[1], GOLD[2], GOLD[3] } end
+					if bag then tip[#tip + 1] = { "The writ is in your bags.", GREEN[1], GREEN[2], GREEN[3] } end
+					tip[#tip + 1] = { "You can do each writ once per character.", GREY[1], GREY[2], GREY[3] }
+					right = ("cost %s  pays %s"):format(costText(total, pay), payText)
+				end
+				if w[7] then
+					table.insert(tip, 1, ("Hand in to %s (%.1f, %.1f)."):format(w[7], (w[9] or 0) * 100, (w[10] or 0) * 100))
+				end
+				-- the bag icon (and "in bags") for a writ you carry, before the quest log mark
+				shown[#shown + 1] = { isDone and ICON_DONE or bag and ICON_BAG or inLog and ICON_LOG or ICON_OPEN,
+					bag and (w[3] .. "  |cff73e673(in bags)|r") or w[3], right, color,
+					onClick = w[8] and function() waypoint(w[8], w[9], w[10], w[7]) end or nil, tip = tip, pulse = pulse,
+					bag = bag or nil }
+			end
+		end
+		rows[#rows + 1] = { nil, tier .. " writs", ("%d of %d done  pays %s each"):format(done, #tierList, payText), header = true }
+		for _, r in ipairs(shown) do rows[#rows + 1] = r end
+		if #shown == 0 then rows[#rows + 1] = { ICON_DONE, "Every " .. tier .. " writ is done.", nil, GREEN } end
+	end
+	return rows
+end
+api.guideWritRows = writRows -- (tests)
+
 local function giverSpot(quest)
 	local by = api.questieGet("Quest", quest, "startedBy")
 	local npc = type(by) == "table" and type(by[1]) == "table" and by[1][1]
@@ -790,8 +921,10 @@ local SECRETS = {
 			{ "Give the echoes to the library statues", tip = "Library: after the first boss, go toward Arcanist Doan. Pass an alcove on the left, then take the next hall on the right. Warrior: Swamp. Mage: Arathi. Paladin: Theramore. Priest: Graveyard. A wrong echo means you must reset the dungeon. Have a campfire near." },
 			{ "Scarlet Banner", item = 278030, tip = "Loot the banner in the middle of the room." },
 		} },
-	{ id = "dawn", name = "Dawn Waker", kind = "Mystery", unsolved = true, icon = 264908,
-		about = "A long Highborne chain that starts on Zephras Isle. The last step is not solved yet.",
+	-- 3.2.10 (SecretChecklist 2.2.11, GPL-3.0-or-later, Calaglyn; facts in our own words): solved. The last step forges
+	-- Eluvi'tor and gives the Shen'dorei Wisp pet: owning either one is found.
+	{ id = "dawn", name = "Dawn Waker", kind = "Mystery", item = 284042, pet = 282291, icon = 264908,
+		about = "A long Highborne chain that starts on Zephras Isle. It ends with the sword Eluvi'tor and the Shen'dorei Wisp pet.",
 		steps = {
 			{ "Ancient Heirloom ring", item = 264908, tip = "Top floor, Zephras Isle (Ailee Farheart, Skyborne only). Wear it for the later steps.",
 				spots = { { 2521, 0.417, 0.234, "The ring" }, { 2521, 0.4283, 0.2345, "Ailee Farheart" } } },
@@ -824,7 +957,9 @@ local SECRETS = {
 			{ "Speak to Lorekeeper Lydros", tip = "He points you to the Libram of Binding." },
 			{ "Arcanum of Binding", item = 282707, tip = "First do Elven Legends (level 54+) to open the librams. The Dire Maul North library needs the Crescent Key from Pusillin (Dire Maul East). Bring the Libram of Binding, a Pristine Black Diamond, 2 Large Brilliant Shards and an Arcane Crystal to Lorekeeper Lydros." },
 			{ "Scrawled Note from Tortheldrin", item = 283387 },
-			{ "The hilt and Altairus", unsolved = true, tip = "Zephras Isle: put the Ancient Hilt down in front of Altairus. After his breath attack he flies away. Click the hilt with Eluvi'ana in your bags: a 10 second channel raises the blade. Nothing more is known yet." },
+			{ "Quel'Serrar in your group", tip = "One Paladin or Warrior in your group needs Quel'Serrar (The Forging of Quel'Serrar, Dire Maul). A friend who already has it can come along." },
+			{ "Forge Eluvi'tor at Altairus", item = 284042, pet = 282291, tip = "Zephras Isle. Bring a bigger group with a tank: Altairus hits hard. Put the bound Ancient Hilt down in front of him, then pull him. He breathes once and flies away. While his breath hits the hilt, the player with Eluvi'ana and the player with Quel'Serrar both click the hilt (a 10 second channel). Then each player who did every step can loot Eluvi'tor. Have the hilt and the items from the earlier steps in your bags. The Shen'dorei Wisp pet then comes to your bags.",
+				spots = { { 2521, 0.582, 0.246, "Altairus" } } },
 		} },
 	{ id = "hunt", name = "Manual Scavenger Hunt", kind = "Mystery", unsolved = true, unordered = true, icon = 281358,
 		about = "Stashes all over the world. Not solved yet; some things have moved.",
@@ -958,7 +1093,7 @@ local function secretState(e)
 		elseif quests then
 			states[i] = (anyDone(quests) or (s.pet and petOwned(s.pet))) and "done" or itemsHeld(s) and "bag" or "open"
 		elseif stepItems(s) then
-			states[i] = itemsHeld(s) and "done" or "open"
+			states[i] = (itemsHeld(s) or (s.pet and petOwned(s.pet))) and "done" or "open"
 		else
 			states[i] = "open"
 		end
@@ -973,7 +1108,7 @@ local function secretState(e)
 	local found
 	if e.toy then found = hasToy(e.toy)
 	elseif e.quest then found = questDone(e.quest) or (e.pet and petOwned(e.pet)) or (e.item and itemCount(e.item) > 0) or false
-	elseif e.item then found = itemCount(e.item) > 0
+	elseif e.item then found = itemCount(e.item) > 0 or (e.pet and petOwned(e.pet)) or false
 	else found = false end
 	-- a later done step: the ones before it are done (not optional ones, not unordered ones)
 	if not e.unordered then
@@ -1179,6 +1314,15 @@ function api.declareGuidePages(k)
 		function(v) db.booksShowDone = v and true or false; refreshPage() end)
 	k.help("books you have already turned in")
 	k.custom("Library books friend of the library", rowList(bookRows, nil, 60), true)
+
+	-- 3.2.10 (user): Craftsman's Writs, next to the library books
+	k.page("writs", "quests", "Craftsman's Writs")
+	k.pageByKey.writs.cardTitle = "Craftsman's Writs"
+	k.note("Every writ, with what it costs you and what it pays. You can do each writ once per character. Click a writ for a waypoint to its customer; hover it for the cost. Prices come from your auction price addon.")
+	k.check("Show done writs", function() return db.writsShowDone ~= false end,
+		function(v) db.writsShowDone = v and true or false; refreshPage() end)
+	k.help("writs this character has already done")
+	k.custom("Craftsmans writs journeyman expert artisan", rowList(writRows, nil, 160), true)
 
 	-- 3.2 (user): the Sleeping bag page is part of Secrets now (secretRows)
 	k.page("secrets", "quests", "Secrets")

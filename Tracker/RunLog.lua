@@ -20,7 +20,7 @@ local function runs()
 	return db and type(db.dungeonRuns) == "table" and db.dungeonRuns or {}
 end
 local function me()
-	local n = UnitName and UnitName("player") or "?"
+	local n = api.playerName and api.playerName() or UnitName and UnitName("player") or "?" -- (with the surname)
 	local realm = GetRealmName and GetRealmName() or ""
 	return realm ~= "" and (n .. "-" .. realm) or n
 end
@@ -81,7 +81,7 @@ end
 local COLS = {
 	runs = { when = { 8, 70 }, name = { 82, 214 }, time = { 300, 56, "RIGHT" }, bosses = { 360, 48, "RIGHT" },
 		loot = { 412, 48, "RIGHT" }, char = { 470, 106 } },
-	loot = { when = { 8, 70 }, name = { 82, 196 }, time = { 284, 172 }, char = { 460, 60 }, loot = { 522, 60 } },
+	loot = { when = { 8, 70 }, name = { 82, 164 }, time = { 250, 128 }, char = { 382, 98 }, loot = { 484, 98 } },
 }
 local HEADS = {
 	runs = { when = "When", name = "Dungeon", time = "Time", bosses = "Bosses", loot = "Loot", char = "Who" },

@@ -146,6 +146,27 @@ check("TSM: Recent Value below half the Market Value: Market Value", (function()
 end)())
 lastEnv.TSM_API = { GetCustomPriceValue = function() error("TSM broke") end }
 check("TSM errors: Auctionator's price instead", api.auctionPrice(5193) == 50000)
+-- 3.2.10 (user: "use the most recently updated price source by default, TSM or Auctionator")
+do
+	lastEnv.GetRealmName = function() return "PvP" end
+	lastEnv.time = function() return 2000000 end
+	check("newest, no ages known: TSM first", db.auctionSource == nil and api.auctionSource() == "TSM")
+	api.auctionNoteTsmData("AUCTIONDB_NON_COMMODITY_DATA", "PvP-Horde", "return {downloadTime=1990000,fields={}}")
+	api.auctionNoteTsmData("AUCTIONDB_NON_COMMODITY_DATA", "Other-Horde", "return {downloadTime=1999999,fields={}}")
+	api.auctionNoteTsmData("AUCTIONDB_REGION_SALE", "Forever-US", "return {downloadTime=1999999,fields={}}")
+	check("TSM age: its realm data only", api.auctionAges().TSM == 10000)
+	lastEnv.AUCTIONATOR_SAVEDVARS = { TimeOfLastBrowseScan = 1999000, TimeOfLastGetAllScan = 1000 }
+	check("Auctionator newer: Auctionator", api.auctionSource() == "Auctionator" and api.auctionAges().Auctionator == 1000)
+	local age, src = api.auctionAge()
+	check("the age of the source in use", age == 1000 and src == "Auctionator")
+	lastEnv.AUCTIONATOR_SAVEDVARS = { TimeOfLastBrowseScan = 1900000 }
+	check("TSM newer: TSM", api.auctionSource() == "TSM")
+	db.auctionSource = "auctionator"
+	check("a pick is kept", api.auctionSource() == "Auctionator")
+	db.auctionSource = nil
+	lastEnv.AUCTIONATOR_SAVEDVARS = nil
+	check("age text", api.auctionAgeText(600) == "10 min" and api.auctionAgeText(3 * 3600) == "3 h" and api.auctionAgeText(5 * 86400) == "5 days")
+end
 -- 3.2.8 (user: "If user doesnt have either addon, add a hint to install one of the addons.")
 do
 	local fh = assert(io.open((arg[1] or "..") .. "/Tracker/Config.lua", "r")); local c = fh:read("a"); fh:close()

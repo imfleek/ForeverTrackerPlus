@@ -109,6 +109,10 @@ do
 	check("rewards: mail helm (strength 8 > 2) is an upgrade", list[3].upgrade == true)
 	check("rewards: green item disenchants into dust and essence", list[1].de == "Strange Dust, Lesser Astral Essence")
 	check("rewards: blue item level 33 disenchants into a glowing shard", list[3].de == "Small Glowing Shard")
+	local de = api.rewardDisenchantText
+	check("rewards: low blue as a green, epic by item level, green weapon 21-30",
+		de({ quality = 3, ilvl = 18, classID = 2 }) == "Strange Dust, Greater Magic Essence" and de({ quality = 4, ilvl = 61, classID = 4 }) == "Nexus Crystal"
+		and de({ quality = 4, ilvl = 44, classID = 4 }) == "Small Radiant Shard" and de({ quality = 2, ilvl = 27, classID = 2 }) == "Soul Dust, Greater Magic Essence")
 	check("rewards: upgrade pick = biggest gain (plate)", api.pickReward("upgrade") == 1)
 	check("rewards: value pick = sells for the most (hat)", api.pickReward("value") == 2)
 	-- 3.2.6 (user): with TradeSkillMaster or Auctionator, the auction price when it is higher
@@ -518,7 +522,7 @@ end
 ---------------------------------------------------------------------------------------------------------------------
 do
 	local toc = read("ForeverTrackerPlus.toc")
-	check("toc: version 3.2", toc:find("## Version: 3.2", 1, true) ~= nil)
+	check("toc: version 3.x", toc:find("## Version: 3%.%d") ~= nil)
 	local order = {}
 	for line in toc:gmatch("[^\r\n]+") do order[#order + 1] = line end
 	local pos = {}

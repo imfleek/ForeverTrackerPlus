@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: ForeverTrackerPlus
 ## Notes: Shows your RestedXP guide steps in the objective tracker (click-to-use circles, waypoint arrow, back a step) and makes the tracker mouse-wheel scrollable, with zone sorting, rewards and tooltips. Settings: /qt
-## Version: 3.2.10
+## Version: 3.3
 ## Category: Quests
 ## X-Curse-Project-ID: 1801986
 ## X-License: GPL-3.0-or-later
@@ -72,6 +72,9 @@ Tracker/DungeonInfo.lua
 Tracker/ItemClasses.lua
 Tracker/VendorData.lua
 Tracker/CraftReagents.lua
+Tracker/WritData.lua
+Tracker/EnchantPicks.lua
+Tracker/GoldData.lua
 Tracker/GearWeights.lua
 Tracker/BossSpells.lua
 Tracker/BossTactics.lua
@@ -111,6 +114,9 @@ Tracker/VendorCosts.lua
 Tracker/DungeonLoot.lua
 Tracker/DungeonWarnings.lua
 Tracker/LootWindow.lua
+Tracker/NpcFaces.lua
+Tracker/FarmRoute.lua
+Tracker/NodeTimers.lua
 Tracker/Database.lua
 Tracker/MapTab.lua
 Tracker/DungeonRuns.lua
@@ -121,6 +127,7 @@ Tracker/Diagnostics.lua
 Tracker/BugReport.lua
 Tracker/DeadEnd.lua
 Tracker/LayerButton.lua
+Tracker/GoldFarm.lua
 Tracker/QuestAction.lua
 Tracker/Chains.lua
 Tracker/Config.lua

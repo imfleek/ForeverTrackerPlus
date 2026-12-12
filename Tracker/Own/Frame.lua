@@ -1040,7 +1040,8 @@ function applyCollapse()
 	local base = 0
 	local s = (cardHost:GetEffectiveScale() or 1) / (UIParent:GetEffectiveScale() or 1)
 	if s <= 0 then s = 1 end
-	for _, name in ipairs({ "layoutDungeonCard", "layoutTrackedReputation", "layoutReminders" }) do
+	-- 3.2.10: the Gold per Hour card (GoldFarm.lua) under the dungeon card (it shows only out in the world)
+	for _, name in ipairs({ "layoutDungeonCard", "layoutGoldCard", "layoutTrackedReputation", "layoutReminders" }) do
 		local layout = api[name]
 		local anchor = (not all) and cardHost or nil
 		-- the tracked reputation under its own "Reputation" header, which folds it away (user)

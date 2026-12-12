@@ -15,8 +15,24 @@ ns.onLogin[#ns.onLogin + 1] = function() db = ns.db end
 local ICON = "Interface\\Icons\\"
 -- a version's notes: { "h", icon, heading } a heading, { "b", text } a bullet, { "p", text } a line of text
 local NOTES = {
-	["3.2.10"] = {
-		{ "p", "Small fixes." },
+	["3.3"] = {
+		{ "p", "Gold per Hour, the Gold Journal and Gear Finder fixes." },
+		{ "b", "A loot bag on the Quests header: click for a Gold per Hour card, right-click for the Gold Journal (best farms and crafts by gold an hour)." },
+		{ "b", "Alone in a dungeon, the dungeon card asks if you farm gold. Yes: your gold per hour shows on the card." },
+		{ "b", "Farm route: Alt-click a Database pin on the world map for the shortest loop through all its spots. Units now show their picture, not a red dot. Ctrl-click takes one spot out." },
+		{ "b", "Kill a unit you show on the map: its pin turns grey, with the time until it is back." },
+		{ "b", "Enchant buttons beside the Gear Finder slots, and the best in slot enchant first in each list." },
+		{ "b", "New Gear Finder look: slots round your character; a click opens the slot's list beside it." },
+		{ "b", "New Craftsman's Writs page: every writ, its cost (green: profit, red: loss), its pay, which ones you have done, and which are in your bags." },
+		{ "b", "Druids see polearms in the Gear Finder." },
+		{ "b", "A \"BiS\" button on the character window opens the Gear Finder (level 60)." },
+		{ "b", "Switches to show or hide PvP, reputation and Tier 0.5 items in the Gear Finder. The next item becomes BiS." },
+		{ "b", "wowtbc.gg is a new BiS source. A new menu beside the source picks the list: Current BiS, Pre-Raid BiS, or a level." },
+		{ "b", "Items you have stay in the Gear Finder lists, with a green check. A red check: it is in your bank." },
+		{ "b", "A second ring or trinket place with no second BiS shows a \"BiS Option\"." },
+		{ "b", "Unique items show in one slot only. Ironfoe takes the main hand, Persuader the off hand." },
+		{ "b", "More raid loot and bosses for Barrow Deeps and Mount Hyjal. Steadier Darkspear Islands timers." },
+		{ "b", "Dawn Waker is solved: its last steps are on the Secrets page." },
 	},
 	["3.2.9"] = {
 		{ "p", "Fixes for the Gear Finder." },

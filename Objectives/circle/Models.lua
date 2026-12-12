@@ -38,7 +38,7 @@ local pendingModels = {}
 local refreshModels
 
 local function questieNpc()
-	local lib = _G.LibQuestieDB
+	local lib = root.questieLib and root.questieLib() or rawget(_G, "LibQuestieDB")
 	local npc = type(lib) == "table" and lib.Npc
 	if type(npc) ~= "table" or type(npc.IdsByName) ~= "function" or type(npc.BuildNameIndexAsync) ~= "function" then
 		return nil

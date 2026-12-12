@@ -68,7 +68,7 @@ end
 -- Questie's object and item name indexes, each built a slice per frame on first need (as Models.lua does for NPCs)
 local indexes, building = {}, {} -- [kind] = the entity (ready) or false (none); building[kind] while a build runs
 local function questieEntity(kind)
-	local lib = _G.LibQuestieDB
+	local lib = root.questieLib and root.questieLib() or rawget(_G, "LibQuestieDB")
 	local entity = type(lib) == "table" and lib[kind]
 	if type(entity) ~= "table" or type(entity.IdsByName) ~= "function" or type(entity.BuildNameIndexAsync) ~= "function" then
 		return nil

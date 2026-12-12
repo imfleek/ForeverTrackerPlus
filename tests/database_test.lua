@@ -155,6 +155,41 @@ api.dbTrackPoints("items:npc", 201, "Red Defias Mask", api.dbPointsFor("units", 
 check("an item source icon is a thing of its own", #api.dbTracked() == 1)
 api.dbCleanMap()
 
+-- 3.2.10: a killed unit's pin: grey, its time under it; ctrl-click
+do
+	local made, old = {}, api.mapFrameUnder
+	local dead, toggled = {}, nil
+	api.nodeDead = function(d) return dead[d] end
+	api.nodeTimeText = function() return "~4:59" end
+	api.farmRouteToggleNode = function(d) toggled = d; return true end
+	api.farmRouteSkips = function(d) return d == toggled end
+	local cf = env.CreateFrame
+	api.mapFrameUnder = function() local f = mock(); f.time, f.data = false, false
+		rawset(f, "SetAlpha", function(s, v) s.alpha = v end); made[#made + 1] = f; return f end
+	api.dbShowOnMap("units", 1); api.dbShowOnMap("units", 2); api.dbShowOnMap("units", 3); api.dbShowOnMap("units", 4)
+	api.dbTrackPoints("x", 1, "x", api.dbPointsFor("units", 1)); api.dbTrackPoints("x", 2, "x", api.dbPointsFor("units", 2))
+	local function pinOf(d) for _, f in ipairs(made) do if type(f.data) == "table" and f.data == d then return f end end end
+	local p = made[#made]
+	local d = p and p.data
+	check("a pin made for this test", type(d) == "table" and not p.time)
+	dead[d] = 1
+	api.dbRebuildPins()
+	p = pinOf(d)
+	check("killed: the time shows on its pin", p and d.dead == 1 and p.time and p.time.shown and p.time.text == "~4:59")
+	dead = {}
+	api.dbRebuildPins()
+	check("back: no time", d.dead == false and not pinOf(d).time.shown)
+	env.IsControlKeyDown = function() return true end
+	p = pinOf(d)
+	p.count = 1
+	p.ftpClick(p, "LeftButton")
+	api.dbRebuildPins()
+	check("ctrl-click: told to the route, the pin half clear", toggled == d and pinOf(d).alpha == 0.4)
+	env.IsControlKeyDown = nil
+	api.nodeDead, api.farmRouteToggleNode, api.farmRouteSkips, api.mapFrameUnder = nil, nil, nil, old
+	api.dbCleanMap()
+end
+
 -- herbs, ores, treasures: a round icon of what they give
 check("kinds", api.dbObjectKind("Copper Vein") == "ore" and api.dbObjectKind("Peacebloom") == "herb"
 	and api.dbObjectKind("Battered Chest") == "treasure" and api.dbObjectKind("Defias Strongbox") == "treasure"

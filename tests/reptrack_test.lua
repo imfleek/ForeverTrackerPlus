@@ -100,7 +100,7 @@ check("option off: no room, the game's bar shown", api.layoutTrackedReputation(g
 local core = io.open(dir .. "/Tracker/Core.lua"):read("a")
 local own = io.open(dir .. "/Tracker/Own/Frame.lua"):read("a")
 check("our tracker: the row in the top strip, after the card",
-	own:find('{ "layoutDungeonCard", "layoutTrackedReputation", "layoutReminders" }', 1, true) ~= nil)
+	own:find('{ "layoutDungeonCard", "layoutGoldCard", "layoutTrackedReputation", "layoutReminders" }', 1, true) ~= nil)
 check("on by default", core:find("repTrack = true", 1, true) ~= nil)
 local toc = io.open(dir .. "/ForeverTrackerPlus.toc"):read("a")
 check("in the toc", toc:find("Tracker/Reputation.lua", 1, true) ~= nil)
