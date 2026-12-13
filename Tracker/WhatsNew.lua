@@ -15,6 +15,9 @@ ns.onLogin[#ns.onLogin + 1] = function() db = ns.db end
 local ICON = "Interface\\Icons\\"
 -- a version's notes: { "h", icon, heading } a heading, { "b", text } a bullet, { "p", text } a line of text
 local NOTES = {
+	["3.3.3"] = {
+		{ "p", "Small fixes." },
+	},
 	["3.3.2"] = {
 		{ "p", "Talent presets and small fixes." },
 		{ "b", "Talent presets: a menu left of the search box in the talent window. Pick a build from Wowhead, wowtbc.gg or Icy Veins. Planned talents have a blue ring, and an arrow shows the next one. Hover a talent to see when you take it. At each new level a window asks you to apply it. The game's \"unspent Talent points\" bubble is hidden." },
