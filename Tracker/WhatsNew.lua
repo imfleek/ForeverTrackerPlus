@@ -16,7 +16,9 @@ local ICON = "Interface\\Icons\\"
 -- a version's notes: { "h", icon, heading } a heading, { "b", text } a bullet, { "p", text } a line of text
 local NOTES = {
 	["3.3.1"] = {
-		{ "p", "Small fixes." },
+		{ "p", "Fewer stutters." },
+		{ "b", "The Gold Journal makes its farm list only while the journal or the Gold per Hour card shows, in smaller steps, and asks the game for items slowly." },
+		{ "b", "The Gear Finder draws again less often while item names come in, and crafting no longer reads all your recipes again each time." },
 	},
 	["3.3"] = {
 		{ "p", "Gold per Hour, the Gold Journal and Gear Finder fixes." },

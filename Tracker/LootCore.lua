@@ -205,15 +205,18 @@ end
 -- something changed (an item's info came, a favourite): the window and the card redraw, once per moment
 local listeners = {}
 function api.onLootChanged(fn) listeners[#listeners + 1] = fn end
-local queued = false
+-- (3.3.1: while items stream in, at most twice a second)
+local queued, lastRun = false, -1
 local function changed()
 	if queued then return end
 	queued = true
 	local function run()
 		queued = false
+		lastRun = GetTime and GetTime() or 0
 		for _, fn in ipairs(listeners) do pcall(fn) end
 	end
-	if C_Timer and C_Timer.After then C_Timer.After(0.15, run) else run() end
+	local wait = math.max(0.15, 0.5 - ((GetTime and GetTime() or 0) - lastRun))
+	if C_Timer and C_Timer.After then C_Timer.After(wait, run) else run() end
 end
 api.lootChanged = changed
 

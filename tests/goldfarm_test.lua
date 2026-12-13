@@ -322,10 +322,14 @@ local own = api.goldFarmRows({})
 -- made again in the background; a hover only reads it
 do
 	api.goldForgetFarm()
+	api.goldForgetQuality() -- (the kept prices too)
 	local asked, oldAP = 0, api.auctionPrice
 	api.auctionPrice = function(id) asked = asked + 1; return oldAP(id) end
 	local steps = 0
+	local cardShown = api.goldCardShown
+	api.goldCardShown = function() return true end -- (3.3.1: made only while the card or the journal shows)
 	repeat api.goldWarmStep(); steps = steps + 1 until not api.goldWarmBusy() and steps > 1 or steps > 500
+	api.goldCardShown = cardShown
 	local before = asked
 	local again = api.goldFarmRows({})
 	check("warm: the background build ran", before > 0 and steps < 500)
@@ -675,6 +679,60 @@ do
 	check("tick: the background made it and the journal shows it", not tostring(win.foot and win.foot.text or ""):find("Updating")
 		and tostring(win.pages and win.pages.text or ""):find("of") ~= nil)
 end
+-- 3.3.1 (user's StutterAlert report): the list is only made while it is wanted, and items are asked for slowly
+do
+	local Q, oldShown, oldCard = api.goldItemQueue, api.goldJournalShown, api.goldCardShown
+	api.goldJournalShown = function() return false end
+	api.goldCardShown = function() return false end
+	api.goldForgetFarm()
+	api.goldWarmStep()
+	check("idle: no list is made while nothing shows it", not api.goldWarmBusy())
+	local asked, loaded, realInfo = {}, {}, env.C_Item.GetItemInfo
+	env.C_Item.RequestLoadItemDataByID = function(id) asked[#asked + 1] = id end
+	env.C_Item.IsItemDataCachedByID = function(id) return loaded[id] == true end
+	api.goldForgetQuality()
+	for id = 900001, 900030 do api.goldItemText(id) end
+	check("items: none asked for at once", #asked == 0 and #Q.queue == 30)
+	Q.pump()
+	check("items: 10 a step, the last wanted first", #asked == 10 and asked[1] == 900030)
+	loaded[900030] = true
+	Q.came(900030, true)
+	check("items: what came is kept", Q.info[900030] ~= nil)
+	Q.came(900029, false)
+	api.goldItemText(900029)
+	Q.pump(); Q.pump(); Q.pump()
+	local n = 0
+	for _, id in ipairs(asked) do if id == 900029 then n = n + 1 end end
+	check("items: one the game does not have is asked for once", n == 1 and #asked == 30)
+	-- one that never comes: twice, then no more
+	for _ = 1, 4 do clock = clock + 31; api.goldItemText(900001); Q.pump() end
+	n = 0
+	for _, id in ipairs(asked) do if id == 900001 then n = n + 1 end end
+	check("items: one that never comes is asked for twice", n == 2)
+	local list = {}
+	for i = 1, 777 do list[i] = { (i * 7919) % 1009 } end
+	list = Q.sort(list, function(a, b) return a[1] < b[1] end)
+	local sorted = #list == 777
+	for i = 2, #list do if list[i][1] < list[i - 1][1] then sorted = false end end
+	check("sort: in order", sorted)
+	-- with a clock: a step stops near its time, however dear a price is
+	env.C_Item.IsItemDataCachedByID, env.C_Item.RequestLoadItemDataByID = nil, nil
+	api.goldForgetQuality()
+	clock = clock + 400
+	local ms, worst, oldAP, steps = 0, 0, api.auctionPrice, 0
+	env.debugprofilestop = function() return ms end
+	api.auctionPrice = function(id) ms = ms + 1; return oldAP(id) end
+	api.goldCardShown = function() return true end
+	api.goldForgetFarm()
+	repeat
+		local t0 = ms
+		api.goldWarmStep()
+		worst, steps = math.max(worst, ms - t0), steps + 1
+	until not api.goldWarmBusy() or steps > 5000
+	check("warm: a step never goes far over its time", steps > 1 and steps < 5000 and worst <= 3)
+	env.debugprofilestop, api.auctionPrice = nil, oldAP
+	api.goldJournalShown, api.goldCardShown = oldShown, oldCard
+end
 local kinds = {}
 for _, v in ipairs(api.goldFilterValues("source")) do kinds[v.v] = v.n end
 check("filter values: the source kinds", kinds.Dungeon == 1 and kinds.Rare == 1)
@@ -731,10 +789,15 @@ do
 	api.goldForgetMobs(); api.goldForgetQuality()
 	ns.db.goldOpts = { rare = true }
 	local function has(id) return find(api.goldFarmRows({ rare = true }), id) ~= nil end
+	local cardShown = api.goldCardShown
+	api.goldCardShown = function() return true end
 	settle()
 	check("junk: not loaded yet, left out", not has(SKULL))
+	api.goldItemQueue.pump()
 	loaded, clock = true, clock + 11
+	api.goldItemQueue.came(SKULL, true); api.goldItemQueue.came(AXE, true)
 	api.goldWarmStep(); settle()
+	api.goldCardShown = cardShown
 	check("junk: no gray item once the game loads it", not has(SKULL) and not has(AXE))
 	check("junk: worth its vendor price", api.goldWorth(SKULL) == 7)
 	-- (user: "Hide white junk items with silly auction prices too.")
@@ -742,6 +805,7 @@ do
 	class[990004], prices[990004] = 15, 5000
 	check("white item: a farm when it has a use", api.goldFarmable(990004, true) == true)
 	ns.goldJunk = { [990004] = true }
+	api.goldForgetQuality()
 	check("white junk: no use, no farm, vendor price", not api.goldFarmable(990004, true) and api.goldWorth(990004) == 5)
 	ns.goldJunk, prices[990004] = keep, nil
 	check("white junk: Old Skull and vendor food are in the list", loadfile ~= nil and (function()

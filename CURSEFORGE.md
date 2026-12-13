@@ -2,13 +2,12 @@
 
 **A scrollable, smarter quest tracker for WoW Forever, with your RestedXP guide built right in.**
 
-## ✨ New in 3.3
+## ✨ New in 3.3.1 (lag fix)
 
-- 💰 **Gold per Hour and Gold Journal** – your gold an hour, and the best farms and crafts
-- 🗺️ **Farm route** – the shortest loop through every spot, with respawn timers
-- 🎒 **New Gear Finder look** – slots round your character, enchant buttons and wowtbc.gg lists
-- 🐉 **More raid loot** – Barrow Deeps, Mount Hyjal and Onyxia
-- 📜 **Craftsman's Writs** – what each one costs and pays
+- ⚡ **Fewer stutters** – the Gold Journal no longer makes its farm list while you do not use it
+- 📦 **Fewer item requests** – items load a few at a time, so other addons get less work too
+- 🔨 **Smoother crafting** – your recipes are not read again after each craft
+- 🎒 **Smoother Gear Finder** – it draws again less often while item names load
 
 ## 🏆 Features
 
@@ -17,10 +16,10 @@
 - 🎒 **Gear Finder** – best in slot from Wowhead, wowtbc.gg or Icy Veins, with drop chances and costs
 - ⭐ **Best in slot on gear tooltips** – the item's place on your list and where it drops
 - 🏰 **Dungeon card** – bosses, tactics, loot you want, run timer and loot history
-- 🔎 **Database** – units, objects, items and quests on your map (needs Questie)
+- 🔎 **Database** – units, objects, items and quests on your map, with farm routes and respawn timers (needs Questie)
 - 📚 **Guides** – secrets, Legacy Challenges, library books, attunements and quest chains
 - 🛠️ **Helpers** – quest item button, world marker, corpse run arrow and flight times
-- 📊 **Statistics** – time per level, gold, and where your time went
+- 📊 **Gold and statistics** – gold per hour, the Gold Journal, Craftsman's Writs, and time per level
 
 The first-time setup lets you turn features on or off.
 

@@ -77,15 +77,76 @@ end
 -- (user: "When I stay on the list, sometimes names are lost randomly and show as "item N"."): the game keeps only a
 -- limited number of items loaded and the farm list asks for thousands, so it forgets old ones: what an item once told
 -- is kept here (quality.info). quality.missed: a name was not there yet, the journal draws again a second later
-local quality = { known = {}, wait = {}, info = {} }
+-- 3.3.1 (user's StutterAlert report: hundreds of item events a frame while the farm list was made): an item the game has
+-- not loaded is asked for once, 10 each 0.1 s (quality.pump), the last one wanted first (the rows you look at). One the
+-- game does not have, or that did not come after 2 tries, is not asked again (quality.dead)
+local quality = { known = {}, wait = {}, info = {}, queue = {}, sent = {}, tries = {}, dead = {} }
+function quality.ask(id)
+	if quality.dead[id] then return end
+	local t = GetTime and GetTime() or 0
+	local at = quality.sent[id]
+	if (not at or t - at >= 30) and (quality.tries[id] or 0) >= 2 then quality.dead[id] = true; return end
+	quality.missed = true
+	if at and t - at < 30 then return end
+	-- (the background build asks for each item once; a row you look at moves to the front)
+	if quality.queued and quality.queued[id] and quality.co and coroutine.running() == quality.co then return end
+	quality.queued = quality.queued or {}
+	quality.queued[id] = true
+	quality.queue[#quality.queue + 1] = id
+end
+function quality.pump()
+	local ask, n = C_Item and C_Item.RequestLoadItemDataByID, 0
+	local t = GetTime and GetTime() or 0
+	while n < 10 and #quality.queue > 0 do
+		local id = table.remove(quality.queue)
+		if quality.queued[id] then -- (else a second entry of one already asked for)
+			quality.queued[id] = nil
+			quality.sent[id], quality.tries[id] = t, (quality.tries[id] or 0) + 1
+			if ask then pcall(ask, id) end
+			n = n + 1
+		end
+	end
+end
+-- a pause in the background build when this frame's time is used up (no clock: each 40 calls)
+function quality.breathe()
+	if not quality.co or coroutine.running() ~= quality.co then return end
+	if debugprofilestop then
+		if debugprofilestop() < (quality.till or 0) then return end
+	else
+		quality.calls = (quality.calls or 0) + 1
+		if quality.calls % 40 ~= 0 then return end
+	end
+	coroutine.yield()
+end
+-- table.sort cannot pause: a merge sort that can
+function quality.sort(list, less)
+	local n, width, from, to = #list, 1, list, {}
+	while width < n do
+		for lo = 1, n, width * 2 do
+			local mid, hi = math.min(lo + width, n + 1), math.min(lo + width * 2, n + 1)
+			local a, b = lo, mid
+			for k = lo, hi - 1 do
+				if a < mid and (b >= hi or not less(from[b], from[a])) then to[k] = from[a]; a = a + 1
+				else to[k] = from[b]; b = b + 1 end
+				if k % 100 == 0 then quality.breathe() end
+			end
+		end
+		from, to, width = to, from, width * 2
+	end
+	return from
+end
 local function itemInfo(id)
 	if quality.info[id] then return quality.info[id] end
 	local fn = (C_Item and C_Item.GetItemInfo) or rawget(_G, "GetItemInfo")
 	if not fn then return nil end
+	-- (GetItemInfo of an item not loaded also asks the game for it: look first)
+	if C_Item and C_Item.IsItemDataCachedByID then
+		local okC, cached = pcall(C_Item.IsItemDataCachedByID, id)
+		if okC and cached == false then quality.ask(id); return nil end
+	elseif quality.dead[id] then return nil end
 	local ok, name, link, q, ilvl, _, _, _, _, _, icon, sell, classID = pcall(fn, id)
 	if not ok or not plain(name) then
-		quality.missed = true
-		if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
+		quality.ask(id)
 		return nil
 	end
 	local i = { name = name, link = link, quality = plain(q) or 1, icon = icon, sell = plain(sell) or 0,
@@ -93,6 +154,16 @@ local function itemInfo(id)
 	quality.info[id] = i
 	return i
 end
+-- the game's answer (ITEM_DATA_LOAD_RESULT): what it tells is kept at once (the game forgets it again)
+function quality.came(id, success)
+	if not quality.sent[id] then return end
+	quality.sent[id] = nil
+	if success == false then quality.dead[id] = true; return end
+	-- its price is worked out again when it had none, or when it turns out to be gray junk (vendor price only)
+	local i = itemInfo(id)
+	if i and (priceMemo[id] == false or i.quality == 0) then priceMemo[id] = nil end
+end
+api.goldItemQueue = quality -- (tests)
 local function itemIcon(id)
 	local fn = (C_Item and C_Item.GetItemIconByID) or rawget(_G, "GetItemIcon")
 	local ok, ic = pcall(fn or function() end, id)
@@ -119,17 +190,18 @@ function quality.of(id)
 		local info = itemInfo(id)
 		q = info and info.quality
 		quality.known[id] = q
-		if q == nil then quality.wait[id] = t end
+		if q == nil and not quality.dead[id] then quality.wait[id] = t end
 	end
 	return q
 end
-api.goldForgetQuality = function() quality.known, quality.wait, quality.info = {}, {}, {} end -- (tests)
+api.goldForgetQuality = function() priceMemo = {}; quality.known, quality.wait, quality.info, quality.queue, quality.queued, quality.sent, quality.tries, quality.dead = {}, {}, {}, {}, {}, {}, {}, {} end -- (tests)
 -- an item's worth: its auction price; with no auction addon, its vendor price. Copper and "ah" / "vendor".
 -- Gray junk is worth its vendor price only (nobody buys it: one silly auction made an Old Skull "50 silver")
 local function worth(id)
 	memoFresh()
 	local m = priceMemo[id]
 	if m == nil then
+		quality.breathe()
 		local ah = quality.of(id) ~= 0 and api.auctionPrice and api.auctionPrice(id)
 		if ah then m = { ah, "ah" }
 		else
@@ -445,8 +517,8 @@ local function farmable(id, rare)
 	if cls == 7 then return true end
 	if cls and RARE_CLASS[cls] then return rare end
 	if cls and SELL_CLASS[cls] then
-		local ah = api.auctionPrice and api.auctionPrice(id)
-		if not ah or ah <= 0 then return false end
+		local ah, src = worth(id) -- (kept: the auction addon is asked once, not twice)
+		if src ~= "ah" or ah <= 0 then return false end
 		return (quality.of(id) or 0) > 0 -- (not loaded yet: left out; the list is made again when it is)
 	end
 	return false
@@ -571,16 +643,17 @@ local mobMeta, nameTries = {}, {}
 local lootIdx
 local function lootIndex()
 	if lootIdx then return lootIdx end
-	lootIdx = { boss = {}, only = {}, places = {} }
+	local lootIdxNew = { boss = {}, only = {}, places = {} }
 	local D = ns.lootData
 	local seenIn = {}
 	for key, e in pairs(D and D.instances or {}) do
 		local raid = tostring(e.content or ""):find("Raid") ~= nil
 		local place = { key = key, name = e.name or key, raid = raid }
-		lootIdx.places[key] = place
+		lootIdxNew.places[key] = place
+		quality.breathe()
 		for _, b in ipairs(e.bosses or {}) do
-			if type(b.npc) == "number" and not lootIdx.boss[b.npc] then
-				lootIdx.boss[b.npc] = { place = place, name = b.name, boss = b }
+			if type(b.npc) == "number" and not lootIdxNew.boss[b.npc] then
+				lootIdxNew.boss[b.npc] = { place = place, name = b.name, boss = b }
 			end
 			for _, it in ipairs(b.items or {}) do
 				if type(it) == "number" then
@@ -594,7 +667,7 @@ local function lootIndex()
 	-- 60) all belong to one dungeon is in it (Azurepetal Trapper 261770 beside Nanaya 261809, Shaper's Terrace).
 	-- Anchors: the bosses above and the data's mobs with a dungeon area.
 	local anchors = {}
-	for npc, b in pairs(lootIdx.boss) do if npc >= 200000 then anchors[#anchors + 1] = { npc, b.place } end end
+	for npc, b in pairs(lootIdxNew.boss) do if npc >= 200000 then anchors[#anchors + 1] = { npc, b.place } end end
 	local byArea = {}
 	for npc, row in pairs(ns.goldMobs or {}) do
 		local a = row[9]
@@ -604,13 +677,14 @@ local function lootIndex()
 		end
 	end
 	table.sort(anchors, function(a, b) return a[1] < b[1] end)
-	lootIdx.anchors = anchors
+	lootIdxNew.anchors = anchors
 	for it, keys in pairs(seenIn) do
 		local only, n = nil, 0
 		for k in pairs(keys) do only = k; n = n + 1 end
 		-- (wings that share loot, like Dire Maul or Scarlet Monastery, count as one when their names start alike)
-		if n == 1 then lootIdx.only[it] = lootIdx.places[only] end
+		if n == 1 then lootIdxNew.only[it] = lootIdxNew.places[only] end
 	end
+	lootIdx = lootIdxNew -- (only when ready: the background build can pause above)
 	return lootIdx
 end
 api.goldLootIndex = lootIndex
@@ -721,7 +795,7 @@ api.goldSourceText = sourceText
 -- have a nameless data row with only a continent's map (272317, 263 kills) beside the classic mob of the same name
 -- (6560, Un'Goro Crater, 2853 kills). Such a twin is folded into the one mob of its name with a real zone: their kills
 -- and drops add up, and it is not listed on its own. Two or more named mobs with a real zone: nothing is folded.
-local twinMemo
+local twinMemo, twinAt
 -- (user: "Check other items for the same duplicate source issue"): also named mobs: the same name on the same zone
 -- map with overlapping levels (an unknown level overlaps) are one source (Legashi Satyr 272307 and 280427 in Azshara,
 -- the Blackmaw and Shadowvale pairs); they fold into the one with the most kills. Then a twin with only a continent
@@ -731,9 +805,11 @@ local function levelsMeet(a, b)
 	return not (a.lmax < b.lmin or b.lmax < a.lmin)
 end
 local function twins()
-	if twinMemo then return twinMemo end
+	local t = GetTime and GetTime() or 0
+	if twinMemo and (not twinAt or t - twinAt < 600) then return twinMemo end
 	local groups, complete = {}, true
 	for npc, row in pairs(ns.goldMobs or {}) do
+		quality.breathe()
 		local name = row[1] ~= "" and row[1] or nil
 		local map = row[4] ~= 0 and row[4] or nil
 		local meta
@@ -773,7 +849,8 @@ local function twins()
 		end
 	end
 	local out = { into = into, folded = folded }
-	if complete then twinMemo = out end -- (a name the game has not sent yet: asked again next time)
+	-- (a name the game has not sent yet: asked again, 10 minutes later)
+	twinMemo, twinAt = out, not complete and t or nil
 	return out
 end
 api.goldTwins = twins
@@ -1000,14 +1077,14 @@ local function buildFarmRows(opts)
 				loot = mobEach }
 		end
 	end
-	local n = 0
 	for npc, row in pairs(ns.goldMobs or {}) do
+		-- (speed) the background build pauses here and at each new price (quality.breathe)
+		quality.breathe()
 		seen[npc] = true; doMob(npc, row)
-		-- (speed) in the background build: a pause every 40 mobs, the rest on the next frames
-		n = n + 1
-		if warmCo and n % 40 == 0 and coroutine.running() == warmCo then coroutine.yield() end
 	end
-	for npc in pairs(own) do if not seen[npc] then doMob(npc, nil) end end
+	local more = {} -- (a copy: your loot can add a mob while the build pauses)
+	for npc in pairs(own) do if not seen[npc] then more[#more + 1] = npc end end
+	for _, npc in ipairs(more) do doMob(npc, nil) end
 	-- (user: "Items like Defias Enforcer's Chest is missing, basically new BoEs from new dungeons"): the loot journal's
 	-- bosses that the players' loot data lacks, with the journal's drop chances; and each place's trash loot that no
 	-- mob in the data dropped: its chance a kill is not known, so it shows with "?" an hour, below the rest
@@ -1146,8 +1223,7 @@ local function buildFarmRows(opts)
 	else
 		for _, r in pairs(byItem) do out[#out + 1] = r end
 	end
-	table.sort(out, function(a, b) if a.hour ~= b.hour then return a.hour > b.hour end return (a.id or 0) < (b.id or 0) end)
-	return out
+	return quality.sort(out, function(a, b) if a.hour ~= b.hour then return a.hour > b.hour end return (a.id or 0) < (b.id or 0) end)
 end
 local FARM_KEYS = { "allLevels", "otherProfs", "givesXP", "knownRates", "rare", "byMob", "hideDungeons", "worldEpics" }
 local function farmKey(opts)
@@ -1156,7 +1232,9 @@ local function farmKey(opts)
 	return k
 end
 local farmCache = {} -- [key] = { at = GetTime(), rows = {...} }
-local FARM_KEEP, FARM_STALE = 600, 120 -- (seconds) served while younger than 10 min; made again after 2 min
+-- (seconds) served while younger than 10 min; made again after 9 min, or 5 min when your own loot changed it
+-- (3.3.1: was 2 min, and 5 s after each corpse)
+local FARM_KEEP, FARM_STALE, FARM_LOOTED = 600, 540, 300
 local function copyRows(rows) local c = {} for i = 1, #rows do c[i] = rows[i] end return c end
 function api.goldFarmRows(opts)
 	opts = opts or {}
@@ -1178,14 +1256,17 @@ function api.goldFarmRowsReady(opts)
 	return nil
 end
 api.goldForgetFarm = function() farmCache = {} end
-api.goldStaleFarm = function() for _, c in pairs(farmCache) do c.at = math.min(c.at, (GetTime and GetTime() or 0) - FARM_STALE - 1) end end
+api.goldStaleFarm = function() for _, c in pairs(farmCache) do c.looted = true end end
 -- the lists in use (the card's best farm here, the journal's Farm tab): made again in the background when old
 function W.copy(o, extra)
 	local c = {} for _, f in ipairs(FARM_KEYS) do c[f] = o[f] end
 	for k, v in pairs(extra or {}) do c[k] = v end
 	return c
 end
+-- 3.3.1 (user's StutterAlert report): only while the journal or the Gold per Hour card shows. Else nothing is made until
+-- you hover or open them (W.first)
 local function warmWanted()
+	if not (api.goldJournalShown and api.goldJournalShown() or api.goldCardShown and api.goldCardShown()) then return {} end
 	local o = db and type(db.goldOpts) == "table" and db.goldOpts or {}
 	local base = W.copy(o, { byMob = false })
 	local list = { base, W.copy(o) }
@@ -1200,7 +1281,8 @@ local function warmWanted()
 end
 function W.start(o, key)
 	W.key = key
-	if farmCache[key] and farmCache[key].again then memoAt = -1e9 end -- (prices of items not loaded then: asked again)
+	-- the prices of items not loaded then: asked again (only those, not every price)
+	if farmCache[key] and farmCache[key].again then for id in pairs(quality.wait) do priceMemo[id] = nil end end
 	warmCo = coroutine.create(function()
 		local rows = buildFarmRows(o)
 		-- items the game had not loaded: the list is made again 10 seconds later, at most 3 times
@@ -1211,6 +1293,7 @@ function W.start(o, key)
 			again = next(quality.wait) and left > 0 and left or nil }
 		if fixed and api.goldOnFarmBuilt then api.goldOnFarmBuilt(true) end
 	end)
+	quality.co = warmCo
 end
 local function warmStep()
 	if InCombatLockdown and InCombatLockdown() then return end
@@ -1226,20 +1309,22 @@ local function warmStep()
 		for _, o in ipairs(W.queue[1] and W.queue or warmWanted()) do
 			local key = farmKey(o)
 			local c = farmCache[key]
-			if not c or (not o.once and t - c.at > FARM_STALE) or (c.again and t - c.at > 10) then W.start(o, key) break end
+			if not c or (not o.once and t - c.at > (c.looted and FARM_LOOTED or FARM_STALE))
+				or (c.again and t - c.at > 10 and #quality.queue == 0) then W.start(o, key) break end
 		end
 		W.queue = {}
 		if not warmCo then return end
 	end
-	-- about 4 ms of work a frame (10 ms while a window waits)
+	-- about 2 ms of work a frame (6 ms while a window waits)
 	local clock = debugprofilestop
 	local start = clock and clock() or 0
-	local budget = wantKey and 10 or 4
+	local budget = wantKey and 6 or 2
+	quality.till = start + budget
 	repeat
 		local ok, err = coroutine.resume(warmCo)
 		if not ok or coroutine.status(warmCo) == "dead" then
 			local done = W.key
-			warmCo, W.key = nil, nil
+			warmCo, W.key, quality.co = nil, nil, nil
 			if not ok and geterrorhandler then geterrorhandler()(err) end
 			if ok and done == wantKey then
 				W.first = nil
@@ -1311,7 +1396,10 @@ function api.goldCleanRecipes(mine)
 		end
 	end
 end
-function api.goldCaptureRecipes()
+-- soft (a list update: one comes with each craft): not read again when the profession, its recipes and its skill are the
+-- same as the last two times
+local captured = {}
+function api.goldCaptureRecipes(soft)
 	local T = C_TradeSkillUI
 	if not (db and T and T.GetAllRecipeIDs and T.GetRecipeInfo and T.GetRecipeSchematic) then return 0 end
 	for _, f in ipairs({ "IsTradeSkillLinked", "IsTradeSkillGuild", "IsNPCCrafting" }) do
@@ -1323,6 +1411,8 @@ function api.goldCaptureRecipes()
 	if not prof or prof == 0 then return 0 end
 	local okR, ids = pcall(T.GetAllRecipeIDs)
 	if not okR or type(ids) ~= "table" or #ids == 0 then return 0 end
+	local now3 = prof .. ":" .. #ids .. ":" .. tostring(plain(base.skillLevel)) .. ":" .. tostring(plain(base.maxSkillLevel))
+	if soft and captured.key == now3 and captured.n >= 2 then return 0 end
 	local list, count = {}, 0
 	for _, rid in ipairs(ids) do
 		local okI, info = pcall(T.GetRecipeInfo, rid)
@@ -1352,6 +1442,7 @@ function api.goldCaptureRecipes()
 			end
 		end
 	end
+	if count > 0 then captured.key, captured.n = now3, captured.key == now3 and captured.n + 1 or 1 end
 	if count == 0 then return 0 end -- (only another profession's recipes: the window is still changing)
 	db.goldRecipes = type(db.goldRecipes) == "table" and db.goldRecipes or {}
 	local mine = db.goldRecipes[charKey()] or {}
@@ -3228,6 +3319,7 @@ function api.goldJournalToggle(show)
 	if show then win:Show() else win:Hide() end
 end
 api.goldJournalFrame = function() return win end
+api.goldCardShown = function() return content and content:IsVisible() and true or false end
 api.goldJournalView = function() return view end
 
 ---------------------------------------------------------------------------------------------------------------------
@@ -3239,7 +3331,14 @@ ns.onLogin[#ns.onLogin + 1] = function()
 	-- (speed) the farm lists made again in the background (warmStep): each frame while one is being made, else every
 	-- 5 seconds a look; the first 20 seconds after login are left to the game
 	local warm, idle = CreateFrame("Frame"), -15
+	local pumped = 0
+	pcall(warm.RegisterEvent, warm, "ITEM_DATA_LOAD_RESULT")
+	warm:SetScript("OnEvent", function(_, _, id, success) quality.came(id, success) end)
 	warm:SetScript("OnUpdate", ftpTimed("Tracker/GoldFarm warm", function(_, el)
+		if #quality.queue > 0 then
+			pumped = pumped + (el or 0)
+			if pumped >= 0.1 then pumped = 0; quality.pump() end
+		end
 		if not api.goldWarmBusy() then
 			idle = idle + (el or 0)
 			if idle < 5 then return end
@@ -3251,8 +3350,16 @@ ns.onLogin[#ns.onLogin + 1] = function()
 	for _, e in ipairs({ "CHAT_MSG_MONEY", "CHAT_MSG_LOOT", "LOOT_OPENED", "LOOT_READY", "TRADE_SKILL_SHOW",
 		"TRADE_SKILL_LIST_UPDATE", "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "UNIT_SPELLCAST_SENT",
 		"UNIT_SPELLCAST_START", "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_INTERRUPTED",
-		"BAG_UPDATE_DELAYED" }) do
+		"BAG_UPDATE_DELAYED", "NEW_RECIPE_LEARNED" }) do
 		pcall(f.RegisterEvent, f, e)
+	end
+	local reading
+	local function readRecipes(soft)
+		reading = nil
+		local ok, n = pcall(api.goldCaptureRecipes, soft)
+		if not ok or n == 0 then return end
+		cache.rows = nil
+		if win and win:IsShown() and view.tab == "craft" then refreshJournal() end
 	end
 	f:SetScript("OnEvent", ftpTimed("Tracker/GoldFarm", function(_, event, msg, a2, a3, a4)
 		if event == "CHAT_MSG_MONEY" then api.goldOnMoney(msg)
@@ -3264,9 +3371,13 @@ ns.onLogin[#ns.onLogin + 1] = function()
 			-- (both can come for one loot: each corpse is counted once)
 			pcall(api.goldOnLootOpened)
 		elseif event == "TRADE_SKILL_SHOW" or event == "TRADE_SKILL_LIST_UPDATE" then
-			pcall(api.goldCaptureRecipes)
-			cache.rows = nil
-			if win and win:IsShown() and view.tab == "craft" then refreshJournal() end
+			-- (3.3.1) a burst of updates is read once, half a second later
+			if event == "TRADE_SKILL_SHOW" then captured.key = nil end
+			if not reading then
+				reading = true
+				if C_Timer and C_Timer.After then C_Timer.After(0.5, function() readRecipes(true) end) else readRecipes(true) end
+			end
+		elseif event == "NEW_RECIPE_LEARNED" then captured.key = nil
 		else
 			if api.applyLayerSwapButton then api.applyLayerSwapButton() else api.placeGoldBag(nil) end
 		end

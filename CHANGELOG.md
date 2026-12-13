@@ -4,6 +4,11 @@ All notable changes to ForeverTrackerPlus (called RXP ForeverTracker before 3.1.
 
 ## 3.3.1
 
+### Fixed
+- **Fewer stutters from the Gold Journal.** It made its farm list again every 2 minutes, and after each mob you looted, also when you did not look at it. Each time it asked the game for hundreds of items at once, which also made other addons work. Now it makes the list only while the journal or the Gold per Hour card shows, in smaller steps, and at most every 5 minutes. It asks for 10 items at a time, and never again for an item the game does not have. The first time you open the journal, the list can take a few seconds.
+- **Crafting:** your recipes are no longer read again after each craft when nothing changed.
+- **Gear Finder:** while item names come in, the window draws again at most twice a second.
+
 ## 3.3
 
 ### Added
