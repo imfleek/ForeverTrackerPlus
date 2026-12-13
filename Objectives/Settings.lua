@@ -173,9 +173,15 @@ function api.reset(keys)
 end
 
 -- Orphaned quests (RestedXP's "Cleanup Orphaned Quests"): quests in your log that no step of the current guide, and no
--- turn-in still ahead, uses; finished quests are kept. The list is RestedXP's own (GetOrphanedQuests); it is read
--- while RestedXP's window is hidden too, as RestedXP's own button does. Hardcore characters: RestedXP lists none.
-function api.orphansAvailable() return type(RXP.GetOrphanedQuests) == "function" end
+-- turn-in still ahead, uses; finished quests are kept. The list is RestedXP's own. Hardcore characters: it lists none.
+--   * since RestedXP 4.11.43: RXP.orphans:Scan(RXP.orphans.GetQuests, done), spread over frames; it stops without a
+--     word in combat and when the guide moves on. The last answer is kept and read again when something changed.
+--   * before: RXP.GetOrphanedQuests(), at once; read while RestedXP's window is hidden too, as its own button does.
+local function scanner()
+	local o = RXP.orphans
+	return type(o) == "table" and type(o.Scan) == "function" and type(o.GetQuests) == "function" and o or nil
+end
+function api.orphansAvailable() return scanner() ~= nil or type(RXP.GetOrphanedQuests) == "function" end
 -- quest -> the quest log header it sits under (the zone, or a category such as a class or a profession)
 local function logZones()
 	local zones, header = {}, nil
@@ -184,36 +190,117 @@ local function logZones()
 			local info = C_QuestLog.GetInfo(i)
 			if type(info) == "table" then
 				if info.isHeader then header = info.title
-				elseif type(info.questID) == "number" then zones[info.questID] = header end
+				elseif type(info.questID) == "number" then zones[info.questID] = header or false end
 			end
 		end
 	elseif GetNumQuestLogEntries and GetQuestLogTitle then
 		for i = 1, GetNumQuestLogEntries() or 0 do
 			local title, _, _, isHeader, _, _, _, questID = GetQuestLogTitle(i)
-			if isHeader then header = title elseif type(questID) == "number" then zones[questID] = header end
+			if isHeader then header = title elseif type(questID) == "number" then zones[questID] = header or false end
 		end
 	end
 	return zones
 end
 
+-- RestedXP's entries as this addon lists them, each with its zone (log header)
+local function readOrphans(list, reversed)
+	local out, zones = {}, logZones()
+	for n = 1, #list do
+		local q = list[reversed and #list + 1 - n or n]
+		if type(q) == "table" and type(q.questID) == "number" then
+			local title = q.questLogTitleText
+			if title == nil or ns.isSecret(title) then title = "Quest " .. q.questID end
+			out[#out + 1] = { questID = q.questID, title = title, level = q.level, zone = zones[q.questID] or nil }
+		end
+	end
+	return out
+end
+
+local SCAN_POLL, SCAN_AGE, SCAN_RETRY = 0.1, 30, 3 -- seconds
+-- One scan by RestedXP: done(list), or done(nil, "unknown") when it cannot tell for this guide, or done(nil, "busy")
+-- when it did not run to its end (combat, the guide moved on, another scan).
+local function scanOrphans(done)
+	local o = scanner()
+	if InCombatLockdown() or o.scan then done(nil, "busy") return end
+	local finished = false
+	local function finish(list, why)
+		if finished then return end
+		finished = true
+		done(list, why)
+	end
+	local ok = pcall(o.Scan, o, o.GetQuests, function(_, list)
+		if type(list) == "table" then finish(readOrphans(list)) else finish(nil, "unknown") end
+	end)
+	local mine = o.scan
+	if not ok or not mine then finish(nil, "busy") return end
+	local function watch()
+		if finished then return end
+		if o.scan ~= mine then finish(nil, "busy") else C_Timer.After(SCAN_POLL, watch) end
+	end
+	C_Timer.After(SCAN_POLL, watch)
+end
+
+-- what the answer depends on: the guide, its step, your level and the quest log
+local function orphanKey()
+	local parts = { tostring(RXP.GetGuideProgress and RXP.GetGuideProgress()), tostring(UnitLevel and UnitLevel("player")) }
+	if C_QuestLog and C_QuestLog.GetNumQuestLogEntries and C_QuestLog.GetInfo then
+		for i = 1, C_QuestLog.GetNumQuestLogEntries() or 0 do
+			local info = C_QuestLog.GetInfo(i)
+			local id = type(info) == "table" and not info.isHeader and info.questID
+			if type(id) == "number" and not ns.isSecret(id) then
+				parts[#parts + 1] = id .. (C_QuestLog.IsComplete and C_QuestLog.IsComplete(id) and "+" or "")
+			end
+		end
+	end
+	return table.concat(parts, ",")
+end
+
+local found, scanning, retryAt = nil, false, 0 -- found: the last answer { guide, key, at, list, why }
+-- The list, and why it is empty when that says nothing: "scanning" (no answer yet) or "unknown" (RestedXP cannot tell)
 function api.orphans()
+	if scanner() then
+		local guide, key = RXP.currentGuide, orphanKey()
+		local now = GetTime()
+		if not scanning and now >= retryAt
+			and not (found and found.guide == guide and found.key == key and now - found.at < SCAN_AGE) then
+			scanning = true
+			scanOrphans(function(list, why)
+				scanning = false
+				if why == "busy" then retryAt = GetTime() + SCAN_RETRY return end
+				found = { guide = guide, key = key, at = GetTime(), list = list or {}, why = why }
+			end)
+		end
+		if not (found and found.guide == guide) then return {}, "scanning" end
+		local out, zones = {}, logZones()
+		-- (a quest that left the log since is not shown)
+		for _, q in ipairs(found.list) do if zones[q.questID] ~= nil or not next(zones) then out[#out + 1] = q end end
+		return out, found.why
+	end
 	if not api.orphansAvailable() then return {} end
 	local wasHidden = RXP.isHidden
 	RXP.isHidden = false
 	local ok, list = pcall(RXP.GetOrphanedQuests)
 	RXP.isHidden = wasHidden
-	local out = {}
-	if not (ok and type(list) == "table") then return out end
-	-- RestedXP lists them bottom of the log first; shown here in quest-log order, each with its zone (log header)
-	local zones = logZones()
-	for i = #list, 1, -1 do
-		local q = list[i]
-		if type(q) == "table" and type(q.questID) == "number" then
-			out[#out + 1] = { questID = q.questID, title = q.questLogTitleText or ("Quest " .. q.questID), level = q.level,
-				zone = zones[q.questID] }
-		end
+	-- this one lists them bottom of the log first
+	return ok and type(list) == "table" and readOrphans(list, true) or {}
+end
+
+-- the list as it is now, for abandoning: done(list), or done(nil) when RestedXP gave no answer within a few seconds
+local FRESH_TRIES, FRESH_WAIT = 25, 0.2
+local function freshOrphans(done)
+	if not scanner() then done((api.orphans())) return end
+	local tries = 0
+	local function try()
+		tries = tries + 1
+		scanOrphans(function(list, why)
+			if why == "busy" and tries < FRESH_TRIES and not InCombatLockdown() then
+				C_Timer.After(FRESH_WAIT, try)
+			else
+				done(list)
+			end
+		end)
 	end
-	return out
+	try()
 end
 
 -- the quest log index of a quest now (indices move as quests are abandoned)
@@ -249,24 +336,29 @@ end
 -- Abandon these quests (questIDs), one every 0.2 s; each is checked to still be an orphan of the current guide first,
 -- so a quest the guide started using meanwhile is kept. onDone(count) when finished.
 function api.abandonOrphans(ids, onDone)
-	local still = {}
-	for _, q in ipairs(api.orphans()) do still[q.questID] = q.title end
-	local queue = {}
-	for _, id in ipairs(ids) do if still[id] then queue[#queue + 1] = id end end
-	local count, total = 0, #queue
-	local function step()
-		local id = table.remove(queue, 1)
-		if not id then
-			if onDone then onDone(count) end
+	freshOrphans(function(list)
+		if not list or InCombatLockdown() then
+			ns.say("no quest abandoned: RestedXP could not check them now. Try again out of combat.")
+			if onDone then onDone(0) end
 			return
 		end
-		local ok, done = pcall(abandonOne, id)
-		if ok and done then
-			count = count + 1
-			ns.say("abandoned " .. tostring(still[id]) .. ".")
+		local still, queue, count = {}, {}, 0
+		for _, q in ipairs(list) do still[q.questID] = q.title end
+		for _, id in ipairs(ids) do if still[id] then queue[#queue + 1] = id end end
+		local function step()
+			local id = table.remove(queue, 1)
+			if not id then
+				if found then found.at = -math.huge end -- read again
+				if onDone then onDone(count) end
+				return
+			end
+			local ok, done = pcall(abandonOne, id)
+			if ok and done then
+				count = count + 1
+				ns.say("abandoned " .. tostring(still[id]) .. ".")
+			end
+			C_Timer.After(0.2, step)
 		end
-		C_Timer.After(0.2, step)
-	end
-	step()
-	return total
+		step()
+	end)
 end

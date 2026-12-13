@@ -295,6 +295,20 @@ local body = methods(obj("Frame"))
 api.animArrive(body, body:CreateTexture(), 34); run(0.1)
 check("arrival ring grows", body.qtsArrive.w > 34)
 run(1)
+-- 3.3.2: a small step marker grows into the world marker
+do
+	local holder, big = methods(obj("Frame")), methods(obj("Frame"))
+	function holder:GetCenter() return 500, 400 end
+	function holder:GetEffectiveScale() return 2 end
+	function big:SetAllPoints(to) self.all = to end
+	api.animStepGrow(big, holder, 600, 200, 0.5)
+	local p = big.points[1]
+	check("the marker starts small, at the small one's place", big.scale == 0.5 and p[4] * 0.5 * 2 + 1000 == 600 and p[5] * 0.5 * 2 + 800 == 200)
+	run(0.3)
+	check("it grows on the way", big.scale > 0.5 and big.scale < 1)
+	run(1)
+	check("it ends in its own size and place", big.scale == 1 and big.all == holder)
+end
 local anchorF = methods(obj("Frame")); anchorF.shown = true
 api.animArrowPulse(anchorF)
 check("arrow pulse starts", effectsOf("arrowpulse") == 1)

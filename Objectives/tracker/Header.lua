@@ -94,7 +94,7 @@ end
 local function placeJournal(header, forever)
 	journal:ClearAllPoints()
 	if forever then
-		-- left to right: ! ? book, the guide name (cut with "..." when long), 4/73, < > and the collapse button
+		-- left to right: ! ? book, the guide name (smaller, on two lines when long), 4/73, < > and the collapse button
 		local p = journalForeverPoint
 		browseButton:ClearAllPoints()
 		browseButton:SetPoint("LEFT", p[2], p[3], p[4], p[5])
@@ -215,6 +215,55 @@ local function pageButton(header, size, page, onClick, tip)
 	return button
 end
 
+-- The whole guide name in the room between the book and the step count, never cut with "...": on one line, or on two
+-- lines, whichever can be larger, and smaller when needed. Widths are measured at full size by a text of its own.
+-- CONSTRAINT: the size changes by SetTextScale, not SetFont: the step count and the Upcoming Steps header copy this
+-- text's font (header.Text:GetFont()).
+local NAME_LINE, NAME_MARGIN = 1.2, 0.95 -- a line's height to its font size; room kept for rounding
+local nameMeasure
+local nameFit = {}
+
+local function measureName(text)
+	nameMeasure:SetText(text)
+	return math.max(nameMeasure:GetStringWidth() or 0, 1)
+end
+
+local function fitName(header)
+	local text, name = header.Text, guideModule.headerText or ""
+	local font, size, flags = text:GetFont()
+	local width, height = text:GetWidth() or 0, header:GetHeight() or 0
+	-- no room known yet: the header's OnSizeChanged comes back here
+	if not font or width <= 1 then
+		if text:GetText() ~= name then text:SetText(name) end
+		nameFit.name = nil
+		return
+	end
+	if nameFit.name == name and nameFit.font == font and nameFit.size == size and nameFit.flags == flags
+		and math.abs(nameFit.width - width) < 0.5 and nameFit.height == height then return end
+	nameFit.name, nameFit.font, nameFit.size, nameFit.flags, nameFit.width, nameFit.height = name, font, size, flags, width, height
+	if not nameMeasure then
+		nameMeasure = header:CreateFontString(nil, "OVERLAY")
+		nameMeasure:Hide()
+	end
+	nameMeasure:SetFont(font, size, flags)
+	local room = width * NAME_MARGIN
+	local shown, scale = name, room / measureName(name)
+	if scale < 1 and not name:find("|[TA]") then
+		local lineRoom = height / (2 * size * NAME_LINE)
+		for at in name:gmatch("()[ /]") do
+			-- a space goes away at the break, a slash stays on the first line
+			local first = name:sub(1, name:sub(at, at) == "/" and at or at - 1)
+			local second = name:sub(at + 1)
+			if first ~= "" and second ~= "" then
+				local both = math.min(room / math.max(measureName(first), measureName(second)), lineRoom)
+				if both > scale then shown, scale = first .. "\n" .. second, both end
+			end
+		end
+	end
+	text:SetText(shown)
+	text:SetTextScale(math.min(scale, 1))
+end
+
 local function buildForeverButtons(header)
 	local size = math.max(14, math.floor(header.MinimizeButton:GetHeight() + 0.5))
 	nextButton = pageButton(header, size + 4, "Next", function() ns.stepForward() end, function() return ns.stepForwardTip() end)
@@ -254,7 +303,12 @@ local function buildForeverButtons(header)
 	nameToggle:RegisterForClicks("LeftButtonUp")
 	nameButton = nameToggle
 	foreverButtons = {browse, help, prevButton, restartButton, nextButton, stepCount, nameToggle}
-	header.Text:SetWordWrap(false)
+	-- two lines need wrapping on and no fixed height (fitName picks the break and the size)
+	header.Text:SetWordWrap(true)
+	header.Text:SetMaxLines(2)
+	header.Text:SetHeight(0)
+	header.Text:SetJustifyH("LEFT")
+	header:HookScript("OnSizeChanged", function() fitName(header) end)
 end
 
 local function showForeverHeader(module, snapshot, forever)
@@ -276,9 +330,7 @@ local function showForeverHeader(module, snapshot, forever)
 	-- title and the guide's name in subtitle when the guide has a group (UI/V2/Core.lua BuildGuideStepsSnapshot)
 	local sub = snapshot and snapshot.subtitle
 	local name = (sub and sub ~= "") and sub or snapshot and snapshot.title or ""
-	module.headerText = name
-	-- unchanged text is not set again (each SetText makes the game measure it)
-	if header.Text:GetText() ~= name then header.Text:SetText(name) end
+	module.headerText = (name:gsub("\\n", " "):gsub("%s+", " "))
 	local progress, total = snapshot and snapshot.progress, snapshot and snapshot.total
 	-- Tracker settings > Step counter: shown, size (0 = the header's), colour (false = the default light grey)
 	local db = ns.db
@@ -298,6 +350,7 @@ local function showForeverHeader(module, snapshot, forever)
 	-- hidden: no text, so the guide name gets the room
 	local count = (db.stepCountShown ~= false and progress and total and total > 0) and (progress .. "/" .. total) or ""
 	if stepCount:GetText() ~= count then stepCount:SetText(count) end
+	fitName(header) -- after the step count: its width decides the room
 	prevButton:SetEnabled(ns.canStepBack())
 	nextButton:SetEnabled(ns.canStepForward())
 	if restartButton then

@@ -825,13 +825,14 @@ local function isRoughArea(area)
 	return type(t) == "number" and enum and enum.Continent and t <= enum.Continent or false
 end
 api.questieIsRoughArea = isRoughArea -- (tests)
-local function finishedNames(id)
+-- wanted: { [objective number] = true }, only these count as open (3.3.2, StepMarkers.lua); nil: all
+local function finishedNames(id, wanted)
 	local done, open = {}, {}
 	local objs = C_QuestLog.GetQuestObjectives and C_QuestLog.GetQuestObjectives(id)
-	for _, o in ipairs(type(objs) == "table" and objs or {}) do
+	for i, o in ipairs(type(objs) == "table" and objs or {}) do
 		local text = o.text
 		if type(text) == "string" and not isSecret(text) then
-			if o.finished then done[#done + 1] = text:lower() else open[#open + 1] = text:lower() end
+			if o.finished or wanted and not wanted[i] then done[#done + 1] = text:lower() else open[#open + 1] = text:lower() end
 		end
 	end
 	-- a name is finished when a finished objective names it and no open one does
@@ -847,11 +848,11 @@ end
 -- the open objectives are only inside dungeons (no button outside). Kept ACTION_KEEP seconds per quest.
 local ACTION_KEEP = 3
 local actionCache = {}
-local function computeActionPoints(id)
+local function computeActionPoints(id, wanted)
 	local out = {}
 	local objectives = get("Quest", id, "objectives")
 	if type(objectives) ~= "table" then return nil end
-	local finished = finishedNames(id)
+	local finished = finishedNames(id, wanted)
 	local known = false
 	local function add(kind, thing)
 		if not thing then return end
@@ -888,14 +889,21 @@ local function computeActionPoints(id)
 	if not known then return nil end
 	return out
 end
-function api.questieActionPoints(id)
+function api.questieActionPoints(id, wanted)
 	if not (id and api.questieOn()) then return nil end
 	local now = GetTime and GetTime() or 0
-	local c = actionCache[id]
+	local key = id
+	if wanted then
+		local list = {}
+		for i in pairs(wanted) do list[#list + 1] = i end
+		table.sort(list)
+		key = id .. ":" .. table.concat(list, ",")
+	end
+	local c = actionCache[key]
 	if c and now - c.at < ACTION_KEEP then return c.points or nil end
-	local ok, points = pcall(computeActionPoints, id)
+	local ok, points = pcall(computeActionPoints, id, wanted)
 	if not ok then points = nil end
-	actionCache[id] = { at = now, points = points or false }
+	actionCache[key] = { at = now, points = points or false }
 	return points
 end
 

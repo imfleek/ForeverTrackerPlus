@@ -41,4 +41,42 @@ db.levelBanner = false
 b.shown = false
 api.showLevelBanner(24)
 check("off: not shown", not b.shown)
+
+-- 3.3.2 (user): the game's own level toast ends while our banner is on
+local function anim(delay, dur)
+	local a = { anim1 = { GetStartDelay = function() return delay end, GetDuration = function() return dur end } }
+	function a:IsPlaying() return self.playing end
+	function a:Play(_, offset) self.playing, self.offset = true, offset end
+	function a:Stop() self.playing = false end
+	return a
+end
+local function region() return { shown = true, grow = anim(0, 1), Hide = function(self) self.shown = false end } end
+env.Enum = { EventToastEventType = { LevelUp = 0, LevelUpSpell = 1 } }
+env.EventToastManagerFrame = { GLine = region(), GLine2 = region(), BlackBG = region() }
+env.TopBannerMgr = {}
+env.TopBannerManager_Show = function(f) env.TopBannerMgr.currentBanner = { frame = f } end
+env.TopBannerManager_BannerFinished = function() end
+env.hooksecurefunc = function(name, f) local o = env[name]; env[name] = function(...) o(...); f(...) end end
+assert(loadfile(root .. "/Tracker/LevelBanner.lua", "t", env))("ForeverTrackerPlus", { tracker = ns })
+local function toast(kind)
+	local f = { toastInfo = { eventType = kind }, hideAutomatically = true, showAnim = anim(1.8, 0.5), hideAnim = anim(1.8, 0.5) }
+	f.showAnim.playing = true
+	f.GetParent = function() return env.EventToastManagerFrame end
+	return f
+end
+local t = toast(0)
+env.TopBannerManager_Show(t)
+check("banner off: the game's level toast stays", t.showAnim.playing and not t.hideAnim.playing)
+db.levelBanner = nil
+t = toast(1)
+env.TopBannerManager_Show(t)
+check("the new spell toast stays", t.showAnim.playing and not t.hideAnim.playing and env.EventToastManagerFrame.GLine.shown)
+t = toast(0)
+env.TopBannerManager_Show(t)
+check("banner on: the game's level toast ends", not t.showAnim.playing and t.hideAnim.playing and t.hideAnim.offset > 2.28 and t.hideAnim.offset < 2.3)
+check("its lines and band are gone", not env.EventToastManagerFrame.GLine.shown and not env.EventToastManagerFrame.BlackBG.shown)
+t = toast(0)
+env.TopBannerMgr.currentBanner = { frame = t }
+env.TopBannerManager_BannerFinished()
+check("a level toast that waited ends too", t.hideAnim.playing)
 if fails > 0 then print("SOME FAILED") else print("ALL OK") end

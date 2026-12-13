@@ -59,12 +59,17 @@ ns.db = db
 ns.DEFAULTS = DEFAULTS
 
 -- R106-87: the /ping line for the target buttons (Action.lua): the client's own command word (SLASH_PING1, localized)
--- on the target; nil while "Ping what you target" is off or the client has no /ping
-function ns.pingLine()
+-- on the target, with the kind of ping (3.3.2, user: "Add typed pings"): Assist for a friendly unit, Attack for the
+-- others, in the client's own words where it has them. Nil while "Ping what you target" is off or the client has no
+-- /ping.
+function ns.pingLine(kind)
 	if db.targetPing == false then return nil end
 	local cmd = _G.SLASH_PING1
 	if type(cmd) ~= "string" or not cmd:find("^/[^%s%c]+$") then return nil end
-	return cmd .. " [@target]"
+	local friendly = kind == "friendly"
+	local word = friendly and _G.PING_TYPE_ASSIST or not friendly and _G.PING_TYPE_ATTACK
+	if type(word) ~= "string" or word == "" then word = friendly and "Assist" or "Attack" end
+	return cmd .. " [@target,exists] " .. word
 end
 
 -- Forever Style: the guide drawn like the game's own quest tracker sections (Header.lua, Rows.lua).
@@ -121,6 +126,13 @@ function ns.hookRxp(owner, name, fn, label)
 	for _, known in ipairs(missing) do if known == label then return false end end
 	missing[#missing + 1] = label
 	return false
+end
+
+-- RestedXP's "Interface Version 2" on: IsEnabled since RestedXP 4.11.43 (before: IsGuideWindowEnabled)
+function ns.v2Enabled()
+	local v2 = RXP and RXP.v2
+	local f = type(v2) == "table" and (v2.IsEnabled or v2.IsGuideWindowEnabled)
+	return type(f) == "function" and f(v2) and true or false
 end
 
 local function gameIsSecret(value)
@@ -367,8 +379,7 @@ ns.onRxpMessage("RXPGuidesV2_GuideWindowRefresh", listChanged)
 
 ns.hookRxp(RXP.v2, "UpdateActiveStepsFrame", ns.invalidate, "RXP.v2.UpdateActiveStepsFrame")
 ns.hookRxp(RXP.RXPFrame.CurrentStepFrame, "UpdateText", function()
-	local v2 = RXP.v2
-	if not (type(v2.IsGuideWindowEnabled) == "function" and v2:IsGuideWindowEnabled()) then
+	if not ns.v2Enabled() then
 		ns.expireGuide()
 		ns.invalidate()
 	end

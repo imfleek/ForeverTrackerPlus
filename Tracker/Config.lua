@@ -1697,7 +1697,9 @@ local function buildOrphans(item, parent)
 	item.refresh = function()
 		local addon = root.objectives and root.objectives.rxp
 		local guide = addon and addon.currentGuide
-		local now = (g and g.orphans and guide) and g.orphans() or {}
+		local now, why
+		if g and g.orphans and guide then now, why = g.orphans() end
+		now = now or {}
 		-- sorted as chosen above the list: difficulty (level, low first), name, or zone; optionally reversed
 		local db = ns.db or {}
 		local by, reverse = db.orphanSort or "level", db.orphanReverse and true or false
@@ -1720,12 +1722,16 @@ local function buildOrphans(item, parent)
 		for _, q in ipairs(now) do keys[#keys + 1] = q.questID end
 		-- your level too: the difficulty colours change when you level up
 		local sig = (guide and tostring(guide.key or guide.name) or "-") .. ":" .. table.concat(keys, ",") .. "@"
-			.. tostring(UnitLevel and UnitLevel("player") or "") .. "/" .. by .. (reverse and "-" or "+")
+			.. tostring(UnitLevel and UnitLevel("player") or "") .. "/" .. by .. (reverse and "-" or "+") .. tostring(why)
 		if sig == signature then return end
 		signature = sig
 		list = now
 		if not guide then
 			summary:SetText("Load a RestedXP guide to find orphaned quests.")
+		elseif #list == 0 and why == "scanning" then
+			summary:SetText("Looking for orphaned quests... (not in combat)")
+		elseif #list == 0 and why == "unknown" then
+			summary:SetText("RestedXP cannot tell which quests are orphaned in this guide, or on a Hardcore character.")
 		elseif #list == 0 then
 			summary:SetText("No orphaned quests: every unfinished quest in your log is part of " .. tostring(guide.name or "this guide") .. ".")
 		else
@@ -2121,6 +2127,29 @@ local function declareItems(db)
 	check("Show the BiS button on the character window", function() return db.bisButton ~= false end,
 		function(v) db.bisButton = v and true or false; if api.bisButtonUpdate then api.bisButtonUpdate() end end)
 	help("at level 60: click it to open the Gear Finder; right-click locks it; drag it to move it")
+	-- 3.3.2 (user: "add a dropdown to select a talent preset", "ask the user to confirm every level")
+	check("Talent presets in the talent window", function() return db.talentPresets ~= false end, function(v)
+		db.talentPresets = v and true or false
+		if not v and api.talentTakeBack then api.talentTakeBack() end
+		if api.talentPresetRefresh then api.talentPresetRefresh() end
+	end)
+	help("a menu left of its search box: pick a build from Wowhead, wowtbc.gg or Icy Veins; your points go into its next talents")
+	check("Show the preset's planned talents", function() return db.talentPlan ~= false end, function(v)
+		db.talentPlan = v and true or false
+		if api.talentPresetRefresh then api.talentPresetRefresh() end
+	end, function() return db.talentPresets ~= false end, 16)
+	help("in the talent window: a blue ring and the planned rank on each talent to come, an arrow on the next one")
+	check("Ask to apply the next talent at each new level", function() return db.talentAsk ~= false end,
+		function(v) db.talentAsk = v and true or false end, function() return db.talentPresets ~= false end, 16)
+	help("a window with an \"Apply Changes\" button: you need not open the talent window")
+	check("Remind me to pick a talent preset at each new level", function() return db.talentPickAsk ~= false end,
+		function(v) db.talentPickAsk = v and true or false end, function() return db.talentPresets ~= false and db.talentAsk ~= false end, 16)
+	help("when you have a free point and no preset: a window with the preset menu")
+	-- 3.3.2 (user: "Stop this talent notification from showing")
+	check("Hide the game's \"unspent Talent points\" bubble", function() return db.talentBubble ~= true end, function(v)
+		db.talentBubble = not v and true or nil
+		if api.talentBubbles then api.talentBubbles() end
+	end)
 	-- 3.2.8 (user: "Add an option to choose between Auctionator or TSM Auction Price source.")
 	choice("Auction prices from", function()
 		-- 3.2.10 (user: "use the most recently updated price source by default, TSM or Auctionator")
@@ -2593,7 +2622,8 @@ local function declareItems(db)
 		-- R106-87: the target buttons ping what they target (Objectives/Core.lua ns.pingLine)
 		check("Ping what you target", function() return g.get("targetPing") ~= false end,
 			function(v) g.setFlag("targetPing", v) end, function() return g.get("enabled") end, 24,
-			"the step's target buttons /ping their unit for your group")
+			"the step's target buttons /ping their unit for your group: Attack for enemies, Assist for friends")
+		note("Keys for the first four target buttons, top to bottom: Key Bindings > AddOns > RXP Tracker: target unit 1 to 4.")
 		check("Own window", function() return db.guideDetached end,
 			function(v) if api.setGuideDetached then api.setGuideDetached(v) end end,
 			function() return g.get("enabled") end, 24, "outside the quest tracker; drag its bar to move it")

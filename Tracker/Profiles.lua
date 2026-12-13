@@ -19,7 +19,8 @@ local EXCLUDE_TRACKER = { profiles = true, activeProfile = true, ahValue = true,
 	statsRuns = true, statsCompare = true, flightLog = true, setupDone = true, configFolded = true,
 	secretsFound = true, legacyClosed = true,
 	killLog = true, pathLog = true, trainerLog = true, splitLog = true, itemBarIgnore = true, itemBarAlways = true,
-	whatsNewSeen = true, whatsNewOff = true, whatsNewRead = true, dungeonRuns = true, runSummaryLast = true }
+	whatsNewSeen = true, whatsNewOff = true, whatsNewRead = true, dungeonRuns = true, runSummaryLast = true,
+	talentPreset = true }
 local EXCLUDE_GUIDE = { onboarded = true, questFocus = true, questFocusSaved = true, hidden = true, npcIds = true }
 
 local function trackerDB() return ns.db end

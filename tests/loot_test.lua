@@ -224,6 +224,31 @@ check("pre-raid alternatives: both ring lists together, the picks first, no item
 	and #preRings >= #wl.finger1 and preRings[1] == -wl.finger1[1] and api.ourPreRaidFor(1)[1] == -wl.head[1])
 env.GetNumTalents = function() return 0 end
 check("our BiS: no talent points yet, no list", api.ourBisFor(1) == nil)
+-- 3.3.2 (user: "\"your talents\" didn't work for this warlock. It should know he is affli"): the trait system's points
+do
+	if not ns.talentBuilds then assert(loadfile(dir .. "/Tracker/TalentBuilds.lua"))("ForeverTrackerPlus", { tracker = ns }) end
+	local oldT, oldC, oldN = env.C_Traits, env.C_ClassTalents, env.GetNumTalents
+	local B, pts, asked = ns.talentBuilds.WARLOCK, {}, 0
+	env.GetNumTalents = nil
+	env.C_ClassTalents = { GetActiveConfigID = function() return 7 end }
+	env.C_Traits = { GetNodeInfo = function(_, id) asked = asked + 1; return { ID = id, ranksPurchased = pts[id] or 0 } end }
+	local function spec() api.lootTalentsForget(); return select(2, api.ourBisSpec()) end
+	check("traits: no points, no spec", spec() == nil)
+	pts[B.talents[17][1]] = 3; pts[B.talents[18][1]] = 2
+	check("traits: the most points in the first tree: Affliction", spec() == "Affliction")
+	local n = asked
+	api.ourBisSpec(); api.ourBisSpec()
+	check("traits: kept, not read again for each list", asked == n)
+	pts[B.talents[36][1]] = 5
+	check("traits: Demonology", spec() == "Demonology")
+	pts[B.talents[37][1]] = 9
+	check("traits: Destruction", spec() == "Destruction")
+	local ok = true
+	for _, c in pairs(ns.talentBuilds) do if #c.trees ~= 3 or c.trees[3] ~= #c.talents then ok = false end end
+	check("traits: every class has its three trees", ok)
+	api.lootTalentsForget()
+	env.C_Traits, env.C_ClassTalents, env.GetNumTalents = oldT, oldC, oldN
+end
 -- 3.2.6 (user: "Add a dropdown in the gear finder tab for you to choose a spec."): the spec you pick wins over talents
 local specs = api.ourBisSpecs()
 check("specs: your class's three trees", specs[1] == "Affliction" and specs[2] == "Demonology" and specs[3] == "Destruction")
@@ -397,6 +422,18 @@ do
 	local has = false
 	for _, id in ipairs(king and king.items or {}) do if id == 278488 then has = true end end
 	check("The Wild King drops item 278488", has)
+	-- 3.3.2: AtlasLoot v1.6.8
+	local function drops(key, name, want)
+		for _, b in ipairs(ns.lootData.instances[key].bosses) do
+			if b.name == name then for _, id in ipairs(b.items or {}) do if id == want then return true end end end
+		end
+		return false
+	end
+	check("Corrupted Shards on the first five Barrow Deeps bosses", drops("BarrowDeepsRaid", "Chillhowl", 277172)
+		and drops("BarrowDeepsRaid", "Khalith the Dreadspinner", 277174) and drops("BarrowDeepsRaid", "Elder Tangleclaw", 277175)
+		and drops("BarrowDeepsRaid", "Well of Sorrow", 277178) and drops("BarrowDeepsRaid", "Amethrax", 277179))
+	check("Onyxia's new drops", drops("OnyxiasLairNew", "Onyxia", 17067) and drops("OnyxiasLairNew", "Onyxia", 228162)
+		and drops("OnyxiasLairNew", "Onyxia", 228165))
 end
 local vc
 for _, b in ipairs(dm.bosses) do if b.name:find("VanCleef") or b.name:find("Van Cleef") then vc = b end end

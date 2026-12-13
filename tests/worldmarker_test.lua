@@ -60,7 +60,8 @@ local function run(withAnims)
 	}, { __index = _G })
 	env._G = env
 	local ns = { api = {}, onLogin = {}, db = {} }
-	assert(loadfile(dir .. "/Tracker/WorldMarker.lua", "t", env))("ForeverTrackerPlus", { tracker = ns })
+	local root = { tracker = ns }
+	assert(loadfile(dir .. "/Tracker/WorldMarker.lua", "t", env))("ForeverTrackerPlus", root)
 	for _, fn in ipairs(ns.onLogin) do fn() end
 	local m = frames.RXPFTWorldMarker
 	local clock = frames[2] -- the marker, its body, then the clock
@@ -68,7 +69,7 @@ local function run(withAnims)
 	local function tick(n) for _ = 1, n or 1 do clock.scripts.OnUpdate(clock, 0.6) end end
 	nav = fake(); ns.api.refreshWorldMarker()
 	tick()
-	return { m = m, tick = tick, game = game, ns = ns, plates = plates, nav = function() return nav end,
+	return { root = root, m = m, tick = tick, game = game, ns = ns, plates = plates, nav = function() return nav end,
 		set = function(k, v) if k == "yards" then yards = v elseif k == "clamped" then clamped = v
 			elseif k == "quest" then quest = v elseif k == "complete" then complete = v elseif k == "combat" then fighting = v elseif k == "wpType" then wpType = v elseif k == "where" then where = v end end }
 end
@@ -142,6 +143,19 @@ for _, withAnims in ipairs({ true, false }) do
 	check("at the screen edge: ours hides, the game's icon is back" .. tag, m.alpha == 0 and t.game.Icon.alpha == 1)
 	t.set("clamped", false); t.set("quest", 0); t.tick()
 	check("a map waypoint: shown, blue" .. tag, m.alpha == 1 and m.title.text == "Waypoint" and m.glow.color[3] == 1 and m.glow.color[1] < 1)
+	t.root.objectives = { waypointSummary = function() return "Kill Samuel", "Samuel's Remains: 0/1" end }; t.tick()
+	check("a waypoint to a RestedXP step: what to do there" .. tag, m.title.text == "Kill Samuel" and m.goal.text == "Samuel's Remains: 0/1")
+	-- 3.3.2 a small step marker grows into this one
+	local grown
+	t.ns.api.animOn = function() return true end
+	t.ns.api.stepMarkerTaken = function() return 300, 200, 0.5 end
+	t.ns.api.animStepGrow = function(body, holder, x, y, size) grown = { body, holder, x, y, size } end
+	t.root.objectives.waypointSummary = function() return "Loot the Gloom Weed" end; t.tick()
+	check("the step had a small marker: it grows from there" .. tag, grown and grown[1] == m.body and grown[2] == m and grown[3] == 300
+		and math.abs(grown[5] - 0.5 / m.scale) < 0.001 and m.body.alpha == 1)
+	grown = nil; t.tick()
+	check("only once" .. tag, grown == nil)
+	t.ns.api.stepMarkerTaken = nil
 	-- 3.2.2 (user: "Waypoints should show in combat")
 	t.set("combat", true); t.ns.api.refreshWorldMarker(); t.tick()
 	check("in combat: still shown (the new default)" .. tag, m.alpha == 1)

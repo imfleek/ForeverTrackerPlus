@@ -170,6 +170,20 @@ local function release()
 	return nil
 end
 
+-- The guide's group (title) and own name (subtitle; empty without a group). RestedXP 4.11.43 took both out of its
+-- snapshot, so they are read from the guide itself, as its own window does (GuideWindow.lua).
+local function guideTitles(snap)
+	if snap.title then return snap.title, snap.subtitle or "" end
+	local guide = RXP.currentGuide
+	if type(guide) ~= "table" then return "", "" end
+	local ok, name
+	if type(RXP.GetGuideName) == "function" then ok, name = pcall(RXP.GetGuideName, guide) end
+	name = ok and name or guide.displayname or guide.name
+	name = type(name) == "string" and L(name) or ""
+	if type(guide.subgroup) == "string" and guide.subgroup ~= "" and not guide.title then return L(guide.subgroup), name end
+	return name, ""
+end
+
 function ns.snapshot()
 	if not db.enabled then
 		guideList = nil
@@ -197,8 +211,7 @@ function ns.snapshot()
 	-- CONSTRAINT: not #snap.rows, which shrinks with "hide completed steps".
 	local total = RXP.currentGuide and RXP.currentGuide.steps and #RXP.currentGuide.steps or #snap.rows
 	local view = ns.drawn() == views[1] and views[2] or views[1]
-	view.title = snap.title
-	view.subtitle = snap.subtitle
+	view.title, view.subtitle = guideTitles(snap)
 	view.counter = string.format(L("Step %d") .. "/%d", progress, total)
 	view.progress, view.total = progress, total
 	setStyle(view)

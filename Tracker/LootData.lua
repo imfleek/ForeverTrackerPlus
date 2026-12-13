@@ -1,5 +1,5 @@
 -- 3.2.6: our own dungeon loot (the loot window, the dungeon card). Made by tests/make_lootdata.lua: do not edit by hand.
--- Data from AtlasLootClassic (Forever edition, v1.6.7), GNU GPL; item and NPC facts of the game.
+-- Data from AtlasLootClassic (Forever edition, v1.6.8), GNU GPL; item and NPC facts of the game.
 -- ns.lootData.instances[key] = { name, area, map, inst, content, lvl = { min, from, to }, bosses = { { name, npc, d
 --   (display ID), lvl, rare, items = { itemID | {"h", header} | { itemID, cost } } } } }
 -- ns.lootData.drop[npcID][itemID] = percent; .sets[setID] = { itemIDs } (.pvpSets: Forever's own PvP sets, which
@@ -10,11 +10,11 @@ local D = {}
 ns.lootData = D
 D.instances = {
 	["BarrowDeepsRaid"] = { name = "Barrow Deeps", content = "Forever Raids", bosses = {
-		{ name = "Chillhowl", items = {278615,278607,278616,278611,278656,278657,279493,18204,278555,278666} },
-		{ name = "Khalith the Dreadspinner", items = {278659,278934,278936,278660,278935,278942,278938,279496,278939,278664} },
-		{ name = "Elder Tangleclaw", items = {278947,278958,278959,279497,278960,278961,278962,278668,278669,278963} },
-		{ name = "Well of Sorrow", items = {278928,279495,278929,278930,278931,278932,278933,278927,278661,278667} },
-		{ name = "Amethrax", items = {278662,278663,278914,279494,278918,278919,278920,278921,278614,278658} },
+		{ name = "Chillhowl", items = {278615,278607,278616,278611,278656,278657,279493,18204,278555,278666,277172} },
+		{ name = "Khalith the Dreadspinner", items = {278659,278934,278936,278660,278935,278942,278938,279496,278939,278664,277174} },
+		{ name = "Elder Tangleclaw", items = {278947,278958,278959,279497,278960,278961,278962,278668,278669,278963,277175} },
+		{ name = "Well of Sorrow", items = {278928,279495,278929,278930,278931,278932,278933,278927,278661,278667,277178} },
+		{ name = "Amethrax", items = {278662,278663,278914,279494,278918,278919,278920,278921,278614,278658,277179} },
 		{ name = "Trash", items = {279511,279512,278992,18291} },
 	} },
 	["BlackfathomDeeps"] = { name = "Blackfathom Deeps", area = 719, map = 719, inst = 48, content = "Dungeons", lvl = { 15, 24, 32 }, bosses = {
@@ -217,7 +217,7 @@ D.instances = {
 		{ name = "Tier 3 Sets", items = {529,525,524,530,523,526,521,528} },
 	} },
 	["OnyxiasLairNew"] = { name = "Onyxia's Lair", content = "Forever Raids", bosses = {
-		{ name = "Onyxia", items = {279031,279032,279033,279047,278548,278552,278553,278549,18205,17078,278550,18813,17064,278551,17068,17075} },
+		{ name = "Onyxia", items = {279031,279032,279033,279047,278548,278552,278553,278549,18205,17078,278550,18813,17064,278551,17068,17075,228166,228162,228165,17067} },
 	} },
 	["Ragefire"] = { name = "Ragefire Chasm", area = 2437, map = 2437, inst = 389, content = "Dungeons", lvl = { 10, 13, 18 }, bosses = {
 		{ name = "Taragaman the Hungerer", npc = 11520, d = 7970, lvl = 16, items = {14149,14148,14145,{"h","Forever"},251361,251362,251363,252782} },

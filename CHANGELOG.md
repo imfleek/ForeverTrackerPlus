@@ -4,6 +4,29 @@ All notable changes to ForeverTrackerPlus (called RXP ForeverTracker before 3.1.
 
 ## 3.3.2
 
+### Added
+- **Talent presets.** A new menu in the talent window, left of the search box. Pick a build for your class from Wowhead, wowtbc.gg or Icy Veins: leveling, raid, dungeon, AoE, PvP and more. Your points go into the build's next talents, in the guide's order. Click the game's "Apply Changes" to learn them. At each new level a window names the next talent: click "Apply Changes" to learn it, or "Not now". You need not open the talent window. With no preset picked, the window has the preset menu, and a button to stop the reminder. The game's "You have unspent Talent points" bubble is hidden (bring it back on /qt > Main). Nothing is learned without your click. Each dual spec has its own preset. Hover the menu to see the next five talents, and how many of your points are not in the build. The talents the build still takes have a blue ring with the planned rank, and an arrow shows the next one (turn this off in the menu: "Show planned talents"). Hover a talent to see how many points the build puts there and at which levels (/qt > Tooltips). Each talent the preset fills in glows gold once (you can turn this off on GENERAL > Animations). You can turn the menu off on /qt > Main.
+- **Keys for the target buttons.** Set a key for the first four units beside your RXP Tracker steps, top to bottom: Key Bindings > AddOns > "RXP Tracker: target unit 1" to 4. They do the same as a click on the button, also in combat. The button's tooltip shows its key.
+- **The marker in the world says what to do.** When the waypoint leads to a RestedXP step, the marker shows a short summary, like "Kill Samuel" and "Samuel's Remains: 0/1", not "Waypoint". Your own map pins still say "Waypoint".
+- **Small markers for your other RXP steps.** When the RXP Tracker shows more steps than the one your waypoint leads to, each of them gets a small gold marker at its nearest spot (up to 400 yards away). When that step becomes your main step, its small marker flies over and grows into the big one (GENERAL > Animations, "Small marker grows"). They show while the main marker is on your screen, or on the nameplate of a unit the step names. The spot can be a little off on hills, because the game does not tell the height of the ground. Turn them off in the World marker settings.
+- **Pings with a type.** The target buttons now ping "Attack" for an enemy and "Assist" for a friend (/ftp > Steps, "Ping what you target").
+
+### Changed
+- **More raid drops (AtlasLoot v1.6.8).** The first five Barrow Deeps bosses show their Corrupted Shards (quest items). Onyxia has 3 more drops: Ancient Cornerstone Grimoire, Deceit and Dragonslayer's Javelin.
+- **Newer gold farm data.** The Gold Journal knows 13 more mobs, and its drop chances are newer. Three Barrow Deeps bosses there now show their names.
+- **RXP Tracker buttons:** a unit you have not seen yet now shows its flat 2D portrait, not a moving 3D model.
+
+### Fixed
+- **The Gear Finder knows your spec from your talents.** "Spec: from talents" now reads WoW Forever's own talent system, so the lists fill for every class without picking a spec.
+- **No more "Instance" as a place in the Gold Journal.** The last 11 mobs without a place or name have one now, like Seeping Wretch in Hyjal Summit. The raids show by their own names: Hyjal Summit and The Barrow Deeps.
+- **"Better dungeon drops" in tooltips no longer keeps changing.** The list now shows once, when all its items are read. Until then it says "Reading items ...". It no longer waits for items the game does not have.
+- **RXP Tracker: the guide name shows again.** RestedXP 4.11.43 no longer sends it, so the tracker now reads it from the guide. A long name shows in smaller text on two lines, and is never cut with "...".
+- **Orphaned quests page is back.** RestedXP 4.11.43 moved its list of them. The page now reads it from the new place, a little at a time, so the game does not freeze. Each quest is checked again before it is abandoned, and nothing is abandoned in combat.
+- **Target buttons set raid marks again** with RestedXP 4.11.43.
+- **Only one level-up message.** While our level-up banner is on, the game's own "You've Reached Level" message no longer shows over it. Turn our banner off to see the game's message again.
+- **One ping, not two,** when RestedXP's own "Ping Enemy Target" or "Ping Friendly Target" is on.
+- The RXP Tracker sees RestedXP's "Interface Version 2" again, so its text takes the right colour and font.
+
 ## 3.3.1
 
 ### Fixed

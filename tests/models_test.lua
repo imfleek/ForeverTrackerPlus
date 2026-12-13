@@ -1,4 +1,4 @@
--- Target circles show the creature's model before the unit is seen: npc id from a sighting (kept) or Questie's name index
+-- Target circles show the creature's flat portrait before the unit is seen: npc id from a sighting (kept) or Questie's name index
 local A = arg[1]
 local pass = true
 local function check(l, c) print((c and "ok   " or "FAIL ") .. l); pass = pass and c end
@@ -62,32 +62,32 @@ _G.LibQuestieDB = { Npc = {
 assert(loadfile(A .. "/Objectives/circle/Models.lua"))("x", root)
 check("loaded with a sighting listener and a saved id table", sighting ~= nil and type(ns.db.npcIds) == "table")
 
+local displays, asked = { [6] = 606, [103] = 1103 }, 0
+root.tracker = { api = { npcDisplay = function(id) asked = asked + 1; return displays[id] end } }
+local drawn = 0
+_G.SetPortraitTextureFromCreatureDisplayID = function(tex, d) drawn = drawn + 1; tex.display = d end
 local function newButton(name)
 	local b = newFrame("Button")
-	b.icon = newFrame("Texture"); b.icon.GetWidth = function() return 40 end
+	b.face = newFrame("Texture"); b.face.shown = false
 	b.use = { type = "unit", name = name }
 	return b
 end
 
 local b1 = newButton("Kobold Vermin")
-check("unknown id: no model yet, Questie index started", ns.showCircleModel(b1, "Kobold Vermin", b1) == false
-	and b1.model == nil and slices == 1)
+check("unknown id: no portrait yet, Questie index started", ns.showCircleFace(b1, "Kobold Vermin") == false
+	and not b1.face.shown and slices == 1)
 check("index built a slice per frame, not at once", not built and #timers == 1)
 run()
-check("index done: the waiting circle gets its model", built and b1.model ~= nil and b1.model.creature == 6
-	and b1.model.zoom == 1 and b1.model:IsShown())
-check("model inside the round icon", math.abs(b1.model.w - 40 * 0.71) < 0.01)
-check("model not drawn yet: mark kept (loaded false)", b1.model.loaded == false)
-b1.model.scripts.OnModelLoaded(b1.model)
-check("model loaded: mark updated", b1.model.loaded == true and marks[#marks] == b1)
+check("index done: the waiting circle gets its portrait", built and b1.face.shown and b1.face.display == 606
+	and b1.faceDisplay == 606 and marks[#marks] == b1)
+check("no 3D model is made", created == 0)
 
--- a sighting remembers the id (saved), and beats Questie
+-- a sighting remembers the id (saved)
 local b2 = newButton("Garrick Padfoot")
-check("not in Questie: no model", ns.showCircleModel(b2, "Garrick Padfoot", b2) == false)
+check("not in Questie: no portrait", ns.showCircleFace(b2, "Garrick Padfoot") == false)
 units.nameplate1 = { name = "Garrick Padfoot", guid = "Creature-0-1-0-12-103-0000ABCD" }
 sighting("nameplate1")
-check("nameplate sighting: id saved and model shown", ns.db.npcIds["Garrick Padfoot"] == 103 and b2.model
-	and b2.model.creature == 103)
+check("nameplate sighting: id saved and portrait shown", ns.db.npcIds["Garrick Padfoot"] == 103 and b2.face.display == 1103)
 units.target = { name = "Garrick Padfoot", guid = "Player-1-0ABC" }
 sighting("target")
 check("a player of the same name is not taken", ns.db.npcIds["Garrick Padfoot"] == 103)
@@ -95,26 +95,24 @@ units.mouseover = { name = "Someone Else", guid = "Creature-0-1-0-12-999-0" }
 sighting("mouseover")
 check("units no circle wants are not saved", ns.db.npcIds["Someone Else"] == nil)
 
--- reuse
-local model = b2.model
-local calls = model.creatureCalls
-ns.showCircleModel(b2, "Garrick Padfoot", b2)
-check("same creature again: no reload", model.creatureCalls == calls and b2.model == model)
-ns.hideCircleModel(b2)
-check("hidden: model back on the shelf", b2.model == nil and not model:IsShown())
-local before = created
-local b3 = newButton("Kobold Vermin")
-ns.showCircleModel(b3, "Kobold Vermin", b3)
-check("a freed model is reused", created == before and b3.model == model and model.creature == 6)
+local before = drawn
+ns.showCircleFace(b2, "Garrick Padfoot")
+check("same creature again: not drawn again", drawn == before and b2.face.shown)
+ns.hideCircleFace(b2)
+check("hidden: no portrait", not b2.face.shown and b2.faceDisplay == nil)
 
--- no PlayerModel support: old behaviour, no error
-_G.CreateFrame = function(kind, _, parent) local f = newFrame("Frame"); f.parent = parent; return f end
-local ns2 = { db = {}, isSecret = function() return false end, onUnitSighting = function() end, setMark = function() end,
-	rxp = ns.rxp }
-_G.LibQuestieDB = nil
-assert(loadfile(A .. "/Objectives/circle/Models.lua"))("x", { objectives = ns2 })
-ns2.db.npcIds["Kobold Vermin"] = 6
-local b4 = newButton("Kobold Vermin")
-check("client without PlayerModel.SetCreature: no model, no error", ns2.showCircleModel(b4, "Kobold Vermin", b4) == false
-	and b4.model == nil)
+-- id known, display still asked for: the mark until it comes
+ns.db.npcIds["Mordo"] = 7
+local b3 = newButton("Mordo")
+check("display not known: no portrait", ns.showCircleFace(b3, "Mordo") == false and not b3.face.shown)
+displays[7] = 707
+ns.npcDisplayReady()
+check("display known: the waiting circle gets it", b3.face.shown and b3.face.display == 707)
+
+-- a client that cannot draw it, or no tracker half: the mark, no error
+_G.SetPortraitTextureFromCreatureDisplayID = nil
+local b4 = newButton("Mordo")
+check("no drawing function: no portrait, no error", ns.showCircleFace(b4, "Mordo") == false and not b4.face.shown)
+root.tracker = nil
+check("no tracker half: no portrait, no error", ns.showCircleFace(b4, "Mordo") == false)
 print(pass and "PASS" or "FAILED")

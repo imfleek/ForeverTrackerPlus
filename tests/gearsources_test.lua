@@ -5,6 +5,7 @@ local pass = true
 local function check(l, c) print((c and "ok   " or "FAIL ") .. l); pass = pass and c end
 
 local level = 30
+local clock, timers, missing = 0, {}, {}
 local loaded = true
 local LOC = { [1] = "INVTYPE_HEAD", [2] = "INVTYPE_HEAD", [3] = "INVTYPE_HEAD", [4] = "INVTYPE_HEAD", [5] = "INVTYPE_CHEST",
 	[6] = "INVTYPE_HEAD", [7] = "INVTYPE_HEAD", [8] = "INVTYPE_HEAD" }
@@ -35,7 +36,8 @@ api.itemUpgradeGain = function(link) return GAIN[tonumber(link:match("Item(%d+)"
 local env = setmetatable({
 	IsShiftKeyDown = function() return true end,
 	CreateFrame = function() return setmetatable({}, { __index = function() return function() end end }) end,
-	UnitLevel = function() return level end, GetTime = function() return 0 end,
+	UnitLevel = function() return level end, GetTime = function() return clock end,
+	C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end },
 	GetItemInfoInstant = function(id) return id, nil, nil, LOC[id] end,
 	GameTooltip = tip,
 	CharacterHeadSlot = button("CharacterHeadSlot"), CharacterChestSlot = button("CharacterChestSlot"),
@@ -82,12 +84,55 @@ lines = {}
 level = 30
 api.gearSourcesForget()
 loaded = false
+MINL[10], GAIN[10], LOC[10] = 25, 0, "INVTYPE_HEAD" -- (an item not read before)
+table.insert(ns.lootData.instances.SFK.bosses[1].items, 10)
 local _, pending = api.gearSourcesFor(1)
 check("item data still loading: says so, not kept", pending == true)
 hooks.CharacterHeadSlot()
 check("the loading line", table.concat(lines, "\n"):find("Reading items", 1, true) ~= nil)
+-- 3.3.2 (user: "The better dungeon loot line is constantly updating")
+local realInfo, redraws = api.lootItemInfo, 0
+tip.IsShown = function() return true end
+tip.RefreshData = function() redraws = redraws + 1 end
+tip.owner = nil
+local function tick() clock = clock + 0.6; local l = timers; timers = {}; for _, fn in ipairs(l) do fn() end end
 loaded = true
+api.lootItemInfo = function(id) if id ~= 10 then return realInfo(id) end end
+clock = clock + 1
+lines = {}
+api.gearSourcesLines(tip, 1, 1)
+t = table.concat(lines, "\n")
+check("part of the list read: no items shown yet", t:find("Reading items", 1, true) and not t:find("+10", 1, true))
+tick()
+check("still reading: no redraw", redraws == 0)
+api.lootItemInfo = realInfo
+tick(); tick(); tick()
+check("all read: drawn again once", redraws == 1)
 check("loaded later: the list comes", #api.gearSourcesFor(1) == 4)
+table.remove(ns.lootData.instances.SFK.bosses[1].items)
+loaded = false
+clock = clock + 31
+local again, wait2 = api.gearSourcesFor(1)
+check("the game drops the items' data: the list stays", #again == 4 and not wait2)
+loaded = true
+api.gearSourcesForget()
+MINL[9], GAIN[9], LOC[9] = 25, 1, "INVTYPE_HEAD"
+table.insert(ns.lootData.instances.SFK.bosses[1].items, 9)
+api.lootItemInfo = function(id) if id ~= 9 then return realInfo(id) end end
+api.lootItemMissing = function(id) return missing[id] end
+check("an unread item: waits", select(2, api.gearSourcesFor(1)) == true)
+missing[9] = true
+clock = clock + 1
+check("an item the game does not have: not waited for", select(2, api.gearSourcesFor(1)) == false and #api.gearSourcesFor(1) == 4)
+missing[9] = nil
+api.gearSourcesForget()
+api.gearSourcesFor(1)
+clock = clock + 13
+check("an item that never comes: waits 12 seconds at most", select(2, api.gearSourcesFor(1)) == false)
+table.remove(ns.lootData.instances.SFK.bosses[1].items)
+api.lootItemInfo, api.lootItemMissing = realInfo, nil
+api.gearSourcesForget()
+tip.IsShown, tip.RefreshData = nil, nil
 -- (user: "The gear finder should source upgrades from our bis lists, then our bis alternative lists; not stat weights.")
 api.ourPreRaidTiers = function(slot) if slot == 1 then return { 2 }, { 6, 3, 2 } end end
 level = 40

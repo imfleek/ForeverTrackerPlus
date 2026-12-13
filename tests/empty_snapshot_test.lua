@@ -37,4 +37,17 @@ RXP.currentGuide = { name = "x", steps = { {} } }
 timers = {}
 for _ = 1, 40 do ns.snapshot() end
 check("at most 20 retries (5 s) per load: " .. #timers, #timers <= 20)
+-- 3.3.2: RestedXP 4.11.43 sends no title: the guide's own name and group
+RXP.RXPFrame, ns.db.followingSteps = { activeSteps = {} }, 0
+ns.textStyle, ns.guideFontSize = function() return "f", { 1, 1, 1, 1 } end, function() return 12 end
+RXP.v2.BuildGuideStepsSnapshot = function() return { rows = { { index = 1 } } } end
+RXP.GetGuideName = function(g) return g.displayname end
+local function titles(guide) guide.steps = { {} }; RXP.currentGuide = guide; ns.guideChanged(); local v = ns.snapshot(); return v.title, v.subtitle end
+local t, st = titles({ displayname = "1-6 Tirisfal Glades", subgroup = "Dungeon Guide 1-22" })
+check("no title sent: group and guide name from the guide", t == "Dungeon Guide 1-22" and st == "1-6 Tirisfal Glades")
+t, st = titles({ name = "Plain" })
+check("no group, no shown name: the guide's name", t == "Plain" and st == "")
+RXP.v2.BuildGuideStepsSnapshot = function() return { rows = { { index = 1 } }, title = "t", subtitle = "s" } end
+t, st = titles({ name = "Plain" })
+check("an older RestedXP's title is kept", t == "t" and st == "s")
 print(pass and "PASS" or "FAILED")

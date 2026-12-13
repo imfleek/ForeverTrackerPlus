@@ -18,6 +18,7 @@ Objectives/Core.lua
 Objectives/rxp/Readers.lua
 Objectives/rxp/Uses.lua
 Objectives/rxp/Snapshot.lua
+Objectives/rxp/Summary.lua
 Objectives/features/QuestFocus.lua
 Objectives/features/Windows.lua
 Objectives/features/RxpFixes.lua
@@ -99,6 +100,7 @@ Tracker/Helpers.lua
 Tracker/Questing.lua
 Tracker/AutoQuest.lua
 Tracker/WorldMarker.lua
+Tracker/StepMarkers.lua
 Tracker/Guides.lua
 Tracker/MapSafe.lua
 Tracker/MinimapPins.lua
@@ -136,6 +138,8 @@ Tracker/TooltipSkin.lua
 Tracker/Setup.lua
 Tracker/WhatsNew.lua
 Tracker/Prereqs.lua
+Tracker/TalentBuilds.lua
+Tracker/Talents.lua
 Tracker/Conflicts.lua
 Tracker/LevelCap.lua
 Tracker/Minimap.lua

@@ -16,8 +16,8 @@ local UNSEEN_WIDTH, UNSEEN_HEIGHT = unseenInfo and unseenInfo.width or UNSEEN_FA
 ns.roundMask = ROUND_MASK
 
 -- CONSTRAINT: secure buttons hang on UIParent, never on a tracker frame, so protection cannot spread into the tracker.
-function ns.newSecureButton()
-	local button = CreateFrame("Button", nil, UIParent, "SecureActionButtonTemplate")
+function ns.newSecureButton(name)
+	local button = CreateFrame("Button", name, UIParent, "SecureActionButtonTemplate")
 	button:RegisterForClicks("AnyUp", "AnyDown")
 	return button
 end
@@ -106,6 +106,17 @@ function ns.buildCircleArt(button, host, cooldownParent, armTexture)
 	icon:SetPoint("CENTER")
 	icon:SetMask(ROUND_MASK)
 	button.icon = icon
+	-- the creature's flat portrait until the unit is seen (Models.lua); made here, as a secure button takes no new
+	-- texture in combat
+	local face = host:CreateTexture(nil, "ARTWORK", nil, 1)
+	face:SetAllPoints(icon)
+	face:SetMask(ROUND_MASK)
+	if host ~= button then
+		face:SetSnapToPixelGrid(false)
+		face:SetTexelSnappingBias(0)
+	end
+	face:Hide()
+	button.face = face
 	local mark = host:CreateTexture(nil, "ARTWORK", nil, 2)
 	mark:SetPoint("CENTER")
 	mark:SetAtlas(UNSEEN)
@@ -180,17 +191,15 @@ function ns.sizeCircle(button, disc)
 	button.icon:SetSize(inner, inner)
 	button.cross:SetSize(inner * CROSS, inner * CROSS)
 	ns.sizeUnseenMark(button, disc)
-	if button.model and ns.sizeCircleModel then ns.sizeCircleModel(button) end
 end
 
 function ns.drawsIcon(use)
 	return use.type ~= "unit" and use.type ~= "abandon"
 end
 
--- the unseen mark: a unit circle with neither portrait nor a drawn model (Models.lua)
+-- the unseen mark: a unit circle with neither a portrait of its own nor its creature's (Models.lua)
 function ns.setMark(button, use, portrait)
-	local model = button.model
-	local pictured = portrait ~= nil or (model ~= nil and model.loaded ~= false)
+	local pictured = portrait ~= nil or button.faceDisplay ~= nil
 	button.mark:SetShown(use ~= nil and (use.type == "abandon" or (use.type == "unit" and not pictured)))
 end
 

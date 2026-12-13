@@ -186,6 +186,16 @@ function api.newRareMarker()
 	return m
 end
 
+-- 3.3.2 (StepMarkers.lua): a small gold marker for a RestedXP step that is not the tracked one: no beam, see-through
+function api.newStepMarker()
+	local m = make(nil)
+	setKindOn(m, "quest")
+	m.goal:SetText("")
+	m.beam:Hide(); m.spark:Hide()
+	m:SetAlpha(0.8)
+	return m
+end
+
 -- The game's own icon and yards on the spot: see-through while ours shows there, back when ours is gone.
 local gameHidden = false
 local function gameParts(hide)
@@ -241,7 +251,11 @@ local function target()
 			return title, goal, kind, quest
 		end
 	end
-	if C_SuperTrack and try(C_SuperTrack.IsSuperTrackingUserWaypoint) then return "Waypoint", "", "waypoint" end
+	if C_SuperTrack and try(C_SuperTrack.IsSuperTrackingUserWaypoint) then
+		-- 3.3.2: on the way to a RestedXP step, what the step wants (Objectives/rxp/Summary.lua)
+		local title, goal = try(root.objectives and root.objectives.waypointSummary)
+		return title or "Waypoint", goal or "", "waypoint"
+	end
 	return nil
 end
 
@@ -250,6 +264,8 @@ local function scaleFor(yards)
 	if not yards then return 0.9 end
 	return math.max(0.7, math.min(1.15, 1.15 - (yards - 20) / 400 * 0.45))
 end
+
+api.worldMarkerScale = scaleFor
 
 -- 3.1.1 speed: the clock runs only while the marker can show (switch on, a navigation frame, not hidden by combat).
 -- Each tick only changes what changed: the anchor when the navigation frame is new, a text when it differs. The quest
@@ -263,6 +279,7 @@ local function setText(fs, key, text)
 	if shownText[key] ~= text then shownText[key] = text; fs:SetText(text) end
 end
 local function hideMarker()
+	if marker then marker.grow = nil end
 	if marker and marker:GetAlpha() ~= 0 then marker:SetAlpha(0) end
 	if gameHidden then gameParts(false) end
 end
@@ -309,6 +326,7 @@ local function plateAt(nav)
 	return best
 end
 api.worldMarkerPlateAt = plateAt -- (tests)
+api.worldMarkerPlate = function() return platePick end
 -- the text's height under the diamond, in the marker's own units
 local function textDrop()
 	local h = 6
@@ -365,8 +383,13 @@ local function update(self, elapsed)
 			setKind(kind)
 			if shownTitle ~= title then -- a new target: the pop in
 				shownTitle = title
-				marker.fade = 0
-				if marker.pop then call(marker.pop, "Stop"); call(marker.pop, "Play") end
+				-- 3.3.2 (user): it had a small marker: that one grows into this one, in place of the pop
+				local x, y, size
+				if api.stepMarkerTaken and api.animOn and api.animOn("stepgrow") then x, y, size = api.stepMarkerTaken() end
+				marker.grow = x and { x, y, size } or nil
+				marker.fade = x and 1 or 0
+				if x then marker.body:SetAlpha(1)
+				elseif marker.pop then call(marker.pop, "Stop"); call(marker.pop, "Play") end
 			end
 		end
 	end
@@ -411,6 +434,11 @@ local function update(self, elapsed)
 	if yards and yards < 12 and marker.away then
 		marker.away = nil
 		if api.animArrive then api.animArrive(marker.body, marker.diamond, ICON) end
+	end
+	if marker.grow then
+		local g = marker.grow
+		marker.grow = nil
+		api.animStepGrow(marker.body, marker, g[1], g[2], g[3] / scale)
 	end
 	if marker.beamAlpha ~= beam then marker.beamAlpha = beam; marker.beam:SetAlpha(beam); marker.spark:SetShown(beam == 1) end
 	-- the body's alpha: up to 1 after a pop, 0.3 while the mouse is over it (it never blocks what you look at)

@@ -16,7 +16,15 @@ local ICON = "Interface\\Icons\\"
 -- a version's notes: { "h", icon, heading } a heading, { "b", text } a bullet, { "p", text } a line of text
 local NOTES = {
 	["3.3.2"] = {
-		{ "p", "Small fixes." },
+		{ "p", "Talent presets and small fixes." },
+		{ "b", "Talent presets: a menu left of the search box in the talent window. Pick a build from Wowhead, wowtbc.gg or Icy Veins. Planned talents have a blue ring, and an arrow shows the next one. Hover a talent to see when you take it. At each new level a window asks you to apply it. The game's \"unspent Talent points\" bubble is hidden." },
+		{ "b", "The RXP Tracker shows the guide name again. A long name shows smaller, on two lines." },
+		{ "b", "The RXP Tracker's buttons show flat 2D portraits, not moving 3D models." },
+		{ "b", "Keys for the RXP Tracker's first four target buttons: Key Bindings > AddOns. Their pings now say Attack or Assist." },
+		{ "b", "The marker in the world says what your RestedXP step wants, like \"Kill Samuel\", not \"Waypoint\"." },
+		{ "b", "Small gold markers show where to do your other RXP steps along the way." },
+		{ "b", "The game's own level-up message no longer shows over our level-up banner." },
+		{ "b", "The Gear Finder knows your spec from your talents, for every class." },
 	},
 	["3.3.1"] = {
 		{ "p", "Fewer stutters." },

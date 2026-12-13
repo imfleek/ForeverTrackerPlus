@@ -906,6 +906,21 @@ do
 	for _, c in ipairs(api.goldJournalFrame().checks) do if c.tab == "farm" then n = n + 1 end end
 	check("world epics: a button in the journal", n == 7)
 end
+-- 3.3.2 (user: "What is "Instance" for Seeping Wretch?"): every mob of the data has a place
+do
+	local real = { api = {} }
+	assert(loadfile(dir .. "/Tracker/GoldData.lua"))("ForeverTrackerPlus", { tracker = real })
+	local oldI = ns.goldInstances
+	ns.goldInstances = real.goldInstances
+	api.goldForgetMobs(); api.goldForgetLoot()
+	local m = api.goldMobMeta(265016, real.goldMobs[265016])
+	check("Seeping Wretch: Raid, Hyjal Summit", m.kind == "Raid" and m.zone == "Hyjal Summit" and m.name == "Seeping Wretch")
+	local none = 0
+	for _, row in pairs(real.goldMobs) do if row[4] == 0 and not row[9] then none = none + 1 end end
+	ns.goldInstances = oldI
+	api.goldForgetMobs(); api.goldForgetLoot()
+	check("no mob without a map or a dungeon", none == 0)
+end
 -- (user: "Things are showing twice in the Craft section"): the same recipes saved under two professions
 do
 	local keep, oldT = ns.db.goldRecipes["Me-Realm"], env.C_TradeSkillUI

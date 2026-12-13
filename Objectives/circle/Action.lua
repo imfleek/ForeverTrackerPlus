@@ -56,9 +56,9 @@ local function attachPortrait(button, use)
 	local name = use.type == "unit" and use.name or nil
 	local portrait = name and portraits:get(name)
 	portraits:attach(button, portrait, button)
-	-- not seen yet: the creature's model from its npc id (Models.lua), until a portrait is drawn
-	if ns.showCircleModel then
-		if portrait or not name then ns.hideCircleModel(button) else ns.showCircleModel(button, name, button) end
+	-- not seen yet: the creature's flat portrait from its npc id (Models.lua), until its own is drawn
+	if ns.showCircleFace then
+		if portrait or not name then ns.hideCircleFace(button) else ns.showCircleFace(button, name) end
 	end
 	ns.setMark(button, use, portrait)
 end
@@ -86,10 +86,11 @@ function ns.bindLive()
 end
 
 local function rxpTargetSlot(name)
-	local frame = RXP.targeting.activeTargetFrame
+	-- activeTargetWindow since RestedXP 4.11.43 (before: activeTargetFrame)
+	local frame = RXP.targeting.activeTargetWindow or RXP.targeting.activeTargetFrame
 	if not frame then return end
 	for _, key in ipairs(TARGET_LISTS) do
-		for index, button in ipairs(frame[key]) do
+		for index, button in ipairs(frame[key] or {}) do
 			local targetData = button.targetData
 			if button:IsShown() and targetData and targetData.name == name then return targetData.kind, index end
 		end
@@ -102,6 +103,55 @@ local function configureTarget(button, name, kind)
 	local rxpKind, index = rxpTargetSlot(name)
 	local marking = index and ns.rxpProfile()[rxpKind == "friendly" and "enableTargetMarking" or "enableEnemyMarking"]
 	RXP.targeting:ConfigureTargetButton(button, name, rxpKind or kind, index or 1, marking)
+end
+
+-- 3.3.2 (user: "Add ... target button keys"): four key bindings (Bindings.xml; their names: Tracker/Questing.lua), for
+-- the first four units shown beside the steps, top to bottom. A key clicks a button of its own that holds the same
+-- macro as the one you see, so the keys work in combat too.
+local KEY_NAME, KEY_COUNT = "ForeverTrackerPlusTarget", 4
+local keyButtons = {}
+
+local function boundKey(slot)
+	local key = slot and GetBindingKey and GetBindingKey("CLICK " .. KEY_NAME .. slot .. ":LeftButton")
+	if not key then return nil end
+	return GetBindingText and GetBindingText(key) or key
+end
+
+-- out of combat only (ns.onSync); a unit on two lines takes one key
+local function setKeys(count)
+	local slot, taken = 0, {}
+	for index = 1, count do
+		local button = buttons[index]
+		local use = button.use
+		button.keySlot = nil
+		if use and use.type == "unit" then
+			if not taken[use.name] and slot < KEY_COUNT then
+				slot = slot + 1
+				taken[use.name] = slot
+				local key = keyButtons[slot]
+				if not key then
+					key = ns.newSecureButton(KEY_NAME .. slot)
+					key:SetSize(1, 1)
+					key:SetPoint("TOPLEFT", UIParent, "TOPLEFT", -10, 10)
+					key:SetAttribute("type", "macro")
+					keyButtons[slot] = key
+				end
+				local macro = button:GetAttribute("macrotext")
+				if key.macro ~= macro then
+					key.macro = macro
+					key:SetAttribute("macrotext", macro)
+				end
+			end
+			button.keySlot = taken[use.name]
+		end
+	end
+	for index = slot + 1, #keyButtons do
+		local key = keyButtons[index]
+		if key.macro then
+			key.macro = nil
+			key:SetAttribute("macrotext", nil)
+		end
+	end
 end
 
 local function armed(button)
@@ -119,6 +169,8 @@ local function buttonEnter(button)
 	if use.type == "unit" then
 		tooltip:AddLine(ns.paint(use.name, use.kind == "friendly" and "RXP_FRIENDLY_" or "RXP_ENEMY_"))
 		if use.useItem then tooltip:AddLine("Use " .. (use.useItemName or use.useItem) .. " on " .. use.name) end
+		local key = boundKey(button.keySlot)
+		if key then tooltip:AddLine("Key: " .. key, 0.6, 0.6, 0.6) end
 	elseif use.type == "destroy" then
 		tooltip:SetItemByID(use.id)
 		tooltip:AddLine(" ")
@@ -328,11 +380,13 @@ local function setAction(button, use)
 		-- R106-87: a ping on what the click targeted, so the group sees it (user): the client's own /ping word
 		-- (SLASH_PING1, localized) on the target, after RestedXP's targeting lines. With no target the client sends
 		-- nothing. Only where the client has the command, the option is on and the macro stays within 255 characters.
-		local ping = ns.pingLine and ns.pingLine()
+		local ping = ns.pingLine and ns.pingLine(use.kind)
 		if ping then
 			local macro = button:GetAttribute("macrotext")
-			-- (once: a redraw that left RestedXP's macro as it was must not add a second ping)
-			if type(macro) == "string" and #macro + #ping + 1 <= 255 and not macro:find("\n" .. ping, 1, true) then
+			-- (once: a redraw that left RestedXP's macro as it was must not add a second ping, nor when RestedXP's own
+			-- "Ping Enemy Target" / "Ping Friendly Target", new in 4.11.43, already put one in)
+			if type(macro) == "string" and #macro + #ping + 1 <= 255 and not macro:find("\n" .. ping, 1, true)
+				and not macro:find("\n/ping ", 1, true) then
 				button:SetAttribute("macrotext", macro .. "\n" .. ping)
 			end
 		end
@@ -434,6 +488,7 @@ ns.onSync(function()
 		local button = buttons[index]
 		ns.hideCircle(button, button.cooldown)
 	end
+	setKeys(count)
 	if count > 0 then ns.bindLive() end
 end)
 

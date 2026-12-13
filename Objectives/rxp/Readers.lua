@@ -31,7 +31,7 @@ end
 function ns.textStyle()
 	local v2 = RXP.v2
 	local theme, color
-	if type(v2.IsGuideWindowEnabled) == "function" and v2:IsGuideWindowEnabled() and type(v2.GetTheme) == "function" then
+	if ns.v2Enabled() and type(v2.GetTheme) == "function" then
 		theme = v2:GetTheme()
 		color = type(theme) == "table" and type(theme.textColor) == "table" and theme.textColor.common
 	else

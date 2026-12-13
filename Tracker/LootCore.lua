@@ -470,10 +470,45 @@ local function treePoints(tab)
 	end
 	return total
 end
+-- 3.3.2 (user: "\"your talents\" didn't work for this warlock. It should know he is affli"): WoW Forever keeps talents in
+-- the trait system, where GetTalentInfo has nothing: count the points of each talent (TalentBuilds.lua: the node IDs, and
+-- where each tree ends). Returns the tree, and true when the talents could be read. Kept for 5 seconds, or until they
+-- change: every list asks for the spec.
+local traitMemo = {}
+local function traitTree(class)
+	local B = ns.talentBuilds and ns.talentBuilds[class]
+	if not (B and B.trees and C_Traits and C_Traits.GetNodeInfo and C_ClassTalents and C_ClassTalents.GetActiveConfigID) then return nil, false end
+	local now = GetTime and GetTime() or 0
+	if traitMemo.class == class and now - traitMemo.at < 5 and now >= traitMemo.at then return traitMemo.tree, true end
+	local ok, config = pcall(C_ClassTalents.GetActiveConfigID)
+	if not ok or not config or isSecret(config) then return nil, false end
+	local best, pick, from, read = 0, nil, 1, false
+	for tree, last in ipairs(B.trees) do
+		local total = 0
+		for i = from, last do
+			local okN, info = pcall(C_Traits.GetNodeInfo, config, B.talents[i][1])
+			local n = okN and type(info) == "table" and info.ID ~= 0 and info.ranksPurchased
+			if type(n) == "number" and not isSecret(n) then read, total = true, total + n end
+		end
+		if total > best then best, pick = total, tree end
+		from = last + 1
+	end
+	if not read then return nil, false end
+	traitMemo.class, traitMemo.at, traitMemo.tree = class, now, pick
+	return pick, true
+end
+api.lootTalentsForget = function() traitMemo.class = nil end
+do
+	local ev = CreateFrame("Frame")
+	for _, e in ipairs({ "TRAIT_CONFIG_UPDATED", "PLAYER_TALENT_UPDATE", "ACTIVE_TALENT_GROUP_CHANGED", "PLAYER_ENTERING_WORLD" }) do pcall(ev.RegisterEvent, ev, e) end
+	ev:SetScript("OnEvent", api.lootTalentsForget)
+end
 -- your class ("DRUID") and the talent tree with the most points (1-3; nil: no talent points yet)
 function api.ourTalentTree()
 	local ok, _, class = pcall(UnitClass, "player")
 	if not ok or type(class) ~= "string" or isSecret(class) then return nil end
+	local tree, read = traitTree(class)
+	if read then return class, tree end
 	if not (GetNumTalents and GetTalentInfo) then return class, nil end
 	local best, pick = 0, nil
 	for tab = 1, 3 do

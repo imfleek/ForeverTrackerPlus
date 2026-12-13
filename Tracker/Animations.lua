@@ -59,6 +59,8 @@ api.animKinds = {
 	{ key = "close", label = "Close by glow", sub = "the yards glow gold within 20 yards" },
 	{ key = "ticker", label = "Yards count down smoothly", sub = "the yards number counts, it does not jump" },
 	{ key = "arrive", label = "World marker arrival", sub = "a gold burst when you reach the marker" },
+	-- 3.3.2 (user: "Yes, add it"): a small step marker becomes the main one (StepMarkers.lua)
+	{ key = "stepgrow", label = "Small marker grows", sub = "when a step with a small marker becomes your main step, its marker flies over and grows into the big one" },
 	{ key = "corpse", label = "Corpse close glow", sub = "the corpse arrow glows when you are close enough to come back" },
 	{ key = "maptab", label = "Quest log tab glow", sub = "a gold light runs down the Database or Quests tab on the quest log when you pick it" },
 	{ key = "layerswap", label = "Layer swap ready glow", sub = "the LayerSwap or Layer Anarchy icon glows when a swap you waited for can be asked" },
@@ -102,6 +104,9 @@ api.animKinds = {
 	{ area = "Guides" },
 	-- 3.2.10 (user picked: one gold pulse when a writ comes into your bags)
 	{ key = "writbag", label = "Writ in your bags pulse", sub = "on the Craftsman's Writs page, a writ that came into your bags glows gold once" },
+	-- 3.3.2 (user: "Yes, add the glow"): the talent preset fills in a talent
+	{ key = "talentglow", label = "Talent preset glow", sub = "in the talent window, each talent your preset fills in glows gold once" },
+	{ key = "talentarrow", label = "Next talent arrow moves", sub = "in the talent window, the arrow over your preset's next talent moves up and down; off: it stands still" },
 	{ area = "Battlegrounds" },
 	{ key = "bgcapture", label = "Base captured flash", sub = "a base bar flashes in its side's colour, then fades" },
 	{ key = "bgpulse", label = "Last 10 seconds pulse", sub = "a base bar pulses red in its last 10 seconds" },
@@ -931,6 +936,29 @@ function api.animArrive(parent, anchor, size)
 			t:Show()
 		end,
 		finish = function() t:Hide() end })
+end
+
+-- 3.3.2: the world marker (body, drawn over its frame holder) comes from a small marker's place on the screen (x, y) and
+-- its size, and grows into its own. The holder moves with the camera, so the way there is worked out each frame.
+function api.animStepGrow(body, holder, x, y, size)
+	if not (body and holder and on("stepgrow")) then return false end
+	start("stepgrow", { dur = 0.6,
+		apply = function(_, p)
+			local left = 1 - easeOut(p)
+			local scale = 1 + (size - 1) * left
+			local hx, hy = holder:GetCenter()
+			local hs = holder:GetEffectiveScale()
+			body:ClearAllPoints()
+			body:SetSize(holder:GetWidth(), holder:GetHeight())
+			body:SetScale(scale)
+			body:SetPoint("CENTER", holder, "CENTER", (x / hs - hx) * left / scale, (y / hs - hy) * left / scale)
+		end,
+		finish = function()
+			body:SetScale(1)
+			body:ClearAllPoints()
+			body:SetAllPoints(holder)
+		end })
+	return effects.stepgrow ~= nil -- (gone already: the holder has no place)
 end
 
 -- 10. the RestedXP steps: the list moves up into place and the new current step fades in (Objectives/tracker/Rows.lua)

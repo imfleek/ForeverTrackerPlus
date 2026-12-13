@@ -641,6 +641,8 @@ local mobMeta, nameTries = {}, {}
 -- their drops with chances, and each place's trash loot. Index: boss[npc] = { name, raid, boss }, only[item] = the one
 -- place that drops it.
 local lootIdx
+-- (3.3.2: the loot data's short names; the raids' own names, as in ns.goldInstances: one name per place)
+local RAID_NAMES = { ["Mount Hyjal"] = "Hyjal Summit", ["Barrow Deeps"] = "The Barrow Deeps" }
 local function lootIndex()
 	if lootIdx then return lootIdx end
 	local lootIdxNew = { boss = {}, only = {}, places = {} }
@@ -648,7 +650,7 @@ local function lootIndex()
 	local seenIn = {}
 	for key, e in pairs(D and D.instances or {}) do
 		local raid = tostring(e.content or ""):find("Raid") ~= nil
-		local place = { key = key, name = e.name or key, raid = raid }
+		local place = { key = key, name = RAID_NAMES[e.name] or e.name or key, raid = raid }
 		lootIdxNew.places[key] = place
 		quality.breathe()
 		for _, b in ipairs(e.bosses or {}) do

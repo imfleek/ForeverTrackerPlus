@@ -14,7 +14,7 @@ MT.__index = function(t, k)
 	if k == "ClearAllPoints" then return function(self) rawset(self, "_points", {}) end end
 	if k == "SetShown" then return function(self, v) rawset(self, "_shown", not not v) end end
 	if k == "SetText" then return function(self, v) rawset(self, "_text", v) end end
-	if k == "SetScript" then return function(self, n, f) rawset(self, "_" .. n, f) end end
+	if k == "SetScript" or k == "HookScript" then return function(self, n, f) rawset(self, "_" .. n, f) end end
 	if k:match("^Create") then return function(self) return obj({ _parent = self }) end end
 	if k:match("^Get%a+Texture$") then return function(self) return obj() end end
 	return function() end
@@ -90,4 +90,24 @@ ns.updateHeaders({ title = "Feralas", subtitle = "" })
 check("no group: title shown", header.Text._text == "Feralas")
 journal._OnClick(journal)
 check("click opens the Prerequisite Journal", opened == 1)
+
+-- 3.3.2: the whole name, never "...": smaller, or on two lines (10 px a letter at full size here)
+header.Text.GetFont = function() return "f", 14, "" end
+local scale
+header.Text.SetTextScale = function(_, v) scale = v end
+MT.__index = (function(old) return function(t, k)
+	if k == "GetStringWidth" then return function(self) return 10 * #(rawget(self, "_text") or "") end end
+	return old(t, k)
+end end)(MT.__index)
+header._h = 26
+local function fit(name, w) header.Text._w = w; ns.updateHeaders({ title = "Group", subtitle = name }); return header.Text._text end
+check("room enough: one line, full size", fit("1-6 Tirisfal Glades", 300) == "1-6 Tirisfal Glades" and scale == 1)
+check("narrow: two lines", fit("1-6 Tirisfal Glades", 110) == "1-6 Tirisfal\nGlades")
+check("both lines fit the width and the header", 120 * scale <= 110 and 2 * 14 * 1.2 * scale <= 26.01)
+check("a long name breaks after a slash", fit("18-22 Stonetalon/Barrens/Ashenvale", 100) == "18-22 Stonetalon/\nBarrens/Ashenvale")
+check("and is small enough", 170 * scale <= 100)
+check("one long word: one line, smaller", fit("Stranglethorn", 65) == "Stranglethorn" and 130 * scale <= 65)
+check("RestedXP's own line break becomes a space", fit("Welcome\\nGuide", 300) == "Welcome Guide")
+header.Text._w = 300
+header._OnSizeChanged(header)
 print(pass and "PASS" or "FAILED")

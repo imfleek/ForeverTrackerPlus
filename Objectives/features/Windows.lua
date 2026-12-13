@@ -200,8 +200,7 @@ end
 ns.hookRxp(RXP.v2, "UpdateActiveStepsFrame", muteNewRows, "RXP.v2.UpdateActiveStepsFrame")
 ns.hookRxp(RXP, "SetStep", muteNewRows, "RXP.SetStep")
 ns.hookRxp(RXP.RXPFrame.CurrentStepFrame, "UpdateText", function()
-	local v2 = RXP.v2
-	if not (type(v2.IsGuideWindowEnabled) == "function" and v2:IsGuideWindowEnabled()) then muteNewRows() end
+	if not ns.v2Enabled() then muteNewRows() end
 end, "RXP.RXPFrame.CurrentStepFrame.UpdateText")
 
 ns.hookRxp(RXP, "StartTimer", fadeTimers, "RXP.StartTimer")

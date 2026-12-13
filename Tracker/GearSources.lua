@@ -46,6 +46,12 @@ local function equipLoc(id)
 end
 
 local cache, cachedAt = {}, {} -- [slot] = list, GetTime()
+-- 3.3.2 (user: "The better dungeon loot line is constantly updating"): the list is only shown whole. An item the game
+-- does not have is not waited for, nothing is waited for longer than READ_MAX seconds, and an item read once stays
+-- known when the game drops its data again. While a kept list is read again, the old one stays.
+local READ_MAX, READ_STEP = 12, 0.5
+local known, gains = {}, {} -- [id] = info (this session); [id] = the last gain (until your gear or level changes)
+local readSince, partial, partialAt = {}, {}, {} -- [slot]: reading since, the list so far, when it was made
 -- the better drops for a slot: { { id, link, name, gain, boss, inst } } best first; pending: item data still loading
 function api.gearSourcesFor(slot)
 	local locs = SLOT_LOCS[slot]
@@ -53,6 +59,8 @@ function api.gearSourcesFor(slot)
 	if not (locs and d and api.itemUpgradeGain and api.lootItemInfo) then return {}, false end
 	local now = GetTime and GetTime() or 0
 	if cache[slot] and now - (cachedAt[slot] or 0) < 30 then return cache[slot], false end
+	-- (the game draws a tooltip again many times: while reading, look again twice a second at most)
+	if partialAt[slot] and now - partialAt[slot] < READ_STEP then return cache[slot] or partial[slot], not cache[slot] end
 	local level = myLevel()
 	local out, seen, pending = {}, {}, false
 	for key, e in pairs(d.instances) do
@@ -63,11 +71,14 @@ function api.gearSourcesFor(slot)
 				for _, it in ipairs(b.items or {}) do
 					if type(it) == "number" and not seen[it] and locs[equipLoc(it) or ""] then
 						seen[it] = true
-						local info = api.lootItemInfo(it)
-						if not info then pending = true
+						local info = known[it] or api.lootItemInfo(it)
+						known[it] = info
+						if not info then
+							if not (api.lootItemMissing and api.lootItemMissing(it)) then pending = true end
 						elseif (info.minLevel or 0) <= level + 5 and (not api.lootUsable or api.lootUsable(it)) then
 							local gain, wait = api.itemUpgradeGain(info.link or ("item:" .. it))
-							if wait then pending = true
+							if wait then gain = gains[it] else gains[it] = gain end
+							if wait and not gain then pending = true
 							elseif gain and gain > 0.5 then
 								out[#out + 1] = { id = it, link = info.link, name = info.name, gain = gain, boss = b.name, inst = e.name }
 							end
@@ -78,10 +89,21 @@ function api.gearSourcesFor(slot)
 		end
 	end
 	table.sort(out, function(a, b) if a.gain ~= b.gain then return a.gain > b.gain end return a.id < b.id end)
-	if not pending then cache[slot], cachedAt[slot] = out, now end
-	return out, pending
+	if pending then
+		readSince[slot] = readSince[slot] or now
+		if now - readSince[slot] < READ_MAX then
+			partial[slot], partialAt[slot] = out, now
+			return cache[slot] or out, not cache[slot]
+		end
+	end
+	readSince[slot], partial[slot], partialAt[slot] = nil, nil, nil
+	cache[slot], cachedAt[slot] = out, now
+	return out, false
 end
-function api.gearSourcesForget() for k in pairs(cache) do cache[k] = nil end; if api.gearBisOwnedForget then api.gearBisOwnedForget() end end
+function api.gearSourcesForget()
+	for _, t in ipairs({ cache, gains, readSince, partial, partialAt }) do for k in pairs(t) do t[k] = nil end end
+	 if api.gearBisOwnedForget then api.gearBisOwnedForget() end
+end
 
 local function on() return ns.db and ns.db.gearSourcesTip ~= false end
 -- the battleground reward collections (LootData.lua): [itemID] = { [side] = { standing rank, standing, battleground } }
@@ -558,6 +580,26 @@ loadFrame:SetScript("OnEvent", function(_, event, a)
 	redraw(tip)
 end)
 api.gearLoadingOn = loadingOn -- (tests)
+-- 3.3.2: a tooltip that says "Reading items ..." is drawn again once, when its slot's list is whole
+local readTips, readTimer = setmetatable({}, { __mode = "k" }), false -- [tooltip] = slot
+local function readCheck()
+	readTimer = false
+	local again, done = false, {}
+	for tip, slot in pairs(readTips) do
+		if not (tip.IsShown and tip:IsShown()) then readTips[tip] = nil
+		else
+			local _, pending = api.gearSourcesFor(slot)
+			if pending then again = true else readTips[tip] = nil; done[#done + 1] = tip end
+		end
+	end
+	for _, tip in ipairs(done) do redraw(tip) end
+	if again and not readTimer then readTimer = true; C_Timer.After(READ_STEP + 0.05, readCheck) end
+end
+local function redrawWhenRead(tip, slot)
+	if not (C_Timer and C_Timer.After) then return end
+	readTips[tip] = slot
+	if not readTimer then readTimer = true; C_Timer.After(READ_STEP + 0.05, readCheck) end
+end
 -- (user: "Remove upgrade arrow.": the heading alone)
 local function heading(tip, text)
 	tip:AddLine(" ")
@@ -678,17 +720,18 @@ function api.gearSourcesLines(tip, slot, hid, sheet)
 		end
 	end
 	local list, pending = api.gearSourcesFor(slot)
+	readTips[tip] = nil
 	if #list == 0 and not pending then
 		if type(hid) == "number" then placeLine(tip, slot, hid); others(tip, hid, class, spec); if tip.Show then tip:Show() end end
 		return
 	end
 	heading(tip, "Better dungeon drops for this slot:")
-	for i = 1, math.min(#list, SHOW) do
+	for i = 1, pending and 0 or math.min(#list, SHOW) do
 		local x = list[i]
 		tip:AddDoubleLine(("|cff5fd068+%d|r %s"):format(math.floor(x.gain + 0.5), x.link or x.name or ("item " .. x.id)),
 			("%s (%s)"):format(x.boss, x.inst), 1, 1, 1, 0.6, 0.6, 0.6)
 	end
-	if pending then tip:AddLine("Reading items ... hover again.", 0.6, 0.6, 0.6)
+	if pending then tip:AddLine("Reading items ...", 0.6, 0.6, 0.6); redrawWhenRead(tip, slot)
 	elseif #list > SHOW then tip:AddLine(("and %d more: the Gear Finder (/gf)"):format(#list - SHOW), 0.6, 0.6, 0.6) end
 	placeLine(tip, slot, hid)
 	others(tip, hid, class, spec)

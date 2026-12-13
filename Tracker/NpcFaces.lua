@@ -3,7 +3,8 @@
 -- The game draws a flat picture from a display ID only (SetPortraitTextureFromCreatureDisplayID), so one hidden model is
 -- set to the NPC (SetCreature) and asked which display it shows (GetDisplayInfo), one NPC at a time. An answer is kept
 -- in db.npcDisplays[npcID] (all characters), so each NPC is asked once. No answer: asked again after a minute.
--- Switch: db.unitPictures (Basics > Main), on by default.
+-- Switch for the pins: db.unitPictures (Basics > Main), on by default. The RXP Tracker's target buttons use the same
+-- answers whatever that switch says (api.npcDisplay; Objectives/circle/Models.lua).
 local ftpTimed = (type((select(2, ...))) == "table" and (select(2, ...)).timedFn) or function(_, f) return f end -- (Bootstrap.lua: slow handlers written down)
 local _, root = ...; local ns = root.tracker
 if not ns or ns.disabled then return end
@@ -18,9 +19,8 @@ local function book()
 	db.npcDisplays = type(db.npcDisplays) == "table" and db.npcDisplays or {}
 	return db.npcDisplays
 end
-function api.npcFacesOn()
-	return ns.db ~= nil and ns.db.unitPictures ~= false and type(SetPortraitTextureFromCreatureDisplayID) == "function"
-end
+local function canDraw() return ns.db ~= nil and type(SetPortraitTextureFromCreatureDisplayID) == "function" end
+function api.npcFacesOn() return canDraw() and ns.db.unitPictures ~= false end
 
 local queue, queued, later = {}, {}, {}
 local model, frame, ask
@@ -53,6 +53,8 @@ local function step()
 		if d and (model.ftpLoaded or d ~= ask.before) then
 			book()[ask.id] = d
 			queued[ask.id], ask, changed = nil, nil, true
+			local objectives = root.objectives
+			if objectives and objectives.npcDisplayReady then objectives.npcDisplayReady() end
 		elseif now() - ask.at > WAIT then
 			if ask.tries < TRIES then start(ask.id, ask.tries + 1)
 			else later[ask.id], queued[ask.id], ask = now() + RETRY, nil, nil end
@@ -75,8 +77,8 @@ end
 api.npcFacesStep = step -- (tests)
 
 -- the display ID of an NPC, or nil (then it is asked for, and api.dbPicturesReady runs when it is known)
-function api.npcFace(id)
-	if type(id) ~= "number" or not api.npcFacesOn() then return nil end
+function api.npcDisplay(id)
+	if type(id) ~= "number" or not canDraw() then return nil end
 	local d = book()[id]
 	if d then return d end
 	if queued[id] or (later[id] or 0) > now() or not makeModel() then return nil end
@@ -95,4 +97,10 @@ function api.npcFace(id)
 	model:Show()
 	frame:Show()
 	return nil
+end
+
+-- the same for the map pins: nil while "Unit pictures on the map" is off
+function api.npcFace(id)
+	if not api.npcFacesOn() then return nil end
+	return api.npcDisplay(id)
 end

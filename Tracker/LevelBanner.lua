@@ -190,6 +190,37 @@ function api.showLevelBanner(level, sub)
 end
 api.levelBanner = function() return banner end -- (tests)
 
+-- 3.3.2 (user: only our banner on a new level): the game's own "You've Reached / Level N" toast
+-- (EventToastManagerFrame) ends as it comes up while our banner is on. Only the toast of the type LevelUp: a new
+-- spell or dungeon still shows. Its own fade-out is started at its last moment, so the game itself ends the toast
+-- and shows the next one; none of its functions is called from here (no taint).
+local LEVEL_TOAST = Enum and Enum.EventToastEventType and Enum.EventToastEventType.LevelUp
+local function endGameToast()
+	if not ns.db or ns.db.levelBanner == false then return end
+	local current = TopBannerMgr and TopBannerMgr.currentBanner
+	local f = current and current.frame
+	local info = f and f.toastInfo
+	if not info or info.eventType ~= LEVEL_TOAST or not f.hideAutomatically then return end
+	local manager = EventToastManagerFrame
+	if f:GetParent() ~= manager then return end
+	local hide = f.hideAnim
+	if not hide or not hide.anim1 or hide:IsPlaying() then return end
+	if f.showAnim then f.showAnim:Stop() end
+	for _, key in ipairs({ "GLine", "GLine2", "BlackBG" }) do -- its gold lines and dark band
+		local t = manager[key]
+		if t then
+			if t.grow then t.grow:Stop() end
+			t:Hide()
+		end
+	end
+	hide:Play(false, math.max(0, hide.anim1:GetStartDelay() + hide.anim1:GetDuration() - 0.01))
+end
+if LEVEL_TOAST and hooksecurefunc and EventToastManagerFrame and TopBannerManager_Show and TopBannerManager_BannerFinished then
+	local function hook() pcall(endGameToast) end
+	hooksecurefunc("TopBannerManager_Show", hook)
+	hooksecurefunc("TopBannerManager_BannerFinished", hook) -- a toast that waited for another banner
+end
+
 if api.addSlash then
 	api.addSlash("bgbanner", "show the battleground victory banner (a test)", function()
 		api.showResultBanner("won", "A test of the victory banner", UnitFactionGroup and UnitFactionGroup("player"))

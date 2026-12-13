@@ -468,6 +468,8 @@ end
 -- the key binding's names (Bindings.xml)
 _G.BINDING_HEADER_RXPFTRACKER = "ForeverTrackerPlus"
 _G["BINDING_NAME_CLICK RXPFTQuestItemKey:LeftButton"] = "Use the first quest item"
+-- (the buttons: Objectives/circle/Action.lua)
+for i = 1, 4 do _G["BINDING_NAME_CLICK ForeverTrackerPlusTarget" .. i .. ":LeftButton"] = "RXP Tracker: target unit " .. i end
 
 ---------------------------------------------------------------------------------------------------------------------
 -- Settings > Helpers > On screen (declared by Config.lua: api.declareScreenPage(kit))
@@ -510,6 +512,10 @@ function api.declareScreenPage(k)
 	k.check("Marker in the world", function() return db.worldMarker ~= false end,
 		function(v) db.worldMarker = v and true or false; if api.refreshWorldMarker then api.refreshWorldMarker() end end)
 	k.help("on your tracked quest's spot in the world: its name, next step, distance and a light beam")
+	k.check("Small markers for your other RXP steps", function() return db.stepMarkers ~= false end,
+		function(v) db.stepMarkers = v and true or false; if api.refreshStepMarkers then api.refreshStepMarkers() end end,
+		function() return db.worldMarker ~= false end)
+	k.help("for steps you can do along the way; they show while the main marker is on your screen, or on a nameplate")
 	k.check("Hide the marker in combat", function() return db.markerCombatHide == true end,
 		function(v) db.markerCombatHide = v and true or false; if api.refreshWorldMarker then api.refreshWorldMarker() end end)
 	k.help("keeps your screen clear while you fight")
