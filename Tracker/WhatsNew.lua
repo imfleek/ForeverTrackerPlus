@@ -15,6 +15,9 @@ ns.onLogin[#ns.onLogin + 1] = function() db = ns.db end
 local ICON = "Interface\\Icons\\"
 -- a version's notes: { "h", icon, heading } a heading, { "b", text } a bullet, { "p", text } a line of text
 local NOTES = {
+	["3.3.2"] = {
+		{ "p", "Small fixes." },
+	},
 	["3.3.1"] = {
 		{ "p", "Fewer stutters." },
 		{ "b", "The Gold Journal makes its farm list only while the journal or the Gold per Hour card shows, in smaller steps, and asks the game for items slowly." },
