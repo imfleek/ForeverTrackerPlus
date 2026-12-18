@@ -3,16 +3,15 @@
 -- Hover a slot on the character sheet: the best dungeon drops for that slot that are better than what you wear (the
 -- reward arrows' score, Rewards.lua api.itemUpgradeGain), with the boss and the dungeon. Empty slots too.
 -- Only dungeons you can go to soon (lowest level at most yours + 3; no raids) and items you can wear within 5 levels.
--- At level 60 (user: "don't turn it off at level 60. It should read SpecBisTooltip at level 60"): your spec's best
--- items for the slot, from our stored level-60 lists (BisData.lua; 3.2.8: no live read), each with where it drops in our
--- loot data, or "You wear it"; without SpecBisTooltip, the better drops as below (raids too).
+-- At level 60: your spec's best items for the slot from the guides' lists (BisGuides.lua), each with where it drops in our
+-- loot data, or "You wear it"; without a list, the better drops as below (raids too).
 -- Off with db.gearSourcesTip == false (Quest list > Dungeons > Loot and bosses).
 -- The list per slot is kept 30 seconds, or until your gear or level changes; while item data loads, it is not kept.
 local ADDON, root = ...; local ns = root.tracker
 if not ns or ns.disabled then return end
 local api = ns.api
 
-local MAX_LEVEL, SHOW = 60, 3 -- MAX_LEVEL: SpecBisTooltip from here
+local MAX_LEVEL, SHOW = 60, 3 -- MAX_LEVEL: the level-60 lists from here
 local SLOT_BUTTONS = {
 	CharacterHeadSlot = 1, CharacterNeckSlot = 2, CharacterShoulderSlot = 3, CharacterBackSlot = 15,
 	CharacterChestSlot = 5, CharacterWristSlot = 9, CharacterHandsSlot = 10, CharacterWaistSlot = 6,
@@ -153,12 +152,10 @@ local function haveText(id)
 	if w == "bags" then return "|cff5fd068In your bags|r" end
 	return "|cff5fd068You have it|r"
 end
--- level 60: SpecBisTooltip's best items for the slot: { { id, link, where } }, or nil and why ("none", "reading")
--- 3.2.6 (user: the data compare, "6"): without SpecBisTooltip, our own pre-raid lists (LootCore.lua api.ourBisFor);
+-- your spec's best items for the slot: { { id, link, where } }, or nil and why ("none"): our lists (LootCore.lua api.ourBisFor);
 -- the third value says whose list it is
 function api.gearBisFor(slot)
 	local ids, from
-	-- 3.2.8 (user: "store that data locally"): our stored lists only (LootCore.lua; level 60: BisData.lua)
 	if api.ourBisFor then ids, from = api.ourBisFor(slot) end
 	if not ids then return nil, "none" end
 	local out, seen = {}, {}
@@ -192,7 +189,7 @@ function api.gearWhere(id)
 	end
 	-- 3.2.6 (user: "Not a dungeon or raid drop" well state where it's from instead)
 	local o = api.itemOrigin and api.itemOrigin(id)
-	return o or (api.ourBisWhere and api.ourBisWhere(id)) or "|cff9d9d9dsource not known|r"
+	return o or "|cff9d9d9dsource not known|r"
 end
 api.gearWearing = wearing
 -- 3.2.8 (user: "Dungeon drops should show the boss they drop from, and the drop %. Reputation should show the
@@ -239,9 +236,9 @@ function api.gearWhereShort(id)
 end
 -- (user: "I don't see bis alternatives in the gear finder, only the BIS. The gear finder should source upgrades from
 -- our bis lists, then our bis alternative lists; not stat weights."): a slot's items in list order: the best in slot
--- (level 60: SpecBisTooltip's or our level-60 list; under 60, or with no such list: our pre-raid pick), then the
--- alternatives (the rest of our pre-raid list; at 60 its pick too). { { id, tier = "bis" or "alt" } }, whose list
--- the best is ("SpecBisTooltip", "level-60 list", "pre-raid list"); .reading: SpecBisTooltip is still reading
+-- (the guide's picks, or without a guide list our pre-raid pick), then the alternatives (the rest of the list).
+-- { { id, tier = "bis" or "alt" } }, whose list the best is ("<guide> list", "pre-raid list"); .reading: item facts
+-- are still loading
 function api.gearListFor(slot)
 	local out, seen, from = {}, {}, nil
 	local hasBis = false
@@ -358,13 +355,6 @@ local function buildIndex()
 			end end
 		end
 	end
-	for class, specs in pairs(ns.bisData and ns.bisData.lists or {}) do
-		for spec, slots in pairs(specs) do
-			if own(class, spec) and type(slots) == "table" then
-				for _, list in pairs(slots) do for _, x in ipairs(list) do put(x, class, spec, "bis") end end
-			end
-		end
-	end
 	index.guide = api.bisGuide and api.bisGuide()
 end
 -- the lists an item (or its other faction's twin) is on
@@ -461,7 +451,6 @@ function api.gearTipSource(id)
 		return "Source - " .. where
 	end
 	local o = api.itemOrigin and api.itemOrigin(id)
-	o = o or (api.ourBisWhere and api.ourBisWhere(id))
 	return o and ("Source - " .. o) or "|cff9d9d9dsource not known|r"
 end
 local GOLD = { 0.94, 0.75, 0.38 }

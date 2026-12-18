@@ -189,14 +189,18 @@ check("right click: nothing", not panel.shown)
 hooks.OnMouseUp(portrait, "LeftButton")
 check("left click without shift: no model", not panel.shown)
 env.IsShiftKeyDown = function() return true end
--- shift-right-click: nothing (user: "Remove our loot journal. Keep the gear finder portion section.")
+-- shift-right-click: DungeonJournal at that boss (LootWindow.lua api.openBossInJournal)
 local opened = {}
 api.openLootWindow = function(key, name) opened[#opened + 1] = { key, name } end
 hooks.OnMouseUp(portrait, "RightButton")
-check("shift-right-click: no loot journal any more, nothing opens", #opened == 0 and not panel.shown)
+check("shift-right-click without DungeonJournal: nothing opens", #opened == 0 and not panel.shown)
+local asked
+api.openBossInJournal = function(b) asked = b end
+hooks.OnMouseUp(portrait, "RightButton")
+check("shift-right-click: DungeonJournal asked for that boss, no model", asked == portrait.boss and not panel.shown)
+api.openBossInJournal = nil
 portrait.boss = { name = "Rhahk'Zor", npcID = 644 }
 api.openLootWindow = nil
-check("no loot window: nothing opened", api.openBossInJournal(portrait.boss) == false)
 hooks.OnMouseUp(portrait, "LeftButton")
 check("left click: its model by npc id", panel.shown and npcModel.calls.SetCreature and npcModel.calls.SetCreature[1] == 644)
 check("left click: left of the dungeon card, level with its top", panel.points[1][1] == "TOPRIGHT"

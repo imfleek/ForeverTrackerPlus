@@ -15,6 +15,8 @@ _G.C_Timer = { After = function(_, f) timers[#timers + 1] = f end }
 local function runTimers() for _ = 1, 10 do local t = timers; timers = {}; if #t == 0 then return end; for _, f in ipairs(t) do f() end end end
 _G.StaticPopupDialogs = {}
 _G.StaticPopup_Show = function(which, text) shown, popupText = which, text end
+_G.StaticPopup_Hide = function(which) if shown == which then shown = nil end end
+_G.StaticPopup_Visible = function(which) return shown == which and which or nil end
 _G.GameTooltip = { SetOwner = function() end, Show = function() end, Hide = function() end }
 local tip = {}
 GameTooltip.SetText = function(_, t) tip = { t } end
@@ -43,6 +45,11 @@ _G.C_Traits = {
 		return true
 	end,
 	ConfigHasStagedChanges = function() return nstaged() > 0 end,
+	GetStagedChanges = function()
+		local out = {}
+		for id, n in pairs(staged) do if n > 0 then out[#out + 1] = id end end
+		return out, {}, {}
+	end,
 }
 local function undo() staged, stagedOrder = {}, {} end
 local function finishCommit()
@@ -131,7 +138,7 @@ check("the data: " .. builds .. " builds, each with known talents and ranks", bu
 check("nearly all have 51 points", short <= 6)
 local sources = {}
 for _, b in ipairs(ns.talentBuilds.MAGE.builds) do sources[b[2]] = true end
-check("all three sources", sources.wowhead and sources.wowtbc and sources.icyveins)
+check("both sources, no Icy Veins", sources.wowhead and sources.wowtbc and not sources.icyveins)
 
 assert(loadfile(dir .. "/Tracker/Talents.lua"))("ForeverTrackerPlus", root)
 local api = ns.api
@@ -162,7 +169,7 @@ local function node(list)
 end
 local list = {}
 dropdown.generator(dropdown, node(list))
-check("the menu: No preset, the three sites", list[1] == "No preset" and list[2] == "Wowhead" and list[3] == "wowtbc.gg" and list[4] == "Icy Veins")
+check("the menu: No preset, the three sites", list[1] == "No preset" and list[2] == "Wowhead" and list[3] == "wowtbc.gg" and list[4] == "WoWSims" and #list.WoWSims > 5 and not list["Icy Veins"])
 check("a site's builds are under their spec", list.Wowhead[1]:sub(1, 2) == "# " and #list.Wowhead > 10)
 
 -- pick a preset in the window: the points are placed, not learned
@@ -276,7 +283,7 @@ check("No preset: not asked, nothing placed", shown == nil and nstaged() == 0)
 
 -- a whole climb from 10 to 60 gives the guide's build
 learned, points = {}, 0
-api.talentPick("icyveins-frost-leveling-1-60")
+api.talentPick("wowhead-frost-leveling-1-60")
 for l = 10, 60 do
 	points, level, shown = points + 1, l, nil
 	evt(nil, "PLAYER_LEVEL_UP", l); runTimers()
@@ -414,6 +421,44 @@ check("and it stays away", not win.shown)
 db.talentPickAsk, points = nil, 0
 evt(nil, "PLAYER_LEVEL_UP", 25); runTimers()
 check("no free point: no window", not win.shown)
+
+-- your talents change while the level popup is open
+local POPUP = "FOREVERTRACKERPLUS_TALENTS"
+local function accept() local fn = StaticPopupDialogs[POPUP].OnAccept; shown = nil; fn(); runTimers() end -- as the game: closed by the click
+local other = lone
+local function names(id) return popupText:find("Spell" .. talent(id)[2], 1, true) ~= nil end
+local function level1(n)
+	learned, points, level, shown = {}, n, 20, nil; undo()
+	if not api.talentPreset() then api.talentPick("wowhead-frost-leveling-1-60") end
+	evt(nil, "PLAYER_LEVEL_UP", 21); runTimers()
+end
+level1(1)
+check("popup: the next talent", shown == POPUP and names(first))
+frame.shown = true; frame:fire("OnShow"); runTimers()
+check("the talent window opens: the popup stays", shown == POPUP and nstaged() == 1)
+frame.shown = false; frame:fire("OnHide"); runTimers()
+check("and closes: the popup stays", shown == POPUP and nstaged() == 0)
+learned[other] = 1; points = 0; evt(nil, "TRAIT_CONFIG_UPDATED", 7); runTimers()
+check("you spent the point yourself: the popup closes", shown == nil)
+level1(1)
+frame.shown = true; frame:fire("OnShow"); runTimers()
+undo(); C_Traits.PurchaseRank(7, other); runTimers()
+check("you swapped the talent in the window: the popup closes, your pick stays", shown == nil and staged[other] == 1)
+level1(1)
+frame.shown = true; frame:fire("OnShow"); runTimers()
+undo(); C_Traits.PurchaseRank(7, other) -- clicked before the popup could close
+savedArg = "none"
+accept()
+check("clicked at once: nothing learned, asks again with the right name", savedArg == "none" and shown == POPUP and names(other) and not names(first))
+accept()
+check("then it learns your pick", savedArg ~= "none" and stagedOrder[1] == other and nstaged() == 1)
+finishCommit(); runTimers()
+frame.shown = false; frame:fire("OnHide")
+check("the next level goes on with the build", (function() points = 1; evt(nil, "PLAYER_LEVEL_UP", 22); runTimers(); return shown == POPUP and names(first) end)())
+points, savedArg = 2, "none"; accept()
+check("one more point came: asks again for both, learns nothing unseen", savedArg == "none" and shown == POPUP and nstaged() == 0)
+evt(nil, "ACTIVE_COMBAT_CONFIG_CHANGED", 7)
+check("the other dual spec: the popup closes", shown == nil)
 
 local toc = io.open(dir .. "/ForeverTrackerPlus.toc"):read("a")
 check("in the toc, data first", (toc:find("Tracker/TalentBuilds.lua", 1, true) or 9e9) < (toc:find("Tracker/Talents.lua", 1, true) or 0))

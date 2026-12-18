@@ -107,6 +107,44 @@ check("rolls: who chose what, the numbers, the winner", e7.id == 777 and byP.Ali
 api.lootHistoryAdd(778, "Edwin VanCleef", 639)
 api.lootHistoryRollLine("You won: " .. link(778))
 check("you won: yours", db.lootHistory[#db.lootHistory].won == "Bob" and db.lootHistory[#db.lootHistory].mine)
+-- 3.3.3: WoW Forever's lines start with a "[Loot]" link with its own number
+do
+	local keep = {}
+	for k, v in pairs({ LOOT_ROLL_WON = "|HlootHistory:%d|h[Loot]|h: %s won: %s", LOOT_ROLL_YOU_WON = "|HlootHistory:%d|h[Loot]|h: You won: %s",
+		LOOT_ITEM = "%s receives loot: %s." }) do keep[k] = env[k]; env[k] = v end
+	check("the link is taken off the game's text, with its argument number", api.lootLineFormat(env.LOOT_ROLL_WON) == "%s won: %s"
+		and api.lootLineFormat("|HlootHistory:%1$d|h[Loot]|h: %3$s: %2$s") == "%2$s: %1$s")
+	local ns2 = { api = setmetatable({}, { __index = api }), onLogin = {}, db = db }
+	assert(loadfile(dir .. "/Tracker/LootHistory.lua", "t", env))("ForeverTrackerPlus", { tracker = ns2 })
+	local A = ns2.api
+	local function last() return db.lootHistory[#db.lootHistory] end
+	A.lootHistoryAdd(780, "Rath'mael", nil)
+	A.lootHistoryRollLine("|HlootHistory:12|h[Loot]|h: Dashaad Shock won: " .. link(780))
+	check("a Forever line: the winner", last().won == "Dashaad Shock" and not last().mine)
+	A.lootHistoryAdd(781, "Rath'mael", nil)
+	A.lootHistoryRollLine("|HlootHistory:13|h[Loot]|h: You won: " .. link(781))
+	check("a Forever line: you won", last().mine == true)
+	A.lootHistoryAdd(782, "Rath'mael", nil)
+	A.lootHistoryRollLine("Dashaad Shock receives loot: " .. link(782) .. ".")
+	check("no roll line: who picked it up", last().won == "Dashaad Shock")
+	-- the game's loot window data
+	A.lootHistoryAdd(783, "Rath'mael", nil)
+	local drop = { itemHyperlink = link(783), rollInfos = { { playerName = "Ann", state = 0, roll = 90 }, { playerName = "x", isSelf = true, state = 5 },
+		{ playerName = "Carl", state = 4 } } }
+	env.C_LootHistory = { GetSortedInfoForDrop = function() return drop end }
+	A.lootHistoryOnEvent("LOOT_HISTORY_UPDATE_DROP", 5, 1)
+	check("loot window: the rolls, no winner yet, no choice left out", #last().rolls == 2 and last().rolls[1].r == 90
+		and last().rolls[2].p == "Bob" and last().rolls[2].k == "pass" and last().won == nil)
+	drop.winner = { playerName = "Ann", isSelf = false }
+	A.lootHistoryOnEvent("LOOT_HISTORY_UPDATE_DROP", 5, 1)
+	check("loot window: the winner", last().won == "Ann" and not last().mine)
+	drop.winner = { playerName = "Carl", isSelf = false }
+	A.lootHistoryOnEvent("LOOT_HISTORY_UPDATE_DROP", 5, 2)
+	check("a second drop of the same item: the first keeps its winner", last().won == "Ann")
+	for _, k in ipairs({ "LOOT_ROLL_WON", "LOOT_ROLL_YOU_WON", "LOOT_ITEM" }) do env[k] = keep[k] end
+	env.C_LootHistory = nil
+	for i = #db.lootHistory, 1, -1 do if db.lootHistory[i].id >= 780 and db.lootHistory[i].id <= 783 then table.remove(db.lootHistory, i) end end
+end
 check("a roll line for an item not in the history: nothing", api.lootHistoryRollLine("Alice won: " .. link(999)) == false)
 -- 3.2.6 (user: "I liked the loot history a lot ... improve our Dungeon runs"): a run's drops, item names, tooltip lines
 local runRec = { char = "Bob-Realm", at = clock - 100, dur = 200 }

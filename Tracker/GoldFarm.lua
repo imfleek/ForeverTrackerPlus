@@ -6,9 +6,9 @@
 --               only out in the world (not in a dungeon, raid or battleground). db.goldButton (on).
 --   the card    "Gold per Hour" in the tracker's top slot (Own/Frame.lua), in the Dungeon Card's look (Dungeon.lua
 --               api.cardHeader / api.cardSlices): gold an hour, the time, coin and item value looted, the best items.
---               db.goldCard (shown), db.goldCollapsed, db.goldSession { start, paused, idle, money, items, kills }.
+--               db.goldCards[character] (shown), db.goldCollapsed, db.goldSessions[character] { start, paused, idle, seen, money, items, kills }.
 --   in a dungeon the same rows sit at the bottom of the Dungeon Card, when you are alone and said yes to its question
---               ("Solo gold farm?"). db.dungeonGoldAsk (on), db.goldDungeon { key, char, on, started, at }.
+--               ("Solo gold farm?"). db.dungeonGoldAsk (on), db.goldDungeons[character] { key, on, started, at }.
 --   the journal "Gold Journal" window: Farm (mobs from GoldData.lua plus your own loot, herbs, ore, skinning, ranked
 --               by gold an hour) and Craft (the recipes you know, by profit after the 5% auction cut).
 -- Prices: api.auctionPrice (TSM or Auctionator, DungeonPlus.lua), vendor prices from the item and our vendor visits.
@@ -194,7 +194,7 @@ function quality.of(id)
 	end
 	return q
 end
-api.goldForgetQuality = function() priceMemo = {}; quality.known, quality.wait, quality.info, quality.queue, quality.queued, quality.sent, quality.tries, quality.dead = {}, {}, {}, {}, {}, {}, {}, {} end -- (tests)
+api.goldForgetQuality = function() priceMemo = {}; quality.sold = {}; quality.known, quality.wait, quality.info, quality.queue, quality.queued, quality.sent, quality.tries, quality.dead = {}, {}, {}, {}, {}, {}, {}, {} end -- (tests)
 -- an item's worth: its auction price; with no auction addon, its vendor price. Copper and "ah" / "vendor".
 -- Gray junk is worth its vendor price only (nobody buys it: one silly auction made an Old Skull "50 silver")
 local function worth(id)
@@ -247,10 +247,36 @@ api.goldInWorld = inWorld
 ---------------------------------------------------------------------------------------------------------------------
 -- the session (the card)
 ---------------------------------------------------------------------------------------------------------------------
-local function session() return db and type(db.goldSession) == "table" and db.goldSession or nil end
+-- 3.3.3 (user: "The gold per hour tracker should be character specific."): each character has its own farm, its own
+-- card (shown or not) and its own dungeon answer. api.goldMine(name): this character's entry of db[name]
+function api.goldMine(name, value)
+	if not db then return nil end
+	local t = db[name]
+	if type(t) ~= "table" then t = {}; db[name] = t end
+	local key = api.goldCharKey()
+	if value ~= nil then t[key] = value or nil end -- (false: taken out)
+	return t[key]
+end
+local function session()
+	local s = api.goldMine("goldSessions")
+	return type(s) == "table" and s or nil
+end
 local function newSession()
-	db.goldSession = { start = now(), idle = 0, money = 0, items = {}, kills = 0 }
-	return db.goldSession
+	return api.goldMine("goldSessions", { start = now(), idle = 0, seen = now(), money = 0, items = {}, kills = 0 })
+end
+-- at login: the one farm all characters shared goes to the character that logs in first; and the time since this
+-- character was last in the game (s.seen, each second) does not count as farming
+function api.goldLoginFarm()
+	if type(db.goldSession) == "table" then
+		if not session() then
+			api.goldMine("goldSessions", db.goldSession)
+			if db.goldCard == true then api.goldMine("goldCards", true) end
+		end
+	end
+	db.goldSession, db.goldCard, db.goldDungeon = nil, nil, nil
+	local s = session()
+	if s and not s.paused and tonumber(s.seen) then s.idle = (s.idle or 0) + math.max(now() - s.seen, 0) end
+	if s then s.seen = now() end
 end
 local function elapsed(s)
 	s = s or session()
@@ -499,7 +525,24 @@ for id in ([[647 809 810 811 812 833 867 868 869 870 871 873 940 942 943 944 116
 	quality.world[tonumber(id)] = true
 end
 -- rare: true / false, or the list's ticks (opts: rare, worldEpics)
+quality.sold, quality.soldAt, quality.SLOW, quality.DEAR = {}, 0, 0.5, 200000
+-- 3.3.3 (user: "If an item barely sells on the auction house, for example has less than 0.5 daily sale rate; probably
+-- not worth to farm."): fewer than 0.5 sold a day (TSM) is no farm. Not known (no TSM, no sales data): it stays.
+-- (user: "Yes, keep 20g+"): an item worth 20 gold or more stays, as one sale is a lot of gold
+function quality.slow(id)
+	local t = GetTime and GetTime() or 0
+	if t - quality.soldAt > 300 then quality.sold, quality.soldAt = {}, t end
+	local s = quality.sold[id]
+	if s == nil then
+		s = api.auctionSoldPerDay and api.auctionSoldPerDay(id) or false
+		quality.sold[id] = s
+	end
+	if not (s and s < quality.SLOW) then return false end
+	local p = worth(id)
+	return not (p and p >= quality.DEAR)
+end
 local function farmable(id, rare)
+	if quality.slow(id) then return false end
 	local epics = rare
 	if type(rare) == "table" then rare, epics = rare.rare, rare.worldEpics end
 	if quality.world[id] then
@@ -1346,7 +1389,8 @@ api.goldWarmBusy = function() return warmCo ~= nil or W.first ~= nil end
 -- was saved under the first name only moves over
 local function charKey()
 	if api.playerKey then
-		if db then api.playerKey(db.goldRecipes); api.playerKey(db.goldGoals); api.playerKey(db.goldGoalBase) end
+		if db then api.playerKey(db.goldRecipes); api.playerKey(db.goldGoals); api.playerKey(db.goldGoalBase)
+			api.playerKey(db.goldSessions); api.playerKey(db.goldCards); api.playerKey(db.goldDungeons) end
 		local key = api.playerKey()
 		if key then return key end
 	end
@@ -1683,7 +1727,7 @@ local card, header, body, slices, rate, line2, buttons, itemRowsF, goalRow
 local content -- the rows of the card; on the Gold per Hour card, or on the Dungeon Card in a dungeon (content.ftpHost)
 local PAD, ICON = 10, 18
 local PAUSE_ICON, PLAY_ICON = "Interface\\TimeManager\\PauseButton", "Interface\\Buttons\\UI-SpellbookIcon-NextPage-Up"
-local function cardOn() return db and db.goldCard == true end
+local function cardOn() return db ~= nil and api.goldMine("goldCards") == true end
 local function setCollapsed() db.goldCollapsed = not db.goldCollapsed or nil; if api.applyLayout then api.applyLayout() end end
 local function iconButton(parent, tex, onClick, tipFn)
 	local b = CreateFrame("Button", nil, parent)
@@ -2104,8 +2148,8 @@ local function dungeonKey()
 end
 local function dungeonAnswer()
 	local key = dungeonKey()
-	local a = key and db and type(db.goldDungeon) == "table" and db.goldDungeon
-	if not a or a.key ~= key or a.char ~= charKey() or now() - (tonumber(a.at) or 0) > DUNGEON_KEEP then return nil end
+	local a = key and api.goldMine("goldDungeons")
+	if type(a) ~= "table" or a.key ~= key or now() - (tonumber(a.at) or 0) > DUNGEON_KEEP then return nil end
 	a.at = now()
 	return a
 end
@@ -2117,7 +2161,7 @@ function api.goldDungeonSet(on)
 	local key, name = dungeonKey()
 	if not (key and db) then return end
 	local a = dungeonAnswer()
-	if not a then a = { key = key, char = charKey(), at = now() }; db.goldDungeon = a end
+	if not a then a = api.goldMine("goldDungeons", { key = key, at = now() }) end
 	local opens = on and not a.on
 	a.on = on and true or false
 	if a.on and not a.started then
@@ -2199,7 +2243,7 @@ function api.layoutGoldCard(anchor, base, alpha)
 end
 function api.goldCardToggle(on)
 	if on == nil then on = not cardOn() end
-	db.goldCard = on and true or false
+	api.goldMine("goldCards", on and true or false)
 	if on and not session() then newSession() end
 	if api.applyLayout then api.applyLayout() end
 end
@@ -3330,6 +3374,7 @@ api.goldJournalView = function() return view end
 ns.onLogin[#ns.onLogin + 1] = function()
 	db = ns.db
 	api.goldLogNames()
+	api.goldLoginFarm()
 	-- (speed) the farm lists made again in the background (warmStep): each frame while one is being made, else every
 	-- 5 seconds a look; the first 20 seconds after login are left to the game
 	local warm, idle = CreateFrame("Frame"), -15
@@ -3390,6 +3435,8 @@ ns.onLogin[#ns.onLogin + 1] = function()
 		acc = acc + (tonumber(elapsedS) or 0)
 		if acc < 1 then return end
 		acc = 0
+		local running = session()
+		if running then running.seen = now() end
 		if content and content:IsVisible() then pcall(api.goldRefreshContent) end
 		if win and win:IsShown() then pcall(api.goldPaintJournalSession); pcall(api.goldJournalNames) end
 		-- the minutes spent in each zone while counting (the session log's zone)

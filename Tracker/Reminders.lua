@@ -65,6 +65,37 @@ local function playerSpot()
 	if not (x and y) then return nil end
 	return map, x, y
 end
+-- a service's name, rank, category, level. 3.3.3: Forever answers name, category, icon, level, rank; the older
+-- clients name, rank, category. The icon (a number in third place) or the category in second place tells which.
+local CATEGORY = { available = true, unavailable = true, used = true, header = true }
+local function serviceInfo(i)
+	local name, b, c, level, rank = call(GetTrainerServiceInfo, i)
+	if type(c) == "number" or CATEGORY[b] then return name, rank, b, tonumber(level) end
+	return name, b, c
+end
+-- 3.3.3: lists saved before that fix have the category as the rank: known spells go, the word goes. A skipped spell
+-- stays skipped until the next visit to the trainer gives its real rank.
+local function healBook(book)
+	if type(book) ~= "table" then return end
+	if type(book.spells) == "table" then
+		local kept = {}
+		for _, s in ipairs(book.spells) do
+			if s.rank ~= "used" and s.rank ~= "header" then
+				if CATEGORY[s.rank] then s.rank = nil end
+				kept[#kept + 1] = s
+			end
+		end
+		book.spells = kept
+	end
+	if type(book.skip) == "table" then
+		local fixed = {}
+		for key, v in pairs(book.skip) do
+			local name, rank = tostring(key):match("^(.*)|(.-)$")
+			fixed[name and CATEGORY[rank] and (name .. "|") or key] = v
+		end
+		book.skip = fixed
+	end
+end
 local function scanTrainer()
 	if not (db and db.trainerReminder ~= false) then return end
 	if call(IsTradeskillTrainer) then return end -- a profession trainer: not the class's spells
@@ -72,11 +103,11 @@ local function scanTrainer()
 	if not n or n <= 0 then return end
 	local spells = {}
 	for i = 1, n do
-		local name, rank, category = call(GetTrainerServiceInfo, i)
+		local name, rank, category, infoLevel = serviceInfo(i)
 		if type(name) == "string" and category ~= "used" and category ~= "header" then
-			local level = tonumber(call(GetTrainerServiceLevelReq, i)) or 0
+			local level = tonumber(call(GetTrainerServiceLevelReq, i)) or infoLevel or 0
 			local cost = tonumber(call(GetTrainerServiceCost, i)) or 0
-			spells[#spells + 1] = { name = name, rank = type(rank) == "string" and rank or nil, level = level, cost = cost }
+			spells[#spells + 1] = { name = name, rank = type(rank) == "string" and rank ~= "" and rank or nil, level = level, cost = cost }
 		end
 	end
 	local book = trainerBook()
@@ -391,6 +422,7 @@ events:SetScript("OnEvent", ftpTimed("Tracker/Reminders", function(_, event)
 end))
 ns.onLogin[#ns.onLogin + 1] = function()
 	db = ns.db
+	if type(db.trainerLog) == "table" then for _, book in pairs(db.trainerLog) do healBook(book) end end
 	for _, e in ipairs({ "TRAINER_SHOW", "TRAINER_UPDATE", "BAG_UPDATE_DELAYED", "PLAYER_LEVEL_UP",
 		"CHARACTER_POINTS_CHANGED", "PLAYER_TALENT_UPDATE", "LEARNED_SPELL_IN_TAB", "SPELLS_CHANGED" }) do
 		pcall(events.RegisterEvent, events, e)

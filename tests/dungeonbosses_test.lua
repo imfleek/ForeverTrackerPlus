@@ -237,7 +237,12 @@ target = nil
 -- shift-clicks: the model, the loot
 shift = true
 b1.hooks.OnClick(b1, "RightButton", false)
-check("shift-right-click: no loot journal any more, nothing opens", opened == nil)
+check("shift-right-click without DungeonJournal: nothing opens", opened == nil)
+local askedB
+api.openBossInJournal = function(b) askedB = b end
+b1.hooks.OnClick(b1, "RightButton", false)
+check("shift-right-click: DungeonJournal at that boss", askedB == entry.bosses[1])
+api.openBossInJournal = nil
 b1.hooks.OnClick(b1, "LeftButton", false)
 local viewer = named.ForeverTrackerPlusBossModel
 check("shift-click: its own 3D model window", viewer and viewer.shown and viewer.title.text:find("Rhahk'Zor", 1, true)
@@ -245,7 +250,7 @@ check("shift-click: its own 3D model window", viewer and viewer.shown and viewer
 api.npcPanelBossClick = function(self, button) panelClick = { self.boss, button } end
 b1.hooks.OnClick(b1, "LeftButton", false)
 check("with the NPC panel: its model left of the card, as before", panelClick and panelClick[1].name == "Rhahk'Zor"
-	and panelClick[1].npcID == 644)
+	and panelClick[1].npcID == 644 and rawget(b1, "boss") == nil)
 shift = false
 -- the tooltip: the favourite first
 local b6 = named.ForeverTrackerPlusBossTarget6
@@ -271,6 +276,30 @@ local tipK = table.concat(tipLines, "\n")
 local iB, iA = tipK:find("    |cff5fd068Bob|r", 1, true), tipK:find("    Ann", 1, true)
 check("killed: what dropped, who won, the rolls highest first (the winner green)", tipK:find("Dropped", 1, true)
 	and tipK:find("[item 5191]", 1, true) and iB and iA and iB < iA and tipK:find("[item 5193]", 1, true) ~= nil)
+check("killed, all of it dropped: no list of the rest", not tipK:find("ave dropped", 1, true))
+api.lootDropText = function(_, id) return id == 5193 and "25%" or "3%" end
+api.lootHistoryBossDrops = function() return { { id = 5193 } } end
+b6.scripts.OnEnter(b6)
+local tipR = table.concat(tipLines, "\n")
+local iD, iC = tipR:find("[item 5193] |cffb3b3b325%", 1, true), tipR:find("Could also have dropped", 1, true)
+check("killed: its chance on the drop, then what else could have dropped", iD and iC and iD < iC
+	and (tipR:find("[item 5191]", 1, true) or 0) > iC and select(2, tipR:gsub("item 5193", "")) == 1)
+-- 3.3.3 (user: "If shift is held, describe each boss ability.")
+api.bossAbilities = function() return { { name = "How", desc = "x", tactic = true }, { id = 1, name = "Cleave", desc = "Hits three.", cast = "Instant" } } end
+tooltip.GetOwner = function() return b6 end
+b6.scripts.OnEnter(b6)
+tipR = table.concat(tipLines, "\n")
+check("no shift: the names and the hint", tipR:find("Abilities:|r Cleave", 1, true) and tipR:find("Hold Shift", 1, true)
+	and not tipR:find("Hits three.", 1, true))
+shift = true
+api.dungeonBossShift("LSHIFT")
+tipR = table.concat(tipLines, "\n")
+check("shift down: each ability's text in place of the loot", tipR:find("Cleave\nHits three.", 1, true)
+	and not tipR:find("item 519", 1, true) and not tipR:find("Hold Shift", 1, true))
+shift = false
+api.dungeonBossShift("LSHIFT")
+check("shift up: the loot again", table.concat(tipLines, "\n"):find("[item 5191]", 1, true) ~= nil)
+tooltip.GetOwner, api.bossAbilities = nil, nil
 api.lootHistoryBossDrops = function() return {} end
 b6.scripts.OnEnter(b6)
 check("killed, nothing seen: says so", table.concat(tipLines, "\n"):find("nothing blue or better seen", 1, true) ~= nil)

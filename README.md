@@ -14,7 +14,7 @@
 
 ## 🚀 Top features
 
-- 🎒 **Gear Finder** (`/gf`): your spec's best in slot for every slot from **Wowhead or Icy Veins**, with the guides' own words and enchants. A gear sheet shows what you still need, where it drops, the drop chance and what it costs (auction price, craft cost, Reals, honor, marks, rank and reputation). Only your faction's items.
+- 🎒 **Gear Finder** (`/gf`): your spec's best in slot for every slot from **Wowhead, wowtbc.gg or WoWSims**, with the guides' own words and enchants. A gear sheet shows what you still need, where it drops, the drop chance and what it costs (auction price, craft cost, Reals, honor, marks, rank and reputation). Only your faction's items.
 - 🧭 **Our own quest tracker**: scrollable, sorted by zone with the closest quest first, with rewards, icons and distance arrows. Blizzard's tracker stays hidden, so no "secret auras" errors in instances.
 - 📜 **Your RestedXP guide in the tracker**: current and upcoming steps with item and spell buttons, a waypoint arrow, and "Why did guide skip?".
 - 🏰 **Dungeon card**: boss splits, your party's quests, loot you want, a run summary with **Copy for Discord**, loot history and a run log.
@@ -35,7 +35,7 @@
 
 ## ✨ What's new in 3.2.8
 
-- 📚 **Wowhead or Icy Veins** lists in the Gear Finder, with their rank words ("Offensive BiS", "Great") and enchants.
+- 📚 **Wowhead, wowtbc.gg or WoWSims** lists in the Gear Finder, with their rank words ("Offensive BiS", "Great") and enchants.
 - 👥 **Other classes and more specs**: look at another class's best in slot, or tick two specs to use their lists together.
 - ✅ **A smarter gear sheet**: best in slot progress, "BiS Collected" checks, random suffixes, rings and trinkets you have, and a red X on unused slots.
 - 💰 **Prices**: TSM or Auctionator, craft costs, and a "Still to do & buy" line.
@@ -46,7 +46,7 @@ See the [changelog](CHANGELOG.md) for everything.
 ## 🌟 Features
 
 ### Gear Finder
-- 🎒 **Best in slot for your spec** from Wowhead or Icy Veins (or our own lists), then the alternatives, for every slot. Pick more than one spec, or look at another class.
+- 🎒 **Best in slot for your spec** from Wowhead, wowtbc.gg or WoWSims (or our own lists), then the alternatives, for every slot. Pick more than one spec, or look at another class.
 - 🧾 **Gear sheet**: what you still need, where it drops and the chance, best in slot progress, and the suggested dungeon with its chance per run.
 - 💰 **Costs**: auction price (TSM or Auctionator), craft cost, Reals, honor, marks, the PvP rank and the reputation you need.
 - 🔎 **Search by stat**, and enchants for each slot with the guides' picks first.
@@ -178,7 +178,7 @@ Type `/ftp help` in game for this list.
 
 ## 🙏 Credits
 
-Some feature ideas come from the **Questline** addon. All code here is our own. Quest data is read live from **Questie** when it is installed. The Gear Finder's data (dungeon and raid loot, drop chances, item sets, PvP gear, the Tarnished Undermine Reals vendor and reputation rewards) comes from **AtlasLootClassic** (Forever edition, GNU GPL). The dungeon maps' boss spots, ways in and the pictures of WoW Forever's own dungeons come from **ForeverDungeonJournal** (used with permission); the classic dungeons use the game's own maps. The boss abilities' spell names and text come from the game. The "My spec's weights" item score uses the stat weights of the **Geared Forever** addon by fistedwaffles05 (GNU GPL v3).
+Some feature ideas come from the **Questline** addon. All code here is our own. Quest data is read live from **Questie** when it is installed. The Gear Finder's data (dungeon and raid loot, drop chances, item sets, PvP gear, the Tarnished Undermine Reals vendor and reputation rewards) comes from **AtlasLootClassic** (Forever edition, GNU GPL). The dungeon maps' boss spots, ways in and the pictures of WoW Forever's own dungeons come from **ForeverDungeonJournal** (used with permission); the classic dungeons use the game's own maps. The boss abilities' spell names and text come from the game. The "My spec's weights" item score uses the stat weights of the **Geared Forever** addon by fistedwaffles05 (GNU GPL v3), or those of **WoWSims** (MIT) when you pick them. WoWSims' gear sets and talent builds are used under the same MIT license.
 
 ## 📄 Licence
 

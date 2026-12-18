@@ -1,7 +1,7 @@
 -- Talent presets (3.3.2, user: "to the left of the searchbar, add a dropdown to select a talent preset ... As you level,
 -- it should automatically fill in the next talent point, and ask the user to confirm every level").
 -- A dropdown in the game's talent window, left of its search box, lists the builds for your class from Wowhead,
--- wowtbc.gg and Icy Veins (Tracker/TalentBuilds.lua).
+-- wowtbc.gg and WoWSims (Tracker/TalentBuilds.lua).
 --   In the talent window: the points you have go into the preset's next talents, not learned yet: the game's own
 --     "Apply Changes" button learns them, its undo button takes them back. Points placed here and not applied are
 --     taken back when the window closes.
@@ -18,7 +18,7 @@ local api = ns.api
 
 local POPUP = "FOREVERTRACKERPLUS_TALENTS"
 local FIRST_LEVEL = 10 -- the first talent point
-local SOURCES = { { "wowhead", "Wowhead" }, { "wowtbc", "wowtbc.gg" }, { "icyveins", "Icy Veins" } }
+local SOURCES = { { "wowhead", "Wowhead" }, { "wowtbc", "wowtbc.gg" }, { "wowsims", "WoWSims" } }
 local ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
 local function say(msg) if ns.say then ns.say(msg) end end
@@ -395,12 +395,13 @@ local function glow(list)
 end
 
 local prompt -- the level-up window with the preset menu, below
-local ask
+local ask, hidePopup
 local function pick(key)
 	takeBack() -- the last preset's points that were not learned
 	local s = store(true)
 	if not s then return end
 	s[group()] = key
+	hidePopup() -- it names the last preset's talents
 	refresh()
 	local build = api.talentPreset()
 	if not build then return end
@@ -579,10 +580,53 @@ end
 local waiting = false -- a popup that waits for the end of combat
 local learning = false -- our popup's commit is under way
 
+-- the level popup must name what "Apply Changes" learns. You can change your talents while it is open, so it keeps the
+-- ranks it was made for (asked): when they are no longer right it closes, or asks again with the right names.
+local asked
+local function rankList(config)
+	local out = {}
+	for i, t in ipairs(classData().talents) do
+		local info = node(config, t[1])
+		out[i] = info and tonumber(info.ranksPurchased) or 0
+	end
+	return table.concat(out, ",")
+end
+-- node ID -> true for each talent with a point that is not learned yet, ours or yours
+local function stagedTalents(config)
+	local f, out = C_Traits.GetStagedChanges, {}
+	local ok, list = pcall(f or function() end, config)
+	for _, id in ipairs(ok and type(list) == "table" and list or placed) do out[id] = true end
+	return out
+end
+function hidePopup()
+	asked = nil
+	if StaticPopup_Hide then StaticPopup_Hide(POPUP) end
+end
+local checkWaits = false
+local function checkPopup() -- your talents changed: is the open popup still right?
+	if checkWaits or not asked or not StaticPopup_Visible or not StaticPopup_Visible(POPUP) then return end
+	checkWaits = true
+	C_Timer.After(0.1, function()
+		checkWaits = false
+		local config = configID()
+		if not asked or not config or committing or InCombatLockdown() then return end
+		if windowOpen() then -- the window has its own "Apply Changes"
+			if next(stagedTalents(config)) == nil or rankList(config) ~= asked then hidePopup() end
+		elseif unspent(config) < 1 then
+			hidePopup()
+		end
+	end)
+end
+
 local function learn()
 	if InCombatLockdown() then waiting = true; return end
 	local config = configID()
-	if #place() == 0 and #placed == 0 then say("The talent could not be placed. Open the talent window (N).") return end
+	if #place() == 0 and next(stagedTalents(config)) == nil then say("The talent could not be placed. Open the talent window (N).") return end
+	if asked and rankList(config) ~= asked then
+		if not windowOpen() then takeBack() end
+		C_Timer.After(0, function() ask() end) -- not now: the game closes the popup after this click
+		return
+	end
 	learning = true
 	local ok, done = pcall(C_ClassTalents.CommitConfig, savedConfig(config))
 	if not (ok and done) then
@@ -667,16 +711,17 @@ function ask()
 	if windowOpen() then
 		glow(place()) -- they show in the window
 		list = {}
-		local have = {}
-		for _, id in ipairs(placed) do have[id] = true end
+		local have = stagedTalents(config) -- also the points you placed yourself: "Apply Changes" learns them too
 		for _, t in ipairs(classData().talents) do
 			if have[t[1]] then
 				local info = node(config, t[1])
 				list[#list + 1] = { t, info and tonumber(info.ranksPurchased) or 1 }
 			end
 		end
+		asked = rankList(config)
 	else
 		list = place()
+		asked = rankList(config)
 		takeBack()
 	end
 	if #list == 0 then
@@ -740,6 +785,7 @@ for _, e in ipairs({ "ADDON_LOADED", "PLAYER_LEVEL_UP", "PLAYER_REGEN_ENABLED", 
 	"TRAIT_TREE_CURRENCY_INFO_UPDATED" }) do pcall(events.RegisterEvent, events, e) end
 events:SetScript("OnEvent", ftpTimed("Tracker/Talents", function(_, event, arg1)
 	if event ~= "ADDON_LOADED" and windowOpen() then planSoon() end
+	if event ~= "ADDON_LOADED" and event ~= "PLAYER_LEVEL_UP" then checkPopup() end
 	if event == "TRAIT_NODE_CHANGED" or event == "TRAIT_NODE_CHANGED_PARTIAL" or event == "TRAIT_TREE_CURRENCY_INFO_UPDATED" then
 		return -- only the plan
 	elseif event == "ADDON_LOADED" then
@@ -767,6 +813,7 @@ events:SetScript("OnEvent", ftpTimed("Tracker/Talents", function(_, event, arg1)
 		end
 	else -- the other dual spec group
 		committing, learning, placed, base = false, false, {}, {}
+		hidePopup() -- it names the other group's talents
 		refresh()
 	end
 end))

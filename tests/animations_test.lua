@@ -541,6 +541,20 @@ do
 	db.animOff = nil
 end
 
+-- 3.3.3 (user: "Yes, add the glow"): a Gear Finder slot glows once when a level up opened a better item
+do
+	local has = false
+	for _, k in ipairs(api.animKinds) do if k.key == "slotglow" then has = true end end
+	local cell, icon = methods(obj("Frame")), methods(obj("Texture"))
+	local ran = api.animSlotGlow(cell, icon, 0.2)
+	local during = effectsOf("slotglow")
+	run(0.5); run(2)
+	check("slot glow: its switch, runs once and ends", has and ran == true and during == 1 and effectsOf("slotglow") == 0)
+	db.animOff = { slotglow = true }
+	check("slot glow off: nothing", api.animSlotGlow(cell, icon) == false)
+	db.animOff = nil
+end
+
 -- set 7 (3.2, user): battlegrounds, corpse, run summary, loot
 local keys5 = {}
 for _, k in ipairs(api.animKinds) do if k.key then keys5[k.key] = true end end

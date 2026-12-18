@@ -156,6 +156,29 @@ do
 	local expect = 10 * w.str + 5 * w.sta
 	check("spec weights: an item's score from its stats", math.abs(api.specScore("item:1") - expect) < 0.001
 		and api.specScore("item:2") == 0 and api.pickReward("upgrade") == 1)
+	-- 3.3.3 (user: "Add an option for the user to choose their stat weight source.")
+	do
+		load("Tracker/SimData.lua", ns)
+		local oldLevel, oldPicked = level, api.ourBisSpecPicked
+		ns.db.weightSource = "wowsims"
+		local _, _, s45 = api.specWeights()
+		check("WoWSims weights: not below level 60", s45 == nil)
+		level = 60
+		local w60, n60, s60 = api.specWeights()
+		check("WoWSims weights at 60: Protection", s60 == "WoWSims" and n60 == "Protection" and w60 == ns.simWeights.WARRIOR.Protection
+			and api.upgradeScoreName() == "your spec's weights (Protection, WoWSims)")
+		api.ourTalentTree = function() return "DRUID", 2 end
+		check("WoWSims weights: a Feral druid is the cat", select(2, api.specWeights()) == "Feral DPS")
+		api.ourBisSpecPicked = function() return "Feral Tank" end
+		check("WoWSims weights: ... and the bear when Feral Tank is picked", api.specWeights() == ns.simWeights.DRUID["Feral Tank"])
+		api.ourTalentTree = function() return "MAGE", 2 end
+		local wm, _, sm = api.specWeights()
+		check("WoWSims weights: none for a mage, Geared Forever's are used", sm == nil and wm == ns.gearWeights.classes.MAGE[2].raid)
+		api.ourTalentTree = function() return "WARRIOR", 3 end
+		ns.db.weightSource = nil
+		check("Geared Forever's weights picked", api.specWeights() == ns.gearWeights.classes.WARRIOR[3].raid)
+		level, api.ourBisSpecPicked = oldLevel, oldPicked
+	end
 	ns.gearWeights.rating.hit = 10
 	local hitItem = "item:1"
 	items[hitItem][8] = { ITEM_MOD_HIT_RATING_SHORT = 20 }
@@ -214,6 +237,29 @@ do
 	check("trainer: two spells at level 20 (not the used one, not level 22)", #due == 2 and cost == 1400)
 	check("trainer: where the trainer stands is kept", ns.db.trainerLog["Ana-Realm"].trainer.map == 1429)
 	check("trainer: the row asked again", laid > 0)
+	-- 3.3.3 (user: "Why does it say unavailable"): Forever answers name, category, icon, level, rank
+	do
+		local fns = newNs({ trainerLog = { ["Ana-Realm"] = {
+			spells = { { name = "Rend", rank = "unavailable", level = 4, cost = 9 }, { name = "Charge", rank = "used", level = 4, cost = 9 },
+				{ name = "Slam", rank = "unavailable", level = 4, cost = 9 } },
+			skip = { ["Slam|unavailable"] = true, ["Cleave|Rank 1"] = true } } } })
+		local list = { { "Rend", "unavailable", 132155, 4, "Rank 1" }, { "Charge", "used", 132337, 0, "" },
+			{ "Parry", "available", 132269, 6, "" } }
+		load("Tracker/Reminders.lua", fns, {
+			IsTradeskillTrainer = function() return false end,
+			GetNumTrainerServices = function() return #list end,
+			GetTrainerServiceInfo = function(i) return (table.unpack or unpack)(list[i], 1, 5) end,
+			GetTrainerServiceCost = function() return 900 end,
+		})
+		login(fns)
+		local d = fns.api.trainerDue()
+		check("trainer: a list saved with the category as rank is healed", #d == 1 and d[1].name == "Rend" and d[1].rank == nil)
+		check("trainer: healing keeps the good skips", fns.db.trainerLog["Ana-Realm"].skip["Cleave|Rank 1"] == true)
+		fns.api.remindersScanTrainer()
+		d = fns.api.trainerDue()
+		check("trainer: Forever's order: real ranks, no known spell", #d == 2 and d[1].rank == "Rank 1" and d[1].level == 4
+			and d[2].name == "Parry" and d[2].rank == nil)
+	end
 	check("talents: unspent points read", api.unspentTalents() == 2)
 	local e = api.remindersEntries()
 	-- 3.2.6 (user): the trainer has its own "To Train" section; the row keeps the talent line

@@ -82,32 +82,7 @@ local CLASHES = {
 			t.flightTimer.enabled = false
 			return true
 		end },
-	-- 3.2.6 (user: "If the user uses Specbistooltip, ask if they want our tooltip additions or theirs." and "Disable the
-	-- SpecBisTooltip addon if they choose to use ours, that way only one addon shows the best-in-slot lines. If they
-	-- choose specbistooltip, just disable our bis tooltip module."; "You can mention their name only when asking"):
-	-- use ours: that addon is disabled and the UI reloads (the Gear Finder then uses our own lists); keep theirs: our
-	-- best in slot lines are off on the character sheet and on item tooltips
-	{ key = "gearItemTip", addon = "SpecBisTooltip",
-		text = "SpecBisTooltip also adds best in slot lines to gear tooltips. Only one should show them.\n\nUse ours (SpecBisTooltip is disabled and the game reloads its UI) or keep theirs (ours are turned off)?",
-		-- (user: "Just reload when the user clicks the first Use ours button?"): an addon is only turned off when the
-		-- UI loads, so the click reloads it at once (a click may call ReloadUI)
-		reload = true,
-		cancelSay = "our best in slot tooltip lines are off (/qt > Dungeons to turn them on again).",
-		theirsOn = function()
-			local A = rawget(_G, "C_AddOns")
-			if not (A and type(A.GetAddOnEnableState) == "function") then return true end
-			local okN, me = pcall(UnitName, "player")
-			local ok, st = pcall(A.GetAddOnEnableState, "SpecBisTooltip", okN and me or nil)
-			if not ok or type(st) ~= "number" then return true end
-			return st > 0
-		end,
-		theirsOff = function()
-			local A = rawget(_G, "C_AddOns")
-			local fn = A and A.DisableAddOn or rawget(_G, "DisableAddOn")
-			if type(fn) ~= "function" then return false end
-			return (pcall(fn, "SpecBisTooltip"))
-		end,
-		oursOff = function() if db then db.gearSourcesTip = false end end },
+	-- (3.3.3, user: "remove the specbistooltip integration": no SpecBisTooltip question any more)
 }
 local function clashOn(c)
 	if not (opt(c.key) and loaded(c.addon)) then return false end
@@ -618,8 +593,7 @@ local function buildCard()
 	card:SetScript("OnClick", function(self, button)
 		if button == "LeftButton" and cardQuest and cardQuest.map and C_Map.CanSetUserWaypointOnMap
 			and C_Map.CanSetUserWaypointOnMap(cardQuest.map) and UiMapPoint then
-			C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(cardQuest.map, cardQuest.x, cardQuest.y))
-			if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then C_SuperTrack.SetSuperTrackedUserWaypoint(true) end
+			root.setPin(cardQuest.map, cardQuest.x, cardQuest.y)
 		end
 		self:Hide()
 	end)

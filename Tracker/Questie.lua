@@ -854,14 +854,19 @@ local function computeActionPoints(id, wanted)
 	if type(objectives) ~= "table" then return nil end
 	local finished = finishedNames(id, wanted)
 	local known = false
+	local skip = {} -- area -> a dungeon or a rough place (asked once per area, not once per unit)
 	local function add(kind, thing)
 		if not thing then return end
+		if #out >= MAX_POINTS then return end -- full: the other units (some items have hundreds) are not read
 		local spawns = get(kind, thing, "spawns")
 		if type(spawns) ~= "table" or next(spawns) == nil then return end
 		known = true
 		local keep = {}
 		for area, list in pairs(spawns) do
-			if type(area) == "number" and not isInstanceArea(area) and not isRoughArea(area) then keep[area] = list end
+			if type(area) == "number" then
+				if skip[area] == nil then skip[area] = isInstanceArea(area) or isRoughArea(area) end
+				if not skip[area] then keep[area] = list end
+			end
 		end
 		addSpawns(out, keep)
 	end
@@ -905,6 +910,29 @@ function api.questieActionPoints(id, wanted)
 	if not ok then points = nil end
 	actionCache[key] = { at = now, points = points or false }
 	return points
+end
+
+-- 3.3.3 (StepMarkers.lua): where an item is: the units and objects that have it, out in the world. nil: not known
+function api.questieItemPoints(item)
+	if not (item and api.questieOn()) then return nil end
+	local out, skip, known = {}, {}, false
+	for _, from in ipairs({ { "Object", "objectDrops" }, { "Npc", "npcDrops" } }) do
+		local ids = get("Item", item, from[2])
+		for _, id in ipairs(type(ids) == "table" and ids or {}) do
+			if #out >= MAX_POINTS then break end
+			local spawns = get(from[1], id, "spawns")
+			local keep = {}
+			for area, list in pairs(type(spawns) == "table" and spawns or {}) do
+				known = true
+				if type(area) == "number" then
+					if skip[area] == nil then skip[area] = isInstanceArea(area) or isRoughArea(area) end
+					if not skip[area] then keep[area] = list end
+				end
+			end
+			addSpawns(out, keep)
+		end
+	end
+	return known and out or nil
 end
 
 -- the name of one of Questie's areas (the game's name for it, else Questie's)

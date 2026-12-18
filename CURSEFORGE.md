@@ -2,19 +2,19 @@
 
 **A scrollable, smarter quest tracker for WoW Forever, with your RestedXP guide built right in.**
 
-## ✨ New in 3.3.2
+## ✨ New in 3.3.3
 
-- 🌟 **Talent presets** – pick a build from Wowhead, wowtbc.gg or Icy Veins in the talent window; it fills in your next talent and asks you at each level
-- 🎯 **Smarter world marker** – it says what your RestedXP step wants, like "Kill Samuel", with small markers for your other steps
-- ⌨️ **Target button keys** – set keys for the first four target buttons; pings now say Attack or Assist
-- 🎒 **Gear Finder** – it knows your spec from your talents, for every class
-- 🔧 **Ready for RestedXP 4.11.43** – the guide name and the orphaned quests page are back
+- 🎒 **Gear Finder while you level** – below level 60 it shows the best gear for your level: quest rewards, dungeon drops, vendors and the auction house
+- 📊 **WoWSims** – a new best in slot source, with talent presets, stat weights and an "Export to WoWSims" link
+- 🗂️ **Every gear set of the guides** – "True BiS", "Alternative BiS", raid lists and more; no gear of the other faction
+- 🎯 **Better markers** – quest mobs in dungeons get a gold diamond, and the rare arrow follows the rare itself
+- 🎉 **Darkmoon Faire on item tooltips** – how many it takes, for how many tickets, and when it is open
 
 ## 🏆 Features
 
 - 🧭 **Quest tracker** – scrollable, sorted by zone, closest quest first, with rewards and 3D models
 - 👣 **RestedXP guide in the tracker** – steps, item buttons, a waypoint arrow and "Why did guide skip?"
-- 🎒 **Gear Finder** – best in slot from Wowhead, wowtbc.gg or Icy Veins, with drop chances and costs
+- 🎒 **Gear Finder** – best in slot from Wowhead, wowtbc.gg or WoWSims, with drop chances and costs
 - ⭐ **Best in slot on gear tooltips** – the item's place on your list and where it drops
 - 🏰 **Dungeon card** – bosses, tactics, loot you want, run timer and loot history
 - 🔎 **Database** – units, objects, items and quests on your map, with farm routes and respawn timers (needs Questie)

@@ -26,8 +26,8 @@ local function opt(key) return db and db[key] ~= false end
 local function optOn(key) return db and db[key] == true end
 local function try(fn, ...)
 	if type(fn) ~= "function" then return nil end
-	local ok, a, b = pcall(fn, ...)
-	if ok then return a, b end
+	local ok, a, b, c = pcall(fn, ...)
+	if ok then return a, b, c end
 	return nil
 end
 local function inCombat() return InCombatLockdown and InCombatLockdown() end
@@ -130,6 +130,7 @@ local function make(name)
 		if fadeOut then call(fadeOut, "SetFromAlpha", 0.8); call(fadeOut, "SetToAlpha", 0); call(fadeOut, "SetStartDelay", 1.4)
 			call(fadeOut, "SetDuration", 1.0); call(fadeOut, "SetTarget", m.spark) end
 		call(run, "Play")
+		m.run = run
 	end
 	-- the pop in: the diamond comes in big and settles (the body fades in with it, in update)
 	local pop = body.CreateAnimationGroup and body:CreateAnimationGroup()
@@ -186,13 +187,16 @@ function api.newRareMarker()
 	return m
 end
 
--- 3.3.2 (StepMarkers.lua): a small gold marker for a RestedXP step that is not the tracked one: no beam, see-through
+-- 3.3.2 (StepMarkers.lua): a smaller gold marker for a RestedXP step that is not the tracked one. With its light beam
+-- (user, image: "It isn't that noticeable like the main game one is"), shorter than the main one's.
 function api.newStepMarker()
 	local m = make(nil)
 	setKindOn(m, "quest")
 	m.goal:SetText("")
-	m.beam:Hide(); m.spark:Hide()
-	m:SetAlpha(0.8)
+	m.beam:SetSize(22, 170)
+	m.spark:Hide() -- (it runs as high as the main beam)
+	call(m.run, "Stop")
+	m:SetAlpha(1)
 	return m
 end
 
@@ -253,8 +257,9 @@ local function target()
 	end
 	if C_SuperTrack and try(C_SuperTrack.IsSuperTrackingUserWaypoint) then
 		-- 3.3.2: on the way to a RestedXP step, what the step wants (Objectives/rxp/Summary.lua)
-		local title, goal = try(root.objectives and root.objectives.waypointSummary)
-		return title or "Waypoint", goal or "", "waypoint"
+		-- late: the pin still stands at the step before
+		local title, goal, late = try(root.objectives and root.objectives.waypointSummary)
+		return title or "Waypoint", goal or "", "waypoint", nil, not title and late == true
 	end
 	return nil
 end
@@ -371,13 +376,14 @@ local function update(self, elapsed)
 	if not nav or not opt("worldMarker") or (optOn("markerCombatHide") and inCombat()) then hideMarker() return end
 	if textDirty or sinceText >= TEXT_EVERY then
 		textDirty, sinceText = false, 0
-		local title, goal, kind, quest = target()
+		local title, goal, kind, quest, late = target()
+		marker.late = late
 		marker.hasTarget = title and true or false
 		marker.quest = quest
 		marker.elsewhere = onlyInDungeon(quest)
 		marker.pvp = inPvp()
 		if not marker.pvp and pvpHidden then gameAll(false) end
-		if title then
+		if title and not late then
 			setText(marker.title, "title", title)
 			setText(marker.goal, "goal", goal or "")
 			setKind(kind)
@@ -396,6 +402,14 @@ local function update(self, elapsed)
 	if marker.pvp then
 		if marker:GetAlpha() ~= 0 then marker:SetAlpha(0) end
 		gameAll(true)
+		return
+	end
+	-- the step before is done and the pin still stands there: hidden, the game's icon too. The new step has its small
+	-- marker already (StepMarkers.lua), which grows into this one when the pin comes.
+	if marker.late then
+		hideMarker()
+		gameParts(true)
+		shownTitle = nil
 		return
 	end
 	-- at the screen edge the game's arrow points the way; ours would only sit on the edge
@@ -507,7 +521,7 @@ ns.onLogin[#ns.onLogin + 1] = function()
 	local events = CreateFrame("Frame")
 	navEvents = pcall(events.RegisterEvent, events, "NAVIGATION_FRAME_CREATED")
 		and pcall(events.RegisterEvent, events, "NAVIGATION_FRAME_DESTROYED")
-	for _, e in ipairs({ "SUPER_TRACKING_CHANGED", "QUEST_LOG_UPDATE", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
+	for _, e in ipairs({ "SUPER_TRACKING_CHANGED", "USER_WAYPOINT_UPDATED", "QUEST_LOG_UPDATE", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
 		"PLAYER_ENTERING_WORLD" }) do pcall(events.RegisterEvent, events, e) end
 	events:SetScript("OnEvent", ftpTimed("Tracker/WorldMarker", function(_, event)
 		if event == "QUEST_LOG_UPDATE" then textDirty = true return end
@@ -522,6 +536,7 @@ end
 -- 3.2.2 (user: "I still see the same waypoint in the ground"): /ftp marker says what the marker sees for the quest
 if api.addSlash then
 	api.addSlash("marker", "what the world marker sees for your tracked quest (a dungeon-only quest hides it)", function(_, say)
+		if api.stepMarkerReport then api.stepMarkerReport(say) end
 		local quest = C_SuperTrack and try(C_SuperTrack.GetSuperTrackedQuestID)
 		if not quest or quest <= 0 then say("no quest is super-tracked (a map waypoint, or none).") return end
 		local title = C_QuestLog.GetTitleForQuestID and C_QuestLog.GetTitleForQuestID(quest)

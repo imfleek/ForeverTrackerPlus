@@ -165,6 +165,19 @@ local function curveAt(curve, level)
 	for k, v in pairs(b[2]) do if out[k] == nil then out[k] = v * t end end
 	return out
 end
+-- 3.3.3 (user: "Add an option for the user to choose their stat weight source."): db.weightSource "wowsims": WoWSims'
+-- weights (SimData.lua) at level 60, for the specs it has; "geared" (nil) and every other case: Geared Forever's.
+-- A picked spec that shares its talent tree with another (Feral Tank, Survival Melee, Shockadin) has its own weights.
+local SIM_NAME = { ["Feral (Cat)"] = "Feral DPS" }
+local function simWeights(class, tree, name)
+	local S = db and db.weightSource == "wowsims" and ns.simWeights and ns.simWeights[class]
+	if not (S and name) then return nil end
+	local OTHER = { DRUID2 = "Feral Tank", HUNTER3 = "Survival Melee", PALADIN3 = "Shockadin" }
+	local other, picked = OTHER[class .. tostring(tree)], api.ourBisSpecPicked and api.ourBisSpecPicked()
+	if other and picked == other and S[other] then return S[other], other end
+	name = SIM_NAME[name] or name
+	return S[name], name
+end
 local simpleScore -- (below)
 local specCache = { key = nil }
 function api.specWeights()
@@ -176,15 +189,33 @@ function api.specWeights()
 	if not c then return nil end
 	local okL, level = pcall(UnitLevel, "player")
 	level = okL and type(level) == "number" and not isSecret(level) and level or 60
-	local key = class .. tostring(tree) .. level
-	if specCache.key == key then return specCache.w, specCache.name end
+	local key = class .. tostring(tree) .. level .. tostring(db and db.weightSource)
+		.. tostring(tree and api.ourBisSpecPicked and api.ourBisSpecPicked())
+	if specCache.key == key then return specCache.w, specCache.name, specCache.sim end
 	local spec = tree and c[tree]
-	local w
-	if spec and level >= 60 then w = spec.raid
+	local w, sim, simName
+	if spec and level >= 60 then
+		sim, simName = simWeights(class, tree, spec.name)
+		w = sim or spec.raid
 	elseif spec then w = curveAt(spec.curve, level)
 	else w = curveAt(c.leveling, level) end
-	specCache.key, specCache.w, specCache.name = key, w, spec and spec.name or "Leveling"
-	return w, specCache.name
+	specCache.key, specCache.w, specCache.name = key, w, sim and simName or spec and spec.name or "Leveling"
+	specCache.sim = sim and "WoWSims" or nil
+	return w, specCache.name, specCache.sim
+end
+-- 3.3.3: the weights of a class ("MAGE") and spec name ("Fire"; nil or unknown: its leveling weights) at a level
+function api.specWeightsFor(class, spec, level)
+	local c = class and ns.gearWeights and ns.gearWeights.classes[class]
+	if not c then return nil end
+	if type(spec) == "string" then
+		for i = 1, 3 do
+			local t = c[i]
+			if t and (spec:find(t.name, 1, true) == 1 or (t.name:find("^Feral") and spec:find("^Feral"))) then
+				return level >= 60 and t.raid or curveAt(t.curve, level)
+			end
+		end
+	end
+	return curveAt(c.leveling, level)
 end
 local function specScore(link)
 	local G, W = ns.gearWeights, api.specWeights()
@@ -255,8 +286,8 @@ function api.upgradeScoreName()
 	if mode == "pawn" then return "Pawn: " .. tostring(shown) end
 	if mode == "weights" then return "your stat weights" end
 	if mode == "spec" then
-		local _, name = api.specWeights()
-		return ("your spec's weights (%s)"):format(name or "?")
+		local _, name, sim = api.specWeights()
+		return ("your spec's weights (%s%s)"):format(name or "?", sim and (", " .. sim) or "")
 	end
 	return "the simple score"
 end
@@ -470,7 +501,15 @@ api.pageDeclarers[#api.pageDeclarers + 1] = function(k)
 		return { { "auto", "Pawn if loaded, else my spec's weights" }, { "spec", "My spec's weights" },
 			{ "simple", "Simple (main stat, stamina)" }, { "pawn", "Pawn" }, { "weights", "My stat weights" } }
 	end, function() return db.upgradeScore or "auto" end, function(v) db.upgradeScore = v end, nil, 24)
-	k.help("for the green arrows, the auto pick, the loot journal's arrows and its Gear finder. Pawn uses your first scale that is on in Pawn. My spec's weights: Geared Forever's weights for your talent tree with the most points, at your level")
+	k.help("for the green arrows, the auto pick, the loot journal's arrows and its Gear finder. Pawn uses your first scale that is on in Pawn. My spec's weights: the weights for your talent tree with the most points, at your level")
+	-- 3.3.3 (user: "Add an option for the user to choose their stat weight source.")
+	k.choice("Stat weights from", function()
+		return { { "geared", "Geared Forever" }, { "wowsims", "WoWSims" } }
+	end, function() return db.weightSource == "wowsims" and "wowsims" or "geared" end, function(v)
+		db.weightSource = v == "wowsims" and v or nil
+		if api.lootChanged then api.lootChanged() end
+	end, function() local m = db.upgradeScore or "auto"; return m == "auto" or m == "spec" end, 24)
+	k.help("for \"My spec's weights\". WoWSims has level 60 weights only, and none for Mage, Warlock, Restoration, or Holy and Protection Paladin: there, and below level 60, Geared Forever's are used")
 	local function weightsOn() return db.upgradeScore == "weights" end
 	for _, st in ipairs(WEIGHTS) do
 		local max, step = 3, 0.05

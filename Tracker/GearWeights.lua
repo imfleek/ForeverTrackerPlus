@@ -108,7 +108,7 @@ G.classes = {
 		},
 	},
 	HUNTER = {
-		[1] = { name = "Beast Mastery", raid = {agi=2.837,ap=1,armor=0.01,crit=43.2,dps=14,dpsmelee=2.1,dpsoh=0.98,exp=5.94,haste=19.44,hit=46.96,int=1.3,rap=1,sta=0.3,str=0.1}, curve = {
+		[1] = { name = "Beast Mastery", raid = {agi=2.837,ap=1,armor=0.01,crit=43.2,dps=14,dpsmelee=2.1,dpsoh=0.98,exp=3.1,haste=19.44,hit=46.96,int=1.3,rap=1,sta=0.3,str=0.1}, curve = {
 			{ 10, {agi=2.428,ap=1,armor=0.03,crit=5.4,dps=14,dpsmelee=2.1,dpsoh=0.98,exp=0.7425,haste=2.43,hit=5.745,int=1,rap=1,spi=0.8,sta=0.6,str=0.1} },
 			{ 20, {agi=2.557,ap=1,armor=0.03,crit=10,dps=14,dpsmelee=2.1,dpsoh=0.98,exp=1.375,haste=4.5,hit=10.64,int=1,rap=1,spi=0.8,sta=0.6,str=0.1} },
 			{ 30, {agi=2.645,ap=1,armor=0.03,crit=15,dps=14,dpsmelee=2.1,dpsoh=0.98,exp=2.062,haste=6.75,hit=15.96,int=1,rap=1,spi=0.8,sta=0.6,str=0.1} },
@@ -117,7 +117,7 @@ G.classes = {
 			{ 54, {agi=2.769,ap=1,armor=0.022,crit=35.28,dps=14,dpsmelee=2.1,dpsoh=0.98,exp=4.851,haste=15.88,hit=37.53,int=1.12,rap=1,spi=0.48,sta=0.6,str=0.1} },
 			{ 58, {agi=2.816,ap=1,armor=0.014,crit=40.56,dps=14,dpsmelee=2.1,dpsoh=0.98,exp=5.577,haste=18.25,hit=44.09,int=1.24,rap=1,spi=0.16,sta=0.44,str=0.1} },
 		} },
-		[2] = { name = "Marksmanship", raid = {agi=2.959,ap=1,armor=0.01,crit=46.2,dps=14.7,dpsmelee=2.1,dpsoh=0.98,exp=4.86,haste=28.51,hit=46.96,int=1.5,rap=1,sta=0.3,str=0.1}, curve = {
+		[2] = { name = "Marksmanship", raid = {agi=2.959,ap=1,armor=0.01,crit=46.2,dps=14.7,dpsmelee=2.1,dpsoh=0.98,exp=1.1,haste=28.51,hit=46.96,int=1.5,rap=1,sta=0.3,str=0.1}, curve = {
 			{ 10, {agi=2.489,ap=1,armor=0.03,crit=6.21,dps=14.7,dpsmelee=2.1,dpsoh=0.98,exp=0.6075,haste=3.564,hit=5.745,int=1.5,rap=1,spi=0.8,sta=0.6,str=0.1} },
 			{ 20, {agi=2.638,ap=1,armor=0.03,crit=11.5,dps=14.7,dpsmelee=2.1,dpsoh=0.98,exp=1.125,haste=6.6,hit=10.64,int=1.5,rap=1,spi=0.8,sta=0.6,str=0.1} },
 			{ 30, {agi=2.739,ap=1,armor=0.03,crit=17.25,dps=14.7,dpsmelee=2.1,dpsoh=0.98,exp=1.688,haste=9.9,hit=15.96,int=1.5,rap=1,spi=0.8,sta=0.6,str=0.1} },
@@ -126,7 +126,7 @@ G.classes = {
 			{ 54, {agi=2.881,ap=1,armor=0.022,crit=40.57,dps=14.7,dpsmelee=2.1,dpsoh=0.98,exp=3.969,haste=23.28,hit=37.53,int=1.5,rap=1,spi=0.48,sta=0.6,str=0.1} },
 			{ 58, {agi=2.935,ap=1,armor=0.014,crit=46.64,dps=14.7,dpsmelee=2.1,dpsoh=0.98,exp=4.563,haste=26.77,hit=44.09,int=1.5,rap=1,spi=0.16,sta=0.44,str=0.1} },
 		} },
-		[3] = { name = "Survival", raid = {agi=3.25,ap=1,armor=0.01,crit=46.2,dps=7,dpsmelee=9.8,dpsoh=7,exp=8.1,haste=30.24,hit=46.96,int=1.3,rap=0.5,sta=0.3,str=1.1}, curve = {
+		[3] = { name = "Survival", raid = {agi=3.25,ap=1,armor=0.01,crit=46.2,dps=7,dpsmelee=9.8,dpsoh=7,exp=3.475,haste=30.24,hit=46.96,int=1.3,rap=0.5,sta=0.3,str=1.1}, curve = {
 			{ 10, {agi=2.709,ap=1.5,armor=0.03,crit=6.21,dps=7,dpsmelee=9.8,dpsoh=7,exp=1.013,haste=3.78,hit=5.745,int=0.8,rap=0.5,spi=0.6,sta=0.6,str=1} },
 			{ 20, {agi=2.88,ap=1.5,armor=0.03,crit=11.5,dps=7,dpsmelee=9.8,dpsoh=7,exp=1.875,haste=7,hit=10.64,int=0.8,rap=0.5,spi=0.6,sta=0.6,str=1} },
 			{ 30, {agi=2.997,ap=1.5,armor=0.03,crit=17.25,dps=7,dpsmelee=9.8,dpsoh=7,exp=2.812,haste=10.5,hit=15.96,int=0.8,rap=0.5,spi=0.6,sta=0.6,str=1} },
@@ -146,7 +146,7 @@ G.classes = {
 		},
 	},
 	MAGE = {
-		[1] = { name = "Arcane", raid = {arcane=1,crit=11.2,dps=1.2,dpsmelee=0,dpsoh=0,fire=0.15,frost=0.15,haste=7.8,hit=10.24,int=0.75,mp5=0.25,sp=1,spen=0.3,spi=0.1,sta=0.15}, curve = {
+		[1] = { name = "Arcane", raid = {arcane=1,crit=11.2,dps=1.2,dpsmelee=0,dpsoh=0,fire=0.15,frost=0.15,haste=7.8,hit=10.24,int=0.75,mp5=0.25,sp=1,spen=0.78,spi=0.1,sta=0.15}, curve = {
 			{ 10, {arcane=1,crit=0.5,dps=2,dpsmelee=0,dpsoh=0,fire=0.15,frost=0.15,haste=0.375,hit=0.5319,int=0.9,mp5=0.25,sp=1,spen=0.05,spi=0.5,sta=0.4} },
 			{ 20, {arcane=1,crit=0.9,dps=2,dpsmelee=0,dpsoh=0,fire=0.15,frost=0.15,haste=0.675,hit=0.9574,int=0.9,mp5=0.25,sp=1,spen=0.05,spi=0.5,sta=0.4} },
 			{ 30, {arcane=1,crit=1.6,dps=2,dpsmelee=0,dpsoh=0,fire=0.15,frost=0.15,haste=1.2,hit=1.702,int=0.9,mp5=0.25,sp=1,spen=0.05,spi=0.5,sta=0.4} },
@@ -155,7 +155,7 @@ G.classes = {
 			{ 54, {arcane=1,crit=6.1,dps=1.68,dpsmelee=0,dpsoh=0,fire=0.15,frost=0.15,haste=4.575,hit=6.489,int=0.8017,mp5=0.25,sp=1,spen=0.05,spi=0.34,sta=0.3} },
 			{ 58, {arcane=1,crit=7.7,dps=1.36,dpsmelee=0,dpsoh=0,fire=0.15,frost=0.15,haste=5.775,hit=9.277,int=0.6396,mp5=0.25,sp=1,spen=0.3,spi=0.18,sta=0.2} },
 		} },
-		[2] = { name = "Fire", raid = {crit=11.2,dps=1.2,dpsmelee=0,dpsoh=0,fire=1,haste=6.8,hit=10.24,int=0.5129,mp5=0.25,sp=1,spen=0.3,spi=0.3,sta=0.15}, curve = {
+		[2] = { name = "Fire", raid = {crit=11.2,dps=1.2,dpsmelee=0,dpsoh=0,fire=1,haste=6.8,hit=10.24,int=0.5129,mp5=0.25,sp=1,spen=0.78,spi=0.3,sta=0.15}, curve = {
 			{ 10, {crit=0.5,dps=2,dpsmelee=0,dpsoh=0,fire=1,haste=0.4,hit=0.5319,int=0.55,mp5=0.25,sp=1,spen=0.05,spi=0.35,sta=0.4} },
 			{ 20, {crit=0.9,dps=2,dpsmelee=0,dpsoh=0,fire=1,haste=0.72,hit=0.9574,int=0.55,mp5=0.25,sp=1,spen=0.05,spi=0.35,sta=0.4} },
 			{ 30, {crit=1.6,dps=2,dpsmelee=0,dpsoh=0,fire=1,haste=1.28,hit=1.702,int=0.55,mp5=0.25,sp=1,spen=0.05,spi=0.35,sta=0.4} },
@@ -164,7 +164,7 @@ G.classes = {
 			{ 54, {crit=6.1,dps=1.68,dpsmelee=0,dpsoh=0,fire=1,haste=4.88,hit=6.489,int=0.5192,mp5=0.25,sp=1,spen=0.05,spi=0.27,sta=0.3} },
 			{ 58, {crit=7.7,dps=1.36,dpsmelee=0,dpsoh=0,fire=1,haste=6.16,hit=9.277,int=0.5102,mp5=0.25,sp=1,spen=0.3,spi=0.27,sta=0.2} },
 		} },
-		[3] = { name = "Frost", raid = {crit=8.5,dps=1.2,dpsmelee=0,dpsoh=0,frost=1,haste=10.62,hit=10.24,int=0.4019,mp5=0.25,sp=1,spen=0.3,spi=0.1,sta=0.15}, curve = {
+		[3] = { name = "Frost", raid = {crit=8.5,dps=1.2,dpsmelee=0,dpsoh=0,frost=1,haste=10.62,hit=10.24,int=0.4019,mp5=0.25,sp=1,spen=0.6,spi=0.1,sta=0.15}, curve = {
 			{ 10, {crit=0.5,dps=2,dpsmelee=0,dpsoh=0,frost=1,haste=0.625,hit=0.025,int=0.55,mp5=0.25,sp=1,spen=0.05,spi=0.35,sta=0.4} },
 			{ 20, {crit=0.9,dps=2,dpsmelee=0,dpsoh=0,frost=1,haste=1.125,hit=0.045,int=0.55,mp5=0.25,sp=1,spen=0.05,spi=0.35,sta=0.4} },
 			{ 30, {crit=1.6,dps=2,dpsmelee=0,dpsoh=0,frost=1,haste=2,hit=0.08,int=0.55,mp5=0.25,sp=1,spen=0.05,spi=0.35,sta=0.4} },
@@ -231,7 +231,7 @@ G.classes = {
 			{ 54, {crit=7.12,dps=1,dpsmelee=0,dpsoh=0,haste=5.92,heal=1,int=0.9255,mp5=0.9,sp=1,spi=0.59,sta=0.22} },
 			{ 58, {crit=7.328,dps=1,dpsmelee=0,dpsoh=0,haste=4.928,heal=1,int=0.8176,mp5=0.9,sp=1,spi=0.73,sta=0.14} },
 		} },
-		[2] = { name = "Holy", raid = {crit=7,dps=1,dpsmelee=0,dpsoh=0,haste=4,heal=1,int=0.92,mp5=0.9,sp=1,spi=0.8,sta=0.1}, curve = {
+		[2] = { name = "Holy", raid = {crit=7,dps=1,dpsmelee=0,dpsoh=0,haste=4,heal=1,int=0.92,mp5=0.8,sp=1,spi=0.9,sta=0.1}, curve = {
 			{ 10, {crit=0.725,dps=1,dpsmelee=0,dpsoh=0,haste=0.87,heal=1,int=0.5658,mp5=0.9,sp=1,spi=0.7,sta=0.3} },
 			{ 20, {crit=1.15,dps=1,dpsmelee=0,dpsoh=0,haste=1.38,heal=1,int=0.6391,mp5=0.9,sp=1,spi=0.7,sta=0.3} },
 			{ 30, {crit=2.25,dps=1,dpsmelee=0,dpsoh=0,haste=2.7,heal=1,int=0.7346,mp5=0.9,sp=1,spi=0.7,sta=0.3} },
@@ -240,7 +240,7 @@ G.classes = {
 			{ 54, {crit=6.4,dps=1,dpsmelee=0,dpsoh=0,haste=5.92,heal=1,int=0.907,mp5=0.9,sp=1,spi=0.74,sta=0.22} },
 			{ 58, {crit=7.04,dps=1,dpsmelee=0,dpsoh=0,haste=4.928,heal=1,int=0.8968,mp5=0.9,sp=1,spi=0.78,sta=0.14} },
 		} },
-		[3] = { name = "Shadow", raid = {crit=8.5,dps=1.2,dpsmelee=0,dpsoh=0,haste=0.85,hit=10.24,int=0.3649,mp5=0.3,shadow=1,sp=1,spen=0.3,spi=0.25,sta=0.15}, curve = {
+		[3] = { name = "Shadow", raid = {crit=14.7,dps=1.2,dpsmelee=0,dpsoh=0,haste=0.85,hit=10.24,int=0.3649,mp5=0.3,shadow=1,sp=1,spen=1,spi=0.25,sta=0.15}, curve = {
 			{ 10, {crit=0.5,dps=2,dpsmelee=0,dpsoh=0,haste=0.05,hit=0.1773,int=0.55,mp5=0.3,shadow=1,sp=1,spen=0.05,spi=0.35,sta=0.4} },
 			{ 20, {crit=0.9,dps=2,dpsmelee=0,dpsoh=0,haste=0.09,hit=0.3191,int=0.55,mp5=0.3,shadow=1,sp=1,spen=0.05,spi=0.35,sta=0.4} },
 			{ 30, {crit=1.6,dps=2,dpsmelee=0,dpsoh=0,haste=0.16,hit=0.5674,int=0.55,mp5=0.3,shadow=1,sp=1,spen=0.05,spi=0.35,sta=0.4} },
@@ -260,7 +260,7 @@ G.classes = {
 		},
 	},
 	ROGUE = {
-		[1] = { name = "Assassination", raid = {agi=1.919,ap=1,armor=0.01,crit=26.08,dps=0.7,dpsmelee=14,dpsoh=11.2,exp=6.576,haste=17.01,hit=27.12,sta=0.3,str=1}, curve = {
+		[1] = { name = "Assassination", raid = {agi=1.919,ap=1,armor=0.01,crit=26.08,dps=0.7,dpsmelee=14,dpsoh=11.2,exp=6.576,haste=17.01,hit=27.12,spdmh=5,sta=0.3,str=1}, curve = {
 			{ 10, {agi=1.475,ap=1,armor=0.03,crit=3.26,dps=0.7,dpsmelee=14,dpsoh=11.2,exp=0.6989,haste=2.126,hit=2.714,sta=0.8,str=1} },
 			{ 20, {agi=1.619,ap=1,armor=0.03,crit=6.037,dps=0.7,dpsmelee=14,dpsoh=11.2,exp=1.294,haste=3.938,hit=5.027,sta=0.8,str=1} },
 			{ 30, {agi=1.717,ap=1,armor=0.03,crit=9.056,dps=0.7,dpsmelee=14,dpsoh=11.2,exp=1.942,haste=5.906,hit=7.54,sta=0.8,str=1} },
@@ -269,7 +269,7 @@ G.classes = {
 			{ 54, {agi=1.846,ap=1,armor=0.022,crit=21.3,dps=0.7,dpsmelee=14,dpsoh=11.2,exp=4.566,haste=13.89,hit=17.73,sta=0.6,str=1} },
 			{ 58, {agi=1.897,ap=1,armor=0.014,crit=24.49,dps=0.7,dpsmelee=14,dpsoh=11.2,exp=5.364,haste=15.97,hit=20.83,sta=0.4,str=1} },
 		} },
-		[2] = { name = "Combat", raid = {agi=1.802,ap=1,armor=0.01,crit=22.68,dps=0.7,dpsmelee=14,dpsoh=9.38,exp=6.576,haste=14.7,hit=27.12,sta=0.3,str=1}, curve = {
+		[2] = { name = "Combat", raid = {agi=1.802,ap=1,armor=0.01,crit=22.68,dps=0.7,dpsmelee=14,dpsoh=9.38,exp=6.576,haste=14.7,hit=27.12,spdmh=5,sta=0.3,str=1}, curve = {
 			{ 10, {agi=1.415,ap=1,armor=0.03,crit=2.835,dps=0.7,dpsmelee=14,dpsoh=9.38,exp=0.6989,haste=2.126,hit=2.714,sta=0.8,str=1} },
 			{ 20, {agi=1.541,ap=1,armor=0.03,crit=5.25,dps=0.7,dpsmelee=14,dpsoh=9.38,exp=1.294,haste=3.938,hit=5.027,sta=0.8,str=1} },
 			{ 30, {agi=1.626,ap=1,armor=0.03,crit=7.875,dps=0.7,dpsmelee=14,dpsoh=9.38,exp=1.942,haste=5.906,hit=7.54,sta=0.8,str=1} },
@@ -278,7 +278,7 @@ G.classes = {
 			{ 54, {agi=1.738,ap=1,armor=0.022,crit=18.52,dps=0.7,dpsmelee=14,dpsoh=9.38,exp=4.566,haste=13.89,hit=17.73,sta=0.6,str=1} },
 			{ 58, {agi=1.782,ap=1,armor=0.014,crit=21.29,dps=0.7,dpsmelee=14,dpsoh=9.38,exp=5.364,haste=15.97,hit=20.83,sta=0.4,str=1} },
 		} },
-		[3] = { name = "Subtlety", raid = {agi=1.88,ap=1,armor=0.01,crit=24.95,dps=0.7,dpsmelee=14,dpsoh=8.4,exp=6.576,haste=17.01,hit=27.12,sta=0.3,str=1}, curve = {
+		[3] = { name = "Subtlety", raid = {agi=1.88,ap=1,armor=0.01,crit=24.95,dps=0.7,dpsmelee=14,dpsoh=8.4,exp=6.576,haste=17.01,hit=27.12,spdmh=5,sta=0.3,str=1}, curve = {
 			{ 10, {agi=1.455,ap=1,armor=0.03,crit=3.119,dps=0.7,dpsmelee=14,dpsoh=8.4,exp=0.6989,haste=2.126,hit=2.714,sta=0.8,str=1} },
 			{ 20, {agi=1.593,ap=1,armor=0.03,crit=5.775,dps=0.7,dpsmelee=14,dpsoh=8.4,exp=1.294,haste=3.938,hit=5.027,sta=0.8,str=1} },
 			{ 30, {agi=1.686,ap=1,armor=0.03,crit=8.663,dps=0.7,dpsmelee=14,dpsoh=8.4,exp=1.942,haste=5.906,hit=7.54,sta=0.8,str=1} },
@@ -336,7 +336,7 @@ G.classes = {
 		},
 	},
 	WARLOCK = {
-		[1] = { name = "Affliction", raid = {crit=10.92,dps=1.2,dpsmelee=0,dpsoh=0,haste=5.525,hit=10.24,int=0.5103,mp5=0.25,shadow=1,sp=1,spen=0.3,spi=0.3,sta=0.2}, curve = {
+		[1] = { name = "Affliction", raid = {crit=10.92,dps=1.2,dpsmelee=0,dpsoh=0,haste=5.525,hit=7.2,int=0.5103,mp5=0.25,shadow=1,sp=1,spen=0.3,spi=0.3,sta=0.2}, curve = {
 			{ 10, {crit=0.5,dps=2,dpsmelee=0,dpsoh=0,haste=0.325,hit=0.1773,int=0.55,mp5=0.25,shadow=1,sp=1,spen=0.05,spi=0.6,sta=0.4} },
 			{ 20, {crit=0.9,dps=2,dpsmelee=0,dpsoh=0,haste=0.585,hit=0.3191,int=0.55,mp5=0.25,shadow=1,sp=1,spen=0.05,spi=0.6,sta=0.4} },
 			{ 30, {crit=1.6,dps=2,dpsmelee=0,dpsoh=0,haste=1.04,hit=0.5674,int=0.55,mp5=0.25,shadow=1,sp=1,spen=0.05,spi=0.6,sta=0.4} },
@@ -354,7 +354,7 @@ G.classes = {
 			{ 54, {crit=6.1,dps=1.68,dpsmelee=0,dpsoh=0,fire=0.35,haste=3.965,hit=6.489,int=0.5183,mp5=0.25,shadow=1,sp=1,spen=0.05,spi=0.48,sta=0.32} },
 			{ 58, {crit=7.7,dps=1.36,dpsmelee=0,dpsoh=0,fire=0.35,haste=5.005,hit=9.277,int=0.5082,mp5=0.25,shadow=1,sp=1,spen=0.3,spi=0.36,sta=0.24} },
 		} },
-		[3] = { name = "Destruction", raid = {crit=8.5,dps=1.2,dpsmelee=0,dpsoh=0,fire=0.6,haste=8.075,hit=10.24,int=0.5103,mp5=0.25,shadow=0.75,sp=1,spen=0.55,spi=0.25,sta=0.15}, curve = {
+		[3] = { name = "Destruction", raid = {crit=8.5,dps=1.2,dpsmelee=0,dpsoh=0,fire=0.6,haste=4.5,hit=10.24,int=0.5103,mp5=0.25,shadow=0.75,sp=1,spen=0.55,spi=0.25,sta=0.15}, curve = {
 			{ 10, {crit=0.5,dps=2,dpsmelee=0,dpsoh=0,fire=0.6,haste=0.475,hit=0.5319,int=0.7,mp5=0.25,shadow=0.75,sp=1,spen=0.05,spi=0.5,sta=0.4} },
 			{ 20, {crit=0.9,dps=2,dpsmelee=0,dpsoh=0,fire=0.6,haste=0.855,hit=0.9574,int=0.7,mp5=0.25,shadow=0.75,sp=1,spen=0.05,spi=0.5,sta=0.4} },
 			{ 30, {crit=1.6,dps=2,dpsmelee=0,dpsoh=0,fire=0.6,haste=1.52,hit=1.702,int=0.7,mp5=0.25,shadow=0.75,sp=1,spen=0.05,spi=0.5,sta=0.4} },

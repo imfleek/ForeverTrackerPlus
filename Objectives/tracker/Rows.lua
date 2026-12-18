@@ -1003,9 +1003,9 @@ end
 
 local function setWaypoint(map, x, y)
 	if C_Map.CanSetUserWaypointOnMap and C_Map.CanSetUserWaypointOnMap(map) and UiMapPoint then
-		C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(map, x, y))
-		if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then C_SuperTrack.SetSuperTrackedUserWaypoint(true) end
-		ns.say(("waypoint set: %s %.1f, %.1f"):format(placeName(map), x * 100, y * 100))
+		local now = root.setPin(map, x, y) -- (false: in a fight, it waits)
+		ns.say(("waypoint set: %s %.1f, %.1f%s"):format(placeName(map), x * 100, y * 100,
+			now and "" or " (when the fight ends)"))
 		return true
 	end
 	ns.say(("go to %s %.1f, %.1f (the game cannot pin that map)"):format(placeName(map), x * 100, y * 100))
@@ -1561,7 +1561,17 @@ local function layoutContents(self)
 		layoutRow(row, entry, lane, gap or nil)
 		-- the Upcoming Steps header below is not scaled with the row: its room in row units
 		if headerBelow then row.height = row.height + upcomingHeight() / scale end
-		if not self:LayoutBlock(row) then
+		-- 3.3.3 (user: "Upcoming steps is hidden sometimes?"): the first upcoming step may also use some of the room kept
+		-- for the quests, so its header does not stand there alone
+		local room = self.availableHeight
+		local tapi = root.tracker and root.tracker.api
+		if not entry.active and #upRows == 0 and type(room) == "number" and tapi and tapi.ownGuideSpare then
+			local factor = math.max(tonumber(root.tracker.db and root.tracker.db.guideScale) or 1, 0.5)
+			self.availableHeight = room + tapi.ownGuideSpare() / factor
+		end
+		local fits = self:LayoutBlock(row)
+		self.availableHeight = room
+		if not fits then
 			rowPool:Release(row)
 			break
 		end
@@ -1576,6 +1586,7 @@ local function layoutContents(self)
 		if not entry.active then upRows[#upRows + 1] = row end
 	end
 	view.shown = shown
+	if upcoming then upcoming.Text:SetText(UPCOMING_LABEL .. (not folded and #upRows == 0 and " (no room)" or "")) end
 	-- 3.2 (user): a step done: the list moves up into place and the new current step fades in (Animations.lua)
 	local first = entries[1] and entries[1].active and tonumber(entries[1].number) or nil
 	if first and lastFirst and first > lastFirst then

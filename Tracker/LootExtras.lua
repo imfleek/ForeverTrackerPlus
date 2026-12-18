@@ -310,6 +310,16 @@ function api.lootForMySide(id)
 	return nil
 end
 local mySide = {}
+-- ItemSources.lua ns.itemSides as [itemID] = "Alliance" or "Horde" (made once)
+local stored
+local function storedSide(id)
+	if not stored then
+		stored = {}
+		for side, list in pairs(ns.itemSides or {}) do for _, x in ipairs(list) do stored[x] = side end end
+	end
+	return stored[id]
+end
+api.lootStoredSide = storedSide -- (tests)
 local function hasBit(mask, n) return math.floor(mask / 2 ^ (n - 1)) % 2 == 1 end
 -- 3.2.6 (user: "Why is a fourth line missing from our bis tooltip that should show Blackhand Breadth as it is BIS for
 -- feral druids, and I have it."): a quest's race mask is read as a faction, not as races: old masks (Horde = 178) leave
@@ -334,14 +344,14 @@ local REP_SIDE = {
 	["Darkspear Raiders"] = "Horde", ["Warsong Outriders"] = "Horde", ["Frostwolf Clan"] = "Horde", ["The Defilers"] = "Horde",
 	["Revantusk Trolls"] = "Horde",
 }
--- the side an item's reputation belongs to: the vendor's known cost, else "<X Quartermaster>" in our list's source
+-- reputation gear of one side that no vendor cost of ours names (game facts: its quartermaster)
+local REP_ITEMS = { [271956] = "Theramore Expeditionary Force", [272106] = "Darkspear Raiders" }
+-- the side an item's reputation belongs to: the vendor's known cost, else REP_ITEMS
 local function repSide(id)
 	local vc = api.vendorCost and api.vendorCost(id)
 	local side = vc and type(vc.rep) == "string" and REP_SIDE[vc.rep]
 	if side then return side end
-	local w = api.ourBisWhere and api.ourBisWhere(id)
-	local q = type(w) == "string" and w:match("<(.-) Quartermaster>")
-	return q and REP_SIDE[q] or nil
+	return REP_ITEMS[id] and REP_SIDE[REP_ITEMS[id]] or nil
 end
 api.lootRepSide = repSide -- (tests)
 -- the side of a reputation by its name ("Stormwind"), or nil (both sides can earn it)
@@ -358,6 +368,11 @@ function api.lootItemForMe(id)
 	if api.lootOwned and api.lootOwned(id) then return true end
 	local rs = repSide(id)
 	if rs then return rs == fac end
+	-- 3.3.3 (user: "a horde player shouldn't see anything that is alliance only. Such as their quest rewards where we
+	-- don't have a horde equivalent; etc and vice versa"): our stored list of gear only one side can get
+	-- (ItemSources.lua), so this works without the Questie database too
+	local st = storedSide(id)
+	if st then return st == fac end
 	if mySide[id] ~= nil then return mySide[id] end
 	local get = api.questieGet
 	if not (get and api.questieOn and api.questieOn()) then return true end
@@ -425,7 +440,8 @@ function api.itemOrigin(id)
 			return okN and type(name) == "string" and ("From %s"):format(name) or "From an object"
 		end
 	end
-	return nil
+	-- 3.3.3 (user: "remake that feature for ourselves"): our stored sources of the guides' items (ItemSources.lua)
+	return ns.itemSources and ns.itemSources[id] or nil
 end
 api.lootOriginsReset = function() origins = nil end -- (tests)
 
@@ -480,6 +496,7 @@ local function onItemTooltip(tip, tipData)
 	if id then
 		-- 3.2.6: the best in slot (or better drops) for the item's slot, as on the character pane (GearSources.lua)
 		if api.gearItemTipLines then pcall(api.gearItemTipLines, tip, id) end
+		if api.faireTipLines then pcall(api.faireTipLines, tip, id) end -- 3.3.3: Darkmoon Faire turn-ins (Faire.lua)
 		-- (the sources and costs last; on the character sheet's slots after its own best in slot lines: GearSources.lua)
 		if not (api.gearIsSlotOwner and api.gearIsSlotOwner(tip)) then addSourceLines(tip, id, true) end
 		if tip.Show then tip:Show() end -- (the tooltip grows to its new lines)
@@ -715,18 +732,102 @@ local function alert(link)
 end
 api.lootFavAlert = alert -- (tests)
 
+-- 3.3.3 (user: "What about if BIS drops that you don't have?", "only if you win the item"): a best in slot item you won
+-- or looted, and had none of before. Best in slot: your spec's pick in the chosen guide; below level 60 also the
+-- Gear Finder's first pick for the slot at your level, when it beats what you wear (LevelPicks.lua).
+-- Option: Dungeons > "Alert when you win a best in slot item" (db.lootBisAlert).
+local had = {} -- [itemID] = { owned, at }: did you have it when it dropped (your own loot line can come after it is in your bags)
+local function noteDrop(link)
+	local id = idOf(link)
+	local now = GetTime and GetTime() or 0
+	if id and not (had[id] and now - had[id][2] < 600) then had[id] = { api.lootOwned(id) == true, now } end
+end
+local LOC_SLOTS = { INVTYPE_HEAD = { 1 }, INVTYPE_NECK = { 2 }, INVTYPE_SHOULDER = { 3 }, INVTYPE_CLOAK = { 15 }, INVTYPE_CHEST = { 5 },
+	INVTYPE_ROBE = { 5 }, INVTYPE_WRIST = { 9 }, INVTYPE_HAND = { 10 }, INVTYPE_WAIST = { 6 }, INVTYPE_LEGS = { 7 }, INVTYPE_FEET = { 8 },
+	INVTYPE_FINGER = { 11, 12 }, INVTYPE_TRINKET = { 13, 14 }, INVTYPE_WEAPON = { 16, 17 }, INVTYPE_WEAPONMAINHAND = { 16 },
+	INVTYPE_2HWEAPON = { 16 }, INVTYPE_WEAPONOFFHAND = { 17 }, INVTYPE_SHIELD = { 17 }, INVTYPE_HOLDABLE = { 17 },
+	INVTYPE_RANGED = { 18 }, INVTYPE_RANGEDRIGHT = { 18 }, INVTYPE_THROWN = { 18 }, INVTYPE_RELIC = { 18 } }
+-- is it the best item for your level in one of its slots?
+local function bestForLevel(id)
+	local ok, lv = pcall(UnitLevel, "player")
+	if not ok or type(lv) ~= "number" or isSecret(lv) or lv >= 60 then return false end
+	if not (api.levelGearFor and api.levelWornScore and ns.levelGear and ns.gearWeights and api.specWeightsFor) then return false end
+	local fn = (C_Item and C_Item.GetItemInfoInstant) or rawget(_G, "GetItemInfoInstant")
+	if not fn then return false end
+	local okI, _, _, _, loc = pcall(fn, id)
+	for _, slot in ipairs(okI and LOC_SLOTS[loc] or {}) do
+		local x = api.levelGearFor(slot)[1]
+		if x and x.id == id and not x.soon and x.score > (api.levelWornScore(slot)) then return true end
+	end
+	return false
+end
+local wonTold = {}
+local function bisWon(link)
+	local db = ns.db
+	local id = idOf(link)
+	if not (db and db.lootBisAlert ~= false and id) then return false end
+	local now = GetTime and GetTime() or 0
+	if wonTold[id] and now - wonTold[id] < 120 then return false end -- ("You won" and "You receive loot": once)
+	local h = had[id]
+	if h and now - h[2] < 600 then
+		if h[1] then return false end
+	else
+		-- (not seen dropping: it may be in your bags already, so only a second one counts as had)
+		local fn = (C_Item and C_Item.GetItemCount) or rawget(_G, "GetItemCount")
+		local ok, n = pcall(fn or function() end, id, true)
+		if ok and type(n) == "number" and n > 1 then return false end
+	end
+	if api.lootUsable and not api.lootUsable(id) then return false end
+	if api.lootItemForMe and not api.lootItemForMe(id) then return false end
+	local pick = api.ourBisPick and api.ourBisPick(id) or false
+	if not pick and not bestForLevel(id) then return false end
+	wonTold[id], had[id] = now, nil
+	DEFAULT_CHAT_FRAME:AddMessage(("|cff33ff99ForeverTrackerPlus|r |cfff0c060%s:|r %s"):format(
+		pick and "You won a best in slot item" or "You won the best item for your level", link))
+	local play = root.playSound or function(f, ...) return pcall(f, ...) end
+	if PlaySound then play(PlaySound, 8959) end
+	if api.animBisWon then pcall(api.animBisWon, link, not pick) end
+	return true
+end
+-- your own loot lines, from the game's texts (any language): "You won: [x]", "You receive loot: [x]."
+local wonPats
+local function onLootChat(msg)
+	if type(msg) ~= "string" or isSecret(msg) or not msg:find("item:", 1, true) then return false end
+	if not wonPats then
+		wonPats = {}
+		for _, n in ipairs({ "LOOT_ROLL_YOU_WON", "LOOT_ROLL_YOU_WON_NO_SPAM_NEED", "LOOT_ROLL_YOU_WON_NO_SPAM_GREED", "LOOT_ITEM_SELF" }) do
+			local f = rawget(_G, n)
+			if type(f) == "string" then
+				if api.lootLineFormat then f = api.lootLineFormat(f) end
+				f = f:gsub("%%%d%$", "%%"):gsub("([%(%)%.%+%-%*%?%[%]%^%$])", "%%%1"):gsub("%%s", ".+"):gsub("%%d", "%%d+")
+				wonPats[#wonPats + 1] = "^" .. f .. "$"
+			end
+		end
+	end
+	if api.lootLineText then msg = api.lootLineText(msg) end
+	for _, p in ipairs(wonPats) do
+		if msg:find(p) then
+			return bisWon(msg:match("|c[^|]*|Hitem:.-|h.-|h|r") or msg:match("|Hitem:.-|h.-|h") or msg:match("item:%d+"))
+		end
+	end
+	return false
+end
+api.lootBisNote, api.lootBisChat = noteDrop, onLootChat -- (tests)
+
 local ev = CreateFrame("Frame")
-for _, e in ipairs({ "LOOT_OPENED", "START_LOOT_ROLL" }) do pcall(ev.RegisterEvent, ev, e) end
+for _, e in ipairs({ "LOOT_OPENED", "START_LOOT_ROLL", "CHAT_MSG_LOOT" }) do pcall(ev.RegisterEvent, ev, e) end
 ev:SetScript("OnEvent", function(_, event, arg1)
 	if event == "LOOT_OPENED" then
 		local n = GetNumLootItems and GetNumLootItems() or 0
 		for i = 1, n do
 			local ok, link = pcall(GetLootSlotLink, i)
-			if ok then alert(link) end
+			if ok then noteDrop(link); alert(link) end
 		end
 	elseif event == "START_LOOT_ROLL" and GetLootRollItemLink then
 		local ok, link = pcall(GetLootRollItemLink, arg1)
-		if ok then alert(link) end
+		if ok then noteDrop(link); alert(link) end
+	elseif event == "CHAT_MSG_LOOT" then
+		pcall(onLootChat, arg1)
 	end
 end)
 

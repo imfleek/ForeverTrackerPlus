@@ -48,6 +48,33 @@ function root.centreIcon(tex, path)
 	end
 end
 
+-- 3.3.3: the game's own map pin, with its arrow. In a fight the game can block it ("action blocked": the map makes its
+-- pin from our code), so it waits: the last pin asked for is set when the fight ends. -> true: set now, false: waits
+local pinWaits, pinFrame
+local function pinNow(map, x, y)
+	C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(map, x, y))
+	if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then C_SuperTrack.SetSuperTrackedUserWaypoint(true) end
+end
+function root.setPin(map, x, y)
+	if not (type(InCombatLockdown) == "function" and InCombatLockdown()) then
+		pinWaits = nil
+		pinNow(map, x, y)
+		return true
+	end
+	pinWaits = { map, x, y }
+	if not pinFrame then
+		pinFrame = CreateFrame("Frame")
+		pinFrame:SetScript("OnEvent", function(self)
+			self:UnregisterEvent("PLAYER_REGEN_ENABLED")
+			local p = pinWaits
+			pinWaits = nil
+			if p then pinNow(p[1], p[2], p[3]) end
+		end)
+	end
+	pinFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
+	return false
+end
+
 -- 3.2.2 (user's 4th stutter report: it names the addon, not which part of it): every event handler of ours is
 -- wrapped by root.timedFn (each file: ftpTimed), and a few timers by root.timedCall. Two clock reads per call; a call
 -- of SLOW_MS or more is written down: root.slowLog (the last 30: name, event, ms, time, zone) and root.slowWorst

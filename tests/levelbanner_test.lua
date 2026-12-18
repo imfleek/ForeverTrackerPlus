@@ -42,6 +42,42 @@ b.shown = false
 api.showLevelBanner(24)
 check("off: not shown", not b.shown)
 
+-- 3.3.3: a favourite item dropped
+do
+	local clock, combat, off = 10, false, false
+	env.GetTime = function() return clock end
+	env.InCombatLockdown = function() return combat end
+	env.C_Item = { GetItemInfo = function(l) return "Item " .. l:match("item:(%d+)"), l, 3, 1, 1, "", "", 1, "", 777 end }
+	api.animEnabled = function(k) return k == "favdrop" and not off end
+	check("favourite drop: the banner with its name", api.animFavDrop("item:5") and b.shown and b.title.text == "Item 5"
+		and b.sub.text == "Your favourite dropped" and b.level.text == "")
+	api.animFavDrop("item:6")
+	check("a second one waits", b.title.text == "Item 5")
+	b.OnUpdate(b, 7)
+	check("then it shows", b.shown and b.title.text == "Item 6")
+	b.OnUpdate(b, 7)
+	check("then the banner goes", not b.shown)
+	combat = true
+	api.animFavDrop("item:7")
+	check("in a fight: it waits", not b.shown)
+	combat = false
+	api.favDropFightEnd()
+	check("after the fight: it shows", b.shown and b.title.text == "Item 7")
+	b.OnUpdate(b, 7)
+	combat = true
+	api.animFavDrop("item:8")
+	clock, combat = 100, false
+	api.favDropFightEnd()
+	check("a fight of more than a minute: too late, not shown", not b.shown)
+	api.animEnabled = function(k) return k == "biswon" end
+	check("best in slot won: its own words and switch", api.animBisWon("item:10") and b.sub.text == "You won a best in slot item"
+		and api.animFavDrop("item:11") == false)
+	b.OnUpdate(b, 7)
+	api.animEnabled = function() return not off end
+	off = true
+	check("switched off: nothing", api.animFavDrop("item:9") == false and not b.shown)
+end
+
 -- 3.3.2 (user): the game's own level toast ends while our banner is on
 local function anim(delay, dur)
 	local a = { anim1 = { GetStartDelay = function() return delay end, GetDuration = function() return dur end } }

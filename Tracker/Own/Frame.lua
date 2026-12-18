@@ -1094,6 +1094,12 @@ function applyCollapse()
 	scroll:SetPoint("BOTTOMRIGHT", inner, "BOTTOMRIGHT", -PAD, PAD)
 	updateScrollbar()
 	layoutBackground()
+	-- 3.3.3 (user: "Upcoming steps is hidden sometimes?"): a card or a block above the quests (Gold per Hour, To Train)
+	-- grew, shrank, came or went: the guide has more or less room, so it lays itself out again. Nobody told it before:
+	-- steps that did not fit stayed away after the room was back.
+	local guideRoom = api.ownGuideRoom()
+	if math.abs(guideRoom - (api.ownLastGuideRoom or guideRoom)) >= 0.5 and api.ownGuideChanged then api.ownGuideChanged() end
+	api.ownLastGuideRoom = guideRoom
 end
 api.ownApplyCollapse = function() if frame then applyCollapse() end end
 
@@ -1105,6 +1111,8 @@ function api.ownGuideRoom()
 	if not inner then return 0 end
 	return math.max((inner:GetHeight() or 0) - HEADER_H - cardH - blocksHeight() - QUESTS_H - GUIDE_GAP - QUESTS_MIN, 0)
 end
+-- what the first upcoming step may take of the room kept for the quests (they scroll): one quest line stays
+function api.ownGuideSpare() return QUESTS_MIN - 20 end
 function api.ownCardHost() return cardHost end
 -- the Quests header, for the dungeon card's header (same width, height and line: Dungeon.lua)
 function api.ownQuestsHeaderFrame() return questsHeader end

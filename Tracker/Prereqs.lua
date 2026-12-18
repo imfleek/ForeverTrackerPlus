@@ -440,9 +440,8 @@ end
 
 local function setWaypoint(map, x, y)
 	if C_Map.CanSetUserWaypointOnMap and C_Map.CanSetUserWaypointOnMap(map) and UiMapPoint then
-		C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(map, x, y))
-		if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then C_SuperTrack.SetSuperTrackedUserWaypoint(true) end
-		say(("waypoint set: %s %.1f, %.1f"):format(mapName(map), x * 100, y * 100))
+		local now = root.setPin(map, x, y) -- (false: in a fight, it waits)
+		say(("waypoint set: %s %.1f, %.1f%s"):format(mapName(map), x * 100, y * 100, now and "" or " (when the fight ends)"))
 	else
 		say(("go to %s %.1f, %.1f (the game cannot pin that map)"):format(mapName(map), x * 100, y * 100))
 	end

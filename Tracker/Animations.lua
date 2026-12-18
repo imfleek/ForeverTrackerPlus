@@ -96,10 +96,16 @@ api.animKinds = {
 	{ key = "runlight", label = "Run light", sub = "a red dot pulses on the card while the run goes on" },
 	{ key = "newbest", label = "New best time", sub = "\"NEW BEST\" flashes when a boss dies faster than ever" },
 	{ key = "lootsparkle", label = "Loot you want sparkle", sub = "the \"Loot you want\" line sparkles once when you enter" },
+	-- 3.3.3 (user: "can we resume this"): an item you starred drops (LevelBanner.lua)
+	{ key = "favdrop", label = "Favourite drop banner", sub = "when an item you starred drops, its picture and name burst in at the top of the screen (after the fight)" },
+	-- 3.3.3 (user: "What about if BIS drops that you don't have?", "only if you win the item")
+	{ key = "biswon", label = "Best in slot won banner", sub = "when you win a best in slot item you did not have, its picture and name burst in at the top of the screen (after the fight)" },
 	{ key = "loottab", label = "Loot journal page change", sub = "a gold light runs down the loot journal tab you pick, and the new page fades in" },
 	{ key = "sheetslide", label = "Suggested dungeon slides", sub = "on the Gear Finder page, the next or last dungeon slides in from the side you click" },
 	-- 3.2.10 (user picked: a slide-in when a slot's list opens)
 	{ key = "sheetlist", label = "Slot list slides in", sub = "on the Gear Finder page, a slot's list slides in beside the sheet when you click the slot" },
+	-- 3.3.3 (user: "Yes, add the glow"): a level up opened a better item for a slot
+	{ key = "slotglow", label = "New gear glow", sub = "on the Gear Finder page, a slot glows gold once when your new level opens a better item for it" },
 	{ key = "summary", label = "Run summary counts up", sub = "gold and experience count up from the last card's numbers" },
 	{ area = "Guides" },
 	-- 3.2.10 (user picked: one gold pulse when a writ comes into your bags)
@@ -2067,6 +2073,26 @@ function api.animNodeBack(pin, tex, mine)
 			release(glow)
 			if tex and tex.SetDesaturation and (not mine or mine()) then tex:SetDesaturation(0) end
 		end })
+	return true
+end
+
+-- 3.3.3 (user: "Yes, add the glow"): a Gear Finder slot's picture (icon) glows gold once; delay: one slot after another
+function api.animSlotGlow(cell, icon, delay)
+	if not on("slotglow") or not (cell and icon) then return false end
+	local glow = texture(cell, "OVERLAY")
+	glow:SetVertexColor(1, 0.8, 0.3, 1)
+	glow:SetPoint("CENTER", icon, "CENTER")
+	glow:SetAlpha(0)
+	glow:Show()
+	local wait, dur = delay or 0, 1.4
+	start("slotglow" .. tostring(cell), { dur = wait + dur,
+		apply = function(_, p)
+			local t = math.max((p * (wait + dur) - wait) / dur, 0)
+			local s = (icon:GetWidth() or 36) * (1.7 + 0.7 * easeOut(t))
+			glow:SetSize(s, s)
+			glow:SetAlpha(math.sin(math.pi * t))
+		end,
+		finish = function() release(glow) end })
 	return true
 end
 

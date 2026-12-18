@@ -2126,14 +2126,14 @@ local function declareItems(db)
 	-- 3.2.10 (user added a BiS button to the character window, then: "Yes, fix and add")
 	check("Show the BiS button on the character window", function() return db.bisButton ~= false end,
 		function(v) db.bisButton = v and true or false; if api.bisButtonUpdate then api.bisButtonUpdate() end end)
-	help("at level 60: click it to open the Gear Finder; right-click locks it; drag it to move it")
+	help("click it to open the Gear Finder; right-click locks it; drag it to move it")
 	-- 3.3.2 (user: "add a dropdown to select a talent preset", "ask the user to confirm every level")
 	check("Talent presets in the talent window", function() return db.talentPresets ~= false end, function(v)
 		db.talentPresets = v and true or false
 		if not v and api.talentTakeBack then api.talentTakeBack() end
 		if api.talentPresetRefresh then api.talentPresetRefresh() end
 	end)
-	help("a menu left of its search box: pick a build from Wowhead, wowtbc.gg or Icy Veins; your points go into its next talents")
+	help("a menu left of its search box: pick a build from Wowhead, wowtbc.gg or WoWSims; your points go into its next talents")
 	check("Show the preset's planned talents", function() return db.talentPlan ~= false end, function(v)
 		db.talentPlan = v and true or false
 		if api.talentPresetRefresh then api.talentPresetRefresh() end

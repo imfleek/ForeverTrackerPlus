@@ -4,10 +4,13 @@ local pass = true
 local function check(l, c, got) print((c and "ok   " or "FAIL ") .. l .. (c and "" or "  got: " .. tostring(got))); pass = pass and c end
 
 local way, guidance
+local now, by, combat = 0, 10, false
 local RXP = { RXPFrame = { activeSteps = {} }, arrowFrame = {} }
 local ns = { rxp = RXP, isSecret = function() return false end, L = function(s) return s end,
 	truncate = function(list, n) while #list > n do table.remove(list) end end }
 local env = setmetatable({
+	GetTime = function() now = now + by return now end, -- (each ask counts as a new one)
+	InCombatLockdown = function() return combat end,
 	C_Map = { GetUserWaypoint = function() return way end },
 	ShortestPathForever = { API = { Guidance = function() return guidance end } },
 }, { __index = _G })
@@ -67,6 +70,25 @@ samuel.elements[2] = { waypointSet = true, zone = 20, zx = 0.5, zy = 0.5 }
 check("the guide's own game waypoint: the step", ns.waypointSummary() == "Kill Samuel")
 samuel.elements[2] = nil; samuel.active = false; pin(20, 0.3669, 0.6167)
 check("the step is over: none", ns.waypointSummary() == nil)
+-- the next step begins, the pin still stands at the step before
+samuel.active = true; by = 1
+local weed = { index = 39, active = true, elements = { drawn("Loot the Gloom Weed") } }
+check("the pin leads to the step", ns.waypointSummary() == "Kill Samuel")
+samuel.active = false; RXP.RXPFrame.activeSteps = { weed }
+check("the step is over, the next one has no arrow yet: the pin is late", select(3, ns.waypointSummary()) == true and ns.waypointSummary() == nil)
+now = 1000; samuel.active = true; ns.waypointSummary(); samuel.active = false
+RXP.arrowFrame.element = { step = weed, zone = 20, x = 50, y = 50 }
+guidance = { owner = "RestedXP", point = { map = 20, x = 0.3669, y = 0.6167 } }
+combat = true
+check("the arrow leads to the next step, the pin has not moved: late", ns.waypointSummary() == nil and select(3, ns.waypointSummary()) == true)
+for _ = 1, 20 do ns.waypointSummary() end
+check("in combat it stays late", select(3, ns.waypointSummary()) == true)
+combat = false
+check("after a few seconds the pin counts as meant so (Shortest Path's turn on the way)", ns.waypointSummary() == "Loot the Gloom Weed")
+pin(20, 0.5, 0.5)
+check("the pin moved: the next step", ns.waypointSummary() == "Loot the Gloom Weed" and select(3, ns.waypointSummary()) == nil)
+pin(20, 0.9, 0.9); guidance = nil; by = 10
+check("your own pin is never late", ns.waypointSummary() == nil and not select(3, ns.waypointSummary()))
 way = nil
 check("no pin: none", ns.waypointSummary() == nil)
 print(pass and "ALL OK" or "SOME FAILED")

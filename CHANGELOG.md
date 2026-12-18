@@ -4,6 +4,58 @@ All notable changes to ForeverTrackerPlus (called RXP ForeverTracker before 3.1.
 
 ## 3.3.3
 
+### Added
+- **Marks on quest mobs in dungeons and raids.** Each mob your quests need gets a gold diamond with a light beam when its nameplate shows. Turn it off with "Mark quest mobs in dungeons" in the World marker settings.
+- **The Gear Finder works while you level.** Below level 60, "Current level" now shows the best gear you can get at your level, not level 60 gear. It looks at quest rewards (your side, not done yet), dungeon drops, vendors, and gear that binds when equipped, for the auction house. Your spec's stat weights pick the best. Random greens name the best ending for you, like "of the Eagle". Click a slot to see its quest, dungeon and auction house lists. Pick "Level 60" to plan ahead. After a level up, a slot with a newly opened better item glows gold once (turn it off on GENERAL > Animations).
+- **Every gear set of the guides.** The list menu in the Gear Finder now also has each set that Wowhead shows for your spec, such as "True BiS" and "Alternative BiS".
+- **WoWSims is a new best in slot source.** Pick it in the Gear Finder's source menu. The list menu has every gear set that wowsims.com shows for your spec, under its own name ("Turret Pre-BiS", "Cat", "Default"), with the set's enchants. "<NYI>" next to it: WoWSims has no set for your spec yet (Restoration Druid and Restoration Shaman).
+- **Talent presets from WoWSims.** The menu in the talent window has 46 more builds, such as "SV Weave", "Combat SS" and "Holy Shock". WoWSims gives no order for the points, so the order is our guess: the main tree first, from the top down.
+- **Pick where your stat weights come from.** Quests > Rewards > "Stat weights from": Geared Forever (as before) or WoWSims. WoWSims has weights for level 60 only, and not for every spec. Where it has none, Geared Forever's are used.
+- **Export to WoWSims.** With the WowSimsExporter addon on, the Gear Finder has an "Export to WoWSims" link at the bottom. It opens the exporter with the gear and enchants you see, on your own character. Nothing is equipped. Copy the text and import it on wowsims.com to see your damage with that set.
+- **Darkmoon Faire on item tooltips.** Hover an item the Faire takes to see how many it wants, how many tickets you get, and when the Faire is open. Turn it off in Tooltips > Items.
+- **Raid gear lists from wowtbc.gg.** Pick "T1" or "Pre Raid". The lists for level 20 to 50 are gone; below level 60 the Gear Finder has its own.
+- **Raid boss abilities.** 90 more abilities on the bosses of Hyjal Summit, The Barrow Deeps and Onyxia's Lair.
+- **The BiS button at every level.** The button on the character window that opens the Gear Finder now also shows below level 60.
+
+- **Shift-right-click a boss on the dungeon card** to open its loot in DungeonJournal. This click is back. It needs the DungeonJournal addon.
+- **What a killed boss could have dropped.** Its tooltip on the dungeon card shows what dropped, and then the rest of its loot.
+- **Drop chances for more boss loot.** "<1%" means players almost never saw it drop. "?" means the chance is not known yet.
+- **A banner when a favourite drops.** An item you starred bursts in at the top of the screen, with its picture and name. In a fight it waits until the fight ends. Turn it off on GENERAL > Animations. `/ftp favdrop` shows a test.
+- **A banner when you win a best in slot item** that you did not have, with a sound and a chat line. Below level 60 it also shows for the Gear Finder's best item for your level. Turn it off at Quest list > Dungeons > "Alert when you win a best in slot item". `/ftp biswon` shows a test.
+- **Fix: the dungeon card shows the bosses in The Shaper's Terrace again.** The game and our loot data spelled its name differently.
+- **Hold Shift over a boss** on the dungeon card to read what each of its abilities does.
+
+### Changed
+- **Gold Journal: items that hardly sell are no farm.** An item that sells fewer than 0.5 times a day on the auction house (TSM's "Region Avg Daily Sold") no longer shows as a farm, and its price no longer counts in a mob's gold per hour. An item worth 20 gold or more stays. Without TSM nothing changes.
+- **More raid drops in item tooltips.** "Drops from" now also shows for 23 recipes from the trash of Hyjal Summit and The Barrow Deeps, and for Ancient Verdict, Unsullied Owl Statuette and Wild God's Blessing. 14 Hyjal Summit drops now name their boss, not "Boss not known yet".
+- **Newer best in slot lists** from Wowhead, wowtbc.gg and WoWSims (18 December). Wowhead has raid gear for 21 specs now, also for Shockadin and Destruction Warlock, and new lists for Discipline Priest and Fury Warrior. The wowtbc.gg T1 lists have many new raid items. WoWSims has new raid sets for Arms, Fury and Retribution, and a Shockadin set, with new talent builds ("Riptide" and "Shamanistic Focus"). Demonology Warlock has new Shadow and Fire sets ("Raid BiS", "Pre-raid Technical", "Pre-raid Realistic"), Restoration Shaman a "Phase 1 BiS" set, and the WoWSims rogue sets are new ("Backstab BiS", "Mutilate Pre-raid" and more). Fire Mage and Elemental Shaman have newer raid gear, and warlocks a new back enchant.
+- **No gear of the other faction.** The Gear Finder no longer shows gear that only the other faction can get, such as its quest rewards and its vendors' gear. Where your faction has the same item under another name, you see that one. This now also works without Questie.
+- **One kind of best in slot list.** The Gear Finder and item tooltips now use only the lists of Wowhead, wowtbc.gg and WoWSims. The old level 60 lists from another addon are gone, and so is the question about that addon's tooltip lines. Where an item comes from (quest, vendor, drop) is now our own data, for about 4 times more items.
+- **Icy Veins is gone** as a source, from the Gear Finder and from the talent presets. If you used its lists, the Gear Finder now uses Wowhead. If you used one of its talent presets, pick another one.
+- **Newer enchant picks** for 29 specs, mostly for gloves and off hands, and newer level 60 stat weights for 13 specs.
+- **Newer gold farm data.** The Gold Journal knows 40 more mobs, and its drop chances are newer.
+- **More Hyjal Summit drops** in the Gear Finder and item tooltips, and skill-up colors for 6 more recipes. Almost every Hyjal Summit drop now shows its boss. The Barrow Deeps shows 4 more bosses with their loot: Del'lynar Songwood, Ravus and Darlissa, Sonya Darkhallow and Umbrinoth. Del'lynar Songwood and Sonya Darkhallow have raid boss tips, and The Barrow Deeps has 3 more drops.
+- **Newer raid boss tips** for the bosses of Hyjal Summit, and 10 more rare mobs with their spawn spots.
+- **Two enchants give more:** the +100 Health enchant is now +150 Health, and +2 Defense is now +5 Defense.
+- **Dungeon quests:** Lonebrow's Journal now starts at level 29, and Fragment of the Firelands at level 46. Scholomance has a new quest: Healthy Dragon Scale.
+
+### Fixed
+- **Upcoming Steps no longer stays empty.** The steps come back as soon as there is room again, for example when the Gold per Hour card or "To Train" gets shorter. The first upcoming step can also use some of the quest list's room. If it still does not fit, the header says "(no room)".
+- **Boss tooltips show who won the loot again.** They said "not won yet" for every item. The run log and the loot history had the same problem, and so did your own Need rolls.
+- **Map pins wait until the fight ends.** A click that sets a map pin in a fight could give an "action blocked" error.
+- **To Train shows the spell's rank**, not "(unavailable)", and no longer lists spells you already know.
+- **The level-up talent window always names what it learns.** If you change your talents while it is open, it closes or asks again with the right talent.
+- **`/gf` opens the Gear Finder again**, not the guild window. The game uses `/gf` for its guild finder too; `/guildfinder` still opens that.
+- **Gold per Hour is now per character.** Each character has its own farm, its own card (shown or hidden) and its own answer on the dungeon card. The farm you had goes to the first character you log in with.
+- **Gold per Hour does not count the time you are logged out.**
+- **The small markers for your other RXP steps are easier to see.** They are bigger and have a light beam, like the main marker. On a nameplate, their text no longer lies over the unit's name.
+- **The small markers stay** when the main marker is off your screen or you stand next to it, and no longer jump when your waypoint moves. `/ftp marker` tells what each step's marker does.
+- **The rare arrow points to the rare itself**, and follows it when it walks. It no longer points to a spawn spot. If the game does not show the rare on the map, the arrow points to where you last saw it, with "(last seen)".
+- **Every mob of your RXP steps is marked.** Each mob a shown step needs gets a gold diamond with a light beam on its nameplate (up to 12), also for your main step. A mob that another player hit first gets none. Two switches in the World marker settings: "Mark every mob, not only one" and "Mark the mobs of your main RXP step".
+- **The small marker no longer hides when you are close.** It shows until you are 2 yards from its spot, also when the main marker is right next to you. An item that starts a quest, like Chen's Empty Keg, is marked where the item is.
+- **The marker follows your RXP guide faster.** When the guide goes to its next step, a small marker shows at the new spot right away, and the old marker hides. It grows into the big marker when the waypoint gets there. Before, you had to wait until the waypoint had moved, in combat until the fight was over.
+- **The small markers cost much less.** They ask Questie for the spots only when a step changes, not every 10 seconds, and do less on each frame.
+
 ## 3.3.2
 
 ### Added

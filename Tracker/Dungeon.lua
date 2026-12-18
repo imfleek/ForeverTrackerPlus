@@ -48,6 +48,14 @@ local function instance()
 	return kind, name, id
 end
 api.dungeonInstance = instance
+local saidErrors = {}
+function api.dungeonCardError(err)
+	err = tostring(err)
+	if saidErrors[err] then return false end
+	saidErrors[err] = true
+	DEFAULT_CHAT_FRAME:AddMessage("|cff33ff99ForeverTrackerPlus|r The dungeon card could not draw the bosses: " .. err)
+	return true
+end
 
 
 -- deaths ---------------------------------------------------------------------------------------------------------
@@ -787,6 +795,9 @@ function api.layoutDungeonCard(anchor, base, alpha)
 			local lFile, _, lFlags = fontOf("ObjectiveTrackerLineFont", 12)
 			local okB, bh = pcall(api.dungeonBossesLayout, body, contentTop, width, lFile, lSize, lFlags)
 			if okB and type(bh) == "number" and bh > 0 then cardH = contentTop + bh + 4; bossesOn = true end
+			-- 3.3.3 (user: "Dungeon card stopped working ... what happened?"): an error no longer hides the bosses
+			-- without a word: it is said once in the chat
+			if not okB and api.dungeonCardError then api.dungeonCardError(bh) end
 		elseif api.dungeonBossesHide then
 			api.dungeonBossesHide()
 		end

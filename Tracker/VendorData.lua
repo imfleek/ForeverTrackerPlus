@@ -8,7 +8,7 @@ local D = ns.lootData
 D.enchantStats = {
 	[1483] = { "+150 Mana", {ITEM_MOD_MANA_SHORT=150} },
 	[15] = { "+1 Stamina, +8 Armor", {ITEM_MOD_STAMINA_SHORT=1,RESISTANCE0_NAME=8} },
-	[1503] = { "+100 Health", {ITEM_MOD_HEALTH_SHORT=100} },
+	[1503] = { "+150 Health", {ITEM_MOD_HEALTH_SHORT=150} },
 	[1504] = { "+125 Armor", {RESISTANCE0_NAME=125} },
 	[1505] = { "+20 Nature Resistance", {NATURE_RES=20} },
 	[1506] = { "+8 Strength", {ITEM_MOD_STRENGTH_SHORT=8} },
@@ -181,7 +181,7 @@ D.enchantStats = {
 	[913] = { "+8 Intellect", {ITEM_MOD_INTELLECT_SHORT=8} },
 	[923] = { "+7 Defense", {ITEM_MOD_DEFENSE_SKILL_RATING_SHORT=7} },
 	[924] = { "+3 Defense", {ITEM_MOD_DEFENSE_SKILL_RATING_SHORT=3} },
-	[925] = { "+2 Defense", {ITEM_MOD_DEFENSE_SKILL_RATING_SHORT=2} },
+	[925] = { "+5 Defense", {ITEM_MOD_DEFENSE_SKILL_RATING_SHORT=5} },
 	[926] = { "+8 Shadow Resistance", {SHADOW_RES=8} },
 	[927] = { "+7 Strength", {ITEM_MOD_STRENGTH_SHORT=7} },
 	[928] = { "+3 All Stats", {ITEM_MOD_AGILITY_SHORT=3,ITEM_MOD_INTELLECT_SHORT=3,ITEM_MOD_SPIRIT_SHORT=3,ITEM_MOD_STAMINA_SHORT=3,ITEM_MOD_STRENGTH_SHORT=3} },

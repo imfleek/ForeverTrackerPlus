@@ -22,7 +22,8 @@ local env = setmetatable({
 	DEFAULT_CHAT_FRAME = { AddMessage = function(_, t) chat[#chat + 1] = t end }, GameTooltip = obj(),
 }, { __index = _G })
 env._G = env
-assert(loadfile(dir .. "/Tracker/Guides.lua", "t", env))("ForeverTrackerPlus", { tracker = ns })
+assert(loadfile(dir .. "/Tracker/Guides.lua", "t", env))("ForeverTrackerPlus", { tracker = ns,
+	setPin = function(map, x, y) env.C_Map.SetUserWaypoint(env.UiMapPoint.CreateFromCoordinates(map, x, y)); return true end })
 for _, fn in ipairs(ns.onLogin) do fn() end
 local api = ns.api
 

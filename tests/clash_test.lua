@@ -57,30 +57,12 @@ click(1)
 check("Use ours: its mark off, ours on", env.EllesmereUIDB.questRewards.mode == "none" and ns.db.rewardHint ~= false
 	and not api.addonClashOn("rewardHint"))
 
--- 3.2.6 (user: "If the user uses Specbistooltip, ask if they want our tooltip additions or theirs."; "Disable the
--- SpecBisTooltip addon if they choose to use ours ... If they choose specbistooltip, just disable our bis tooltip module.")
+-- 3.3.3 (user: "remove the specbistooltip integration"): no question about SpecBisTooltip any more
 while #shown > 0 do popup.OnCancel(nil, table.remove(shown, 1).data, "override") end
 on.SpecBisTooltip = true
-local enabled = { SpecBisTooltip = 2 }
-env.UnitName = function() return "Me" end
-env.C_AddOns.GetAddOnEnableState = function(n) return enabled[n] or 0 end
-env.C_AddOns.DisableAddOn = function(n) enabled[n] = 0 end
 api.checkAddonClashes("gearItemTip")
-check("both show best in slot lines: asked, by name", #shown == 1 and shown[1].text:find("SpecBisTooltip", 1, true) ~= nil)
-said = {}
-local reloaded = false
-env.ReloadUI = function() reloaded = true end
-click(1)
-check("Use ours: that addon disabled, ours on, not asked again", enabled.SpecBisTooltip == 0 and ns.db.gearItemTip ~= false
-	and ns.db.gearSourcesTip ~= false and not api.addonClashOn("gearItemTip"))
-check("Use ours: the UI reloads at once (no /reload to type)", reloaded == true)
-said[#said + 1] = ""
-enabled.SpecBisTooltip = 2
-api.checkAddonClashes("gearItemTip")
-click(2)
-check("Keep theirs: our best in slot tooltip module off (character sheet and items), theirs still on",
-	ns.db.gearItemTip == false and ns.db.gearSourcesTip == false and enabled.SpecBisTooltip == 2
-	and not said[#said]:find("SpecBisTooltip", 1, true))
+check("SpecBisTooltip on: not asked, our best in slot lines stay on", #shown == 0 and ns.db.gearItemTip ~= false
+	and not api.addonClashOn("gearItemTip"))
 
 -- 3.2.10: Leatrix Plus's best reward mark: our coin stays away while it is on
 on.Leatrix_Plus, env.LeaPlusDB = true, { AutomateQuests = "On", AutoQuestHighlightReward = "On" }

@@ -59,14 +59,14 @@ local function waypoint(map, x, y, label)
 		DEFAULT_CHAT_FRAME:AddMessage("|cff33ff99ForeverTrackerPlus|r no map spot for " .. (label or "this"))
 		return
 	end
-	C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(map, x, y))
-	if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then C_SuperTrack.SetSuperTrackedUserWaypoint(true) end
+	local now = root.setPin(map, x, y) -- (false: in a fight, it waits)
 	-- 3.1.2 (an idea from SecretChecklist): TomTom's arrow too, when TomTom is loaded
 	local tt = rawget(_G, "TomTom")
 	if type(tt) == "table" and type(tt.AddWaypoint) == "function" then
 		pcall(tt.AddWaypoint, tt, map, x, y, { title = label, from = "ForeverTrackerPlus" })
 	end
-	DEFAULT_CHAT_FRAME:AddMessage(("|cff33ff99ForeverTrackerPlus|r waypoint: %s (%.1f, %.1f)"):format(label or "", x * 100, y * 100))
+	DEFAULT_CHAT_FRAME:AddMessage(("|cff33ff99ForeverTrackerPlus|r waypoint: %s (%.1f, %.1f)%s"):format(label or "", x * 100, y * 100,
+		now and "" or " (when the fight ends)"))
 end
 api.guideWaypoint = waypoint -- 3.2.2: tracked Legacy steps (Own/Legacy.lua)
 

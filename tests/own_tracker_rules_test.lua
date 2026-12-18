@@ -808,6 +808,21 @@ do
 	local f = api.ownTrackerFrame()
 	f.inner.h = 500
 	check("card: the guide's room is less by the card", api.ownGuideRoom() == 500 - 26 - 24 - 4 - 80 - 60)
+	-- (user: "Upcoming steps is hidden sometimes?"): the guide hears that its room changed, once, and only then
+	local asked = 0
+	api.ownApplyCollapse()
+	api.ownGuideChanged = function() asked = asked + 1 end
+	api.ownApplyCollapse()
+	check("card: the same room: the guide is not asked", asked == 0)
+	room = 0
+	api.ownApplyCollapse()
+	check("card: gone: the guide lays itself out again", asked == 1)
+	room = 60
+	api.ownApplyCollapse()
+	api.ownSetGuideHeight(90)
+	check("card: back: again, and the guide's own height does not ask", asked == 2)
+	api.ownSetGuideHeight(120)
+	api.ownGuideChanged = nil
 	check("card: our Quests header is what the card lines up with", api.ownQuestsHeaderFrame() == quests)
 	db.ownAllCollapsed = true
 	api.ownApplyCollapse()

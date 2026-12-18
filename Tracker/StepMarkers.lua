@@ -6,21 +6,30 @@
 --   Where that is on the screen: a nameplate of one of the step's units, when one shows; else worked out. The game
 --   places only one spot on the screen, the super-tracked one, and tells addons no camera. But that one spot, its
 --   place in the world, yours and the zoom give the camera's turn and tilt (solve), and those place the others
---   (project). So these markers need the main marker on the screen; with it behind you only nameplates show one.
+--   (project). With the main marker off the screen, or at your feet, the way you face tells the camera's turn: it
+--   keeps its offset to you, the right mouse button turns you both, and only a left-button look around on its own
+--   loses it (aim). The tilt is then the last one known, so a marker can be too high or too low until the main one is
+--   on the screen again.
 --   The height of the ground is not known: each place counts as level with you.
--- Nothing is super-tracked and no waypoint is set. db.stepMarkers (on).
+-- Nothing is super-tracked and no waypoint is set. db.stepMarkers (on);
+-- db.stepMarkersAll (on): every mob of such a step is marked, off: one;
+-- db.stepMarkersMain (on): the mobs of the main step get diamonds too.
+-- db.dungeonMarks (on): in a dungeon or raid, the mobs of your quests (see questPlates); no guide needed.
 local ftpTimed = (type((select(2, ...))) == "table" and (select(2, ...)).timedFn) or function(_, f) return f end -- (Bootstrap.lua: slow handlers written down)
 local _, root = ...; local ns = root.tracker
 if ns.disabled then return end
 local api = ns.api
 local db
 
-local MOST, RANGE, HERE = 4, 400, 6 -- markers; yards: the furthest, and "you are there" (hidden)
-local EVERY, PLACES_KEEP = 0.5, 10 -- seconds between looks at the steps; how long a step's places are kept
+local MARKS = 12 -- gold diamonds on the other mobs, at most
+local MOST, RANGE, HERE = 4, 400, 2 -- markers; yards: the furthest, and "you are there" (hidden)
+-- Speed (user: "I think this new feature is causing lag"): Questie is asked once for a quest's places, until what is
+-- left to do changes; at most one step is looked up per look; each frame only reads what moves with the camera.
+local EVERY, TEXT_KEEP, EMPTY_KEEP = 0.5, 5, 15 -- seconds: between looks; a step's text is kept; "no place" is kept
 local TAKEN = 1.5 -- seconds: a small marker seen this long ago can still grow into the main one
 local HEAD = 2 -- yards from the feet up to the point the camera turns about
 local FOV_RULE = 0.6 -- the view's height angle is this share of the cameraFov setting (54 for 90)
-local SIZE = 0.62 -- of the main marker's
+local SIZE, LEAST = 0.88, 0.72 -- of the main marker's; far away it gets no smaller than this
 local atan2 = math.atan2 or math.atan
 local sin, cos, abs, sqrt = math.sin, math.cos, math.abs, math.sqrt
 
@@ -41,9 +50,10 @@ end
 ---------------------------------------------------------------------------------------------------------------------
 -- The camera's turn and tilt, from one spot: dx, dy its yards from you, u, v its place on the screen from the middle
 -- (right, up) in focal lengths, zoom the camera's yards behind you. nil when no camera fits.
-local function solve(dx, dy, u, v, zoom)
+-- (least: the nearest spot that is good enough, 8 yards when not given)
+local function solve(dx, dy, u, v, zoom, least)
 	local far = sqrt(dx * dx + dy * dy)
-	if far < 8 then return nil end
+	if far < (least or 8) then return nil end
 	local depth = far + zoom
 	for _ = 1, 40 do
 		local s = -u * depth / far
@@ -82,10 +92,13 @@ end
 ---------------------------------------------------------------------------------------------------------------------
 -- Places
 ---------------------------------------------------------------------------------------------------------------------
+local slowPos, slowAt -- the map's answer, for a client that keeps UnitPosition secret: asked 20 times a second at most
 local function me()
 	local x, y, _, continent = try(UnitPosition, "player")
 	if num(x) and num(y) and num(continent) then return continent, x, y end
-	local p = api.playerWorldPos and api.playerWorldPos()
+	local now = GetTime()
+	if not slowAt or now - slowAt >= 0.05 then slowAt = now; slowPos = api.playerWorldPos and api.playerWorldPos() end
+	local p = slowPos
 	if p then return p.continent, p.x, p.y end
 end
 
@@ -144,6 +157,12 @@ local function placesOf(step)
 	local quests, order = {}, {}
 	for _, e in ipairs(step.elements) do
 		local quest = num(e.questId)
+		-- an item to collect: where the item is. Its quest can be one you do not have yet, with other places (the item
+		-- starts it, like Chen's Empty Keg).
+		if e.tag == "collect" and num(e.id) and not e.textOnly and not over(e) and api.questieItemPoints then
+			local points = api.questieItemPoints(e.id)
+			if points then addAreas(out, points); quest = nil end
+		end
 		if quest and not e.textOnly and not over(e) and e.tag ~= "accept" and e.tag ~= "daily" then
 			if quests[quest] == nil then quests[quest] = {}; order[#order + 1] = quest end
 			if num(e.obj) and quests[quest] then quests[quest][e.obj] = true else quests[quest] = false end
@@ -176,10 +195,20 @@ end
 local slots, count = {}, 0 -- { step, frame, spot, places, unit, plate ... }, the first `count` in use
 local known = setmetatable({}, { __mode = "k" }) -- step -> { at, state, places, spot }
 local mainC, mainX, mainY
+local lookedAt, measuredAt = 0, -1 -- looks so far; the look the screen was last measured at
+local active = false -- a guide with steps is followed, out in the world
+local placeDirty = false -- the super-tracked spot changed: read it again before the next draw
 local clock
 
 local function setText(slot, key, text)
 	if slot[key] ~= text then slot[key] = text; slot.frame[key]:SetText(text) end
+end
+-- on a nameplate: no text (user, image: it lay over the mob's name, which says the same)
+local function setBare(slot, bare)
+	if slot.bare == bare then return end
+	slot.bare = bare
+	slot.frame.title:SetShown(not bare)
+	slot.frame.dist:SetShown(not bare)
 end
 local function hide(slot)
 	if slot.frame and slot.shown then slot.shown = false; slot.frame:Hide() end
@@ -189,6 +218,61 @@ local function show(slot)
 	slot.shown = true
 	slot.frame:Show()
 	if slot.frame.pop then try(slot.frame.pop.Stop, slot.frame.pop); try(slot.frame.pop.Play, slot.frame.pop) end
+end
+
+-- 3.3.3 (user: "Do the game waypoints work in dungeons? If not, can our fake ones?", "Yes, add them"): the game gives
+-- addons no place and no facing in a dungeon, and can keep the mobs' names secret. Nameplates still stand where the
+-- mobs are, and the game itself says whether a unit is for one of your quests.
+local function dungeonOn()
+	return db and db.worldMarker ~= false and db.dungeonMarks ~= false and C_QuestLog.UnitIsRelatedToActiveQuest ~= nil
+		and not (db.markerCombatHide == true and InCombatLockdown and InCombatLockdown())
+end
+local function inDungeon()
+	if not IsInInstance then return false end
+	local _, kind = IsInInstance()
+	return kind == "party" or kind == "raid"
+end
+-- the quest mobs' nameplates { nameplate, unit }, and for /ftp marker: all nameplates, and the answers kept secret
+local dungeonPick -- the one marked when only one is (db.stepMarkersAll off)
+local function questPlates()
+	local found, all, secret, pick = {}, 0, 0, nil
+	local rare = api.rarePlateUnit and api.rarePlateUnit()
+	for _, np in ipairs(C_NamePlate and try(C_NamePlate.GetNamePlates) or {}) do
+		local unit = type(np) == "table" and not (np.IsForbidden and np:IsForbidden())
+			and (np.namePlateUnitToken or (np.UnitFrame and np.UnitFrame.unit))
+		if type(unit) == "string" and not isSecret(unit) and unit ~= rare then
+			all = all + 1
+			local mine = try(C_QuestLog.UnitIsRelatedToActiveQuest, unit)
+			if isSecret(mine) then secret = secret + 1
+			elseif mine then
+				local dead, taken = UnitIsDead and try(UnitIsDead, unit), UnitIsTapDenied and try(UnitIsTapDenied, unit)
+				local foe = true
+				if UnitCanAttack then foe = try(UnitCanAttack, "player", unit) end
+				if (isSecret(dead) or not dead) and (isSecret(taken) or not taken) and (isSecret(foe) or foe) then
+					found[#found + 1] = { np, unit }
+					if np == dungeonPick then pick = found[#found] end
+				end
+			end
+		end
+	end
+	if db.stepMarkersAll == false then
+		pick = pick or found[1]
+		dungeonPick = pick and pick[1]
+		found = { pick }
+	end
+	return found, all, secret
+end
+
+-- where it is now, for when its step becomes the main one (on a nameplate: at each look, as asking a frame for its
+-- place makes the game lay it out)
+local function remember(slot, x, y)
+	local record = known[slot.step]
+	if not record then return end
+	if not x then x, y = centre(slot.frame) end
+	if not x then return end
+	local seen = record.seen or {}
+	record.seen = seen
+	seen.x, seen.y, seen.scale, seen.at = x, y, slot.scale or SIZE, GetTime()
 end
 
 local function isOpen(step)
@@ -201,33 +285,80 @@ local function hasQuest(step, quest)
 	return false
 end
 
--- the nameplate of a unit the step names (never the rare's, which has its own marker)
-local function plateFor(step, used)
-	if not (C_NamePlate and C_NamePlate.GetNamePlates) then return nil end
+local UNITS, MOBS = { "mobs", "unitscan", "targets" }, { "mobs", "unitscan" }
+local function namesOf(step, fields)
 	local names
 	for _, e in ipairs(step.elements) do
-		for _, field in ipairs({ "mobs", "unitscan", "targets" }) do
+		for _, field in ipairs(fields) do
 			for _, name in ipairs(type(e[field]) == "table" and e[field] or {}) do
 				if type(name) == "string" then names = names or {}; names[(name:gsub("^[%+%*]+", ""))] = true end
 			end
 		end
 	end
+	return names or false
+end
+-- The step's other mobs (user, image: "Why doesn't both mobs have a fake waypoint?", "mark every mob"): a diamond
+-- and its beam (user: "Where's the lightbeam?"), no text, on each further nameplate of a unit the step names. One frame per nameplate, used again later.
+local marks, spare, seenLook = {}, {}, 0 -- nameplate -> { frame, unit, look }
+local function dropMark(np)
+	local m = marks[np]
+	if not m then return end
+	marks[np] = nil
+	hide(m)
+	m.frame:ClearAllPoints()
+	spare[#spare + 1] = m
+end
+local function markPlates(list)
+	seenLook = seenLook + 1
+	for i = 1, math.min(#list, MARKS) do
+		local np, unit = list[i][1], list[i][2]
+		local m = marks[np]
+		if not m then
+			m = table.remove(spare)
+			if not m then
+				m = { frame = api.newStepMarker() }
+				m.frame.title:Hide(); m.frame.dist:Hide()
+				m.frame:SetScale(SIZE)
+			end
+			marks[np] = m
+			m.frame:SetPoint("BOTTOM", np, "TOP", 0, 22)
+		end
+		m.unit, m.look = unit, seenLook
+		show(m)
+	end
+	for np, m in pairs(marks) do if m.look ~= seenLook then dropMark(np) end end
+end
+api.stepMarkerMarks = function() return marks end -- (tests)
+
+-- the nameplate of a unit the step names (never the rare's, which has its own marker); plates: the ones
+-- there are; more: gets the step's other ones
+local function plateFor(record, step, plates, used, more)
+	if #plates == 0 then return nil end
+	if record.names == nil then record.names = namesOf(step, record.main and MOBS or UNITS) end
+	local names = record.names
 	if not names then return nil end
 	local rare = api.rarePlateUnit and api.rarePlateUnit()
-	local first, firstUnit
-	for _, np in ipairs(try(C_NamePlate.GetNamePlates) or {}) do
+	local found, pick = {}, 1
+	for _, np in ipairs(plates) do
 		local unit = type(np) == "table" and not (np.IsForbidden and np:IsForbidden())
 			and (np.namePlateUnitToken or (np.UnitFrame and np.UnitFrame.unit))
 		if type(unit) == "string" and not isSecret(unit) and unit ~= rare and not used[np] then
 			local name = try(UnitName, unit)
 			local dead = UnitIsDead and try(UnitIsDead, unit)
-			if type(name) == "string" and not isSecret(name) and names[name] and (isSecret(dead) or not dead) then
-				if known[step] and known[step].plate == np then return np, unit end -- keep the one it is on
-				if not first then first, firstUnit = np, unit end
+			-- another player hit it first (a grey bar): it does not count for you (user, image: the mark was on that one)
+			local taken = UnitIsTapDenied and try(UnitIsTapDenied, unit)
+			if type(name) == "string" and not isSecret(name) and names[name] and (isSecret(dead) or not dead)
+				and (isSecret(taken) or not taken) then
+				found[#found + 1] = { np, unit }
+				if record.plate == np then pick = #found end -- keep the one it is on
 			end
 		end
 	end
-	return first, firstUnit
+	for i, f in ipairs(found) do
+		used[f[1]] = true
+		if i ~= pick then more[#more + 1] = f end
+	end
+	if found[pick] then return found[pick][1], found[pick][2] end
 end
 
 local function nearest(record, c, x, y)
@@ -256,19 +387,30 @@ local function mainStep(guide, steps, quest)
 	return main
 end
 
+local pending = false -- a step was left for the next look
 local function look()
 	count = 0
+	pending = false
+	local more = {}
+	active = false
+	lookedAt = lookedAt + 1
+	local mainMobs, mainPlates, mainUsed
 	local guide = root.objectives
 	local rxp = guide and guide.rxp
 	local steps = rxp and type(rxp.RXPFrame) == "table" and rxp.RXPFrame.activeSteps
 	mainC = nil
-	if on() and type(steps) == "table" and #steps > 1 and guide.summarizeStep and not (IsInInstance and (IsInInstance())) then
+	if on() and type(steps) == "table" and #steps > 0 and guide.summarizeStep and not (IsInInstance and (IsInInstance())) then
+		active = true
 		local quest
 		quest, mainC, mainX, mainY = mainPlace()
 		local main = mainStep(guide, steps, quest)
 		local c, x, y = me()
-		local used, now = {}, GetTime()
+		local used, now, asked = {}, GetTime(), false
+		local plates = C_NamePlate and try(C_NamePlate.GetNamePlates) or {}
 		if api.worldMarkerPlate and api.worldMarkerPlate() then used[api.worldMarkerPlate()] = true end
+		if main and db.stepMarkersMain ~= false and main.active and type(main.elements) == "table" and isOpen(main) then
+			mainMobs, mainPlates, mainUsed = main, plates, used
+		end
 		for _, step in ipairs(steps) do
 			if count >= MOST then break end
 			local shown = step ~= main and step.active and not step.hidewindow and not step.hidetip
@@ -276,18 +418,28 @@ local function look()
 			if shown and c then
 				local record = known[step]
 				local state = stateOf(step)
-				if not record or record.state ~= state or now - record.at > PLACES_KEEP then
+				if not record then record = { places = {} }; known[step] = record end
+				if record.main then record.main, record.names, record.plate = nil, nil, nil end
+				local new = record.state ~= state
+				if asked and new then pending = true end
+				if not asked and (new or #record.places == 0 and now - record.at > EMPTY_KEEP) then
+					asked = true -- (the other steps: at the next looks)
 					local ok, places = pcall(placesOf, step)
-					record = { at = now, state = state, places = ok and places or {},
-						plate = record and record.plate, seen = record and record.seen }
-					known[step] = record
+					record.at, record.state, record.places, record.textAt = now, state, ok and places or {}, nil
+					record.spot = nil -- (the old place may be done)
 				end
 				local spot, yards = nearest(record, c, x, y)
 				if spot and yards > RANGE then spot = nil end
-				local plate, unit = plateFor(step, used)
+				local plate, unit = plateFor(record, step, plates, used, more)
 				record.plate = plate
-				if plate then used[plate] = true end
-				local title = (spot or plate) and guide.summarizeStep(step)
+				local title
+				if spot or plate then
+					if not record.textAt or now - record.textAt > TEXT_KEEP then
+						record.textAt, record.names = now, nil -- (RestedXP can fill in a name later)
+						record.title = guide.summarizeStep(step)
+					end
+					title = record.title
+				end
 				if title then
 					count = count + 1
 					local slot = slots[count] or {}
@@ -296,17 +448,52 @@ local function look()
 					if slot.step ~= step then hide(slot) end -- (another step: it pops in again)
 					slot.step, slot.spot, slot.plate, slot.unit = step, spot, plate, unit
 					setText(slot, "title", title)
+					if slot.shown and slot.bare then remember(slot) end
 				end
 			end
 		end
 	end
+	if inDungeon() and dungeonOn() then
+		active = true
+		more = questPlates()
+	end
+	if db.stepMarkersAll == false and not (inDungeon() and dungeonOn()) then more = {} end -- (user: "Add an option to mark all or one")
+	-- the main step's mobs (user: "mark main step mobs too"): after the others, so a mob of both keeps its beam
+	if mainMobs then
+		local record = known[mainMobs]
+		if not record then record = { places = {} }; known[mainMobs] = record end
+		if not record.main then record.main, record.names, record.plate = true, nil, nil end
+		if not record.namesAt or GetTime() - record.namesAt > TEXT_KEEP then record.namesAt, record.names = GetTime(), nil end
+		local others = {}
+		local plate, unit = plateFor(record, mainMobs, mainPlates, mainUsed, others)
+		record.plate = plate
+		if plate then table.insert(more, 1, { plate, unit }) end -- (first, so a big camp never leaves it out)
+		if db.stepMarkersAll ~= false then for _, o in ipairs(others) do more[#more + 1] = o end end
+	end
 	for i = count + 1, #slots do hide(slots[i]); slots[i].step, slots[i].plate, slots[i].spot = nil, nil, nil end
+	markPlates(more)
 	clock:SetShown(count > 0)
 end
 
--- the camera now, from the main spot: its turn and tilt, the zoom, the screen's middle and the focal length
-local function camera(c, x, y)
-	if not mainC or mainC ~= c or not (C_Navigation and WorldFrame) then return nil end
+-- the screen's middle, the focal length, and the world's width and height on the screen: read at each look only
+local screen = {}
+local function measure()
+	screen.cx = nil
+	if not WorldFrame then return end
+	local cx, cy, scale = centre(WorldFrame)
+	local w, h = num(try(WorldFrame.GetWidth, WorldFrame)), num(try(WorldFrame.GetHeight, WorldFrame))
+	if not (cx and w and h) then return end
+	w, h = w * scale, h * scale
+	local fov = tonumber(try((C_CVar and C_CVar.GetCVar) or GetCVar, "cameraFov")) or 90
+	screen.cx, screen.cy, screen.w, screen.h = cx, cy, w, h
+	screen.focal = h / 2 / math.tan(math.rad(fov * FOV_RULE) / 2)
+end
+
+-- the camera now, from the main spot: its turn and tilt, and where the main marker is on the screen
+local aimOffset, aimTilt, aimFrom = 0, -0.3, "none" -- (after a loading screen the camera is right behind you)
+local aimRough = false -- the offset is from a main marker close by: taken again until there is a better one
+local function camera(c, x, y, zoom)
+	if not mainC or mainC ~= c or not C_Navigation then return nil end
 	local nav = try(C_Navigation.GetFrame)
 	if not nav or try(C_Navigation.WasClampedToScreen) then return nil end
 	if C_Navigation.HasValidScreenPosition and try(C_Navigation.HasValidScreenPosition) == false then return nil end
@@ -316,22 +503,47 @@ local function camera(c, x, y)
 	local far = sqrt(dx * dx + dy * dy)
 	if yards and abs(yards - far) > 12 + far * 0.1 then return nil end
 	local nx, ny = centre(nav)
-	local cx, cy, scale = centre(WorldFrame)
-	local w, h = num(try(WorldFrame.GetWidth, WorldFrame)), num(try(WorldFrame.GetHeight, WorldFrame))
-	if not (nx and cx and w and h) then return nil end
-	w, h = w * scale, h * scale
-	local fov = tonumber(try((C_CVar and C_CVar.GetCVar) or GetCVar, "cameraFov")) or 90
-	local focal = h / 2 / math.tan(math.rad(fov * FOV_RULE) / 2)
-	local zoom = num(try(GetCameraZoom)) or 0
-	local turn, tilt = solve(dx, dy, (nx - cx) / focal, (ny - cy) / focal, zoom)
-	if not turn then return nil end
-	return turn, tilt, zoom, cx, cy, focal, w, h, nx, ny
+	if not nx then return nil end
+	local u, v = (nx - screen.cx) / screen.focal, (ny - screen.cy) / screen.focal
+	local turn, tilt = solve(dx, dy, u, v, zoom)
+	if not turn and (aimRough or not aimOffset) then
+		-- (user, image: no marker over Chen's Empty Keg, the main one 5 yards away) too close to be exact, but the
+		-- camera's turn is not known otherwise: better a little off than none. Its tilt is no good from there.
+		local facing, rough = num(try(GetPlayerFacing)), solve(dx, dy, u, v, zoom, 3)
+		if facing and rough then aimOffset, aimRough = rough - facing, true end
+	end
+	return turn, tilt, nx, ny
+end
+
+-- the camera without the main spot: your own facing and the camera's offset to it
+local function aim(turn, tilt)
+	local facing = num(try(GetPlayerFacing))
+	if turn then
+		aimTilt, aimFrom = tilt, "main marker"
+		if facing then aimOffset, aimRough = turn - facing, false end
+		return turn, tilt
+	end
+	aimFrom = "none"
+	if try(IsMouselooking) then
+		if try(IsMouseButtonDown, "RightButton") then aimOffset, aimRough = 0, false
+		elseif try(IsMouseButtonDown, "LeftButton") and not aimRough then aimOffset = nil end
+	end
+	if not (facing and aimOffset) then return nil end
+	aimFrom = "facing"
+	return facing + aimOffset, aimTilt
 end
 
 local function draw(_, elapsed)
 	local c, x, y = me()
-	local turn, tilt, zoom, cx, cy, focal, w, h, nx, ny
-	if c then turn, tilt, zoom, cx, cy, focal, w, h, nx, ny = camera(c, x, y) end
+	if placeDirty then placeDirty = false; mainC = nil; local _; _, mainC, mainX, mainY = mainPlace() end
+	if not screen.cx or lookedAt ~= measuredAt then measuredAt = lookedAt; measure() end
+	local cx, cy, focal, w, h = screen.cx, screen.cy, screen.focal, screen.w, screen.h
+	local turn, tilt, nx, ny
+	local zoom = num(try(GetCameraZoom)) or 0
+	if c and cx then
+		turn, tilt, nx, ny = camera(c, x, y, zoom)
+		turn, tilt = aim(turn, tilt)
+	end
 	for i = 1, count do
 		local slot = slots[i]
 		local f = slot.frame
@@ -345,10 +557,10 @@ local function draw(_, elapsed)
 				slot.on = plate
 				f:ClearAllPoints()
 				f:SetScale(SIZE)
-				f:SetPoint("BOTTOM", plate, "TOP", 0, (slot.title or ""):find("\n") and 44 or 30) -- (its text fits between)
+				f:SetPoint("BOTTOM", plate, "TOP", 0, 22) -- (above the name)
 				slot.scale = SIZE
 			end
-			setText(slot, "dist", "")
+			setBare(slot, true)
 			show(slot)
 		elseif yards and turn and yards > HERE then
 			local u, v = project(slot.spot[2] - x, slot.spot[3] - y, turn, tilt, zoom)
@@ -356,14 +568,14 @@ local function draw(_, elapsed)
 			if sx and abs(sx - cx) < w / 2 - 20 and abs(sy - cy) < h / 2 - 20 then
 				-- clear of the main marker and the ones before it: a step up, taken softly
 				local lift = 0
-				if abs(sx - nx) < 80 and abs(sy - ny) < 50 then lift = ny + 50 - sy end
+				if nx and abs(sx - nx) < 100 and abs(sy - ny) < 62 then lift = ny + 62 - sy end
 				for j = 1, i - 1 do
 					local o = slots[j]
-					if o.sx and abs(sx - o.sx) < 80 and abs(sy + lift - o.sy) < 36 then lift = o.sy + 36 - sy end
+					if o.sx and abs(sx - o.sx) < 100 and abs(sy + lift - o.sy) < 56 then lift = o.sy + 56 - sy end
 				end
 				slot.lift = slot.shown and slot.lift and slot.lift + (lift - slot.lift) * math.min(1, (elapsed or 1) * 8) or lift
 				slot.sx, slot.sy = sx, sy + lift
-				local scale = SIZE * api.worldMarkerScale(yards)
+				local scale = math.max(LEAST, SIZE * api.worldMarkerScale(yards))
 				if not slot.scale or abs(slot.scale - scale) > 0.01 then slot.scale = scale; f:SetScale(scale); slot.on = nil end
 				local own = num(try(f.GetEffectiveScale, f)) or 1
 				local px, py = sx / own, (sy + slot.lift) / own
@@ -372,6 +584,8 @@ local function draw(_, elapsed)
 					slot.on, slot.px, slot.py = "screen", px, py
 					f:SetPoint("CENTER", UIParent, "BOTTOMLEFT", px, py)
 				end
+				setBare(slot, false)
+				remember(slot, sx, sy + slot.lift)
 				setText(slot, "dist", math.floor(yards + 0.5) .. " yd")
 				show(slot)
 			else
@@ -379,15 +593,6 @@ local function draw(_, elapsed)
 			end
 		else
 			hide(slot)
-		end
-		-- where it is now, for when its step becomes the main one
-		local record = slot.shown and known[slot.step]
-		local fx, fy = nil, nil
-		if record then fx, fy = centre(f) end
-		if fx then
-			local seen = record.seen or {}
-			record.seen = seen
-			seen.x, seen.y, seen.scale, seen.at = fx, fy, slot.scale or SIZE, GetTime()
 		end
 	end
 end
@@ -405,6 +610,48 @@ function api.stepMarkerTaken()
 	api.refreshStepMarkers()
 	return seen.x, seen.y, seen.scale
 end
+-- /ftp marker: what each shown step got, and why one has no marker
+function api.stepMarkerReport(say)
+	if not clock or clock.dead then say("small step markers: " .. (clock and "stopped by an error" or "not on this client")) return end
+	if inDungeon() then
+		if not dungeonOn() then say("quest mobs in dungeons: off, or not on this client") return end
+		local found, all, secret = questPlates()
+		say(("quest mobs in dungeons: %d marked, of %d nameplates; the game kept its answer secret for %d"):format(#found, all, secret))
+		return
+	end
+	local guide = root.objectives
+	local steps = guide and guide.rxp and type(guide.rxp.RXPFrame) == "table" and guide.rxp.RXPFrame.activeSteps
+	if not on() or type(steps) ~= "table" then say("small step markers: off, or no RestedXP guide") return end
+	api.refreshStepMarkers()
+	local quest, pc, px, py = mainPlace()
+	local c, x, y = me()
+	local yards = C_Navigation and num(try(C_Navigation.GetDistance))
+	say(("small step markers: %d; the camera from: %s; main spot %s yd by the map, %s yd by the game; offset %s, tilt %.2f, zoom %s")
+		:format(count, aimFrom, pc and pc == c and tostring(math.floor(sqrt((px - x) ^ 2 + (py - y) ^ 2) + 0.5)) or "?",
+		yards and tostring(math.floor(yards + 0.5)) or "?", aimOffset and ("%.2f"):format(aimOffset) or "lost", aimTilt,
+		tostring(num(try(GetCameraZoom)))))
+	local main = mainStep(guide, steps, quest)
+	for _, step in ipairs(steps) do
+		if type(step.elements) == "table" then
+			local record, text = known[step], nil
+			if step == main then text = "the main marker"
+			elseif not step.active or step.hidewindow or step.hidetip then text = "not shown in the guide"
+			elseif not isOpen(step) then text = "nothing left to do"
+			elseif not record then text = "not looked up (a dungeon, too many steps, or your place is not known)"
+			elseif record.plate then text = "on a nameplate"
+			elseif not record.spot then text = "no place known"
+			else
+				local far = math.floor(sqrt((record.spot[2] - x) ^ 2 + (record.spot[3] - y) ^ 2) + 0.5)
+				text = ("%d places, the nearest %d yd"):format(#record.places, far)
+				if far > RANGE then text = text .. " (too far)" end
+				for i = 1, count do
+					if slots[i].step == step then text = text .. (slots[i].shown and ", shown" or ", not on the screen") end
+				end
+			end
+			say(("  step %s: %s"):format(tostring(step.index), text))
+		end
+	end
+end
 api.stepMarkers = function() return slots, count end -- (tests)
 
 local function guarded(fn)
@@ -415,6 +662,7 @@ local function guarded(fn)
 		clock.dead = true
 		clock:Hide()
 		for _, slot in ipairs(slots) do hide(slot) end
+		for _, m in pairs(marks) do hide(m) end
 		geterrorhandler()(err)
 	end
 end
@@ -428,5 +676,41 @@ ns.onLogin[#ns.onLogin + 1] = function()
 	clock = CreateFrame("Frame")
 	clock:Hide()
 	clock:SetScript("OnUpdate", guarded(draw))
+	local events = CreateFrame("Frame")
+	for _, e in ipairs({ "USER_WAYPOINT_UPDATED", "SUPER_TRACKING_CHANGED" }) do pcall(events.RegisterEvent, events, e) end
+	-- a nameplate that goes loses its marker at once; a new one is looked at a moment later (many come together)
+	for _, e in ipairs({ "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED" }) do pcall(events.RegisterEvent, events, e) end
+	-- a step was done or begun, or the waypoint moved: look right away, and again until each new step was looked up
+	local queued = false
+	local function soonLook(wait)
+		if queued or not on() then return end
+		queued = true
+		C_Timer.After(wait, function()
+			queued = false
+			api.refreshStepMarkers()
+			if pending then soonLook(0.05) end
+		end)
+	end
+	local guide = root.objectives
+	if guide and guide.onStepChange then
+		guide.onStepChange(function()
+			if api.refreshWorldMarker then api.refreshWorldMarker() end
+			soonLook(0)
+		end)
+	end
+	local soon = false
+	events:SetScript("OnEvent", function(_, event, unit)
+		if event == "NAME_PLATE_UNIT_REMOVED" then
+			if isSecret(unit) then return end
+			for np, m in pairs(marks) do if m.unit == unit then dropMark(np) end end
+		elseif event == "NAME_PLATE_UNIT_ADDED" then
+			if soon or not active or not (on() or dungeonOn()) then return end
+			soon = true
+			C_Timer.After(0.15, function() soon = false; api.refreshStepMarkers() end)
+		else
+			placeDirty = true
+			soonLook(0)
+		end
+	end)
 	C_Timer.NewTicker(EVERY, ftpTimed("Tracker/StepMarkers", function() api.refreshStepMarkers() end))
 end

@@ -453,6 +453,7 @@ api.dungeonOnUnitDied = onUnitDied -- (tests)
 -- looted, from the loot chat lines (the game's own texts made into patterns, so other languages work too)
 local function pattern(fmt, fallback)
 	fmt = type(fmt) == "string" and fmt or fallback
+	if api.lootLineFormat then fmt = api.lootLineFormat(fmt) end -- (3.3.3: without Forever's "[Loot]" link, LootHistory.lua)
 	fmt = fmt:gsub("([%(%)%.%+%-%*%?%[%]%^%$])", "%%%1")
 	fmt = fmt:gsub("%%s", "(.+)"):gsub("%%d", "(%%d+)")
 	return "^" .. fmt .. "$"
@@ -610,6 +611,16 @@ function api.auctionPrice(id)
 	end
 	return nil
 end
+-- 3.3.3 (user: "If an item barely sells on the auction house, for example has less than 0.5 daily sale rate; probably
+-- not worth to farm."): how many sell each day in the region (TSM's Region Avg Daily Sold); nil: not known
+function api.auctionSoldPerDay(id)
+	local tsm = type(id) == "number" and tsmApi()
+	if not tsm then return nil end
+	-- (TSM rounds a value to whole numbers: the tooltip asks for it times 1000 too)
+	local ok, v = pcall(tsm.GetCustomPriceValue, "DBRegionSoldPerDay * 1000", "i:" .. id)
+	if not ok or type(v) ~= "number" or (issecretvalue and issecretvalue(v)) then return nil end
+	return v / 1000
+end
 -- the auction value of the items looted this run (run.items: [itemID] = count); value, source; nil: no source
 function api.dungeonAuctionValue(r)
 	r = r or run
@@ -663,6 +674,7 @@ end
 local function onLootLine(msg)
 	if not run or run.left or type(msg) ~= "string" or isSecret(msg) then return end
 	local p = patterns()
+	if api.lootLineText then msg = api.lootLineText(msg) end
 	local link = msg:match(p.need)
 	if link then
 		run.needs = type(run.needs) == "table" and run.needs or {}
@@ -968,7 +980,7 @@ local function entries(name)
 				tip = function() return { "Share your quests for this dungeon with the party", { "Click: share", 0.6, 0.85, 1 } } end }
 		end
 	end
-	-- 3.2 (user): the loot you want here (DungeonLoot.lua: DungeonJournal favourites, SpecBisTooltip best in slot)
+	-- 3.2 (user): the loot you want here (DungeonLoot.lua: your favourites, your spec's best in slot)
 	if api.dungeonLootEntry then
 		local ok, e = pcall(api.dungeonLootEntry, name)
 		if ok and e then out[#out + 1] = e end
@@ -1113,7 +1125,7 @@ api.tooltipRows[#api.tooltipRows + 1] = { tab = "items", declare = function(k)
 	k.help("hover a slot on the character sheet: your spec's best in slot (level 60) or the better dungeon drops for it")
 	-- 3.2.6: ours on item tooltips too (off: "Keep theirs" when another addon shows the same)
 	k.check("Also on item tooltips (bags, bank, loot, links)", function() return db.gearItemTip ~= false end,
-		function(v) db.gearItemTip = v and true or false; if v and api.checkAddonClashes then api.checkAddonClashes("gearItemTip") end end)
+		function(v) db.gearItemTip = v and true or false end)
 	-- 3.2.8 (user: "4, but with option to show/hide list place")
 	k.check("Show the item's place on your list", function() return db.gearTipListPlace ~= false end,
 		function(v) db.gearTipListPlace = v and true or false end)
@@ -1148,7 +1160,10 @@ api.pageDeclarers[#api.pageDeclarers + 1] = function(k)
 	k.heading("Loot and bosses")
 	k.check("Alert when a favourite drops", function() return db.lootFavAlert ~= false end,
 		function(v) db.lootFavAlert = v and true or false end)
-	k.help("a sound and a chat line when an item you starred in the Gear Finder is in a loot window or a loot roll")
+	k.help("a sound, a chat line and a banner when an item you starred in the Gear Finder is in a loot window or a loot roll (the banner has its own switch on GENERAL > Animations)")
+	k.check("Alert when you win a best in slot item", function() return db.lootBisAlert ~= false end,
+		function(v) db.lootBisAlert = v and true or false end)
+	k.help("a sound, a chat line and a banner when you win or loot a best in slot item you did not have; below level 60 also the Gear Finder's best item for your level (the banner has its own switch on GENERAL > Animations)")
 	k.check("Mark a boss with a skull when you click it", function() return db.bossSkull ~= false end,
 		function(v) db.bossSkull = v and true or false end)
 	k.help("a click on a boss on the dungeon card targets it and puts the skull on it (in a raid: only as its leader or an assistant)")

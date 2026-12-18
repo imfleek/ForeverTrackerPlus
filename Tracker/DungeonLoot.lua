@@ -1,4 +1,4 @@
--- ForeverTrackerPlus: "Loot you want" on the dungeon card (3.2, user: "use SpecBisTooltip & DungeonJournal").
+-- ForeverTrackerPlus: "Loot you want" on the dungeon card (3.2).
 -- 3.2.6 (user: "No DJ, own loot window"): the items of this dungeon's bosses come from our own loot data (LootData.lua,
 -- LootCore.lua api.lootHere). An item is wanted when it is one of your favourites (the star in the loot window,
 -- api.lootFav), or when it is your spec's best in slot pick in our own lists (3.2.8: stored, nothing read live).
@@ -12,9 +12,7 @@ local sparkled = {} -- "dungeon:run start" -> true (the line sparkled for that r
 function api.dungeonLootSparkled(key) if key then sparkled[key] = true end end
 
 local function g(name) local v = rawget(_G, name); return v end
--- 3.2.8 (user: "Instead of reading specbistooltip's data live, can we store that data locally?"): its lists are stored
--- in BisData.lua (tests/make_bisdata.lua), so nothing is read live: an item is wanted when it is your spec's best in
--- slot pick in our own lists (LootCore.lua api.ourBisPick; level 60: the level-60 list).
+-- An item is wanted when it is your spec's best in slot pick in our own lists (LootCore.lua api.ourBisPick).
 function api.lootVerdict(id)
 	if type(id) ~= "number" then return nil end
 	return api.ourBisPick and api.ourBisPick(id) and "bis" or nil

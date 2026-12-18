@@ -31,7 +31,7 @@ local function isSecret(v) return issecretvalue and issecretvalue(v) or false en
 local function enabled() return db and db.rareAlert ~= false end
 api.rareAlertOn = enabled
 
-local spotted = {} -- [key] = { name, npcId, guid, map, x, y, seen, vignette }
+local spotted = {} -- [key] = { name, npcId, guid, map, x, y, live, seen, vignette, vmap }
 local tag, ticker
 
 local function npcIdOf(guid)
@@ -67,45 +67,37 @@ end
 api.rareAnnounce = announce -- (tests)
 -- (3.2.2 speed) fresh: a rare was added since the last refresh; plateScan: look at the nameplates there are once
 local fresh, plateScan = false, false
--- 3.2.2 (user picked idea 1): Forever's known rare spawn spots (RareSpots.lua, from HandyNotes_RaresTreasuresForever,
--- GPL-3.0-or-later). A rare you see with no place on the map (a nameplate, your target) gets its known spot nearest
--- you, so the arrow can point there when it is out of sight; the tag's tooltip lists the zone's known rares.
--- (speed) the NPC index is made the first time it is needed; a zone's list once per zone.
-local spotIndex
-local function known(npcId)
-	if not spotIndex then
-		spotIndex = {}
-		for map, list in pairs(ns.rareSpots or {}) do
-			for _, e in ipairs(list) do if not spotIndex[e[1]] then spotIndex[e[1]] = { map = map, e = e } end end
-		end
-	end
-	return npcId and spotIndex[npcId] or nil
+-- 3.2.2 (user picked idea 1): Forever's known rares (RareSpots.lua): the tag's tooltip lists the zone's.
+-- 3.3.3 (user: "The rare arrow should point to the rare's unit location, not the spawn location"): a rare's place is
+-- never a spawn spot any more. It is its vignette's place, read again each time it is used, so it follows a walking
+-- rare (r.live). The game gives addons no place for a nameplate or a target (UnitPosition: you and your group only):
+-- a rare with no vignette gets the place where you last saw it, which is where you stood ("(last seen)").
+local function readXY(pos)
+	if not pos then return nil end
+	local x, y = pos.x, pos.y
+	if pos.GetXY then x, y = pos:GetXY() end
+	if isSecret(x) or isSecret(y) or type(x) ~= "number" or type(y) ~= "number" then return nil end
+	return x, y
 end
-api.rareKnown = known
-local function spotXY(c) return math.floor(c / 10000) / 10000, (c % 10000) / 10000 end
--- the rare's known spot nearest you (map, x, y); the first spot when you are not on that map
-local function nearestSpot(npcId)
-	local k = known(npcId)
-	if not k then return nil end
-	local px, py
-	if C_Map.GetPlayerMapPosition then
-		local ok, pos = pcall(C_Map.GetPlayerMapPosition, k.map, "player")
-		if ok and pos then
-			px, py = pos.x, pos.y
-			if pos.GetXY then px, py = pos:GetXY() end
-			if isSecret(px) or type(px) ~= "number" then px = nil end
-		end
-	end
-	local bx, by, best
-	for _, c in ipairs(k.e[5]) do
-		local x, y = spotXY(c)
-		local d = px and ((x - px) ^ 2 + (y - py) ^ 2) or 0
-		if not best or d < best then best, bx, by = d, x, y end
-		if not px then break end
-	end
-	return k.map, bx, by
+-- the vignette's place now; false when the game does not tell it
+local function readLive(r)
+	if not (r.vignette and not r.gone and r.vmap and C_VignetteInfo and C_VignetteInfo.GetVignettePosition) then return false end
+	local ok, pos = pcall(C_VignetteInfo.GetVignettePosition, r.vignette, r.vmap)
+	local x, y = readXY(ok and pos)
+	if not x then return false end
+	r.map, r.x, r.y, r.seen = r.vmap, x, y, GetTime()
+	return true
 end
-api.rareNearestSpot = nearestSpot -- (tests)
+-- you see it now, and no vignette tells its place: where you stand
+local function placeHere(r)
+	r.live = readLive(r)
+	if r.live then return end
+	local _, _, map = playerZone()
+	if not (map and C_Map.GetPlayerMapPosition) then return end
+	local ok, pos = pcall(C_Map.GetPlayerMapPosition, map, "player")
+	local x, y = readXY(ok and pos)
+	if x then r.map, r.x, r.y = map, x, y end
+end
 local zoneList, zoneListFor
 -- the known rares of a map ({ name, level, elite }), kept for that map
 local function knownHere(map)
@@ -122,15 +114,11 @@ local function remember(key, entry)
 		for k, v in pairs(entry) do old[k] = v end
 	else
 		entry.key = key
-		-- seen with no place: its known spot nearest you
-		if not entry.x and entry.npcId then
-			local m, x, y = nearestSpot(entry.npcId)
-			if m then entry.map, entry.x, entry.y, entry.known = m, x, y, true end
-		end
 		spotted[key] = entry
 		newRare, fresh, plateScan = true, true, true
 		announce(entry.name)
 	end
+	return spotted[key]
 end
 
 -- a unit you see: a rare, alive and not a player's
@@ -143,8 +131,7 @@ local function onUnit(unit)
 	local id = npcIdOf(guid)
 	local name = UnitName(unit)
 	if not id or isSecret(name) then return end
-	local _, _, map = playerZone()
-	remember("npc:" .. id, { name = name, npcId = id, guid = guid, seen = GetTime(), map = map, near = true })
+	placeHere(remember("npc:" .. id, { name = name, npcId = id, guid = guid, seen = GetTime(), near = true, gone = false }))
 end
 
 -- the map's vignettes: the "kill" ones are rares, with their place
@@ -161,18 +148,14 @@ local function scanVignettes()
 		if type(atlas) == "string" and not isSecret(atlas) and atlas:lower():find("kill") and not info.isDead then
 			local id = npcIdOf(info.objectGUID)
 			local key = id and ("npc:" .. id) or ("v:" .. tostring(info.vignetteID or vguid))
-			local entry = { name = info.name, npcId = id, seen = GetTime(), map = map, vignette = vguid, gone = false, known = false }
+			local entry = { name = info.name, npcId = id, seen = GetTime(), vmap = map, vignette = vguid, gone = false }
 			local og = info.objectGUID
 			if type(og) == "string" and not isSecret(og) then entry.guid = og end
-			if map and C_VignetteInfo.GetVignettePosition then
-				local okP, pos = pcall(C_VignetteInfo.GetVignettePosition, vguid, map)
-				if okP and pos then
-					local x, y = pos.x, pos.y
-					if pos.GetXY then x, y = pos:GetXY() end
-					if type(x) == "number" and not isSecret(x) then entry.x, entry.y = x, y end
-				end
+			if type(entry.name) == "string" and not isSecret(entry.name) then
+				local r = remember(key, entry)
+				r.live = readLive(r)
+				seenNow[key] = true
 			end
-			if type(entry.name) == "string" and not isSecret(entry.name) then remember(key, entry); seenNow[key] = true end
 		elseif type(atlas) == "string" and not isSecret(atlas) and info.isDead then
 			local id = npcIdOf(info.objectGUID)
 			local key = id and ("npc:" .. id) or ("v:" .. tostring(info.vignetteID or vguid))
@@ -181,7 +164,7 @@ local function scanVignettes()
 	end
 	-- a rare from a vignette that is no longer there: its waypoint goes (it stays on the tag until forgotten)
 	for key, r in pairs(spotted) do
-		if r.vignette and not seenNow[key] then r.gone = true end
+		if r.vignette and not seenNow[key] then r.gone, r.live, r.vignette = true, false, nil end
 	end
 end
 
@@ -195,6 +178,7 @@ end
 
 -- yards from you to a rare with a known place, and its world angle (atan2 of west over north, as GetPlayerFacing)
 local function direction(r)
+	if r.vignette then r.live = readLive(r) end
 	if not (r.x and r.map and api.playerWorldPos and C_Map.GetWorldPosFromMapPos) then return nil end
 	local me = api.playerWorldPos()
 	if not me then return nil end
@@ -423,8 +407,27 @@ local function scanPlates()
 	end
 end
 
+-- the rare whose nameplate or target you have: still in sight, so its place is new; dead: off the list
+local function look(unit)
+	if not (unit and UnitExists(unit)) then return end
+	local key = guidKey(UnitGUID(unit))
+	local r = key and spotted[key]
+	if not r then return end
+	local dead = UnitIsDead(unit)
+	if isSecret(dead) then return end
+	if dead then spotted[key] = nil return end
+	r.seen, r.gone = GetTime(), false
+	placeHere(r)
+end
+local function inSight()
+	if next(spotted) == nil then return end
+	pcall(look, plate and plate.unit)
+	pcall(look, "target")
+end
+
 -- each refresh: the marker on the nameplate, else the arrow to the nearest rare with a place
 local lastMM = false
+local BESIDE = 20 -- yards: a last seen place this close says nothing (it is where you stand)
 local function guide(list)
 	if not waypointOn() then
 		dropPlate()
@@ -437,7 +440,10 @@ local function guide(list)
 	local target
 	for _, e in ipairs(list) do
 		local r = e.r
-		if r.x and not r.gone and not dismissed[r.key] and e.d then target = r break end
+		if r.x and not r.gone and not dismissed[r.key] and e.d then
+			if r.live or e.d >= BESIDE then target = r break end
+			if plate and plate.key == r.key then break end -- (you are with it: no arrow to another one)
+		end
 	end
 	-- 3.2.2 (idea 9, MinimapPins.lua): the rare on the minimap, a silver star (on the edge when far); set again
 	-- only when the rare or its place changes
@@ -460,10 +466,10 @@ local function guide(list)
 		return
 	end
 	buildArrow()
-	if arrow.r ~= target or arrow.rKnown ~= target.known then
-		arrow.rKnown = target.known
+	if arrow.r ~= target or arrow.rLive ~= target.live then
+		arrow.rLive = target.live
 		arrow.r = target
-		arrow.name:SetText((target.name or "") .. (target.known and " |cff999999(spawn spot)|r" or ""))
+		arrow.name:SetText((target.name or "") .. (target.live and "" or " |cff999999(last seen)|r"))
 		arrow.distYd = nil
 		arrow.resetTurn()
 	end
@@ -474,6 +480,7 @@ api.rareArrow = function() return arrow end -- (tests)
 -- the tag on your zone's header (only a zone with tracked quests has one)
 local function refresh()
 	fresh = false
+	inSight()
 	forget()
 	local list = enabled() and api.raresSpotted() or {}
 	pcall(guide, list)
@@ -552,6 +559,7 @@ ns.onLogin[#ns.onLogin + 1] = function()
 			if not fresh and (plate and plate.unit) == had then return end
 		elseif event == "NAME_PLATE_UNIT_REMOVED" then
 			if not (plate and plate.unit == arg) then return end
+			inSight()
 			dropPlate()
 		elseif event == "PLAYER_TARGET_CHANGED" or event == "UPDATE_MOUSEOVER_UNIT" then
 			onUnit(event == "PLAYER_TARGET_CHANGED" and "target" or "mouseover")

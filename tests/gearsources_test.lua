@@ -62,10 +62,10 @@ db.gearSourcesTip = false
 hooks.CharacterHeadSlot()
 check("switched off: no lines", #lines == 0)
 db.gearSourcesTip = nil
--- level 60 (user: "It should read SpecBisTooltip at level 60")
+-- level 60: your spec's best items from our lists
 level = 60
 api.gearSourcesForget()
-check("level 60, no SpecBisTooltip: the better drops, raids too", (function()
+check("level 60, no list: the better drops, raids too", (function()
 	for _, x in ipairs(api.gearSourcesFor(1)) do if x.inst == "Molten Core" then return true end end end)() == true)
 local worn = { [1] = 7 }
 env.GetInventoryItemID = function(_, slot) return worn[slot] end
@@ -75,7 +75,7 @@ api.lootSources = function(id) if id == 3 then return { { boss = "Baron", inst =
 lines = {}
 hooks.CharacterHeadSlot()
 t = table.concat(lines, "\n")
-check("level 60: SpecBisTooltip's best items, where they drop, what you wear", t:find("Best in slot for your spec", 1, true)
+check("level 60: your spec's best items, where they drop, what you wear", t:find("Best in slot for your spec", 1, true)
 	and t:find("[Item3] | Source - Baron (Stratholme)", 1, true) and not t:find("(SpecBisTooltip)", 1, true) and t:find("[Item7] |TInterface\\TargetingFrame\\UI-RaidTargetingIcon_1:12:12:0:0|t | |cff5fd068You wear it", 1, true)
 	and t:find("source not known", 1, true) and not t:find("Better dungeon drops", 1, true) ~= nil)
 worn = {}
@@ -143,7 +143,7 @@ check("gear list under 60: our pre-raid pick is the best in slot, then its alter
 level = 60
 api.ourBisFor = function() return { 3, 7 }, "level-60 list" end
 gl, from = api.gearListFor(1)
-check("gear list at 60: SpecBisTooltip's best in slot, then our pre-raid pick and list as alternatives", #gl == 4
+check("gear list at 60: the best in slot, then our pre-raid pick and list as alternatives", #gl == 4
 	and gl[1].id == 3 and gl[1].tier == "bis" and gl[2].id == 7 and gl[3].id == 2 and gl[3].tier == "alt"
 	and gl[4].id == 6 and from == "level-60 list")
 -- 3.2.10 (user: "Add a checkbox to show/hide pvp items, and items that require a reputation. If theyre BIS, show the
@@ -198,8 +198,8 @@ do
 	ns.lootData.bis = {
 		DRUID = { ["Feral DPS"] = { trinket1 = { -50, 51 } }, ["Feral Tank"] = { trinket1 = { -52, 50 } }, Balance = { trinket1 = { 53 } } },
 		ROGUE = { Combat = { trinket1 = { -50 } }, Subtlety = { trinket1 = { 50 } } },
+		WARRIOR = { Fury = { trinket1 = { -50 } } },
 	}
-	ns.bisData = { lists = { WARRIOR = { Fury = { trinket = { 50 } } } } }
 	api.ourBisSpecsOf = function(c)
 		return ({ DRUID = { "Balance", "Restoration", "Feral DPS", "Feral Tank" }, ROGUE = { "Assassination", "Combat", "Subtlety" },
 			WARRIOR = { "Arms", "Fury", "Protection" } })[c] or {}

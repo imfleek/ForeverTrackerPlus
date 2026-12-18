@@ -134,7 +134,18 @@ local function userWaypoint()
 end
 
 -- Shortest Path leads to the RestedXP step by a pin of its own, also one on the way (a turn, a flight master)
+-- Its answer holds every turn of the route, so it is asked only for a pin that moved, else every 5 seconds.
+local LEADS_KEEP = 5
+local led = {}
+local shortestPathAsk
 local function shortestPathLeads(point)
+	local now = GetTime()
+	if led.map ~= point.map or led.x ~= point.x or led.y ~= point.y or now - led.at > LEADS_KEEP then
+		led.map, led.x, led.y, led.at, led.yes = point.map, point.x, point.y, now, shortestPathAsk(point)
+	end
+	return led.yes
+end
+function shortestPathAsk(point)
 	local sp = rawget(_G, "ShortestPathForever")
 	local spApi = type(sp) == "table" and sp.API
 	if type(spApi) ~= "table" or type(spApi.Guidance) ~= "function" then return false end
@@ -144,27 +155,44 @@ local function shortestPathLeads(point)
 end
 
 -- the step the waypoint leads to, or nil when the waypoint is not RestedXP's
+-- Second answer: true when the pin is late (user: "When rxp goes to it's next step, there's a noticeable delay it takes
+-- for the waypoint marker to update"): it still stands where the step before was. RestedXP rebuilds its waypoints a
+-- moment after the step, Shortest Path then plans the way before it moves the pin, and in combat it waits for the end.
+local LATE = 3 -- seconds; after that a pin that did not move counts as meant so
+local pin = {} -- the pin that led to a step: { map, x, y, step, late = since when it is late }
+local function leadsTo(point, step)
+	pin.map, pin.x, pin.y, pin.step, pin.late = point.map, point.x, point.y, step, nil
+	return step
+end
+local function isLate(point, step)
+	if not pin.step or pin.map ~= point.map or pin.x ~= point.x or pin.y ~= point.y then return false end
+	if pin.step.active and (step == pin.step or type(step) ~= "table") then return false end
+	pin.late = pin.late or GetTime()
+	return GetTime() - pin.late < LATE or InCombatLockdown and InCombatLockdown() or false
+end
 local function waypointStep()
 	local point = userWaypoint()
-	if not point then return nil end
+	if not point then pin.step = nil return nil end
 	for _, step in ipairs(type(RXP.RXPFrame.activeSteps) == "table" and RXP.RXPFrame.activeSteps or {}) do
 		for _, element in ipairs(type(step.elements) == "table" and step.elements or {}) do
 			-- a guide's own game waypoint (.ingamewaypoint keeps its place as 0-1 in zx, zy)
 			if element.waypointSet == true and type(element.zx) == "number"
-				and near(point, element.zone, element.zx, element.zy) then return step end
+				and near(point, element.zone, element.zx, element.zy) then return leadsTo(point, step) end
 		end
 	end
 	local element = type(RXP.arrowFrame) == "table" and RXP.arrowFrame.element
 	local step = type(element) == "table" and element.step
-	if type(step) ~= "table" or not step.active then return nil end
+	if type(step) ~= "table" or not step.active then return nil, isLate(point, step) end
 	if type(element.x) == "number" and type(element.y) == "number"
-		and near(point, element.zone, element.x / 100, element.y / 100) then return step end
-	return shortestPathLeads(point) and step or nil
+		and near(point, element.zone, element.x / 100, element.y / 100) then return leadsTo(point, step) end
+	if isLate(point, step) then return nil, true end
+	return shortestPathLeads(point) and leadsTo(point, step) or nil
 end
 
 ns.waypointStep = waypointStep -- (Tracker/StepMarkers.lua)
 
 function ns.waypointSummary()
-	local step = waypointStep()
+	local step, late = waypointStep()
 	if step then return summarize(step) end
+	return nil, nil, late
 end

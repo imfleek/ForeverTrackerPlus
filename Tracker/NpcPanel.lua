@@ -1024,10 +1024,6 @@ local function bossOf(owner)
 	return type(boss) == "table" and type(boss.name) == "string" and boss or nil
 end
 local function cardOf() return _G.ForeverTrackerPlusDungeonCard end
--- 3.2.6 (user: "shift-rightclick to open at that boss in dungeonjournal"; then "No DJ, own loot window"): our loot
--- window (LootWindow.lua) at this instance, on that boss
--- (user: "Remove our loot journal. Keep the gear finder portion section."): no journal any more
-function api.openBossInJournal() return false end
 -- 3.2.6 (user: "Make it so leftclicking bosses tries to target the boss. Shift-leftclick to show 3d model."): a
 -- left-click is DungeonJournal's own (its target buttons over the bosses still alive target them); shift-left-click
 -- opens the 3D model, shift-right-click the journal
@@ -1036,6 +1032,8 @@ function api.npcPanelBossClick(owner, button)
 	if not shift then return end
 	local boss = bossOf(owner)
 	if not boss or isSecret(boss.name) then return end
+	-- 3.3.3 (user: "bring it back"): DungeonJournal at that boss (LootWindow.lua)
+	if button == "RightButton" and api.openBossInJournal then api.openBossInJournal(boss) return end
 	if button ~= "LeftButton" then return end
 	if shown and shown.boss == boss then api.hideNpcPanel() return end
 	local card = cardOf()

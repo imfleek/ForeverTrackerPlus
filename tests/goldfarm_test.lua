@@ -69,7 +69,7 @@ check("loot one", id == 2447 and n == 1)
 -- the session
 check("no bag before the header", api.goldBagFrame() == nil)
 api.goldCardToggle(true)
-check("card on", ns.db.goldCard == true and api.goldSession() ~= nil)
+check("card on", ns.db.goldCards["Me-Realm"] == true and api.goldSession() ~= nil)
 api.goldOnMoney("You loot 5 Silver")
 api.goldOnLoot("You receive loot: |cffffffff|Hitem:2589::::::::|h[Linen Cloth]|h|rx4.")
 clock = clock + 1800
@@ -136,6 +136,8 @@ do
 	end
 	api.goldLogNames()
 	check("names: old farms get the surname", log[1].char == "Me Fleek-Realm" and api.goldCharKey() == "Me Fleek-Realm")
+	check("names: the running farm and card get the surname", api.goldSession() ~= nil and ns.db.goldSessions["Me-Realm"] == nil and api.goldMine("goldCards") == true)
+	for _, t in ipairs({ ns.db.goldSessions, ns.db.goldCards }) do t["Me-Realm"], t["Me Fleek-Realm"] = t["Me Fleek-Realm"], nil end
 	api.playerName, api.playerKey, log[1].char = nil, nil, "Me-Realm"
 end
 clock = clock + 60
@@ -246,7 +248,7 @@ do
 end
 env.IsInInstance = function() return false, "none" end
 check("back in the world: the rows on their own card", api.layoutGoldCard(anchor, 0, 1) > 30)
-ns.db.goldCard = false
+api.goldMine("goldCards", false)
 check("no card when off", api.layoutGoldCard(anchor, 0, 1) == 0)
 
 -- the bag
@@ -941,6 +943,81 @@ do
 	env.C_TradeSkillUI.GetBaseProfessionInfo = function() return { professionID = 165, professionName = "Leatherworking" } end
 	check("craft: saved under their own", api.goldCaptureRecipes() == 1 and ns.db.goldRecipes["Me-Realm"][165].list[777003] ~= nil)
 	ns.db.goldRecipes["Me-Realm"], env.C_TradeSkillUI = keep, oldT
+end
+-- (user: "The gold per hour tracker should be character specific.")
+do
+	local db, oldName = ns.db, env.UnitName
+	local keep = { db.goldSessions, db.goldCards, db.goldDungeons }
+	db.goldSessions, db.goldCards, db.goldDungeons = nil, nil, nil
+	local function be(name) env.UnitName = function() return name end end
+	be("Me")
+	api.goldCardToggle(true)
+	api.goldOnMoney("You loot 5 Silver")
+	local mine = api.goldSession()
+	be("Alt")
+	check("character: an alt has no farm and no card", api.goldSession() == nil and api.layoutGoldCard({ IsShown = function() return true end }, 0, 1) == 0)
+	api.goldOnMoney("You loot 9 Silver")
+	api.goldCardToggle(true)
+	api.goldOnMoney("You loot 2 Silver")
+	check("character: the alt's farm counts its own loot", api.goldSession() ~= mine and api.goldSession().money == 200 and mine.money == 500)
+	api.goldReset()
+	api.goldCardToggle(false)
+	be("Me")
+	check("character: the first one keeps its farm and card", api.goldSession() == mine and mine.money == 500 and api.goldMine("goldCards") == true)
+	-- a login: the hours away do not count; a paused farm stays as it is
+	local before = api.goldElapsed()
+	mine.seen = clock
+	clock = clock + 36000
+	api.goldLoginFarm()
+	check("login: the time away does not count", api.goldElapsed() == before)
+	clock = clock + 100
+	check("login: the time after it does", api.goldElapsed() == before + 100)
+	api.goldPause()
+	clock = clock + 500
+	api.goldLoginFarm()
+	api.goldPause()
+	check("login: a paused farm adds nothing", api.goldElapsed() == before + 100)
+	-- the farm all characters shared before 3.3.3
+	db.goldSessions, db.goldCards = nil, nil
+	db.goldSession, db.goldCard = { start = clock - 60, money = 7, items = {}, kills = 0 }, true
+	api.goldLoginFarm()
+	check("old shared farm: the first character to log in gets it", api.goldSession().money == 7 and api.goldMine("goldCards") == true and db.goldSession == nil and db.goldCard == nil)
+	be("Alt")
+	api.goldLoginFarm()
+	check("old shared farm: not the next one", api.goldSession() == nil and api.goldMine("goldCards") == nil)
+	env.UnitName = oldName
+	db.goldSessions, db.goldCards, db.goldDungeons = keep[1], keep[2], keep[3]
+end
+-- (user: "If an item barely sells on the auction house ... less than 0.5 daily sale rate; probably not worth to farm.")
+do
+	local sold = {}
+	api.auctionSoldPerDay = function(id) return sold[id] end
+	local probe
+	for id in pairs(prices) do
+		api.goldForgetQuality()
+		if api.goldFarmable(id, { rare = true, worldEpics = true }) then probe = id break end
+	end
+	check("sold per day: a farm to try it on", probe ~= nil)
+	sold[probe] = 0.4
+	api.goldForgetQuality()
+	check("sold per day: 0.4 a day is no farm", not api.goldFarmable(probe, { rare = true, worldEpics = true }))
+	sold[probe] = 0.5
+	api.goldForgetQuality()
+	check("sold per day: 0.5 a day is", api.goldFarmable(probe, { rare = true, worldEpics = true }) and true or false)
+	sold[probe] = 0.1
+	local keepPrice = prices[probe]
+	prices[probe] = 200000
+	api.goldForgetQuality()
+	check("sold per day: 0.1 a day, but worth 20g: it stays", api.goldFarmable(probe, { rare = true, worldEpics = true }) and true or false)
+	prices[probe] = 199999
+	api.goldForgetQuality()
+	check("sold per day: 0.1 a day, worth less than 20g: no farm", not api.goldFarmable(probe, { rare = true, worldEpics = true }))
+	prices[probe] = keepPrice
+	sold[probe] = nil
+	api.goldForgetQuality()
+	check("sold per day: not known: it stays", api.goldFarmable(probe, { rare = true, worldEpics = true }) and true or false)
+	api.auctionSoldPerDay = nil
+	api.goldForgetQuality()
 end
 api.goldJournalView().tab = "craft"
 api.goldJournalRefresh()

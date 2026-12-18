@@ -155,6 +155,11 @@ for _, withAnims in ipairs({ true, false }) do
 		and math.abs(grown[5] - 0.5 / m.scale) < 0.001 and m.body.alpha == 1)
 	grown = nil; t.tick()
 	check("only once" .. tag, grown == nil)
+	-- 3.3.3 the next step began, the pin still stands at the step before
+	t.root.objectives.waypointSummary = function() return nil, nil, true end; t.tick()
+	check("a late pin: ours hides, and the game's icon too" .. tag, m.alpha == 0 and t.game.Icon.alpha == 0)
+	t.root.objectives.waypointSummary = function() return "Loot the Gloom Weed" end; t.tick()
+	check("the pin came: shown, and the small marker grows into it" .. tag, m.alpha == 1 and m.title.text == "Loot the Gloom Weed" and grown ~= nil)
 	t.ns.api.stepMarkerTaken = nil
 	-- 3.2.2 (user: "Waypoints should show in combat")
 	t.set("combat", true); t.ns.api.refreshWorldMarker(); t.tick()

@@ -515,7 +515,19 @@ function api.declareScreenPage(k)
 	k.check("Small markers for your other RXP steps", function() return db.stepMarkers ~= false end,
 		function(v) db.stepMarkers = v and true or false; if api.refreshStepMarkers then api.refreshStepMarkers() end end,
 		function() return db.worldMarker ~= false end)
-	k.help("for steps you can do along the way; they show while the main marker is on your screen, or on a nameplate")
+	k.help("for steps you can do along the way; each is at its nearest spot, or on a nameplate")
+	k.check("Mark every mob, not only one", function() return db.stepMarkersAll ~= false end,
+		function(v) db.stepMarkersAll = v and true or false; if api.refreshStepMarkers then api.refreshStepMarkers() end end,
+		function() return db.worldMarker ~= false and db.stepMarkers ~= false end)
+	k.help("on: a gold diamond on each mob's nameplate; off: one mob per step")
+	k.check("Mark the mobs of your main RXP step", function() return db.stepMarkersMain ~= false end,
+		function(v) db.stepMarkersMain = v and true or false; if api.refreshStepMarkers then api.refreshStepMarkers() end end,
+		function() return db.worldMarker ~= false and db.stepMarkers ~= false end)
+	k.help("gold diamonds on the nameplates of the mobs your main step needs")
+	k.check("Mark quest mobs in dungeons", function() return db.dungeonMarks ~= false end,
+		function(v) db.dungeonMarks = v and true or false; if api.refreshStepMarkers then api.refreshStepMarkers() end end,
+		function() return db.worldMarker ~= false end)
+	k.help("in dungeons and raids: a gold diamond on each mob your quests need, when you see its nameplate")
 	k.check("Hide the marker in combat", function() return db.markerCombatHide == true end,
 		function(v) db.markerCombatHide = v and true or false; if api.refreshWorldMarker then api.refreshWorldMarker() end end)
 	k.help("keeps your screen clear while you fight")

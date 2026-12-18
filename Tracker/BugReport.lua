@@ -6,7 +6,7 @@ local ADDON, root = ...; local ns = root.tracker
 if not ns or ns.disabled then return end
 local api = ns.api
 
-local FRIENDS = { "RXPGuides", "Questie", "ForeverDungeonJournal", "DungeonJournal", "SpecBisTooltip", "AtlasLootClassic",
+local FRIENDS = { "RXPGuides", "Questie", "ForeverDungeonJournal", "DungeonJournal", "AtlasLootClassic",
 	"EllesmereUI", "EllesmereUIQuestTracker", "ElvUI", "BugSack", "!BugGrabber", "Details", "BigWigs", "Leatrix_Plus" }
 local MAX_ERRORS, MAX_SETTINGS = 8, 60
 

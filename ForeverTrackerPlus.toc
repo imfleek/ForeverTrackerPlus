@@ -65,8 +65,8 @@ Tracker/Reputation.lua
 Tracker/Dungeon.lua
 Tracker/LootData.lua
 Tracker/LootForever.lua
-Tracker/BisData.lua
 Tracker/BisGuides.lua
+Tracker/ItemSources.lua
 Tracker/DungeonQuestData.lua
 Tracker/RecipeSources.lua
 Tracker/DungeonInfo.lua
@@ -77,12 +77,14 @@ Tracker/WritData.lua
 Tracker/EnchantPicks.lua
 Tracker/GoldData.lua
 Tracker/GearWeights.lua
+Tracker/SimData.lua
 Tracker/BossSpells.lua
 Tracker/BossTactics.lua
 Tracker/BossNotes.lua
 Tracker/Phases.lua
 Tracker/LootCore.lua
 Tracker/LootExtras.lua
+Tracker/Faire.lua
 Tracker/DungeonBosses.lua
 Tracker/QuestMenu.lua
 Tracker/GroupFinder.lua
@@ -108,6 +110,8 @@ Tracker/Journal.lua
 Tracker/Reminders.lua
 Tracker/Rewards.lua
 Tracker/GearSources.lua
+Tracker/LevelGear.lua
+Tracker/LevelPicks.lua
 Tracker/DungeonPlus.lua
 Tracker/LootHistory.lua
 Tracker/PvpCosts.lua

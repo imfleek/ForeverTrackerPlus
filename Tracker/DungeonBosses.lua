@@ -5,7 +5,8 @@
 --   portrait zoom; a skull when the data has no look), a green check and a dark veil once killed this run, a silver star
 --   on a rare (faded until killed).
 -- Clicks: click a boss to target it (a protected button: /targetexact, as DungeonJournal's), shift-click for its 3D
--- model (the loot journal is gone, 3.2.6). Hover: its level, its drops and chances.
+-- model, shift-right-click for its page in DungeonJournal. Hover: its level, its drops and chances; with Shift down
+-- what each of its abilities does.
 -- The click buttons are protected, so they sit on UIParent over the portraits (an addon frame with a protected child
 -- can not move in combat): put there again out of combat on each layout and once a second; in combat they stay.
 local ADDON, root = ...; local ns = root.tracker
@@ -177,8 +178,50 @@ end
 api.dungeonShowBossModel = showModel
 
 -- the tooltip of a boss ---------------------------------------------------------------------------------------------
-local function bossTooltip(owner, b)
+-- 3.3.3 (user: "If shift is held, describe each boss ability."): each ability with its icon, cast time and the game's
+-- text, in place of the loot (so the tooltip fits the screen). A text the game has not loaded yet is asked for, and the
+-- tooltip is drawn again a moment later.
+local bossTooltip
+local waits = 0
+local function abilityLines(owner, b, abil)
+	local missing, seen = false, {}
+	GameTooltip:AddLine(" ")
+	GameTooltip:AddLine("Abilities", 1, 0.82, 0)
+	for _, a in ipairs(abil) do
+		local k = tostring(a.name) .. tostring(a.desc)
+		if not a.tactic and not seen[k] then
+			seen[k] = true
+			local extra = {}
+			if a.cast then extra[#extra + 1] = a.cast end
+			if a.tags then extra[#extra + 1] = a.tags end
+			GameTooltip:AddDoubleLine((a.icon and ("|T%s:14|t "):format(a.icon) or "") .. a.name, table.concat(extra, ", "),
+				0.94, 0.75, 0.38, 0.6, 0.6, 0.6)
+			if a.desc then GameTooltip:AddLine(a.desc, 0.85, 0.85, 0.85, true)
+			else
+				if a.id and C_Spell and C_Spell.RequestLoadSpellData then
+					missing = true
+					pcall(C_Spell.RequestLoadSpellData, a.id)
+				end
+				GameTooltip:AddLine("The game has no text for it", 0.6, 0.6, 0.6)
+			end
+		end
+	end
+	if missing and waits < 5 and C_Timer and C_Timer.After then
+		waits = waits + 1
+		C_Timer.After(0.3, function()
+			if GameTooltip:IsShown() and GameTooltip:GetOwner() == owner and IsShiftKeyDown() then bossTooltip(owner, b) end
+		end)
+	end
+end
+local function dropText(b, id)
+	return api.lootDropText and api.lootDropText(b.npc, id, b.drop) or ""
+end
+bossTooltip = function(owner, b)
 	if not b then return end
+	local abil = api.bossAbilities and api.bossAbilities(b.npc, b.name)
+	local hasAbil = false
+	for _, a in ipairs(abil or {}) do if not a.tactic then hasAbil = true end end
+	local detail = hasAbil and IsShiftKeyDown and IsShiftKeyDown() and true or false
 	owner.ftpTip = true; GameTooltip:SetOwner(owner, "ANCHOR_LEFT")
 	GameTooltip:SetText(b.name, 1, 0.82, 0)
 	local unit, other = unitOf(b)
@@ -199,7 +242,8 @@ local function bossTooltip(owner, b)
 	if killedNow(b) then GameTooltip:AddLine("Killed this run", 0.3, 0.9, 0.3) end
 	-- 3.2.6 (user: "Tooltip after killing should show what dropped, who rolled what, and won won it."): once killed, its
 	-- drops this run (blue or better, LootHistory.lua), each with the party's rolls and who won it
-	if killedNow(b) and api.lootHistoryBossDrops then
+	local dropped = {}
+	if killedNow(b) and api.lootHistoryBossDrops and not detail then
 		local run = api.dungeonRunInfo and api.dungeonRunInfo()
 		local drops = api.lootHistoryBossDrops(b.name, run and run.wall or 0)
 		GameTooltip:AddLine(" ")
@@ -210,11 +254,13 @@ local function bossTooltip(owner, b)
 		end
 		local KIND = { need = "|cffff8040Need|r", greed = "|cffe0d060Greed|r", de = "|cffc080ffDisenchant|r", pass = "|cff9d9d9dPass|r" }
 		for _, x in ipairs(drops) do
+			dropped[x.id] = true
 			local info, icon = api.lootItemInfo(x.id)
 			icon = info and info.icon or icon
 			local name = info and info.link or ("|cff9d9d9d(item %d)|r"):format(x.id)
-			local who = x.mine and "|cff5fd068You|r" or x.won and ("|cff5fd068%s|r"):format(x.won) or "|cff9d9d9dnot won yet|r"
-			GameTooltip:AddDoubleLine((icon and ("|T%s:14|t "):format(icon) or "") .. name, "Won by " .. who, 1, 1, 1, 0.85, 0.85, 0.85)
+			local who = x.mine and "Won by |cff5fd068You|r" or x.won and ("Won by |cff5fd068%s|r"):format(x.won) or "|cff9d9d9dnot won yet|r"
+			GameTooltip:AddDoubleLine((icon and ("|T%s:14|t "):format(icon) or "") .. name
+				.. " |cffb3b3b3" .. dropText(b, x.id) .. "|r", who, 1, 1, 1, 0.85, 0.85, 0.85)
 			local rolls = {}
 			for _, r in ipairs(x.rolls or {}) do rolls[#rolls + 1] = r end
 			table.sort(rolls, function(p, q) return (p.r or -1) > (q.r or -1) end)
@@ -229,7 +275,7 @@ local function bossTooltip(owner, b)
 	local list = {}
 	for _, it in ipairs(b.items or {}) do
 		local id = type(it) == "number" and it or nil
-		if id then
+		if id and not dropped[id] and not detail then
 			local want = api.lootFav(id) or (api.lootVerdict and api.lootVerdict(id))
 			list[#list + 1] = { id = id, want = want and true or false, chance = api.lootDropChance(b.npc, id, b.drop) or 0 }
 		end
@@ -238,9 +284,11 @@ local function bossTooltip(owner, b)
 		if x.want ~= y.want then return x.want end
 		return x.chance > y.chance
 	end)
-	-- (killed: its drops this run show above instead)
-	if killedNow(b) and api.lootHistoryBossDrops then list = {} end
 	if #list > 0 then GameTooltip:AddLine(" ") end
+	-- 3.3.3 (user: "when you kill a boss show what could've dropped still"): killed: the rest of its loot
+	if #list > 0 and killedNow(b) and api.lootHistoryBossDrops then
+		GameTooltip:AddLine(next(dropped) and "Could also have dropped" or "Could have dropped", 1, 0.82, 0)
+	end
 	for i = 1, math.min(#list, 8) do
 		local e = list[i]
 		local info, icon = api.lootItemInfo(e.id)
@@ -248,18 +296,18 @@ local function bossTooltip(owner, b)
 		local name = info and info.link or ("|cff9d9d9d(item %d)|r"):format(e.id)
 		local star = api.lootFav(e.id) and " |cfff0c060*|r" or ""
 		GameTooltip:AddDoubleLine((icon and ("|T%s:14|t "):format(icon) or "") .. name .. star,
-			e.chance > 0 and ("%s%%"):format(e.chance >= 10 and math.floor(e.chance + 0.5) or e.chance) or "", 1, 1, 1, 0.7, 0.7, 0.7)
+			dropText(b, e.id), 1, 1, 1, 0.7, 0.7, 0.7)
 	end
 	if #list > 8 then GameTooltip:AddLine(("and %d more"):format(#list - 8), 0.6, 0.6, 0.6) end
 	-- 3.2.6: its abilities (BossSpells.lua, LootExtras.lua api.bossAbilities)
-	local abil = api.bossAbilities and api.bossAbilities(b.npc, b.name)
 	-- 3.2.6 (user: "Update + 1, 2"): how the fight goes (BossTactics.lua)
 	local how = api.bossTacticsText and api.bossTacticsText(b.name)
 	if how then
 		GameTooltip:AddLine(" ")
 		GameTooltip:AddLine(how, 0.85, 0.85, 0.85, true)
 	end
-	if abil then
+	if detail then abilityLines(owner, b, abil)
+	elseif abil then
 		local names = {}
 		for _, a in ipairs(abil) do if not a.tactic and #names < 6 then names[#names + 1] = a.name end end
 		GameTooltip:AddLine(" ")
@@ -274,6 +322,10 @@ local function bossTooltip(owner, b)
 			0.56, 0.75, 0.94)
 	end
 	GameTooltip:AddLine("Shift-click: its 3D model", 0.56, 0.75, 0.94)
+	if rawget(_G, "ForeverDungeonJournal_NS") then
+		GameTooltip:AddLine("Shift-right-click: its loot in DungeonJournal", 0.56, 0.75, 0.94)
+	end
+	if hasAbil and not detail then GameTooltip:AddLine("Hold Shift: what its abilities do", 0.56, 0.75, 0.94) end
 	GameTooltip:Show()
 end
 
@@ -296,6 +348,7 @@ api.dungeonMarkSkull = markSkull -- (tests)
 
 -- the protected click buttons ---------------------------------------------------------------------------------------
 local paint -- (below; the right-click swap repaints)
+local panelBoss = setmetatable({}, { __mode = "k" })
 local function clickButton(i)
 	local c = clicks[i]
 	if c then return c end
@@ -323,15 +376,21 @@ local function clickButton(i)
 		end
 		-- the NPC panel's 3D model left of the card, and its journal click (NpcPanel.lua), as before
 		if api.npcPanelBossClick then
-			self.boss = { name = b.name, npcID = b.npc }
+			-- (only for the call: a button that keeps a boss is taken for DungeonJournal's, and gets its hint and its
+			-- clicks a second time. The same table each time: a second click closes the model)
+			panelBoss[b] = panelBoss[b] or { name = b.name, npcID = b.npc }
+			self.boss = panelBoss[b]
 			api.npcPanelBossClick(self, button)
+			self.boss = nil
 			return
 		end
-		if button == "LeftButton" then showModel(b) end
+		if button == "LeftButton" then showModel(b)
+		elseif button == "RightButton" and api.openBossInJournal then api.openBossInJournal(b) end
 	end)
 	btn:SetScript("OnEnter", function(self)
 		local p = portraits[i]
 		if p and p.hl then p.hl:Show() end
+		waits = 0
 		bossTooltip(self, placed[i])
 	end)
 	btn:SetScript("OnLeave", function()
@@ -343,6 +402,19 @@ local function clickButton(i)
 	clicks[i] = btn
 	return btn
 end
+-- Shift pressed or let go over a boss: its abilities show or hide
+local shiftWatch = CreateFrame("Frame")
+pcall(shiftWatch.RegisterEvent, shiftWatch, "MODIFIER_STATE_CHANGED")
+local function onShift(_, _, key)
+	if key ~= "LSHIFT" and key ~= "RSHIFT" then return end
+	if not GameTooltip:IsShown() then return end
+	local owner = GameTooltip:GetOwner()
+	for i, btn in pairs(clicks) do
+		if owner == btn and placed[i] then waits = 0; bossTooltip(btn, placed[i]) return end
+	end
+end
+shiftWatch:SetScript("OnEvent", onShift)
+api.dungeonBossShift = function(key) onShift(nil, nil, key) end -- (tests)
 -- out of combat: each click button over its portrait (UIParent coordinates), the rest hidden
 local function placeClicks()
 	if inCombat() then return end

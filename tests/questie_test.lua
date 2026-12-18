@@ -104,4 +104,8 @@ check("item button: a continent-wide place is left out", pts(api.questieActionPo
 _G.C_Map.GetMapInfo = mapInfo
 data.Quest[102] = { name = "Use it here", objectives = { nil, nil, { { 10, "Junk" } } } }
 check("item button: nothing known for an open objective: nil (the quest's map marker is used)", api.questieActionPoints(102) == nil)
+-- 3.3.3: the places of an item itself (Chen's Empty Keg: an object on the ground)
+data.Item[11] = { name = "Keg", objectDrops = { 7 } }; data.Object[7] = { name = "Keg", spawns = { [440] = { { 4, 4 } }, [1176] = { { 1, 1 } } } }
+check("an item's places: its object and mobs, none in a dungeon", pts(api.questieItemPoints(11)) == "440:4,4" and pts(api.questieItemPoints(5)) == "33:5,5")
+check("an item nobody has: nil", api.questieItemPoints(10) == nil)
 print(pass and "ALL OK" or "SOME FAILED")

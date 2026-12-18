@@ -34,7 +34,8 @@ local ns = { api = {}, onLogin = {}, db = {} }
 -- (idea 1) known spawn spots, as RareSpots.lua makes them
 ns.rareSpots = { [1429] = { { 777, "Test Rare", 12, true, { 50005000, 20002000 } } } }
 ns.api.zoneLabelFor = function() return nil end
-ns.api.playerWorldPos = function() return { continent = 0, x = 0, y = 0 } end
+local me = { x = 0, y = 0 }
+ns.api.playerWorldPos = function() return { continent = 0, x = me.x, y = me.y } end
 ns.api.turnTexture = function(_, a) turned = a end
 local markers = 0
 ns.api.newRareMarker = function() markers = markers + 1; return frame("rareMarker") end
@@ -45,7 +46,7 @@ local env = setmetatable({
 		GetBestMapForUnit = function() return 1429 end, GetMapInfo = function() return { name = "Elwynn Forest" } end,
 		GetWorldPosFromMapPos = function(_, v) return 0, { x = v.x * 1000, y = v.y * 1000 } end,
 		SetUserWaypoint = function() touched = true end,
-		GetPlayerMapPosition = function() return { x = 0.21, y = 0.21 } end,
+		GetPlayerMapPosition = function() return { x = me.x / 1000, y = me.y / 1000 } end,
 	},
 	C_SuperTrack = setmetatable({}, { __index = function() return function() touched = true end end }),
 	UiMapPoint = { CreateFromCoordinates = function(m, x, y) return { m = m, x = x, y = y } end },
@@ -86,6 +87,12 @@ arrow.scripts.OnUpdate(arrow, 1)
 check("it shows the yards", arrow.dist.text == "300 yd")
 check("it points west (to your left): a quarter turn", turned and math.abs(turned - math.pi / 2) < 0.001)
 check("the game's waypoint and super-track are never touched", touched == false)
+
+-- (user: "point to the rare's unit location") it walks: the arrow follows with no event from the game
+vignettes.v1.pos = { x = 0.1, y = 0 }
+arrow.scripts.OnUpdate(arrow, 1)
+check("the rare walks: the arrow follows it", arrow.dist.text == "100 yd" and math.abs(turned) < 0.001)
+vignettes.v1.pos = { x = 0, y = 0.3 }
 
 -- close: its nameplate shows, the marker sits on it, the arrow hides
 units.nameplate1 = { class = "rare", guid = "Creature-0-1-0-5-61-1", name = "Thuros Lightfingers" }
@@ -150,16 +157,41 @@ check("right-click: hidden for that rare", not arrow.shown)
 arrow.scripts.OnDragStop(arrow)
 check("moved: its place is saved", ns.db.rareArrowPos and ns.db.rareArrowPos[1] == "TOP" and ns.db.rareArrowPos[2] == 10)
 
--- (idea 1) a rare seen with no place on the map: its known spot nearest you
+-- (user: "not the spawn location") a rare with no vignette: where you last saw it, never a spawn spot
+local function entry777() for _, e in ipairs(api.raresSpotted()) do if e.r.npcId == 777 then return e.r end end end
+vignettes.v2 = nil
+fire("VIGNETTES_UPDATED")
+me.x, me.y = 210, 210
 units.target = { class = "rareelite", guid = "Creature-0-1-0-5-777-1", name = "Test Rare" }
 fire("PLAYER_TARGET_CHANGED")
-local m, x, y = api.rareNearestSpot(777)
-check("known spot: the one nearest you", m == 1429 and math.abs(x - 0.2) < 1e-9 and math.abs(y - 0.2) < 1e-9)
+local tr = entry777()
+check("seen with no vignette: the place is yours, not a spawn spot", tr and not tr.live and math.abs(tr.x - 0.21) < 1e-9)
+check("beside it: no arrow to your own feet", not arrow.shown)
+me.x = 260
+api.refreshRares()
+check("still your target: its place moves with you", math.abs(entry777().x - 0.26) < 1e-9 and not arrow.shown)
+units.target = nil
+me.x = 360
+api.refreshRares()
+arrow.scripts.OnUpdate(arrow, 1)
+check("out of sight: the arrow to where you last saw it", arrow.shown and arrow.dist.text == "100 yd" and arrow.name.text:find("(last seen)", 1, true) ~= nil)
+vignettes.v7 = { atlasName = "VignetteKill", objectGUID = "Creature-0-1-0-5-777-1", name = "Test Rare", pos = { x = 0.56, y = 0.21 } }
+fire("VIGNETTES_UPDATED")
+arrow.scripts.OnUpdate(arrow, 1)
+check("its vignette comes: its true place", arrow.dist.text == "200 yd" and arrow.name.text == "Test Rare")
+vignettes.v7 = nil
+fire("VIGNETTES_UPDATED")
+check("the vignette goes: the arrow goes", not arrow.shown)
+units.target = { class = "rareelite", guid = "Creature-0-1-0-5-777-1", name = "Test Rare" }
+fire("PLAYER_TARGET_CHANGED")
+api.refreshRares()
+check("seen again: listed with a new place", entry777() and not entry777().gone and math.abs(entry777().x - 0.36) < 1e-9)
+units.target.dead = true
+api.refreshRares()
+check("dead target: off the list", entry777() == nil)
+units.target = nil
+me.x, me.y = 0, 0
 check("known rares of the zone", #api.rareKnownHere(1429) == 1 and api.rareKnownHere(1411) == nil)
-local tr
-for _, e in ipairs(api.raresSpotted()) do if e.r.npcId == 777 then tr = e.r end end
-check("the rare gets that spot", tr and tr.known == true and math.abs(tr.x - 0.2) < 1e-9)
-fire("UNIT_DIED", "Creature-0-1-0-5-777-1")
 check("the data file credits HandyNotes_RaresTreasuresForever", io.open(dir .. "/Tracker/RareSpots.lua"):read("a"):find("HandyNotes_RaresTreasuresForever", 1, true) ~= nil)
 
 do

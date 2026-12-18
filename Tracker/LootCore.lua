@@ -92,6 +92,40 @@ do
 	end
 end
 
+-- 3.3.3 (user: "Take all data"): raid drops AtlasLoot does not have, or lists with no boss (game facts). The block below
+-- then takes them off "Boss not known yet".
+local FOREVER_RAID_DROPS = {
+	BarrowDeepsRaid = {
+		-- Ancient Verdict, Unsullied Owl Statuette, then the recipes
+		["Trash"] = { 278991, 275985, 279295, 279297, 279298, 279300, 279301, 279302, 279303, 279304, 279305, 279307, 279308,
+			279309, 279310, 279311, 279314, 279316, 279317, 279318, 279319, 279321, 279322 },
+	},
+	MountHyjal = {
+		["Elder Minderel"] = { 278544, 278321, 278322, 278323 },
+		["Anara Chillwind"] = { 279487 },
+		["Council of Thorns"] = { 278407, 278408, 278409, 278447, 278454, 278457,
+			278259, 278269 }, -- (these two: also listed for the Time-Lost Battalion)
+		["Nythus the Dreambound"] = { 278441 }, -- (also listed for Gharalis the Abyssal)
+		["The Wild King"] = { 278481, 278427, 278487, 291869 },
+		["Trash"] = { 279297, 279300, 279305, 279306, 279315, 279316, 279317, 279318 },
+	},
+}
+do
+	local d = data()
+	for key, list in pairs(FOREVER_RAID_DROPS) do
+		local inst = d and d.instances[key]
+		for _, b in ipairs(inst and inst.bosses or {}) do
+			local add = b.name and list[b.name]
+			if add then
+				b.items = b.items or {}
+				local has = {}
+				for _, id in ipairs(b.items) do has[id] = true end
+				for _, id in ipairs(add) do if not has[id] then b.items[#b.items + 1] = id end end
+			end
+		end
+	end
+end
+
 -- 3.2.10 (user: "Take all data"): AtlasLoot lists the new raids' drops with no known boss as one made-up boss. It is no
 -- boss here, has a plain name, and leaves out what a real boss of that raid already lists.
 do
@@ -330,7 +364,12 @@ function api.lootPaintOwned(tex, id)
 end
 
 -- the instance you are in -----------------------------------------------------------------------------------------
-local function norm(s) return type(s) == "string" and s:lower():gsub("[^%w]", "") or "" end
+-- 3.3.3 fix (user: "Dungeon card stopped working in shaper's terrace"): the game says "The Shaper's Terrace", the loot
+-- data "Shaper's Terrace" (it was "The Shaper's Terrace" before): a "The" in front is left out
+local function norm(s)
+	if type(s) ~= "string" then return "" end
+	return (s:lower():gsub("^the%s+", ""):gsub("[^%w]", ""))
+end
 -- every data instance that is this game instance (several: wings)
 local function candidates(id, name)
 	local d = data()
@@ -409,12 +448,54 @@ function api.lootBossByNpc(npc)
 end
 -- the drop chance of an item from a boss, in percent (AtlasLoot's numbers) or nil
 -- 3.2.6 (user: "Loot journal fills"): drop, a boss's own chances when it has no NPC ID (Trash; LootForever.lua b.drop)
+-- 3.3.3: drops counted on bosses our other data has too few kills of (2026-12-14): [NPC] = { kills, [item] = drops }
+local COUNTED = {
+	[255699] = { 187, [6641]=98, [6642]=80 }, -- Lordaeron Captain
+	[249787] = { 32, [278221]=5,[278299]=4,[278300]=4,[278301]=1,[278302]=3,[278303]=6,[278304]=6,[278305]=4,[278306]=4,[278307]=3,
+		[278309]=5,[278310]=4,[278311]=4,[278524]=2,[278538]=3,[279487]=3 }, -- Anara Chillwind
+	[250070] = { 400, [278226]=41,[278227]=56,[278413]=44,[278414]=19,[278416]=35,[278417]=45,[278418]=53,[278419]=57,[278420]=46,
+		[278421]=60,[278422]=25,[278424]=39,[278425]=66,[278426]=37,[278503]=16,[278508]=42,[278510]=56,[278514]=49 }, -- Old Gloomlurker
+	[250075] = { 54, [278228]=5,[278428]=5,[278430]=6,[278431]=3,[278432]=3,[278433]=6,[278434]=5,[278435]=12,[278436]=1,[278438]=8,
+		[278439]=6,[278440]=5,[278442]=8,[278504]=1,[278545]=4,[279491]=4,[279492]=12,[280206]=10 }, -- Gharalis the Abyssal
+	[250076] = { 252, [278216]=35,[278217]=24,[278236]=29,[278237]=27,[278238]=25,[278239]=19,[278240]=35,[278247]=25,[278248]=17,
+		[278250]=24,[278251]=17,[278253]=29,[278270]=24,[278271]=23,[278497]=13,[278511]=32,[279484]=28,[279485]=23,[279486]=38 }, -- Ancient of Decay
+	[250077] = { 45, [278229]=9,[278445]=2,[278449]=11,[278450]=4,[278453]=8,[278474]=8,[278505]=1,[279028]=21,[279029]=23,[279030]=28 }, -- Kathris
+	[257638] = { 50, [278219]=3,[278220]=4,[278272]=5,[278273]=4,[278274]=7,[278275]=6,[278277]=4,[278278]=7,[278280]=6,[278294]=4,
+		[278295]=4,[278296]=7,[278297]=4,[278298]=6,[278537]=4,[278546]=9,[278547]=7 }, -- Sylvestris Dusksong
+}
+-- 3.3.3 (user: "Add drop % next to boss loot in tooltips."): an item our loot data has no chance for: counted from the
+-- players' kills in GoldData.lua (drops / kills, 10 kills or more). Returns the chance or nil, and the kills
+local seenMemo = {}
+local function seenChance(npc, id)
+	local own = type(npc) == "number" and COUNTED[npc]
+	if own and own[id] then return math.floor(own[id] / own[1] * 1000 + 0.5) / 10, own[1] end
+	local row = type(npc) == "number" and type(ns.goldMobs) == "table" and ns.goldMobs[npc]
+	local kills = row and tonumber(row[7]) or 0
+	if kills < 10 or type(row[8]) ~= "string" then return nil, kills end
+	local t = seenMemo[npc]
+	if not t then
+		t = {}
+		for i, n in row[8]:gmatch("(%d+):(%d+):%d+") do
+			t[tonumber(i)] = math.min(100, math.floor(tonumber(n) / kills * 1000 + 0.5) / 10)
+		end
+		seenMemo[npc] = t
+	end
+	return t[id], kills
+end
 function api.lootDropChance(npc, id, drop)
 	local d = data()
 	local t = d and type(npc) == "number" and d.drop[npc]
 	local c = t and t[id] or nil
 	if c == nil and type(drop) == "table" then c = drop[id] end
+	if c == nil then c = seenChance(npc, id) end
 	return c
+end
+-- 3.3.3: the chance as text: "52%", "<1%" (never or almost never seen in 300 kills or more), "?" (not known)
+function api.lootDropText(npc, id, drop)
+	local c = api.lootDropChance(npc, id, drop)
+	if type(c) == "number" and c > 0 then return ("%s%%"):format(c >= 10 and math.floor(c + 0.5) or c) end
+	local _, kills = seenChance(npc, id)
+	return (kills or 0) >= 300 and "<1%" or "?"
 end
 
 -- the classes that can wear a set (AtlasLoot's bit per class ID: 1 warrior, 2 paladin, 4 hunter, ...)
@@ -448,7 +529,7 @@ end
 api.lootSetClasses = SET_CLASSES -- (tests)
 
 -- 3.2.6 (user: the data compare, "6"): our own pre-raid best-in-slot lists (LootForever.lua D.bis), for when
--- SpecBisTooltip is not loaded. Your spec: the talent tree with the most points (counted from GetTalentInfo's ranks,
+-- no guide list is there. Your spec: the talent tree with the most points (counted from GetTalentInfo's ranks,
 -- so it works in every language); a druid's Feral tree is "Feral DPS".
 local TREES = {
 	WARRIOR = { "Arms", "Fury", "Protection" }, PALADIN = { "Holy", "Protection", "Retribution" },
@@ -568,10 +649,14 @@ end
 -- 3.2.10 (user: "Include wowtbc.gg as a new source."; "Put wowtbc.gg above Icy Veins"): three sources. (User: "Add a
 -- dropdown beside the source dropdown, which will choose which phase/level/bislist is shown. The dropdown options should
 -- reflect the source's data"): each source has one or more lists (ns.bisGuideLists: "Current BiS", "Pre Raid",
--- "Level 50" ...); db.gearBisList[source] is the list picked, else its first. api.bisGuide() is the list's key, which
+-- "T1"; 3.3.3, user: "only include max level lists"); db.gearBisList[source] is the list picked, else its first. api.bisGuide() is the list's key, which
 -- every lookup (ns.bisGuides, Ranks, Enchants, Suffixes) uses; api.bisGuideNames[list key] is its source's name.
-api.bisGuideOrder = { "wowhead", "wowtbc", "icyveins" }
-local SOURCE_NAMES = { wowhead = "Wowhead", wowtbc = "wowtbc.gg", icyveins = "Icy Veins" }
+-- 3.3.3 (user: "Yes, add all sets. For specs that have no wowsim list, state "<NYI>" next to it on the dropdown"; "Get
+-- rid of the icy-veins source now entirely"): WoWSims has only sets: a spec's menu is its sets, the first one is used
+-- when none is picked
+api.bisGuideOrder = { "wowhead", "wowtbc", "wowsims" }
+local SOURCE_NAMES = { wowhead = "Wowhead", wowtbc = "wowtbc.gg", wowsims = "WoWSims" }
+local SETS_ONLY = { wowsims = true }
 local sourceOfList = {}
 api.bisGuideNames = setmetatable({}, { __index = function(_, k)
 	return SOURCE_NAMES[k] or SOURCE_NAMES[sourceOfList[k]] or tostring(k)
@@ -582,7 +667,92 @@ local function listsOf(src)
 	for _, e in ipairs(l) do sourceOfList[e[1]] = src end
 	return l
 end
-api.bisGuideLists = listsOf -- { { list key, label } }, in menu order
+-- 3.3.3 (user: "Make sure you add the different types of BIS list options, see picture for example of feral dps having
+-- many options"): the sets a guide shows for your spec ("True BiS", "Alternative BiS"; ns.bisGuideSets) are lists too,
+-- after the source's own. Key: "wowhead#DRUID#Feral DPS#True BiS". A spec of more than one has none.
+local function setKey(src, class, spec, label) return src .. "#" .. class .. "#" .. spec .. "#" .. label end
+local function setsOf(src, class, spec)
+	local t = ns.bisGuideSets and ns.bisGuideSets[src]
+	t = t and class and spec and t[class]
+	return t and t[spec] or nil
+end
+local function plain(s) return (s:lower():gsub("%W", "")) end
+-- has a source no list at all for your spec ("<NYI>" in the menu)?
+function api.bisGuideMissing(src)
+	if not (SETS_ONLY[src] and ns.bisGuides and api.ourBisSpec) then return false end
+	local class, spec = api.ourBisSpec()
+	if not (class and spec) then return false end
+	local g = ns.bisGuides[listsOf(src)[1][1]]
+	return not (g and g[class] and g[class][spec])
+end
+function api.bisGuideLists(src) -- { { list key, label } }, in menu order
+	local own = listsOf(src)
+	local class, spec
+	if api.ourBisSpec then class, spec = api.ourBisSpec() end
+	local sets = setsOf(src, class, spec)
+	if api.bisGuideMissing(src) then return { { own[1][1], "<NYI>" } } end
+	if not sets then return own end
+	local out, names = {}, {}
+	for _, e in ipairs(SETS_ONLY[src] and {} or own) do out[#out + 1] = e; names[plain(e[2])] = true end
+	for _, s in ipairs(sets) do
+		out[#out + 1] = { setKey(src, class, spec, s[1]), names[plain(s[1])] and s[1] .. " (set)" or s[1] }
+	end
+	return out
+end
+-- a set's list, made once: the set's items are the best in slot, the other items of the source's list (a set from before
+-- the raids: of its pre-raid list) are the alternatives. All other specs keep the source's first list.
+local function copied(t) local o = {}; for k, v in pairs(t or {}) do o[k] = v end; return o end
+local function makeSet(key, src, class, spec, set)
+	local G, K = ns.bisGuides, ns.bisGuideRanks
+	if not G or G[key] then return end
+	local first = listsOf(src)[1][1]
+	local from = set[2] and G[src .. "_pre"] and src .. "_pre" or first
+	if not (G[from] and G[from][class] and G[from][class][spec]) then from = first end
+	local base = G[from] and G[from][class] and G[from][class][spec] or {}
+	local words = K and K[from] and K[from][class] and K[from][class][spec] or {}
+	local slots, ranks = {}, {}
+	for slot, list in pairs(base) do
+		slots[slot] = {}
+		for _, x in ipairs(list) do slots[slot][#slots[slot] + 1] = math.abs(x) end
+	end
+	for _, list in pairs(slots) do
+		for _, id in ipairs(list) do
+			local w = words[id]
+			ranks[id] = api.bisGuideBisWord(w) and "Option" or w
+		end
+	end
+	for slot, picks in pairs(set) do
+		if type(slot) == "string" then
+			local list, seen = {}, {}
+			-- (WoWSims: its own name for the set, as "Default" does not mean the best)
+			for _, id in ipairs(picks) do list[#list + 1] = -id; seen[id] = true; ranks[id] = SETS_ONLY[src] and set[1] or "BiS" end
+			for _, id in ipairs(slots[slot] or {}) do if not seen[id] then list[#list + 1] = id end end
+			slots[slot] = list
+		end
+	end
+	local g = copied(G[first])
+	g[class] = copied(g[class])
+	g[class][spec] = slots
+	G[key] = g
+	if K then
+		local k = copied(K[first])
+		k[class] = copied(k[class])
+		k[class][spec] = ranks
+		K[key] = k
+	end
+	for _, t in ipairs({ ns.bisGuideEnchants or false, ns.bisGuideSuffixes or false }) do
+		if t then t[key] = t[first] end
+	end
+	if type(set[3]) == "table" and ns.bisGuideEnchants then -- (the set's own enchants)
+		local e = {}
+		for slot, refs in pairs(set[3]) do
+			e[slot] = {}
+			for i, r in ipairs(refs) do e[slot][i] = { r, set[1] } end
+		end
+		ns.bisGuideEnchants[key] = { [class] = { [spec] = e } }
+	end
+	sourceOfList[key] = src
+end
 function api.bisGuideSource()
 	local s = ns.db and ns.db.gearBisSource
 	if not SOURCE_NAMES[s] then s = "wowhead" end
@@ -592,13 +762,33 @@ function api.bisGuide()
 	local src = api.bisGuideSource()
 	local lists = listsOf(src)
 	local want = ns.db and type(ns.db.gearBisList) == "table" and ns.db.gearBisList[src]
+	if SETS_ONLY[src] then
+		local class, spec
+		if api.ourBisSpec then class, spec = api.ourBisSpec() end
+		local sets = setsOf(src, class, spec)
+		if not sets then return lists[1][1] end
+		local pick = sets[1]
+		for _, s in ipairs(sets) do if setKey(src, class, spec, s[1]) == want then pick = s end end
+		local key = setKey(src, class, spec, pick[1])
+		makeSet(key, src, class, spec, pick)
+		return key
+	end
 	for _, e in ipairs(lists) do if e[1] == want then return want end end
+	if type(want) == "string" and want:find("#", 1, true) and api.ourBisSpec then
+		local class, spec = api.ourBisSpec()
+		for _, s in ipairs(setsOf(src, class, spec) or {}) do
+			if setKey(src, class, spec, s[1]) == want then
+				makeSet(want, src, class, spec, s)
+				return want
+			end
+		end
+	end
 	return lists[1][1]
 end
 -- the picked list's label ("Pre Raid")
 function api.bisGuideListName()
 	local key = api.bisGuide()
-	for _, e in ipairs(listsOf(api.bisGuideSource())) do if e[1] == key then return e[2] end end
+	for _, e in ipairs(api.bisGuideLists(api.bisGuideSource())) do if e[1] == key then return e[2] end end
 	return ""
 end
 local function guideSpec(class, spec)
@@ -693,8 +883,7 @@ local function ensureCombo(class, name)
 	local parts = comboParts(name)
 	if not (class and parts) then return end
 	local d = data()
-	local srcs = { { d and type(d.bis) == "table" and d.bis[class], true },
-		{ ns.bisData and ns.bisData.lists and ns.bisData.lists[class], false } }
+	local srcs = { { d and type(d.bis) == "table" and d.bis[class], true } }
 	for _, g in pairs(ns.bisGuides or {}) do srcs[#srcs + 1] = { g[class], true } end
 	for _, src in ipairs(srcs) do
 		local t = src[1]
@@ -716,7 +905,7 @@ function api.ourBisSpecsOf(class)
 	for _, name in ipairs(SPEC_ORDER[class] or TREES[class] or {}) do add(name) end
 	local more = {}
 	local d = data()
-	for _, src in ipairs({ d and type(d.bis) == "table" and d.bis[class], ns.bisData and ns.bisData.lists and ns.bisData.lists[class] }) do
+	for _, src in ipairs({ d and type(d.bis) == "table" and d.bis[class] }) do
 		for name in pairs(src or {}) do
 			if not seen[name] and not comboParts(name) and name ~= "Feral Both" then more[#more + 1] = name; seen[name] = true end
 		end
@@ -817,26 +1006,12 @@ function api.ourBisSpec()
 	end
 	return class, tab and TREES[class] and TREES[class][tab] or nil
 end
--- 3.2.6 (user: "Update + 1"): at level 60, SpecBisTooltip's level-60 lists (BisData.lua, used with permission)
-local BIS60_SLOT = { [11] = "finger", [12] = "finger", [13] = "trinket", [14] = "trinket" }
+-- (3.3.3, user: "remove the specbistooltip integration": its level-60 lists, BisData.lua, are gone; the guides' lists
+-- are used at every level)
 local function atMax()
 	if viewing or forced60 then return true end -- (another class, or Level 60 picked: the level-60 lists)
 	local ok, lv = pcall(UnitLevel, "player")
 	return ok and type(lv) == "number" and not isSecret(lv) and lv >= 60
-end
-local function list60(slot)
-	local b = ns.bisData and ns.bisData.lists
-	local class, spec = api.ourBisSpec()
-	local s = b and class and spec and b[class] and b[class][spec]
-	local name = BIS60_SLOT[slot] or BIS_SLOT[slot]
-	if not (s and name) then return nil end
-	if name == "weapon" and slot == 16 and not s.weapon then return nil end
-	return s[name]
-end
-api.ourBis60For = list60 -- (tests)
--- where a level-60 list item is from ("Drop: General Drakkisath (Blackrock Spire)"), or nil
-function api.ourBisWhere(id)
-	return ns.bisData and ns.bisData.where and ns.bisData.where[id] or nil
 end
 -- your spec's list for an inventory slot: { item IDs, the best first }, or nil (no list); the second value says which
 -- list ("level-60 list", "pre-raid list")
@@ -852,14 +1027,6 @@ function api.ourBisFor(slot)
 				if id > 0 and api.bisGuideIsBis(class, spec, id) then out[#out + 1] = id end
 			end
 			if #out > 0 then return out, api.bisGuideNames[api.bisGuide()] .. " list" end
-		end
-	end
-	if atMax() then
-		local l = list60(slot)
-		if l and #l > 0 then
-			local out = {}
-			for i, id in ipairs(l) do out[i] = id end
-			return out, "level-60 list"
 		end
 	end
 	local d = data()
@@ -945,14 +1112,12 @@ function api.ourListTier(id)
 				tierOf[x < 0 and -x or x] = (x < 0 or api.bisGuideIsBis(class, spec, x)) and "bis" or tierOf[x] or "alt"
 			end
 		end
-		local b60 = not g and max and ns.bisData and ns.bisData.lists[class] and ns.bisData.lists[class][spec]
-		if b60 then for _, list in pairs(b60) do for _, x in ipairs(list) do tierOf[x] = "bis" end end end
 		-- (3.2.10: a spec the guide has a list for: only the guide's items)
 		local pre = not g and d and type(d.bis) == "table" and d.bis[class] and d.bis[class][spec]
 		for _, list in pairs(pre or {}) do
 			for _, x in ipairs(list) do
 				local i = x < 0 and -x or x
-				if not tierOf[i] then tierOf[i] = (x < 0 and not b60 and not g) and "bis" or "alt" end
+				if not tierOf[i] then tierOf[i] = (x < 0 and not g) and "bis" or "alt" end
 			end
 		end
 	end
@@ -972,15 +1137,12 @@ function api.ourBisPick(id)
 	local key = class .. spec .. tostring(max) .. api.bisGuide()
 	if key ~= bisKey then
 		bisPicks, bisKey = {}, key
-		local b60 = max and ns.bisData and ns.bisData.lists[class] and ns.bisData.lists[class][spec]
 		if g then
 			for _, list in pairs(g) do
 				for _, x in ipairs(list) do
 					if x < 0 then bisPicks[-x] = true elseif api.bisGuideIsBis(class, spec, x) then bisPicks[x] = true end
 				end
 			end
-		elseif b60 then
-			for _, list in pairs(b60) do for _, x in ipairs(list) do bisPicks[x] = true end end
 		else
 			for _, list in pairs(d.bis[class][spec]) do
 				for _, x in ipairs(list) do if x < 0 then bisPicks[-x] = true end end

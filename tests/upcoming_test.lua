@@ -1,7 +1,8 @@
 -- Forever Style (3.1.0): Rows.lua layout in both themes and the step buttons in SkipBox.lua, with fake Blizzard frames.
 local dir = arg[1]
 local MT = {}
-local function obj(t) return setmetatable(t or {}, MT) end
+local made = {} -- every frame and text
+local function obj(t) t = setmetatable(t or {}, MT); made[#made + 1] = t; return t end
 MT.__index = function(t, k)
 	if k == "Info" or k == "Slots" or k == "Box" or k == "dividerGap" or k == "MinimizeButton" and false then return nil end
 	if k == "GetFont" then return function() return "font", 12, "" end end
@@ -158,6 +159,35 @@ local function shownSteps()
 	local out = {}
 	for i = 1, view.shown do out[i] = view.rows[i].header end
 	return table.concat(out, ", ")
+end
+-- (user: "Upcoming steps is hidden sometimes?"): too little room, as the game counts it (CanFitBlock)
+do
+	local free = module.LayoutBlock
+	local label = function() for _, f in ipairs(made) do if rawget(f, "_text") and tostring(f._text):find("^Upcoming Steps") then return f._text end end end
+	function module:LayoutBlock(block)
+		if (rawget(self, "contentsHeight") or 0) + (rawget(block, "height") or 25) + 10 > self.availableHeight then return false end
+		return free(self, block)
+	end
+	local function lay(room)
+		module.contentsHeight, module.lastBlock, module.availableHeight = 0, nil, room
+		module:LayoutContents()
+		return view.shown
+	end
+	lay(10000)
+	local current = view.rows[1].height + 10
+	root.tracker.api.ownGuideSpare = nil
+	check("no room: only the current step fits", lay(current) == 1 and label() == "Upcoming Steps (no room)")
+	root.tracker.api.ownGuideSpare = function() return 60 end
+	check("the first upcoming step uses the quests' room, the second does not", lay(current) == 2 and label() == "Upcoming Steps")
+	check("the room itself stays as it was", module.availableHeight == current)
+	root.tracker.api.ownGuideSpare = function() return 1 end
+	check("still no room: the header says so", lay(current) == 1 and label() == "Upcoming Steps (no room)")
+	db.upcomingCollapsed = true
+	check("folded by you: the plain header", lay(current) == 1 and label() == "Upcoming Steps")
+	db.upcomingCollapsed = false
+	root.tracker.api.ownGuideSpare = nil
+	module.LayoutBlock = free
+	module.contentsHeight, module.lastBlock, module._raw, module.availableHeight = 0, nil, 0, nil
 end
 module:LayoutContents()
 print("     shown: " .. shownSteps())

@@ -191,6 +191,25 @@ local function pattern(fmt)
 	return "^" .. p .. "$", order
 end
 -- { kind, global string, who, item, roll }: the argument numbers of the player, the item and the roll
+-- 3.3.3 (user: "Rotmender's Treads were won by Dashaad Shock, but doesn't show"): WoW Forever's loot lines start with a
+-- link to the loot window ("|HlootHistory:%d|h[Loot]|h: %s won: %s"), whose number counted as the first argument. It is
+-- taken off the game's text and off the chat line, so the arguments are the player, the item and the roll again.
+local LOOT_LINK = "|HlootHistory:.-|h.-|h:?%s*"
+function api.lootLineFormat(fmt)
+	if type(fmt) ~= "string" then return nil end
+	local s, e = fmt:find(LOOT_LINK)
+	if not s then return fmt end
+	local at = tonumber(fmt:sub(s, e):match("%%(%d)%$"))
+	local rest = fmt:sub(1, s - 1) .. fmt:sub(e + 1)
+	if at then
+		rest = rest:gsub("%%(%d)%$", function(n)
+			n = tonumber(n)
+			return "%" .. (n > at and n - 1 or n) .. "$"
+		end)
+	end
+	return rest
+end
+function api.lootLineText(msg) return (msg:gsub(LOOT_LINK, "")) end
 local ROLL_LINES = {
 	{ "need", "LOOT_ROLL_NEED", 1, 2 }, { "greed", "LOOT_ROLL_GREED", 1, 2 }, { "de", "LOOT_ROLL_DISENCHANT", 1, 2 },
 	{ "pass", "LOOT_ROLL_PASSED", 1, 2 }, { "pass", "LOOT_ROLL_PASSED_AUTO", 1, 2 },
@@ -199,13 +218,19 @@ local ROLL_LINES = {
 	{ "need", "LOOT_ROLL_ROLLED_NEED", 3, 2, 1 }, { "greed", "LOOT_ROLL_ROLLED_GREED", 3, 2, 1 },
 	{ "de", "LOOT_ROLL_ROLLED_DE", 3, 2, 1 },
 	{ "won", "LOOT_ROLL_WON", 1, 2 }, { "won", "LOOT_ROLL_YOU_WON", nil, 1 },
+	-- (the short form of the loot chat: the winner with the roll)
+	{ "won", "LOOT_ROLL_WON_NO_SPAM_NEED", 1, 3, 2 }, { "won", "LOOT_ROLL_WON_NO_SPAM_GREED", 1, 3, 2 },
+	{ "won", "LOOT_ROLL_WON_NO_SPAM_DE", 1, 3, 2 }, { "won", "LOOT_ROLL_YOU_WON_NO_SPAM_NEED", nil, 2, 1 },
+	{ "won", "LOOT_ROLL_YOU_WON_NO_SPAM_GREED", nil, 2, 1 }, { "won", "LOOT_ROLL_YOU_WON_NO_SPAM_DE", nil, 2, 1 },
+	-- who picked it up: the winner when no roll line told it
+	{ "got", "LOOT_ITEM", 1, 2 },
 }
 local rollPats
 local function rollPatterns()
 	if rollPats then return rollPats end
 	rollPats = {}
 	for _, x in ipairs(ROLL_LINES) do
-		local p, order = pattern(rawget(_G, x[2]))
+		local p, order = pattern(api.lootLineFormat(rawget(_G, x[2])))
 		if p then rollPats[#rollPats + 1] = { kind = x[1], pat = p, order = order, who = x[3], item = x[4], roll = x[5] } end
 	end
 	-- the numbered lines first ("Need Roll - 87 for [x] by Bob" is not "Bob has selected Need"), then your own lines
@@ -241,8 +266,59 @@ function api.lootHistoryNames()
 	if type(last) == "table" and old[last.char] then last.char = run end
 end
 ns.onLogin[#ns.onLogin + 1] = api.lootHistoryNames
+-- the newest entry of an item, 15 minutes old at most
+local function newest(id)
+	local l = list()
+	local now = time and time() or 0
+	for i = #l, 1, -1 do
+		if now - (l[i].at or 0) > 900 then return nil end
+		if l[i].id == id then return l[i] end
+	end
+	return nil
+end
+-- 3.3.3: the game's own loot window data (C_LootHistory): each roll and the winner of a drop, on every change. One drop is
+-- one entry: a second drop of the same item does not change the first one's winner.
+local fromGame, dropEntry = setmetatable({}, { __mode = "k" }), {} -- [entry] = drop key; [drop key] = entry
+local STATE = { [0] = "need", [1] = "need", [2] = "greed", [3] = "greed", [5] = "pass" } -- (4: no choice yet)
+function api.lootHistoryDrop(encounterID, listKey)
+	local H = rawget(_G, "C_LootHistory")
+	if type(H) ~= "table" or type(H.GetSortedInfoForDrop) ~= "function" then return false end
+	if type(encounterID) ~= "number" or type(listKey) ~= "number" or isSecret(encounterID) or isSecret(listKey) then return false end
+	local ok, drop = pcall(H.GetSortedInfoForDrop, encounterID, listKey)
+	if not ok or type(drop) ~= "table" then return false end
+	local id = idOf(drop.itemHyperlink)
+	if not id then return false end
+	local key = encounterID .. ":" .. listKey .. ":" .. id
+	local x = dropEntry[key]
+	if not x or (time and time() or 0) - (x.at or 0) > 900 then
+		x = newest(id)
+		if not x or (fromGame[x] and fromGame[x] ~= key) then return false end
+	end
+	local function nameOf(r)
+		if type(r) ~= "table" or isSecret(r.playerName) then return nil end
+		if not isSecret(r.isSelf) and r.isSelf then return shortName(me()) end
+		return shortName(r.playerName)
+	end
+	local rolls = {}
+	if type(drop.rollInfos) == "table" then
+		for _, r in ipairs(drop.rollInfos) do
+			local who = nameOf(r)
+			local kind = who and not isSecret(r.state) and STATE[r.state]
+			if kind then rolls[#rolls + 1] = { p = who, k = kind, r = not isSecret(r.roll) and tonumber(r.roll) or nil } end
+		end
+	end
+	if #rolls > 0 then x.rolls = rolls; fromGame[x], dropEntry[key] = key, x end
+	local won = nameOf(drop.winner)
+	if won then
+		x.won = won
+		if not isSecret(drop.winner.isSelf) and drop.winner.isSelf then x.mine = true end
+		fromGame[x], dropEntry[key] = key, x
+	end
+	return true
+end
 function api.lootHistoryRollLine(msg)
 	if type(msg) ~= "string" or isSecret(msg) or not msg:find("item:", 1, true) then return false end
+	msg = api.lootLineText(msg)
 	for _, rp in ipairs(rollPatterns()) do
 		local caps = { msg:match(rp.pat) }
 		if #caps > 0 then
@@ -251,19 +327,18 @@ function api.lootHistoryRollLine(msg)
 			local id = idOf(args[rp.item])
 			if not id then return false end
 			local who = rp.who and shortName(args[rp.who]) or shortName(me())
-			local l = list()
-			local now = time and time() or 0
-			local x
-			for i = #l, 1, -1 do
-				if now - (l[i].at or 0) > 900 then break end
-				if l[i].id == id then x = l[i]; break end
-			end
+			local x = newest(id)
 			if not x then return false end
+			if rp.kind == "got" then
+				if not x.won and not x.mine then x.won = who end
+				return true
+			end
 			if rp.kind == "won" then
 				x.won = who
 				if not rp.who then x.mine = true end
 				return true
 			end
+			if fromGame[x] then return true end -- (the game's loot window told its rolls already)
 			x.rolls = x.rolls or {}
 			local r
 			for _, y in ipairs(x.rolls) do if y.p == who then r = y end end
@@ -336,11 +411,12 @@ function api.lootHistoryWinner(x)
 end
 
 local f = CreateFrame("Frame")
-for _, e in ipairs({ "LOOT_OPENED", "START_LOOT_ROLL", "PLAYER_ENTERING_WORLD", "CHAT_MSG_LOOT" }) do pcall(f.RegisterEvent, f, e) end
-f:SetScript("OnEvent", function(_, event, a1)
+for _, e in ipairs({ "LOOT_OPENED", "START_LOOT_ROLL", "PLAYER_ENTERING_WORLD", "CHAT_MSG_LOOT", "LOOT_HISTORY_UPDATE_DROP" }) do pcall(f.RegisterEvent, f, e) end
+f:SetScript("OnEvent", function(_, event, a1, a2)
 	if event == "LOOT_OPENED" then pcall(onLootOpened)
+	elseif event == "LOOT_HISTORY_UPDATE_DROP" then pcall(api.lootHistoryDrop, a1, a2)
 	elseif event == "START_LOOT_ROLL" then pcall(onLootRoll, a1)
 	elseif event == "CHAT_MSG_LOOT" then pcall(api.lootHistoryRollLine, a1)
 	elseif event == "PLAYER_ENTERING_WORLD" then wipe(seenSource) end
 end)
-api.lootHistoryOnEvent = function(event, a1) f:GetScript("OnEvent")(f, event, a1) end -- (tests)
+api.lootHistoryOnEvent = function(event, a1, a2) f:GetScript("OnEvent")(f, event, a1, a2) end -- (tests)

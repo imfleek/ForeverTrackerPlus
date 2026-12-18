@@ -84,7 +84,7 @@ local view = { rows = {}, shown = 0 }
 local relayouts = 0
 local ns = { rxp = RXP, db = db, view = view, say = print, releaseTooltip = function() end,
 	forever = function() return db.theme == "forever" end, relayout = function() relayouts = relayouts + 1 end }
-local root = { objectives = ns }
+local root = { objectives = ns, setPin = function(map, x, y) C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(map, x, y)); return true end } -- (setPin: Bootstrap.lua, pin_test.lua)
 -- 3.5.8 compat helpers (Objectives/Core.lua), as the game would have them
 ns.isSecret = ns.isSecret or function() return false end
 ns.itemCooldown = ns.itemCooldown or function(item) return RXP.GetItemCooldown and RXP.GetItemCooldown(item) end

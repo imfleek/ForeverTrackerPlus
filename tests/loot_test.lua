@@ -99,7 +99,7 @@ local env = setmetatable({
 	FACTION_STANDING_LABEL6 = "Honored",
 }, { __index = _G })
 env._G = env
-for _, file in ipairs({ "LootData.lua", "LootForever.lua", "BisData.lua", "BisGuides.lua", "RecipeSources.lua", "DungeonInfo.lua", "ItemClasses.lua", "VendorData.lua", "CraftReagents.lua", "LootCore.lua", "LootExtras.lua", "LootWindow.lua" }) do
+for _, file in ipairs({ "LootData.lua", "LootForever.lua", "BisGuides.lua", "ItemSources.lua", "RecipeSources.lua", "DungeonInfo.lua", "ItemClasses.lua", "VendorData.lua", "CraftReagents.lua", "LootCore.lua", "LootExtras.lua", "LootWindow.lua" }) do
 	assert(loadfile(dir .. "/Tracker/" .. file, "t", env))("ForeverTrackerPlus", { tracker = ns })
 end
 local d = ns.lootData
@@ -205,17 +205,17 @@ for _, x in ipairs(headList) do if x < 0 then pick = -x end end
 local mine = api.ourBisFor(1)
 check("our BiS: your spec from your talent points, the list's pick first", cl == "WARLOCK" and spec == "Destruction"
 	and mine and mine[1] == pick and #mine == #headList and api.ourBisPick(pick) and not api.ourBisPick(headList[2]))
--- 3.2.6 (user: "Update + 1"): at level 60 the level-60 lists (BisData.lua)
+-- 3.3.3 (user: "remove the specbistooltip integration"): no level-60 lists of its own any more: without a guide's list
+-- the pre-raid list at every level
 local oldLevel = env.UnitLevel
 env.UnitLevel = function() return 60 end
-local b60 = ns.bisData.lists.WARLOCK.Destruction
 local m60, from60 = api.ourBisFor(1)
-local ring1 = api.ourBisFor(11)
-check("our BiS at 60: the level-60 list, two rings in both ring slots", m60 and m60[1] == b60.head[1] and from60 == "level-60 list"
-	and ring1 and #ring1 == #b60.finger and api.ourBisPick(b60.head[1]))
-local anyWhere
-for _, t in pairs(ns.bisData.where) do anyWhere = t break end
-check("our BiS at 60: where each item is from", type(anyWhere) == "string" and anyWhere ~= "")
+check("our BiS at 60 without a guide: the pre-raid list", m60 and m60[1] == pick and from60 == "pre-raid list")
+-- (user: "If removing the integration removes a feature, remake that feature for ourselves"): where an item is from,
+-- our own stored sources (ItemSources.lua), with no Questie database loaded
+local srcId, srcText
+for id, t in pairs(ns.itemSources) do srcId, srcText = id, t break end
+check("where an item is from: our own stored sources", srcId and api.itemOrigin(srcId) == srcText and api.lootRepSide(271956) == "Alliance")
 env.UnitLevel = oldLevel
 check("our BiS under 60: the pre-raid list", select(2, api.ourBisFor(1)) == "pre-raid list")
 local preRings = api.ourPreRaidFor(11)
@@ -298,6 +298,11 @@ do
 	check("faction: reputations by name (Stormwind Alliance, Argent Dawn both)", api.lootRepSideByName("Stormwind") == "Alliance"
 		and api.lootRepSideByName("Argent Dawn") == nil)
 	api.vendorCost = oldVC
+	-- 3.3.3 (user: "a horde player shouldn't see anything that is alliance only. Such as their quest rewards ... and vice
+	-- versa"): our stored list (ItemSources.lua), with no Questie database: 60 Layered Tunic (an Alliance quest reward),
+	-- 6505 Crescent Staff (a Horde quest reward)
+	check("faction from our own list: an Alliance quest reward no, a Horde one yes", api.lootStoredSide(60) == "Alliance"
+		and api.lootItemForMe(60) == false and api.lootStoredSide(6505) == "Horde" and api.lootItemForMe(6505) == true)
 	local Q = { Item = { [8801] = { questRewards = { 1 } }, [8802] = { questRewards = { 1, 2 } }, [8803] = { vendors = { 10 } } },
 		Quest = { [1] = { requiredRaces = 77 }, [2] = { requiredRaces = 0 } }, Npc = { [10] = { friendlyToFaction = "A" } } }
 	api.questieOn = function() return true end
@@ -432,6 +437,23 @@ do
 	check("Corrupted Shards on the first five Barrow Deeps bosses", drops("BarrowDeepsRaid", "Chillhowl", 277172)
 		and drops("BarrowDeepsRaid", "Khalith the Dreadspinner", 277174) and drops("BarrowDeepsRaid", "Elder Tangleclaw", 277175)
 		and drops("BarrowDeepsRaid", "Well of Sorrow", 277178) and drops("BarrowDeepsRaid", "Amethrax", 277179))
+	-- 3.3.3: raid drops that AtlasLoot does not have or lists with no boss
+	check("raid recipes on the raids' trash", drops("BarrowDeepsRaid", "Trash", 279314) and drops("MountHyjal", "Trash", 279315))
+	check("Wild God's Blessing on The Wild King", drops("MountHyjal", "The Wild King", 291869))
+	check("a drop with a boss now is not under \"Boss not known yet\"", drops("MountHyjal", "Elder Minderel", 278544)
+		and not drops("MountHyjal", "Boss not known yet", 278544) and drops("MountHyjal", "Boss not known yet", 278452))
+	do
+		local twice
+		for _, key in ipairs({ "MountHyjal", "BarrowDeepsRaid" }) do
+			for _, b in ipairs(ns.lootData.instances[key].bosses) do
+				local seen = {}
+				for _, id in ipairs(b.items or {}) do if seen[id] then twice = id end seen[id] = true end
+				-- (17 Dec, AtlasLoot 1.7.2: Hyjal has 1 drop with no known boss, The Barrow Deeps 17)
+				if b.name == "Boss not known yet" then check(key .. ": drops with no known boss", #b.items == (key == "MountHyjal" and 1 or 17)) end
+			end
+		end
+		check("no raid drop twice on one boss", not twice)
+	end
 	check("Onyxia's new drops", drops("OnyxiasLairNew", "Onyxia", 17067) and drops("OnyxiasLairNew", "Onyxia", 228162)
 		and drops("OnyxiasLairNew", "Onyxia", 228165))
 end
@@ -530,6 +552,26 @@ check("gear sheet: the other slots say nothing better; the ranged slot is there"
 	and sh.ranged.key == "ranged" and sh.cells[13].key == "finger" and sh.cells[14].key == "finger" ~= nil)
 check("gear sheet: suggested dungeon with its list items", gt:find("Suggested dungeon", 1, true)
 	and gt:find("1 list item here", 1, true) and sh.side.tile.key ~= nil)
+-- 3.3.3: "Export to WoWSims" at level 60: the guide's enchant as its enchant ID, the suffix as its bonus ID
+do
+	local oe, op, os, oi, ob = api.bisGuideEnchants, api.enchantPick, ns.simEnchants, env.GetInventoryItemLink, ns.bisSuffixBonus
+	local osx = api.ourBisSuffix
+	ns.simEnchants = { [-999999] = 8719 }
+	ns.bisSuffixBonus = { ["of Test"] = 77 }
+	api.ourBisSuffix = function(id) return id == gid and "of Test" or nil end
+	api.bisGuideEnchants = function(k) return k == "chest" and { { -999999, "Best" } } or nil end
+	api.enchantPick = function() return nil end
+	env.GetInventoryItemLink = function(_, inv) return inv == 1 and "|cnIQ4:|Hitem:5191:904:0:0|h[Thing]|h|r" or nil end
+	api.lootGearForget()
+	local items, count = api.sheetExportItems()
+	local x = items[5]
+	check("export at 60: the chest's item, its enchant and its suffix", x and x.id == gid and x.enchant == 8719
+		and x.link == ("item:%d:8719:::::77"):format(gid))
+	check("export at 60: an empty place sends what you wear", count == 2 and items[1] and items[1].id == 5191
+		and items[1].link:find("item:5191:904", 1, true) ~= nil)
+	api.bisGuideEnchants, api.enchantPick, ns.simEnchants, env.GetInventoryItemLink, ns.bisSuffixBonus, api.ourBisSuffix = oe, op, os, oi, ob, osx
+	api.lootGearForget()
+end
 -- you wear the best in slot: nothing under it on the list is better
 worn[gid] = true; api.lootGearForget()
 api.lootPickTab("gear")
@@ -629,7 +671,14 @@ env.SlashCmdList.FTPGEARFINDER()
 check("/gf again: closed", not win.shown)
 env.SLASH_FTPGEARFINDER1, env.SLASH_OTHERGF1 = nil, "/GF"
 check("another addon has /gf: we leave it", api.gfAddCommand() == false and env.SLASH_FTPGEARFINDER1 == nil)
-env.SLASH_OTHERGF1, env.SlashCmdList = nil, nil
+env.SLASH_OTHERGF1 = nil
+-- 3.3.3 (user: "/gf doesn't open the gearfinder, it opens my guild panel?"): the game's own /gf (guild finder) gives way
+env.SLASH_GUILDFINDER1, env.SLASH_GUILDFINDER2, env.SLASH_GUILDFINDER3, env.SLASH_GUILDFINDER4 = "/guildfinder", "/guildfinder", "/gf", "/gf"
+check("the game's /gf: we take it", api.gfAddCommand() == true and env.SLASH_FTPGEARFINDER1 == "/gf")
+check("no /gf left for the guild finder, /guildfinder stays", env.SLASH_GUILDFINDER1 == "/guildfinder"
+	and env.SLASH_GUILDFINDER3 == "/guildfinder" and env.SLASH_GUILDFINDER4 == "/guildfinder")
+env.SLASH_FTPGEARFINDER1, env.SLASH_GUILDFINDER1, env.SLASH_GUILDFINDER2, env.SLASH_GUILDFINDER3, env.SLASH_GUILDFINDER4 = nil, nil, nil, nil, nil
+env.SlashCmdList = nil
 
 -- 3.2.6: what your class can use (LootExtras.lua; the loot window's "My class")
 check("a Warlock: cloth yes, plate no", api.lootUsable(5191) and not api.lootUsable(9001))
@@ -704,6 +753,48 @@ ns.db.lootFavAlert = false
 check("switched off: none", api.lootFavAlert(link) == false)
 ns.db.lootFavAlert = nil
 check("on again, later: an alert", api.lootFavAlert(link) == true and sounds == 2)
+
+-- 3.3.3: a best in slot item you won
+do
+	local pick, own = api.ourBisPick, api.lootOwned
+	local bis, owned, shown, n0, oldLevel = true, false, {}, #chat, level
+	api.ourBisPick = function(id) return bis and id >= 9100 and id < 9200 end
+	api.lootOwned = function() return owned end
+	local oldU, oldM, oldG = api.lootUsable, api.lootItemForMe, api.levelGearFor
+	api.lootUsable, api.lootItemForMe = function() return true end, function() return true end
+	api.animBisWon = function(l, lv) shown[#shown + 1] = { l, lv } end
+	env.LOOT_ITEM_SELF, env.LOOT_ROLL_YOU_WON = "You receive loot: %s.", "|HlootHistory:%d|h[Loot]|h: You won: %s"
+	api.lootLineFormat = function(f) return (f:gsub("|HlootHistory:.-|h.-|h:?%s*", "")) end
+	api.lootLineText = api.lootLineFormat
+	local function L(id) return ("|cffa335ee|Hitem:%d::::|h[x]|h|r"):format(id) end
+	api.lootBisNote(L(9101))
+	check("best in slot drops: nothing yet", #shown == 0)
+	check("somebody else wins it: nothing", api.lootBisChat("Ann receives loot: " .. L(9101) .. ".") == false
+		and api.lootBisChat("|HlootHistory:4|h[Loot]|h: Ann won: " .. L(9101)) == false)
+	check("you win it: chat line and banner", api.lootBisChat("|HlootHistory:4|h[Loot]|h: You won: " .. L(9101)) == true
+		and #shown == 1 and shown[1][1] == L(9101) and not shown[1][2] and #chat == n0 + 1)
+	check("then it comes into your bags: once only", api.lootBisChat("You receive loot: " .. L(9101) .. ".") == false)
+	owned = true
+	api.lootBisNote(L(9102))
+	check("you had one before: nothing", api.lootBisChat("You receive loot: " .. L(9102) .. ".") == false)
+	owned = false
+	check("looted with no roll: shown", api.lootBisChat("You receive loot: " .. L(9103) .. ".") == true)
+	check("not best in slot: nothing", api.lootBisChat("You receive loot: " .. L(9300) .. ".") == false)
+	ns.db.lootBisAlert = false
+	check("switched off: nothing", api.lootBisChat("You receive loot: " .. L(9104) .. ".") == false)
+	ns.db.lootBisAlert = nil
+	-- below 60: the Gear Finder's first pick
+	local lg, gw, sw, ws = ns.levelGear, ns.gearWeights, api.specWeightsFor, api.levelWornScore
+	ns.levelGear, ns.gearWeights, api.specWeightsFor = {}, {}, function() end
+	api.levelGearFor = function(s) return s == 5 and { { id = 9301, score = 20 }, { id = 9302, score = 19 } } or {} end
+	api.levelWornScore = function() return 10 end
+	level = 19
+	check("leveling: the best item for your level", api.lootBisChat("You receive loot: " .. L(9301) .. ".") == true and shown[#shown][2] == true)
+	check("leveling: the second best: nothing", api.lootBisChat("You receive loot: " .. L(9302) .. ".") == false)
+	ns.levelGear, ns.gearWeights, api.specWeightsFor, api.levelWornScore, level = lg, gw, sw, ws, oldLevel
+	api.lootUsable, api.lootItemForMe, api.levelGearFor = oldU, oldM, oldG
+	api.ourBisPick, api.lootOwned, api.animBisWon, api.lootLineFormat, api.lootLineText = pick, own, nil, nil, nil
+end
 
 -- 3.2.6 later: level and slot filters, pins, shared loot, reputation, stat search, abilities
 local function navHas(kind, key)
@@ -877,6 +968,12 @@ for _, b in ipairs(d.instances.ShapersTerrace and d.instances.ShapersTerrace.bos
 	if b.lvl then lvls = lvls + 1 end
 end
 check("Forever bosses have levels (Shaper's Terrace)", lvls >= 9)
+do
+	local list = api.lootCandidates(nil, "The Shaper's Terrace")
+	check("the game's \"The Shaper's Terrace\" finds the loot data's \"Shaper's Terrace\"", list[1] == "ShapersTerrace")
+	list = api.lootCandidates(nil, "The Deadmines")
+	check("a name with \"The\" in both still found", list[1] == "TheDeadmines")
+end
 local function hasItem(key, id)
 	for _, b in ipairs(d.instances[key].bosses) do
 		if b.name == "Keys" then for _, it in ipairs(b.items) do if it == id then return true end end end
@@ -981,8 +1078,26 @@ do
 		and api.lootJournalName(J, "Nowhere") == nil)
 	check("click the suggested dungeon: the journal opens on it", api.lootOpenInJournal("Dire Maul East", 5) and toggled and opened == "Dire Maul: East")
 	check("a dungeon the journal does not know: it opens on where the first item drops", api.lootOpenInJournal("Nowhere", 123) and src == 123)
+	-- 3.3.3: the dungeon card's shift-right-click
+	local at
+	J.OpenBossPage = function(n, i) opened, at = n, i end
+	J.DB["The Deadmines"] = { bosses = { { name = "Rhahk'Zor" }, { name = "Edwin VanCleef", aliases = { "Van Cleef" } }, { name = "Trash Drops", trash = true } } }
+	local oldHere = api.lootHere
+	api.lootHere = function() return "TheDeadmines", { name = "The Deadmines" } end
+	check("a boss: its page in the journal, by name or alias", api.openBossInJournal({ name = "Van Cleef" }) and opened == "The Deadmines" and at == 2)
+	check("trash: the journal's trash page", api.openBossInJournal({ name = "Trash" }) and at == 3)
+	api.lootHere = function() return nil end
+	check("a dungeon we do not know: found by the boss", api.openBossInJournal({ name = "Rhahk'Zor" }) and opened == "The Deadmines" and at == 1)
+	check("a boss it does not know: nothing", api.openBossInJournal({ name = "Nobody" }) == false)
+	api.lootHere = oldHere
 	env.ForeverDungeonJournal_NS, env.ForeverDungeonJournalFrame = nil, nil
-	check("no DungeonJournal: nothing", api.lootOpenInJournal("Deadmines", 5) == false)
+	check("no DungeonJournal: nothing", api.lootOpenInJournal("Deadmines", 5) == false and api.openBossInJournal({ name = "Rhahk'Zor" }) == false)
+	-- 3.3.3: drop chances as text, also counted from kills
+	local oldMobs = ns.goldMobs
+	ns.goldMobs = { [999001] = { "x", 1, 1, 0, 0, 0, 598, "273085:41:41" }, [999002] = { "y", 1, 1, 0, 0, 0, 50, "1:5:5" } }
+	check("drop chance: counted, almost never, not known", api.lootDropText(999001, 273085) == "6.9%" and api.lootDropText(999001, 5) == "<1%"
+		and api.lootDropText(999002, 5) == "?" and api.lootDropText(999002, 1) == "10%" and api.lootDropText(255699, 6641) == "52%")
+	ns.goldMobs = oldMobs
 end
 -- 3.2.6 (user: "shift-j should not be a keybind to open /gear anymore"): the old Shift-J binding is taken off once
 do
@@ -1064,9 +1179,7 @@ do
 	local legs = b[both] and b[both].legs
 	check("two specs: both best in slot picks first, then the rest of both lists, once each", legs
 		and legs[1] == b["Feral DPS"].legs[1] and legs[2] == b["Feral Tank"].legs[1] and legs[2] == -226799)
-	local l60 = ns.bisData.lists.DRUID[both]
-	check("two specs: picked; both picks are best in slot; a level-60 list too", api.ourBisSpecPicked() == both
-		and picks and #picks == 2 and l60 and l60.legs and l60.legs[1] == ns.bisData.lists.DRUID["Feral DPS"].legs[1])
+	check("two specs: picked; both picks are best in slot", api.ourBisSpecPicked() == both and picks and #picks == 2)
 	ns.db.lootSpec = "Balance + Restoration + Feral Tank"
 	check("three specs", api.ourBisSpecPicked() == "Balance + Restoration + Feral Tank" and select(2, api.ourBisSpec()) == "Balance + Restoration + Feral Tank"
 		and api.ourBisSpecs()[4] == "Feral Tank" and api.ourBisSpecs()[5] == nil)
@@ -1080,7 +1193,7 @@ do
 	env.UnitClass = function() return "Warrior", "WARRIOR", 1 end
 	ns.db.lootSpec = "Protection"
 	check("guides: Wowhead by default; both have a Protection Warrior list", api.bisGuide() == "wowhead"
-		and guides.wowhead.WARRIOR.Protection and guides.icyveins.WARRIOR.Protection ~= nil)
+		and guides.wowhead.WARRIOR.Protection and guides.wowsims.WARRIOR.Protection ~= nil and guides.icyveins == nil)
 	local bis, from = api.ourBisFor(16)
 	local picks, rest = api.ourPreRaidTiers(16)
 	local hasHacker = false
@@ -1108,9 +1221,53 @@ do
 		check("Wowhead Balance (level 60): Arcanum of Focus on legs, Mystic Rugged Armor Kit on feet", E and E.legs[1][1] == -22844
 			and E.legs[1][2] == "Best" and E.feet[1][1] == 252487 and E.neck ~= nil)
 	end
+	-- 3.3.3 (user: "Get rid of the icy-veins source now entirely"): saved as the source before: Wowhead now
 	ns.db.gearBisSource = "icyveins"
-	bis, from = api.ourBisFor(9)
-	check("Icy Veins: its own wrist pick", from == "Icy Veins list" and bis and bis[1] ~= nil and api.bisGuide() == "icyveins")
+	check("Icy Veins saved from before: Wowhead is used", api.bisGuide() == "wowhead")
+	-- 3.3.3 (user: "Yes, add all sets. For specs that have no wowsim list, state "<NYI>" next to it on the dropdown")
+	ns.db.gearBisSource = "wowsims"
+	bis, from = api.ourBisFor(1)
+	check("WoWSims: its first set when none is picked", from == "WoWSims list" and bis and #bis == 1
+		and api.bisGuideListName() == api.bisGuideLists("wowsims")[1][2] and not api.bisGuideMissing("wowsims"))
+	check("WoWSims: two sets for a Protection Warrior, no list of all", #api.bisGuideLists("wowsims") == 2)
+	local wrank = api.ourBisRank(bis[1])
+	check("WoWSims: an item has the set's name", wrank == api.bisGuideListName())
+	local went = api.bisGuideEnchants("head")
+	check("WoWSims: the set's enchant", went and #went == 1 and went[1][2] == wrank)
+	do
+		local oc = env.UnitClass
+		env.UnitClass = function() return "Hunter", "HUNTER", 3 end
+		ns.db.lootSpec = "Marksmanship"
+		local n = {}
+		for _, e in ipairs(api.bisGuideLists("wowsims")) do n[#n + 1] = e[2] end
+		check("WoWSims hunter: the site's names", table.concat(n, ",") == "Turret BiS,Turret Pre-BiS,Turret Pre-BiS (Cheap)")
+		env.UnitClass = function() return "Druid", "DRUID", 11 end
+		ns.db.lootSpec = "Feral DPS"
+		local hat = api.ourBisFor(1)
+		check("WoWSims cat: Feralheart Cap, as on the site", hat and hat[1] == 226792 and api.bisGuideListName() == "Cat")
+		local missing = {}
+		for _, v in ipairs({ { "DRUID", "Restoration" }, { "SHAMAN", "Restoration" } }) do
+			env.UnitClass = function() return v[1], v[1], 1 end
+			ns.db.lootSpec = v[2]
+			local l = api.bisGuideLists("wowsims")
+			local _, f = api.ourBisFor(1)
+			if not (api.bisGuideMissing("wowsims") and #l == 1 and l[1][2] == "<NYI>" and f ~= "WoWSims list") then missing[#missing + 1] = v[2] end
+		end
+		check("WoWSims: <NYI> for the two healers it has no set for, our own list is used", #missing == 0)
+		-- 3.3.3 (user: "as well as the holy paladin and healing priest sets")
+		for _, v in ipairs({ { "PALADIN", "Holy", "Default" }, { "PRIEST", "Discipline", "Pre-raid" }, { "PRIEST", "Holy", "Pre-raid" } }) do
+			env.UnitClass = function() return v[1], v[1], 1 end
+			ns.db.lootSpec = v[2]
+			local l, _, f = api.bisGuideLists("wowsims"), api.ourBisFor(1)
+			check("WoWSims: " .. v[1] .. " " .. v[2] .. " has its set", not api.bisGuideMissing("wowsims") and l[1][2] == v[3] and f == "WoWSims list")
+		end
+		check("Wowhead is never <NYI>", not api.bisGuideMissing("wowhead"))
+		env.UnitClass = function() return "Druid", "DRUID", 11 end
+		ns.db.lootSpec = "Feral DPS + Feral Tank"
+		check("WoWSims, two specs: one list of both", api.bisGuideLists("wowsims")[1][2] == "All sets" and select(2, api.ourBisFor(1)) == "WoWSims list")
+		env.UnitClass = oc
+	end
+	ns.db.gearBisSource = nil
 	-- (user: "I want the level dropdown to show Current Level or Level 60")
 	local oldLv60 = level
 	level = 30
@@ -1127,21 +1284,76 @@ do
 	env.UnitClass = function() return "Paladin", "PALADIN", 2 end
 	ns.db.gearBisSource, ns.db.lootSpec = nil, "Shockadin"
 	local _, f2 = api.ourBisFor(1)
-	check("Wowhead has no Shockadin list: our own list", f2 ~= "Wowhead list")
+	-- (3.3.3: the Retribution page has Shockadin sets since 13 December)
+	check("Wowhead has a Shockadin list now", f2 == "Wowhead list")
 	ns.db.lootSpec, ns.db.gearBisSource = nil, nil
 	-- 3.2.10: three sources, each with its own lists (phase and level); Tier 0.5 items known
 	do
 		local names = {}
 		for _, e in ipairs(api.bisGuideLists("wowtbc")) do names[#names + 1] = e[2] end
-		check("sources: Wowhead, wowtbc.gg, Icy Veins", table.concat(api.bisGuideOrder, ",") == "wowhead,wowtbc,icyveins")
-		check("wowtbc.gg lists: Pre Raid first, then levels", names[1] == "Pre Raid" and table.concat(names, ","):find("Level 50", 1, true) ~= nil)
+		check("sources: Wowhead, wowtbc.gg, WoWSims", table.concat(api.bisGuideOrder, ",") == "wowhead,wowtbc,wowsims")
+		check("wowtbc.gg lists: T1 first, then Pre Raid, only max level", table.concat(names, ",") == "T1,Pre Raid,Pre Raid (realistic)")
 		check("Wowhead: Current BiS first, then Pre-Raid BiS", api.bisGuideLists("wowhead")[1][2] == "Current BiS" and api.bisGuideLists("wowhead")[2][1] == "wowhead_pre")
-		ns.db.gearBisSource, ns.db.gearBisList = "wowtbc", { wowtbc = "wowtbc_50" }
-		check("a list picked: its key, its source's name", api.bisGuide() == "wowtbc_50" and api.bisGuideNames[api.bisGuide()] == "wowtbc.gg" and api.bisGuideListName() == "Level 50")
+		ns.db.gearBisSource, ns.db.gearBisList = "wowtbc", { wowtbc = "wowtbc" }
+		check("a list picked: its key, its source's name", api.bisGuide() == "wowtbc" and api.bisGuideNames[api.bisGuide()] == "wowtbc.gg" and api.bisGuideListName() == "Pre Raid")
 		ns.db.gearBisList = { wowtbc = "gone" }
-		check("an unknown list: the source's first", api.bisGuide() == "wowtbc")
+		check("an unknown list: the source's first", api.bisGuide() == "wowtbc_t1")
 		ns.db.gearBisSource, ns.db.gearBisList = nil, nil
 		check("nothing picked: Wowhead's Current BiS", api.bisGuide() == "wowhead")
+		-- 3.3.3 (user: "Make sure you add the different types of BIS list options"; image: Feral DPS on Wowhead)
+		do
+			env.UnitClass = function() return "Druid", "DRUID", 11 end
+			ns.db.lootSpec = "Feral DPS"
+			local function menu(src)
+				local l, k = {}, {}
+				for _, e in ipairs(api.bisGuideLists(src)) do l[#l + 1] = e[2]; k[e[2]] = e[1] end
+				return table.concat(l, ","), k
+			end
+			local text, keys = menu("wowhead")
+			check("Feral DPS: Wowhead's three sets are in the menu", text == "Current BiS,Pre-Raid BiS,True BiS,Alternative BiS,Recommended Pre-BiS")
+			check("WoWSims: its page's names", menu("wowsims") == "Cat,Hybrid")
+			local trueHands = api.ourBisFor(10)
+			ns.db.gearBisList = { wowhead = keys["Alternative BiS"] }
+			local hands, name = api.ourBisFor(10)
+			check("Alternative BiS: the tier gloves, True BiS other ones", hands[1] == 280997 and trueHands[1] == 271948 and name == "Wowhead list")
+			check("its name; the set's item is BiS, the other set's an option", api.bisGuideListName() == "Alternative BiS"
+				and api.ourBisRank(280997) == "BiS" and api.ourBisRank(271948) == "Option")
+			local picks, rest = api.ourPreRaidTiers(10)
+			check("one best glove, the others as alternatives", #picks == 1 and #rest > 1)
+			check("two rings", #(api.ourPreRaidTiers(11)) == 2)
+			check("another class keeps the first list", ns.bisGuides[api.bisGuide()].MAGE == ns.bisGuides.wowhead.MAGE
+				and ns.bisGuides.wowhead.DRUID["Feral DPS"] ~= ns.bisGuides[api.bisGuide()].DRUID["Feral DPS"])
+			local raid = false
+			ns.db.gearBisList = { wowhead = keys["Recommended Pre-BiS"] }
+			for _, l in pairs(ns.bisGuides[api.bisGuide()].DRUID["Feral DPS"]) do
+				for _, x in ipairs(l) do if math.abs(x) == 280997 or math.abs(x) == 278488 then raid = true end end
+			end
+			check("a pre-raid set: no raid gear among the alternatives", not raid)
+			ns.db.lootSpec = "Balance"
+			check("another spec: the source's first list", api.bisGuide() == "wowhead")
+			ns.db.lootSpec = "Feral DPS + Feral Tank"
+			check("two specs: no sets", api.bisGuide() == "wowhead" and menu("wowhead") == "Current BiS,Pre-Raid BiS")
+			-- every set of every spec: has its items, and the menu names are all different
+			local bad = {}
+			for src, cs in pairs(ns.bisGuideSets) do for c, ss in pairs(cs) do for sp, sets in pairs(ss) do
+				env.UnitClass = function() return c, c, 1 end
+				ns.db.lootSpec, ns.db.gearBisSource = sp, src
+				local seen = {}
+				for _, e in ipairs(api.bisGuideLists(src)) do
+					if seen[e[2]] then bad[#bad + 1] = "twice " .. c .. sp .. e[2] end
+					seen[e[2]] = true
+					ns.db.gearBisList = { [src] = e[1] }
+					if api.bisGuide() ~= e[1] or e[1]:find("#", 1, true) and not ns.bisGuides[e[1]][c][sp] then bad[#bad + 1] = c .. sp .. e[2] end
+				end
+				for _, s in ipairs(sets) do
+					local n = 0
+					for k, v in pairs(s) do if type(k) == "string" then n = n + #v end end
+					if n < 12 then bad[#bad + 1] = "short " .. c .. sp .. s[1] end
+				end
+			end end end
+			check("all sets work" .. (bad[1] and (": " .. table.concat(bad, "; ")) or ""), #bad == 0)
+			ns.db.lootSpec, ns.db.gearBisSource, ns.db.gearBisList = nil, nil, nil
+		end
 		check("Tier 0.5: Feralheart Cowl yes, Ironfoe no", api.lootItemT05(226773) == true and api.lootItemT05(11684) == false)
 	end
 	env.UnitClass = oldUC
@@ -1214,8 +1426,8 @@ do
 		local list, f = api.ourBisFor(1)
 		return a, b, list, f
 	end)
-	check("in the view: the class's first spec and its level-60 list, also at your level 30", vc == "PRIEST" and vs == "Discipline"
-		and l and #l > 0 and from == "level-60 list" and l[1] == ns.bisData.lists.PRIEST.Discipline.head[1])
+	check("in the view: the class's first spec and its list, also at your level 30", vc == "PRIEST" and vs == "Discipline"
+		and l and #l > 0 and from ~= nil)
 	ns.db.lootViewSpec = { PRIEST = "Shadow" }
 	check("in the view: the spec picked for that class", select(2, api.gearWithView(api.ourBisSpec)) == "Shadow")
 	check("after the view: yours again", api.ourBisSpec() == "WARLOCK" and api.gearViewing() == nil)
@@ -1256,10 +1468,8 @@ do
 	api.toggleLootWindow = function() toggled = toggled + 1 end
 	env.UnitLevel = function() return 59 end
 	api.bisButtonUpdate()
-	check("BiS button: not below level 60", api.bisButtonFrame() == nil)
-	api.bisButtonUpdate(60)
 	local b = api.bisButtonFrame()
-	check("BiS button: made at level 60, named for the addon", b ~= nil and b.name == "ForeverTrackerPlusBiSButton")
+	check("BiS button: also below level 60, named for the addon", b ~= nil and b.name == "ForeverTrackerPlusBiSButton")
 	-- 3.2.10 (user: "I don't see the BIS button in my character pane"): on the whole character window (a skin rebuilds
 	-- the paper doll), shown only with the Character tab
 	check("BiS button: on the character window, shown with the paper doll", b and b.parent == env.CharacterFrame and b.shown ~= false)
@@ -1445,7 +1655,7 @@ do
 	-- 3.2.10 (user: "Yes, update them"): Wowhead's raid sets of 12 December come first; an older "BiS" is "Pre-Raid BiS"
 	local W, R = guides.wowhead, ns.bisGuideRanks.wowhead
 	check("Wowhead raid sets: Arcane head, Feral Tank head (a gear planner set), Balance neck", W.MAGE.Arcane.head[1] == -280455
-		and W.DRUID["Feral Tank"].head[1] == -280986 and W.DRUID.Balance.neck[1] == -278495)
+		and W.DRUID["Feral Tank"].head[1] == -226801 and W.DRUID.Balance.neck[1] == -278495) -- (Feral Tank, 15 Dec: its "Raid BIS 5pc (Experimental)" set)
 	local oldBis = math.abs(guides.wowhead_pre.MAGE.Arcane.head[1])
 	check("Wowhead: the pre-raid pick stays as Pre-Raid BiS, not best in slot now", R.MAGE.Arcane[oldBis] == "Pre-Raid BiS"
 		and api.bisGuideBisWord("Pre-Raid BiS") == false and api.bisGuideBisWord("BiS") == true)
@@ -1484,5 +1694,50 @@ do
 	check("Onyxia keeps her NPC and model", o and o.npc == 10184 and o.d == 8570 and D.OnyxiasLairNew.inst == 249)
 	check("Barrow Deeps: says its last 3 bosses need reputation",
 		ns.dungeonInfo.BarrowDeepsRaid.where:find("Honored with The Watchers", 1, true) ~= nil)
+end
+-- 3.3.3 (user: "I am a level 8 mage. None of these are available to me."): the sheet and a slot's list at level 8
+do
+	local oldL, oldLv60, oldW = level, ns.db.lootLevel60, api.specWeightsFor local oldG = api.gearListFor; api.gearListFor = oldG or function() return {} end
+	for _, f in ipairs({ "GearWeights.lua", "LevelGear.lua", "LevelPicks.lua" }) do
+		assert(loadfile(dir .. "/Tracker/" .. f, "t", env))("ForeverTrackerPlus", { tracker = ns })
+	end
+	api.specWeightsFor = function(c) return ns.gearWeights.classes[c].leveling[1][2] end
+	level, ns.db.lootLevel60 = 8, nil
+	api.lootGearForget()
+	local res = api.lootGearSheet()
+	local n = 0
+	for _, l in pairs(res.slots) do for _, x in ipairs(l) do n = n + 1; if x.tier ~= "level" then n = -99 end end end
+	check("level 8: the sheet shows gear for your level", res.level == 8 and n >= 8)
+	local okD, err = pcall(api.lootDrawSheet)
+	check("level 8: the sheet draws " .. (okD and "" or tostring(err)), okD)
+	ns.db.lootLevel60 = true
+	api.lootGearForget()
+	check("Level 60 picked: the guide lists again", api.lootGearSheet().level == nil)
+	-- 3.3.3 (user: "Add 1, 2 and 3": "Export to WoWSims")
+	do
+		local oldV = api.gearViewClass
+		check("export: no button without the exporter addon", not api.sheetExportReady())
+		local got
+		env.WowSimsExporter = { ExportGear = function(_, items) got = items; return true end }
+		assert(loadfile(dir .. "/Tracker/SimData.lua", "t", env))("ForeverTrackerPlus", { tracker = ns })
+		check("export: ready with the exporter addon", api.sheetExportReady())
+		ns.db.lootLevel60 = nil
+		api.lootGearForget()
+		local sheet = api.lootGearSheet()
+		check("export: the level sheet is sent", sheet.waiting > 0 or api.sheetExport() and got ~= nil)
+		local items, count = api.sheetExportItems()
+		local same, bad = 0, 0
+		for inv, x in pairs(items) do
+			same = same + 1
+			if inv < 1 or inv > 18 or not x.link:find("^item:" .. x.id) or x.enchant then bad = bad + 1 end
+		end
+		check("export: character slots, item links, no guide enchants below level 60", same == count and same >= 8 and bad == 0)
+		api.gearViewClass = function() return "MAGE" end
+		check("export: not for another class's view", not api.sheetExportReady() and not api.sheetExport())
+		api.gearViewClass, env.WowSimsExporter = oldV, nil
+	end
+	level, ns.db.lootLevel60, api.specWeightsFor = oldL, oldLv60, oldW; api.gearListFor = oldG
+	ns.levelGear = nil
+	api.lootGearForget()
 end
 print(pass and "PASS" or "FAILED")

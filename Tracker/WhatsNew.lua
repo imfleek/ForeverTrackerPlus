@@ -16,7 +16,16 @@ local ICON = "Interface\\Icons\\"
 -- a version's notes: { "h", icon, heading } a heading, { "b", text } a bullet, { "p", text } a line of text
 local NOTES = {
 	["3.3.3"] = {
-		{ "p", "Small fixes." },
+		{ "p", "The Gear Finder while you level, and small fixes." },
+		{ "b", "Below level 60 the Gear Finder shows the best gear for your level: quest rewards, dungeon drops, the auction house and vendors." },
+		{ "b", "Items the Darkmoon Faire takes say so in their tooltip: how many, for how many tickets, and when the Faire is open." },
+		{ "b", "The Gear Finder's list menu has every gear set of the guides for your spec, such as \"True BiS\" and \"Alternative BiS\", and raid lists (T1) from wowtbc.gg." },
+		{ "b", "WoWSims is a new best in slot source in the Gear Finder. Icy Veins is gone, also from the talent presets." },
+		{ "b", "The Gear Finder no longer shows gear that only the other faction can get." },
+		{ "b", "More from WoWSims: talent presets, stat weights (Quests > Rewards > Stat weights from), and an \"Export to WoWSims\" link in the Gear Finder when the WowSimsExporter addon is on." },
+		{ "b", "The small markers for your other RXP steps are bigger, have a light beam, and stay when the main marker is off your screen." },
+		{ "b", "In dungeons and raids, mobs your quests need get a gold diamond on their nameplate." },
+		{ "b", "The rare arrow points to the rare itself and follows it, not to a spawn spot." },
 	},
 	["3.3.2"] = {
 		{ "p", "Talent presets and small fixes." },
