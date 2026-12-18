@@ -15,6 +15,9 @@ ns.onLogin[#ns.onLogin + 1] = function() db = ns.db end
 local ICON = "Interface\\Icons\\"
 -- a version's notes: { "h", icon, heading } a heading, { "b", text } a bullet, { "p", text } a line of text
 local NOTES = {
+	["3.3.4"] = {
+		{ "p", "Small fixes." },
+	},
 	["3.3.3"] = {
 		{ "p", "The Gear Finder while you level, and small fixes." },
 		{ "b", "Below level 60 the Gear Finder shows the best gear for your level: quest rewards, dungeon drops, the auction house and vendors." },
