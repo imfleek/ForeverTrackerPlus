@@ -649,14 +649,14 @@ function api.bossAbilities(npc, name) -- returns { { id, name, icon, desc, cast 
 		local cast = type(castTime) == "number" and not isSecret(castTime)
 			and (castTime > 0 and ("%.1f sec cast"):format(castTime / 1000) or "Instant") or nil
 		if id then seen[id] = true end
-		out[#out + 1] = { id = id, name = sname, icon = icon or (not id and "Interface\\Icons\\INV_Misc_Note_01") or nil,
+		out[#out + 1] = { id = id, name = sname, icon = icon or (not id and "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Note") or nil,
 			desc = text or (id and spellDesc(id)) or nil, cast = cast,
 			tags = type(flags) == "table" and #flags > 0 and table.concat(flags, ", ") or nil }
 	end
 	-- 3.2.6: how the fight goes first, then the abilities with their text, then the other spells (the game's text)
 	local how = api.bossTacticsText(name)
 	if how then
-		out[1] = { name = "How the fight goes", icon = "Interface\\Icons\\INV_Misc_Book_09", desc = how, tactic = true }
+		out[1] = { name = "How the fight goes", icon = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Book", desc = how, tactic = true }
 	end
 	for _, a in ipairs(tac and tac.abil or {}) do add(a.id, a.text, a.flags, a.name) end
 	for _, id in ipairs(type(list) == "table" and list or {}) do add(id) end

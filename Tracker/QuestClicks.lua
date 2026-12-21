@@ -8,7 +8,21 @@ local api = ns.api
 
 local function isSecret(v) return issecretvalue and issecretvalue(v) or false end
 
+-- 3.3.4: the game does not let an addon open the map or quest log in a fight (it gave its "Interface action failed"
+-- error); with the map open already it works. True: it has to wait, and we said so.
+local lastSaid = -10
+function api.questLogWaits()
+	if not (InCombatLockdown and InCombatLockdown()) then return false end
+	local wm = rawget(_G, "WorldMapFrame")
+	if wm and wm.IsShown and wm:IsShown() then return false end
+	if GetTime() - lastSaid > 3 then
+		lastSaid = GetTime()
+		DEFAULT_CHAT_FRAME:AddMessage("|cff33ff99ForeverTrackerPlus|r The quest log cannot open during a fight.")
+	end
+	return true
+end
 local function openQuest(id)
+	if api.questLogWaits() then return end
 	if QuestMapFrame_OpenToQuestDetails then
 		pcall(QuestMapFrame_OpenToQuestDetails, id)
 	elseif ToggleQuestLog then
@@ -77,6 +91,8 @@ local function askAbandon(id)
 end
 api.askAbandonQuest = askAbandon
 local function shareQuest(id)
+	-- 3.3.4: the same way as "share all": in a fight the game blocks it, so it waits for the end
+	if api.shareQuestList then api.shareQuestList({ id }) return end
 	if not (C_QuestLog.SetSelectedQuest and QuestLogPushQuest) then return end
 	local old = C_QuestLog.GetSelectedQuest and C_QuestLog.GetSelectedQuest()
 	C_QuestLog.SetSelectedQuest(id)
@@ -97,8 +113,11 @@ local function showMenu(owner, id)
 			end)
 		end
 		local watched = C_QuestLog.GetQuestWatchType and C_QuestLog.GetQuestWatchType(id) ~= nil
-		if watched and C_QuestLog.RemoveQuestWatch then
-			root:CreateButton(OBJECTIVES_STOP_TRACKING or "Stop tracking", function() pcall(C_QuestLog.RemoveQuestWatch, id) end)
+		local all = api.untrackQuest and ns.db and ns.db.trackMode == "all"
+		if (watched or all) and C_QuestLog.RemoveQuestWatch then
+			root:CreateButton(OBJECTIVES_STOP_TRACKING or "Stop tracking", function()
+				if api.untrackQuest then api.untrackQuest(id) else pcall(C_QuestLog.RemoveQuestWatch, id) end
+			end)
 		end
 		root:CreateButton("Open in quest log", function() openQuest(id) end)
 		if _G.WorldMapFrame and C_Map and C_Map.GetBestMapForUnit then

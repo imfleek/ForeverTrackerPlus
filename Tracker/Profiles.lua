@@ -21,6 +21,20 @@ local EXCLUDE_TRACKER = { profiles = true, activeProfile = true, ahValue = true,
 	killLog = true, pathLog = true, trainerLog = true, splitLog = true, itemBarIgnore = true, itemBarAlways = true,
 	whatsNewSeen = true, whatsNewOff = true, whatsNewRead = true, dungeonRuns = true, runSummaryLast = true,
 	talentPreset = true }
+-- 3.3.4: what the addon collected for you (history, favourites, gold, prices) is not a setting either. Loading a profile
+-- used to swap it for the profile's old copy, so it looked lost. "map": rescue() adds what is missing, "list": it
+-- merges by time ({ time field, newest first, most entries }), true: only taken back when there is none in use.
+local DATA = { lootHistory = { "at", false, 500 }, goldLog = { "t", true, 100 }, flightHistory = { "at", true, 50 },
+	vendorCosts = "map", goldOwn = "map", goldRecipes = "map", goldSessions = "map", goldGoals = "map",
+	goldGoalBase = "map", farmSkip = "map", lootFavourites = "map", lootPins = "map",
+	dbFavorites = "map", secretsProgress = "map", nodeKills = "map", npcDisplays = "map", flightPathFix = "map",
+	legacyTracked = "map", questHidden = "map", levelCapAsked = "map", gearGlowLevel = "map", errorJournal = true, errorSession = true,
+	flightFix32 = true }
+for key in pairs(DATA) do EXCLUDE_TRACKER[key] = true end
+-- of the moment, or from an old version: never copied, nothing to rescue
+for _, key in ipairs({ "dungeonRunSave", "dungeonDeaths", "goldDungeons", "goldCards", "goldSession", "goldCard", "goldDungeon", "flightSpeed",
+	"flightPathSpeed" }) do EXCLUDE_TRACKER[key] = true end
+function api.notASetting(key) return EXCLUDE_TRACKER[key] == true end -- (Core.lua: a page's Defaults leaves these)
 local EXCLUDE_GUIDE = { onboarded = true, questFocus = true, questFocusSaved = true, hidden = true, npcIds = true }
 
 local function trackerDB() return ns.db end
@@ -79,6 +93,64 @@ local function cleanName(name)
 	if #name > MAX_NAME then return nil, ("Names are at most %d letters."):format(MAX_NAME) end
 	if name:find("|", 1, true) then return nil, "Names cannot contain |." end
 	return name
+end
+
+-- 3.3.4: profiles saved by older versions hold copies of the collected data (DATA). Data that is only in a profile you
+-- left comes back into use; then the copies go. The active profile's copy is what is in use already.
+local function sameEntry(a, b, field)
+	return a[field] == b[field] and a.char == b.char and a.id == b.id and a.link == b.link and a.from == b.from
+		and a.zone == b.zone
+end
+local function mergeList(cur, old, how)
+	local field, newestFirst, most = how[1], how[2], how[3]
+	local byTime = {}
+	for _, e in ipairs(cur) do
+		local t = type(e) == "table" and e[field]
+		if t then byTime[t] = byTime[t] or {}; table.insert(byTime[t], e) end
+	end
+	local out, order = {}, {}
+	local function add(e) out[#out + 1] = e; order[e] = #out end
+	for _, e in ipairs(cur) do if type(e) == "table" and type(e[field]) == "number" then add(e) end end
+	for _, e in ipairs(old) do
+		if type(e) == "table" and type(e[field]) == "number" then
+			local have = false
+			for _, x in ipairs(byTime[e[field]] or {}) do if sameEntry(x, e, field) then have = true end end
+			if not have then add(e) end
+		end
+	end
+	table.sort(out, function(a, b)
+		if a[field] ~= b[field] then
+			if newestFirst then return a[field] > b[field] end
+			return a[field] < b[field]
+		end
+		return order[a] < order[b]
+	end)
+	while #out > most do table.remove(out, newestFirst and #out or 1) end
+	for i = 1, math.max(#cur, #out) do cur[i] = out[i] end -- in place: another file may hold the table already
+end
+local function mergeMap(cur, old, depth)
+	for k, v in pairs(old) do
+		if cur[k] == nil then cur[k] = v
+		elseif depth > 0 and type(cur[k]) == "table" and type(v) == "table" then mergeMap(cur[k], v, depth - 1) end
+	end
+end
+local function rescue()
+	local db = trackerDB()
+	for name, profile in pairs(store() or {}) do
+		local values = type(profile) == "table" and type(profile.tracker) == "table" and profile.tracker or {}
+		for key in pairs(EXCLUDE_TRACKER) do
+			local old, how = values[key], DATA[key]
+			if old ~= nil and how and name ~= db.activeProfile then
+				local cur = db[key]
+				if cur == nil then db[key] = old
+				elseif type(cur) == "table" and type(old) == "table" then
+					if type(how) == "table" then mergeList(cur, old, how)
+					elseif how == "map" or next(cur) == nil then mergeMap(cur, old, key == "dbFavorites" and 1 or 0) end
+				end
+			end
+			values[key] = nil
+		end
+	end
 end
 
 -- first use: "Default" from the settings in use
@@ -280,7 +352,11 @@ local function filtered(values, current, exclude)
 		if type(key) == "string" and not exclude[key] then
 			local t = type(value)
 			local have = current and current[key]
-			if (t == "number" or t == "string" or t == "boolean" or t == "table") and (have == nil or type(have) == t) then
+			local fits = have == nil or type(have) == t
+			if fits and t == "table" and have then -- a place or a colour: the same kinds of values inside
+				for k, v in pairs(value) do if have[k] ~= nil and type(have[k]) ~= type(v) then fits = false end end
+			end
+			if fits and (t == "number" or t == "string" or t == "boolean" or t == "table") then
 				out[key] = value
 			end
 		end
@@ -300,16 +376,22 @@ function api.importProfile(text, name)
 	local clean = cleanName((name and name:find("%S")) and name or data.name)
 	if not clean then return false, "Type a name for the imported profile." end
 	ensure()
+	-- 3.3.4: never over the active profile: the settings in use are written into it at logout, so the import was lost
+	if clean == api.activeProfile() then
+		local n = 2
+		while store()[clean:sub(1, MAX_NAME - 4) .. " " .. n] do n = n + 1 end
+		clean = clean:sub(1, MAX_NAME - 4) .. " " .. n
+	end
 	local existed = store()[clean] ~= nil
 	store()[clean] = {
 		tracker = filtered(data.tracker, trackerDB(), EXCLUDE_TRACKER),
 		guide = filtered(data.guide, guideDB(), EXCLUDE_GUIDE),
 	}
-	return true, (existed and "Replaced \"%s\" with the imported profile." or "Imported \"%s\".") :format(clean), clean
+	return true, (existed and "Replaced \"%s\" with the imported profile." or "Imported \"%s\". Click Load to use it."):format(clean), clean
 end
 
 -- first use makes "Default"; logging out keeps the active profile up to date
-table.insert(ns.onLogin, ensure)
+table.insert(ns.onLogin, function() ensure(); rescue() end)
 local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_LOGOUT")
 events:SetScript("OnEvent", ftpTimed("Tracker/Profiles", function() if trackerDB() then pcall(saveActive) end end))

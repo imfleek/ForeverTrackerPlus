@@ -16,7 +16,7 @@ local function isSecret(v) return issecretvalue and issecretvalue(v) or false en
 local ICON_DONE = "Interface\\RaidFrame\\ReadyCheck-Ready"
 local ICON_OPEN = "Interface\\GossipFrame\\AvailableQuestIcon"
 local ICON_LOG = "Interface\\GossipFrame\\ActiveQuestIcon"
-local ICON_MAP = "Interface\\Icons\\INV_Misc_Map_01"
+local ICON_MAP = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Map"
 local GREEN = { 0.45, 0.9, 0.45 }
 local GREY = { 0.6, 0.6, 0.6 }
 
@@ -481,6 +481,15 @@ local function skillRanks()
 		if type(name) ~= "string" or isSecret(name) then return end
 		for id, n in pairs(names) do if n:lower() == name:lower() then out[id] = tonumber(rank) or 0 end end
 	end
+	-- 3.3.4: Forever's own skill list (the old functions below are gone there: the page knew no profession)
+	local si = C_SkillInfo
+	if si and type(si.GetSkillLineInfoByID) == "function" then
+		for id in pairs(names) do
+			local ok, info = pcall(si.GetSkillLineInfoByID, id)
+			local rank = ok and type(info) == "table" and not isSecret(info.rank) and tonumber(info.rank)
+			if rank and rank > 0 then out[id] = rank end
+		end
+	end
 	if type(GetNumSkillLines) == "function" and type(GetSkillLineInfo) == "function" then
 		local ok, n = pcall(GetNumSkillLines)
 		for i = 1, ok and tonumber(n) or 0 do
@@ -700,12 +709,15 @@ api.refreshExploredTag = refreshTag
 ns.onLogin[#ns.onLogin + 1] = function()
 	db = ns.db
 	local f = CreateFrame("Frame")
+	local tagWaits
 	for _, e in ipairs({ "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "CRITERIA_UPDATE", "ACHIEVEMENT_EARNED", "QUEST_TURNED_IN" }) do
 		pcall(f.RegisterEvent, f, e)
 	end
 	f:SetScript("OnEvent", ftpTimed("Tracker/Chains", function(_, event)
 		if event == "QUEST_TURNED_IN" then classChains = nil end
-		C_Timer.After(0.5, function() pcall(refreshTag) end)
+		if tagWaits then return end -- (3.3.4: a burst of updates is one look)
+		tagWaits = true
+		C_Timer.After(0.5, function() tagWaits = nil; pcall(refreshTag) end)
 	end))
 	if C_Timer and C_Timer.NewTicker then C_Timer.NewTicker(3, function() ftpTimedCall("Tracker/Chains Explored tag", pcall, refreshTag) end) end
 end

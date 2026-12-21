@@ -179,6 +179,7 @@ ns.bossTactics = {
 		notes = { "The last boss: Zarla Ober, one of the prisoners, fights first with Fireball and Flamestrike. At about 30% health she shows her true form and is fought again at full health as the dragon Blazeroar. Fire did nothing to her in the first fights, so fire casters should switch to frost.", "As the dragon: Flame Breath hits the tank very hard, Searing Scales burns the whole group, and a fear sends everyone but the tank running (a Tremor Totem helps).", "After the fight, look for the note about King Varian Wrynn, past her: both sides' quests about the King need you to read it." },
 		abil = {
 			{ id = 1271593, name = "Fear", text = "Sends everyone but the tank running in fear for about 4 seconds." },
+			{ id = 1275847, name = "Reveal Form", text = "A 2-second cast: she drops her disguise and becomes the dragon, healed to full health.", flags = { "Important" } },
 		},
 	},
 	["Blind Hunter"] = {
@@ -374,7 +375,7 @@ ns.bossTactics = {
 		notes = { "Waits in the captain's cabin at the top of the ship.", "Stuns, and calls his guards in when his health runs low." },
 		abil = {
 			{ id = 3391, name = "Thrash", text = "Now and then two extra attacks: heavy hits on the tank.", flags = { "Tank" } },
-			{ id = 5200, name = "VanCleef's Allies", text = "At half health he calls two Defias Blackguards.", flags = { "Important" } },
+			{ id = 5200, name = "VanCleef's Allies", text = "Two Defias Blackguards fight beside him from the pull. At half health he calls two more, once.", flags = { "Important" } },
 		},
 	},
 	["Elder Minderel"] = {
@@ -521,10 +522,15 @@ ns.bossTactics = {
 		fight = "When Mograine falls he is only playing dead: she runs out of the room behind the altar and attacks.",
 		abil = {
 			{ id = 9232, name = "Scarlet Resurrection", text = "At half health she puts everyone in the room to sleep for up to 10 seconds, runs to Mograine and raises him. He heals her fully with Lay on Hands, and the two fight you together.", flags = { "Deadly", "Important" } },
-			{ id = 9256, name = "Deep Sleep", text = "Puts everyone near her to sleep for up to 10 seconds, just before she raises Mograine. Damage wakes a sleeper.", flags = { "Important" } },
+			{ id = 9256, name = "Deep Sleep", text = "Puts everyone near her to sleep for up to 10 seconds, just before she raises Mograine. Plan to wait it out.", flags = { "Important" } },
 			{ id = 9481, name = "Holy Smite", text = "Holy damage to her target (2.5-second cast). Interrupt it.", flags = { "Interruptible" } },
 			{ id = 12039, name = "Heal", text = "Heals the most wounded of her allies, Mograine included (3-second cast). Interrupt it.", flags = { "Interruptible" } },
 			{ id = 22187, name = "Power Word: Shield", text = "Shields her against damage for up to 30 seconds. A priest or a shaman can remove it.", flags = { "Magic" } },
+			{ id = 9257, name = "Lay on Hands", text = "Once Whitemane raises him, he heals her fully.", flags = { "Important" } },
+			{ id = 14518, name = "Crusader Strike", text = "Hits his target, which then takes more Holy damage; it stacks up to 5 times.", flags = { "Tank" } },
+			{ id = 5589, name = "Hammer of Justice", text = "Stuns a player for 5 seconds.", flags = { "Magic" } },
+			{ id = 1020, name = "Divine Shield", text = "At half health he becomes immune to all damage and spells for 12 seconds.", flags = { "Important" } },
+			{ id = 8990, name = "Retribution Aura", text = "Holy damage to whoever strikes him in melee.", flags = { "Damage" } },
 		},
 	},
 	["Houndmaster Loksey"] = {
@@ -634,7 +640,8 @@ ns.bossTactics = {
 		abil = {
 			{ id = 9532, name = "Lightning Bolt", text = "He keeps his distance to cast it. Interrupt it.", flags = { "Interruptible" } },
 			{ id = 5188, name = "Healing Touch", text = "Heals himself or an ally (3-second cast). Interrupt it.", flags = { "Interruptible" } },
-			{ id = 7965, name = "Cobrahn Serpent Form", text = "At 30% health he turns into a serpent: slower but heavier blows, and he starts putting players to sleep.", flags = { "Tank", "Important" } },
+			{ id = 7965, name = "Cobrahn Serpent Form", text = "He turns into a serpent: faster, heavier blows on the tank.", flags = { "Tank", "Important" } },
+			{ id = 744, name = "Poison", text = "His blows poison: Nature damage over time. Cure it if you can.", flags = { "Poison" } },
 		},
 	},
 	["Lord Pythas"] = {
@@ -1003,6 +1010,11 @@ ns.bossTactics = {
 			{ id = 1269150, name = "Wild Form", text = "He takes a new form with the powers of several Wild Gods. Use the long cast to heal up and get in place.", flags = { "Important" } },
 		},
 	},
+	["Theka the Martyr"] = {
+		abil = {
+			{ id = 11089, name = "Theka Transform", text = "For 30 seconds Physical and Shadow damage can't hurt him.", flags = { "Important" } },
+		},
+	},
 	["Thunderhoof"] = {
 		notes = { "A thunder lizard by the water west of the Pillar of Assimilation, across from the island's green crystals.", "Lightning Cloud takes 3 seconds to cast: agree who interrupts it, and move out of any cloud that lands. Chain Lightning is instant, so spread out.", "Optional." },
 		abil = {
@@ -1046,7 +1058,8 @@ ns.bossTactics = {
 			{ id = 1285990, name = "Howling Wind", text = "After 3 seconds a wind pushes the raid, gently and then strongly. Anyone pushed over the edge or through the entrance dies, so gather at the center and walk into the wind. While the wind lasts he is immune to damage: stop attacking.", flags = { "Deadly" } },
 			{ id = 1287976, name = "Serrated Barb", text = "A quick half-second cast that strikes one player and leaves them bleeding for 15 seconds. Heal them through it.", flags = { "Healer", "Bleed" } },
 			{ id = 1288908, name = "Pierce Armor", text = "The tank's armor drops by 75% for 15 seconds: swap tanks.", flags = { "Tank" } },
-			{ id = 1289375, name = "Biting Chill", text = "The peaks' freezing wind: light Frost damage and slower movement for everyone. Heal through it.", flags = { "Healer" } },
+			{ id = 1289375, name = "Biting Chill", text = "The peaks' freezing wind, for the whole fight: light Frost damage and slower movement for everyone. Heal through it.", flags = { "Healer" } },
+			{ id = 1288972, name = "Enrage", text = "At the very end he enrages: more Physical damage and faster attacks for the rest of the fight.", flags = { "Enrage", "Tank" } },
 		},
 	},
 	["Tunnelweb Matriarch"] = {

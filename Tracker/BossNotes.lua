@@ -23,6 +23,13 @@ local BY_NPC = {
 	[7355] = { how = "Summoned: ring the gong; he comes after the waves", optional = true }, -- Tuten'kash
 	[3654] = { how = "Comes when Naralex wakes up: escort the Disciple of Naralex" }, -- Mutanus the Devourer
 	[14506] = { how = "Warlocks only: summoned in the Dreadsteed ritual (the warlock mount quest)", optional = true }, -- Lord Hel'nurath
+	-- 3.3.4: not in every run, so not needed for the clear
+	[11143] = { how = "Summoned: open the mailboxes in Stratholme with their keys", optional = true }, -- Postmaster Malown
+	[11120] = { how = "Summoned: comes when you read the blacksmithing plans", optional = true }, -- Crimson Hammersmith
+	[11121] = { how = "Summoned: comes when you read the blacksmithing plans", optional = true }, -- Black Guard Swordsmith
+	[14861] = { how = "Comes with Kirtonos: light his brazier with the Blood of Innocents", optional = true }, -- Blood Steward of Kirtonos
+	[10506] = { how = "Summoned: light his brazier with the Blood of Innocents", optional = true }, -- Kirtonos the Herald
+	[14516] = { how = "Summoned in the paladin mount quest (\"Judgment and Redemption\")", optional = true }, -- Death Knight Darkreaver
 	-- raids
 	[12018] = { how = "Comes when the seven runes are doused with Aqual Quintessence (Hydraxian Waterlords)" }, -- Majordomo Executus
 	[11502] = { how = "Summoned by Majordomo Executus: talk to him after you beat him" }, -- Ragnaros
@@ -41,6 +48,7 @@ local BY_NPC = {
 }
 local BY_NAME = {
 	["Sothos and Jarien's Heirlooms - Tier 0.5 Sets"] = { how = T05, optional = true },
+	["Atiesh"] = { how = "Only with the staff Atiesh, Greatstaff of the Guardian", optional = true },
 }
 -- a boss's note: { how, optional, event } or nil
 function api.bossNote(b)

@@ -1,5 +1,5 @@
 -- Where the items of the guides' lists come from, when our loot data has no drop or craft for them (a quest reward,
--- a vendor, an NPC or object drop, a container), and the gear only one side can get. Facts from QuestieDB's WoW Forever data (GPL-3.0). Generated 2026-12-18 by a
+-- a vendor, an NPC or object drop, a container), and the gear only one side can get. Facts from QuestieDB's WoW Forever data (GPL-3.0). Generated 2026-12-21 by a
 -- private tool: do not edit by hand. LootExtras.lua api.itemOrigin reads it when the Questie database is not loaded.
 local _, root = ...; local ns = root.tracker
 if not ns then return end
@@ -111,6 +111,7 @@ ns.itemSources = {
 	[13130] = "From Solid Chest",
 	[13139] = "From Solid Chest",
 	[13146] = "From Solid Chest",
+	[13171] = "Quest: The Great Ezra Grimm",
 	[13209] = "Quest: The Active Agent",
 	[13217] = "Quest: Houses of the Holy",
 	[13243] = "Quest: The Argent Hold",
@@ -288,6 +289,7 @@ ns.itemSources = {
 	[20163] = "Sold by Rutherford Twing",
 	[20176] = "Sold by Rutherford Twing",
 	[20190] = "Sold by Rutherford Twing",
+	[20194] = "Sold by Rutherford Twing",
 	[20204] = "Sold by Rutherford Twing",
 	[20214] = "Sold by Rutherford Twing",
 	[20220] = "Sold by Rutherford Twing",
@@ -305,6 +307,7 @@ ns.itemSources = {
 	[20649] = "Quest: Vyral the Vile",
 	[20682] = "Drops from Prince Skaldrenox",
 	[20695] = "Container: Sack of Spoils",
+	[20715] = "Quest: Armaments of War",
 	[20717] = "Quest: Armaments of War",
 	[21316] = "Quest: Deadwood of the North",
 	[21318] = "Quest: Winterfall Activity",
@@ -333,6 +336,7 @@ ns.itemSources = {
 	[22740] = "Sold by Kelm Hargunth",
 	[22741] = "Sold by Kelm Hargunth",
 	[22747] = "Sold by Kelm Hargunth",
+	[22749] = "Sold by Illiyana Moonblaze",
 	[22750] = "Sold by Illiyana Moonblaze",
 	[22752] = "Sold by Illiyana Moonblaze",
 	[22753] = "Sold by Illiyana Moonblaze",

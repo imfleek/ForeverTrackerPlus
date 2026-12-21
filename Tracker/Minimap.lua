@@ -79,7 +79,7 @@ local function create()
 			end
 		end)
 	-- 3.2.6 (user: "Change the minimap icon for /gear to be relevant to gearfinder."): armor, as on its /qt page
-	make("ForeverTrackerPlusLootMinimapButton", "minimapLoot", 200, "Interface\\Icons\\INV_Chest_Chain_15",
+	make("ForeverTrackerPlusLootMinimapButton", "minimapLoot", 200, "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Armor",
 		"FTP Gear Finder", { "Click: open or close the Gear Finder in /qt (also /gf)" }, function()
 			if api.toggleLootWindow then api.toggleLootWindow() end
 		end)

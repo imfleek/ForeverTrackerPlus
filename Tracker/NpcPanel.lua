@@ -297,9 +297,14 @@ local function buildModeled()
 	modeledBuilding = true
 	local ids, list, at = {}, {}, 0
 	for id in pairs(ns.objectModels) do ids[#ids + 1] = id end
+	local clock = type(debugprofilestop) == "function" and debugprofilestop or nil
 	local function step()
+		-- (3.3.4: at most 3 ms a frame, and not in a fight)
+		if clock and InCombatLockdown and InCombatLockdown() and C_Timer and C_Timer.After then C_Timer.After(1, step) return end
+		local start = clock and clock()
 		local stop = math.min(at + MODELED_SLICE, #ids)
 		for k = at + 1, stop do
+			if start and k % 20 == 0 and clock() - start > 3 and C_Timer and C_Timer.After then stop = k - 1 break end
 			local id = ids[k]
 			local name = api.questieObjectName(id)
 			if type(name) == "string" and not isSecret(name) then
@@ -750,7 +755,7 @@ local function render()
 	local y = -PAD
 	local x = iconOnly and (PAD + ICON + 8) or PAD
 	if iconOnly then
-		iconTex:SetTexture(cur.icon)
+		if api.softIcon then api.softIcon(iconTex, cur.icon) else iconTex:SetTexture(cur.icon) end
 		iconTex:ClearAllPoints()
 		iconTex:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD, -PAD)
 		iconTex:Show()
@@ -933,7 +938,7 @@ function api.showNpcPanel(name, opts)
 	if shown.none then return end -- nothing to show, and nothing still loading: no retries
 	if C_Timer and C_Timer.NewTicker then
 		local tries = 0
-		retryTicker = C_Timer.NewTicker(0.5, function()
+		retryTicker = C_Timer.NewTicker(0.5, ftpTimed("Tracker/NpcPanel timer", function()
 			tries = tries + 1
 			local cur = shown
 			if not cur or tries > RETRIES or cur.none then stopRetry() return end
@@ -942,7 +947,7 @@ function api.showNpcPanel(name, opts)
 				stopRetry()
 				render()
 			end
-		end)
+		end))
 	end
 end
 

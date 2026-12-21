@@ -1,5 +1,5 @@
 -- R106-84: the dungeon card at the top of the tracker (Delves look): "Dungeon"/"Raid", the instance's name, the
--- group's size on the banner, the group's deaths by the skull, and (3.2.6, no DungeonJournal) our own bosses under it
+-- group's size, the group's deaths by the skull, and (3.2.6, no DungeonJournal) our own bosses under it
 local dir = arg[1]
 local pass = true
 local function check(l, c) print((c and "ok   " or "FAIL ") .. l); pass = pass and c end
@@ -27,6 +27,7 @@ local function frame(name)
 		GetEffectiveScale = function() return 1 end, GetLeft = function() return 100 end,
 		GetFrameStrata = function() return "MEDIUM" end, GetFrameLevel = function() return 1 end,
 		CreateFontString = function() return frame("text") end, CreateTexture = function() return frame("tex") end,
+		SetTexture = function(self, t) self.ftpArt = type(t) == "string" and t or nil end,
 		SetText = function(self, t) self.text = t end, GetText = function(self) return self.text end,
 		GetFont = function(self) local fo = rawget(self, "font"); if fo then return fo[1], fo[2], fo[3] end return "font", 12, "" end,
 		SetFont = function(self, f, sz, fl) self.font = { f, sz, fl } end,
@@ -82,20 +83,17 @@ check("our bosses laid out in the card", bossCalls > 0)
 check("the header says Dungeon", hasText("Dungeon"))
 check("no DungeonJournal needed (no adoption code left)", not io.open(dir .. "/Tracker/Dungeon.lua"):read("a")
 	:find("ForeverDungeonJournalRunTracker", 1, true))
-local bannerFound = false
-for _, f in ipairs(all) do if rawget(f, "w") == 24 and rawget(f, "h") == 36 then bannerFound = true end end
-check("the banner shorter (24 x 36)", bannerFound)
--- R106-89: the number in the middle of the banner; the deaths left of the banner on the name's line
-local centred, deathsLeft = false, false
+-- 3.3.4 (the Boss trail look): no banner; the number of players by a small figure, handed to DungeonBosses.lua
+local deathsLeft = false
 for _, f in ipairs(all) do
 	local p = rawget(f, "points") and f.points[1]
-	if p and p[1] == "CENTER" and p[3] == "CENTER" and rawget(f, "text") == "4" then centred = true end
-	if p and p[1] == "RIGHT" and p[3] == "LEFT" and p[4] == -6 and rawget(f, "text") == "0" then deathsLeft = true end
+	if p and p[1] == "RIGHT" and p[3] == "LEFT" and rawget(f, "text") == "0" then deathsLeft = true end
 end
-check("the banner's number in its middle", centred)
+check("the players for the time line (4)", api.dungeonPlayersMark and api.dungeonPlayersMark.text.text == "4"
+	and api.dungeonPlayersMark.text.shown)
 -- 3.2.6 (user): the deaths on the time line (DungeonBosses.lua places them), with a tombstone, not the skull
 local mark = api.dungeonDeathMark
-check("3.2.6: with the bosses shown, the deaths are not left of the banner (they go on the time line)", not deathsLeft
+check("3.2.6: with the bosses shown, the deaths are not on the name's line (they go on the time line)", not deathsLeft
 	and mark and mark.text and mark.text.text == "0" and mark.icon ~= nil
 	and io.open(dir .. "/Tracker/Dungeon.lua"):read("a"):find("skull:SetTexture(TOMBSTONE)", 1, true) ~= nil)
 -- 3.2.6 (user: "Book/reset/eye move over to right"; "Get rid of the eye visibility button"): no eye; the book at the
@@ -104,7 +102,7 @@ local book, reset, eye, nameHit
 local function buttons()
 	local out = {}
 	for _, f in ipairs(all) do
-		if rawget(f, "scripts") and f.scripts.OnClick and rawget(f, "w") == 18 and rawget(f, "h") == 18 and f.points[1] then
+		if rawget(f, "scripts") and f.scripts.OnClick and rawget(f, "w") == 20 and rawget(f, "h") == 20 and f.points[1] then
 			out[#out + 1] = f
 		end
 	end
@@ -119,13 +117,15 @@ check("no eye: the book at the right of the name's line", book ~= nil and book.s
 	and not src0:find("body.eye", 1, true))
 book.scripts.OnClick(book)
 check("the book opens our loot window", lootOpened == 1)
--- R106-98: the addon's own book on a see-through background (Textures/Book.tga, 64x64 32-bit)
-local src = io.open(dir .. "/Tracker/Dungeon.lua"):read("a")
-local tga = io.open(dir .. "/Textures/Book.tga", "rb")
-local head18 = tga and tga:read(18)
-if tga then tga:close() end
-check("the book: the addon's own picture, no game icon's dark square", src:find([[\\Textures\\Book"]], 1, true) ~= nil
-	and not src:find("INV_Misc_Book_09\"", 1, true) and head18 and head18:byte(13) == 64 and head18:byte(17) == 32)
+-- 3.3.4: white line icons of our own (tests/make_trail.py), 64x64 32-bit
+local okArt = true
+for _, n in ipairs({ "Card", "Cover", "Ring", "Glow", "Check", "Book", "Reset", "Pause", "Play", "Goal", "Players" }) do
+	local tga = io.open(dir .. "/Textures/Trail" .. n .. ".tga", "rb")
+	local head18 = tga and tga:read(18)
+	if tga then tga:close() end
+	okArt = okArt and head18 and (head18:byte(13) == 64 or head18:byte(13) == 128) and head18:byte(17) == 32
+end
+check("the Boss trail art is there", okArt)
 for _, f in ipairs(buttons()) do
 	if f ~= book and f.shown then reset = f end
 end
@@ -159,24 +159,20 @@ check("clicked again: shown again", ns.db.dungeonBossesHidden == nil and api.lay
 -- the name: its click shows the next wing
 for _, f in ipairs(all) do
 	if rawget(f, "scripts") and f.scripts.OnClick and f ~= book and f ~= reset and f ~= eye and f.scripts.OnEnter
-		and rawget(f, "w") ~= 18 then nameHit = nameHit or f end
+		and rawget(f, "w") ~= 20 then nameHit = nameHit or f end
 end
 if nameHit then nameHit.scripts.OnClick(nameHit) end
 check("a click on the name: the next wing", wings == 1)
 run = nil
 check("the card's name: the instance", hasText("The Deadmines"))
-check("the banner: the group's size (4)", hasText("4"))
--- 3.2.6 (user: "Resize the dungeon name text to make it fit."; "Number of players in group should be centered in the
--- banner properly.")
-local nameFs, bannerFs
+check("the group's size (4)", hasText("4"))
+-- 3.2.6 (user: "Resize the dungeon name text to make it fit.")
+local nameFs
 for _, f in ipairs(all) do
 	if rawget(f, "text") == "The Deadmines" and rawget(f, "font") then nameFs = f end
-	if rawget(f, "text") == "4" and rawget(f, "font") then bannerFs = f end
 end
 check("a name too long for its room: a smaller font (" .. tostring(nameFs and nameFs.font[2]) .. ")",
 	nameFs and nameFs.font[2] < 15 and nameFs.font[2] >= 9)
-check("the players number: as wide as the banner, centred, no shadow", bannerFs and bannerFs.w == 24
-	and bannerFs.justH == "CENTER" and bannerFs.shadow[1] == 0 and bannerFs.shadow[2] == 0)
 -- deaths: the group's, each death counted once, from the twice-a-second check
 local ticker
 for _, f in ipairs(all) do if rawget(f, "scripts") and f.scripts.OnUpdate then ticker = ticker or f end end
@@ -282,8 +278,36 @@ api.lootHere = function() return "deadmines", { name = "The Deadmines", area = 1
 api.layoutDungeonCard(ghost, 0, 1)
 bodyF.scripts.OnMouseUp(bodyF, "RightButton")
 check("right-click: the menu in the asked order", menuItems and menuItems[1].text == "The Deadmines"
-	and labels() == "Change run type | 2D boss portraits | Card settings | |cff33ff99Wowhead URL|r | --- | Hide card")
+	and labels() == "Change run type | 2D boss portraits | Original card look | Card settings | |cff33ff99Wowhead URL|r | --- | Hide card")
 check("a right-click does not hide the bosses", ns.db.dungeonBossesHidden == nil)
+-- (user: "in the rightclick tooltip add an option to change the theme of the cards back to the original artstyle we had.")
+do
+	local oldLayout, laid = api.applyLayout, 0
+	api.applyLayout = function() laid = laid + 1; api.layoutDungeonCard(ghost, 0, 1) end
+	local function art(name)
+		local n = 0
+		for _, f in ipairs(all) do if rawget(f, "ftpArt") and f.ftpArt:find(name, 1, true) and f.shown then n = n + 1 end end
+		return n
+	end
+	api.layoutDungeonCard(ghost, 0, 1)
+	check("look: the new art, no banner", art("TrailCard") == 9 and art("DelveCard") == 0 and art("DelveBanner") == 0)
+	click("Original card look")
+	check("look: the original one at once", api.cardClassic() and laid == 1 and art("DelveCard") == 9 and art("TrailCard") == 0
+		and art("DelveBanner") == 1 and not api.dungeonPlayersMark.text.shown and not api.dungeonPlayersMark.icon.shown)
+	check("look: its book and reset button", art("Textures\\Book") == 1 and art("TrailBook") == 0)
+	bodyF.scripts.OnMouseUp(bodyF, "RightButton")
+	check("look: the menu offers the new one", labels():find("New card look", 1, true) ~= nil and not labels():find("Original", 1, true))
+	click("New card look")
+	check("look: and back", not api.cardClassic() and ns.db.cardTheme == nil and art("TrailCard") == 9 and art("DelveBanner") == 0
+		and art("TrailBook") == 1 and api.dungeonPlayersMark.text.shown)
+	for _, n in ipairs({ "DelveCard", "DelveBanner" }) do
+		local tga = io.open(dir .. "/Textures/" .. n .. ".tga", "rb")
+		check("look: " .. n .. " is there", tga ~= nil)
+		if tga then tga:close() end
+	end
+	api.applyLayout = oldLayout
+	bodyF.scripts.OnMouseUp(bodyF, "RightButton")
+end
 click("Change run type")
 check("Change run type: the run question", asked == 1)
 api.dungeonRunKind = function() return nil end
@@ -377,5 +401,67 @@ do
 	ns.db.dungeonBossesHidden = true
 	bodyF.scripts.OnMouseUp(bodyF, "RightButton")
 	check("gold: and show it, with the details", click("Show gold per hour") and on and ns.db.dungeonBossesHidden == nil)
+end
+-- 3.3.4 (user report: 79x "Font not set"): the card folded from the start (a /reload in a dungeon). As in the game, a
+-- text without a font stops with an error; the twice-a-second check must not write one
+do
+	local plainFrame = frame
+	frame = function(name)
+		local f = plainFrame(name)
+		if name == "text" then
+			f.SetText = function(self, t)
+				if not rawget(self, "font") then error("FontString:SetText(): Font not set", 2) end
+				self.text = t
+			end
+		end
+		return f
+	end
+	inside, kind = true, "party"
+	local ns2 = { api = { instanceCapText = function() return "1/5" end }, onLogin = {}, db = { dungeonCollapsed = true },
+		lootData = { instances = {} } }
+	local from = #all
+	assert(loadfile(dir .. "/Tracker/Dungeon.lua", "t", env))("ForeverTrackerPlus", { tracker = ns2 })
+	ns2.onLogin[1]()
+	local okL, errL = pcall(ns2.api.layoutDungeonCard, ghost, 0, 1)
+	check("folded from the start: laid out" .. (okL and "" or ": " .. tostring(errL)), okL)
+	local okT, errT, ticks = true, nil, 0
+	for i = from + 1, #all do
+		local sc = rawget(all[i], "scripts")
+		if sc and sc.OnUpdate then
+			for _ = 1, 130 do
+				ticks = ticks + 1
+				local o, e = pcall(sc.OnUpdate, all[i], 0.5)
+				if not o then okT, errT = false, e end
+			end
+		end
+	end
+	check("folded from the start: a minute without an error" .. (okT and "" or ": " .. tostring(errT)), okT and ticks > 0)
+	ns2.db.dungeonCollapsed = nil
+	local okO, roomO = pcall(ns2.api.layoutDungeonCard, ghost, 0, 1)
+	check("and it opens", okO and type(roomO) == "number" and roomO > 40)
+	-- (user report: "now card wont show; no errors tho"): /ftp debug says why the card does not show
+	local function report()
+		local out = {}
+		ns2.api.dungeonCardReport(function(t) out[#out + 1] = t end)
+		return table.concat(out, "\n")
+	end
+	local slot = plainFrame("slot")
+	slot.IsVisible = function() return true end
+	ns2.api.ownCardHost = function() return slot end
+	ns2.db.dungeonCollapsed = true
+	check("report: folded", report():find("folded: click the Dungeon header", 1, true) ~= nil)
+	ns2.db.dungeonCollapsed = nil
+	ns2.db.dungeonCard = false
+	check("report: switched off", report():find("switched off", 1, true) ~= nil)
+	ns2.db.dungeonCard = nil
+	inside = false
+	check("report: outside", report():find("not in a dungeon", 1, true) ~= nil)
+	inside = true
+	local said = {}
+	env.DEFAULT_CHAT_FRAME = { AddMessage = function(_, t) said[#said + 1] = t end }
+	ns2.api.dungeonCardError("boom", "be drawn"); ns2.api.dungeonCardError("boom", "be drawn")
+	check("an error is said once in the chat, and is in the report", #said == 1
+		and said[1]:find("could not be drawn: boom", 1, true) ~= nil and report():find("last error: boom", 1, true) ~= nil)
+	frame = plainFrame
 end
 print(pass and "PASS" or "FAILED")

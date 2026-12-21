@@ -87,6 +87,12 @@ local function unspent(config)
 	return c and tonumber(c.quantity) or 0
 end
 
+-- free points of the talents in use; nil when the game gives no talents (Reminders.lua)
+function api.talentUnspent()
+	local config = C_Traits and configID()
+	return config and unspent(config) or nil
+end
+
 local function node(config, id)
 	local ok, info = pcall(C_Traits.GetNodeInfo, config, id)
 	return ok and type(info) == "table" and info.ID ~= 0 and info or nil
@@ -164,15 +170,24 @@ local function place()
 end
 
 -- take back the points we placed and that were not learned (points you placed yourself stay)
+-- 3.3.4: a point the game did not give back (a fight began) stays in the list and is taken back after the fight.
+-- Forgotten, it stayed placed, and the next "Apply Changes" learned it too, also from another preset.
 local function takeBack()
 	if committing then return end
 	local list, config, was = placed, placedIn, base
 	placed, base = {}, {}
 	if not config or #list == 0 or config ~= configID() then return end
+	local stuck = {}
 	for i = #list, 1, -1 do
-		local info = node(config, list[i])
-		if info and (tonumber(info.ranksPurchased) or 0) > (was[list[i]] or 0) then pcall(C_Traits.RefundRank, config, list[i]) end
+		local id = list[i]
+		local info = node(config, id)
+		if info and (tonumber(info.ranksPurchased) or 0) > (was[id] or 0) then
+			local ok, done = false, false
+			if not InCombatLockdown() then ok, done = pcall(C_Traits.RefundRank, config, id) end
+			if not (ok and done) then table.insert(stuck, 1, id); base[id] = was[id] end
+		end
 	end
+	placed = stuck
 end
 api.talentPlace, api.talentTakeBack = place, takeBack
 
@@ -707,23 +722,20 @@ function ask()
 	if not config then return false end
 	if InCombatLockdown() then waiting = true return false end
 	waiting = false
-	local list
-	if windowOpen() then
-		glow(place()) -- they show in the window
-		list = {}
-		local have = stagedTalents(config) -- also the points you placed yourself: "Apply Changes" learns them too
-		for _, t in ipairs(classData().talents) do
-			if have[t[1]] then
-				local info = node(config, t[1])
-				list[#list + 1] = { t, info and tonumber(info.ranksPurchased) or 1 }
-			end
+	local open, list = windowOpen(), {}
+	if not open then takeBack() end -- (points a fight kept from being taken back)
+	local ours = place()
+	if open then glow(ours) end -- they show in the window
+	-- also the points you placed yourself: "Apply Changes" learns them too (3.3.4: also with the window closed)
+	local have = stagedTalents(config)
+	for _, t in ipairs(classData().talents) do
+		if have[t[1]] then
+			local info = node(config, t[1])
+			list[#list + 1] = { t, info and tonumber(info.ranksPurchased) or 1 }
 		end
-		asked = rankList(config)
-	else
-		list = place()
-		asked = rankList(config)
-		takeBack()
 	end
+	asked = rankList(config)
+	if not open then takeBack() end
 	if #list == 0 then
 		if unspent(config) > 0 then
 			local left = missing(config, preset)
@@ -744,7 +756,7 @@ function ask()
 		preferredIndex = 3,
 	}
 	StaticPopup_Show(POPUP, ("Level %d: %s\n\n%s\n\n|cffb0b0b0%s (%s)|r"):format(UnitLevel("player") or 0,
-		#list == 1 and "apply this talent?" or "apply these talents?", table.concat(names(list), "\n"), title(preset), sourceName(preset)))
+		math.max(#list, #ours) == 1 and "apply this talent?" or "apply these talents?", table.concat(names(list), "\n"), title(preset), sourceName(preset)))
 	return true
 end
 api.talentAskNow = ask
@@ -793,6 +805,7 @@ events:SetScript("OnEvent", ftpTimed("Tracker/Talents", function(_, event, arg1)
 	elseif event == "PLAYER_LEVEL_UP" then
 		if on() then askSoon(4) end -- (a Legacy rank can give points before level 10)
 	elseif event == "PLAYER_REGEN_ENABLED" then
+		if #placed > 0 and not windowOpen() then takeBack() end
 		if waiting then ask() end
 	elseif event == "TRAIT_CONFIG_UPDATED" then
 		if committing then -- learned

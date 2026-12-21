@@ -20,10 +20,10 @@ local STEP_ICONS = {
 	accept = "Interface\\GossipFrame\\AvailableQuestIcon",
 	turnin = "Interface\\GossipFrame\\ActiveQuestIcon",
 	kill = "Interface\\CURSOR\\Attack",
-	buy = "Interface\\Icons\\INV_Misc_Bag_08",
+	buy = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Bag",
 	collect = "Interface\\CURSOR\\Pickup",
 	use = "Interface\\CURSOR\\Interact",
-	reputation = "Interface\\Icons\\INV_Misc_Note_02",
+	reputation = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Note",
 }
 
 local frame, scroll, content, subtitle, scrollbar, prevGuideButton, nextGuideButton, guideMenuButton, guideMenu
@@ -537,7 +537,7 @@ end
 local function itemIcon(item)
 	local icon = C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(item)
 	if not icon and GetItemIcon then icon = GetItemIcon(item) end
-	return icon or 134400
+	return icon or "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Question"
 end
 local function addItemIcons(line, items, indent)
 	if #items == 0 then return end
@@ -569,7 +569,8 @@ local function addItemIcons(line, items, indent)
 			iconPool[iconsUsed] = b
 		end
 		b.item = item
-		b.tex:SetTexture(itemIcon(item))
+		local tex = itemIcon(item)
+		if api.softIcon then api.softIcon(b.tex, tex) else b.tex:SetTexture(tex) end
 		b:SetSize(size, size)
 		b:ClearAllPoints()
 		b:SetPoint("TOPLEFT", content, "TOPLEFT", x + (index - 1) * (size + gap), top)

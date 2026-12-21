@@ -22,8 +22,7 @@ local function isGrey(level)
 	local db = ns.db
 	local n = tonumber(db and db.greyLevels) or 0
 	if n > 0 then return me - level >= n end
-	local ok, range = pcall(function() return GetQuestGreenRange and GetQuestGreenRange() end)
-	return me - level > ((ok and tonumber(range)) or 8)
+	return me - level > (api.greyRange and api.greyRange() or 8)
 end
 api.deadEndIsGrey = isGrey -- (tests)
 
@@ -47,7 +46,10 @@ end
 
 local function givesSomething(id)
 	if rewardCache[id] ~= nil then return rewardCache[id] end
-	local links = api.questRewardLinks and api.questRewardLinks(id) or {}
+	local links, missing
+	if api.questRewardLinks then links, missing = api.questRewardLinks(id) end
+	links = links or {}
+	if missing then return true end -- 3.3.4: an item that is not loaded yet: it gives one, look again later
 	local rep = api.repRewards and api.repRewards(id) or {}
 	local v = #links > 0 or #rep > 0
 	rewardCache[id] = v

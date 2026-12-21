@@ -82,7 +82,8 @@ end
 local SLOW_MS, SLOW_KEEP = 15, 30
 root.slowLog, root.slowWorst = {}, {}
 local function noteSlow(name, event, ms)
-	local key = event and (name .. " " .. tostring(event)) or name
+	-- (3.3.4: an OnUpdate's 2nd value is a time, not an event: each slow call got a line of its own)
+	local key = type(event) == "string" and (name .. " " .. event) or name
 	local w = root.slowWorst[key]
 	if not w then w = { n = 0, max = 0 }; root.slowWorst[key] = w end
 	w.n = w.n + 1

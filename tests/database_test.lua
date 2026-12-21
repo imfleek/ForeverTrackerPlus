@@ -201,11 +201,11 @@ check("books and tomes", api.dbObjectKind("Old Book") == "book" and api.dbObject
 check("barrels and crates", api.dbObjectKind("Barrel of Milk") == "crate" and api.dbObjectKind("Food Crate") == "crate")
 check("only whole words", api.dbObjectKind("Ironforge Gryphon") == nil and api.dbObjectKind("Bookshelf") == nil
 	and api.dbObjectKind("Schoolhouse Door") == nil)
-check("their icons", api.dbObjectIcon("Mailbox"):find("INV_Letter_15", 1, true) ~= nil
+check("their icons", api.dbObjectIcon("Mailbox"):find("Icons\\Letter", 1, true) ~= nil
 	and api.dbObjectIcon("Floating Wreckage"):find("Fish", 1, true) ~= nil)
 check("ore: the ore's icon", api.dbObjectIcon("Copper Vein") == "icon202")
 check("herb: the herb's icon", api.dbObjectIcon("Peacebloom") == "icon203")
-check("no item of that name: a plain chest icon", api.dbObjectIcon("Battered Chest"):find("INV_Box_02", 1, true) ~= nil)
+check("no item of that name: a plain chest icon", api.dbObjectIcon("Battered Chest"):find("Icons\\Chest", 1, true) ~= nil)
 check("an object named as an item: that item's icon", api.dbObjectIcon("Blood of Heroes") == "icon12938"
 	and api.dbPointsFor("objects", 176213)[1][8] == "icon12938")
 check("other objects: none", api.dbObjectIcon("Bread French 01") == nil)

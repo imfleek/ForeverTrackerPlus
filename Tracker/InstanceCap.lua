@@ -5,7 +5,7 @@
 -- (db.instanceCap, on by default).
 -- Count: our own log (3.2: no other addon is read, user)
 -- (db.instanceRuns, account-wide like the limit): a run starts on entering a dungeon or raid, unless it is the same
--- copy as the last run (same map, no reset message since, the same creature zone id seen); it counts for the hour from
+-- copy as the last run (same map, no reset message since); it counts for the hour from
 -- the time it was left (or now, while inside). Limit: 5 an hour (3.2, user: "Wow forever updated so it's only 5
 -- instances per hour now"; it was 10).
 -- CONSTRAINT: GetNumSavedInstances / GetSavedInstanceInfo / RequestRaidInfo are the old global API (not in the
@@ -45,7 +45,7 @@ end
 
 local function startRun(name, mapID)
 	local list = runs()
-	list[#list + 1] = { name = name, mapID = mapID, entered = now() }
+	list[#list + 1] = { name = name, mapID = mapID, entered = now(), char = api.playerKey and api.playerKey() or nil }
 	prune()
 end
 
@@ -58,7 +58,10 @@ local function onWorld()
 		if isSecret(name) or isSecret(mapID) then return end
 		local list = runs()
 		local last = list[#list]
-		if last and last.mapID == mapID and not last.reset then
+		-- (reset while you were inside: your copy stays until you leave it)
+		-- (3.3.4: another character of yours has its own copy)
+		local mine = not (last and last.char and api.playerKey) or last.char == api.playerKey()
+		if last and last.mapID == mapID and mine and not (last.reset and last.left) then
 			last.left = nil -- back into the same copy: still that run
 		else
 			if last and not last.left then last.left = now() end
@@ -70,36 +73,29 @@ local function onWorld()
 	end
 end
 
--- the copy's zone id from a creature's GUID (Creature-0-server-instance-zoneUID-npcID-spawn): a different one in the
--- same dungeon means a new copy (reset by the group leader, no message to us)
-local function onCreature(guid)
-	local cur = current()
-	if not cur or type(guid) ~= "string" or isSecret(guid) then return end
-	local kind, _, _, _, zoneUID = strsplit("-", guid)
-	if kind ~= "Creature" and kind ~= "Vehicle" then return end
-	zoneUID = tonumber(zoneUID)
-	if not zoneUID then return end
-	if not cur.zoneUID then
-		cur.zoneUID = zoneUID
-	elseif cur.zoneUID ~= zoneUID then
-		cur.left = now()
-		startRun(cur.name, cur.mapID)
-		current().zoneUID = zoneUID
-	end
-end
+-- 3.3.4 (user: "Fix the count"): a creature's GUID no longer tells a new copy: on Forever its zone number is random for
+-- each creature, so every mob you looked at could count as one more instance.
 
 -- "<dungeon> has been reset.": its earlier runs are other copies
-local resetPattern
+-- 3.3.4 (user: "When I exit dungeon and reset instances, the dungeon card did not reset when re-entering"): also "Cannot
+-- reset <dungeon>. There are players still inside the instance.": who is outside gets a new copy all the same. Both tell
+-- the card's run (DungeonPlus.lua). Not the "offline" and "zoning" refusals: those reset nothing.
+local resetPatterns
 local function onSystem(text)
 	if type(text) ~= "string" or isSecret(text) then return end
-	if not resetPattern then
-		local fmt = _G.INSTANCE_RESET_SUCCESS or "%s has been reset."
-		resetPattern = "^" .. fmt:gsub("([%(%)%.%+%-%*%?%[%]%^%$])", "%%%1"):gsub("%%s", "(.+)") .. "$"
+	if not resetPatterns then
+		resetPatterns = {}
+		for i, fmt in ipairs({ rawget(_G, "INSTANCE_RESET_SUCCESS") or "%s has been reset.",
+			rawget(_G, "INSTANCE_RESET_FAILED") or "Cannot reset %s.  There are players still inside the instance." }) do
+			resetPatterns[i] = "^" .. fmt:gsub("([%(%)%.%+%-%*%?%[%]%^%$])", "%%%1"):gsub("%%s", "(.+)") .. "$"
+		end
 	end
-	local name = text:match(resetPattern)
+	local name = text:match(resetPatterns[1]) or text:match(resetPatterns[2])
 	if not name then return end
+	if api.dungeonRunWasReset then pcall(api.dungeonRunWasReset, name) end
+	local function plain(s) return type(s) == "string" and (s:lower():gsub("^the%s+", "")) or nil end
 	for _, r in ipairs(runs()) do
-		if r.name == name then r.reset = true end
+		if plain(r.name) == plain(name) then r.reset = true end
 	end
 end
 
@@ -131,6 +127,56 @@ function api.savedLockout(name)
 			return { progress = tonumber(progress) or 0, total = tonumber(total) or 0, reset = tonumber(reset) or 0 }
 		end
 	end
+end
+
+-- 3.3.4 (user, image: a saved raid with 9 dead bosses, the card said "0 of 13"): the bosses of this instance (our names,
+-- from the list) that are dead in your lock. Each fight is asked by its ID (C_RaidLocks), then the lock's own boss list
+-- (GetSavedInstanceEncounterInfo) is read: its names are the fights', so some differ from ours
+local LOCK_NAMES = { ["Priestess of the Eclipse"] = "Anara Chillwind", ["The Restoration of Ala'ro"] = "Elder Minderel",
+	["Sylvestris and Stormwraith"] = "Sylvestris Dusksong" }
+local LOCK_FIRST = { [2981] = 3337 } -- the fight ID of the first line of the lock's list, the others follow (Hyjal)
+function api.savedBossKills(name, map, bosses)
+	local dead, ours = {}, {}
+	for _, b in ipairs(bosses or {}) do ours[b.name] = true end
+	local fights = ns.lootData and ns.lootData.encounters or {}
+	local function mark(e)
+		if ours[e[1]] then dead[e[1]] = true end
+		for _, other in ipairs(e.also or {}) do if ours[other] then dead[other] = true end end
+	end
+	pcall(function()
+		local complete = C_RaidLocks and C_RaidLocks.IsEncounterComplete
+		if type(complete) ~= "function" or type(map) ~= "number" then return end
+		local difficulty = select(3, GetInstanceInfo())
+		for id, e in pairs(fights) do
+			if ours[e[1]] then
+				local ok, done = pcall(complete, map, id, difficulty)
+				if ok and done == true then mark(e) end
+			end
+		end
+	end)
+	pcall(function()
+		if type(GetSavedInstanceEncounterInfo) ~= "function" then return end
+		for i = 1, tonumber((GetNumSavedInstances())) or 0 do
+			local sName, _, _, _, locked, _, _, _, _, _, total = GetSavedInstanceInfo(i)
+			if sName == name and locked then
+				for j = 1, tonumber(total) or 0 do
+					local boss, _, done = GetSavedInstanceEncounterInfo(i, j)
+					if done == true and type(boss) == "string" then
+						local found = LOCK_NAMES[boss] or boss
+						if not ours[found] then
+							found = nil
+							for n in pairs(ours) do
+								if boss:sub(1, #n) == n or n:sub(1, #boss) == boss then found = n end
+							end
+						end
+						if found and ours[found] then dead[found] = true
+						elseif LOCK_FIRST[map] and fights[LOCK_FIRST[map] + j - 1] then mark(fights[LOCK_FIRST[map] + j - 1]) end
+					end
+				end
+			end
+		end
+	end)
+	return dead
 end
 
 local function short(seconds)
@@ -174,8 +220,7 @@ ns.onLogin[#ns.onLogin + 1] = function()
 	db = ns.db
 	prune()
 	local f = CreateFrame("Frame")
-	for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "CHAT_MSG_SYSTEM", "PLAYER_TARGET_CHANGED",
-		"UPDATE_MOUSEOVER_UNIT", "NAME_PLATE_UNIT_ADDED", "UPDATE_INSTANCE_INFO" }) do
+	for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "CHAT_MSG_SYSTEM", "UPDATE_INSTANCE_INFO" }) do
 		pcall(f.RegisterEvent, f, e)
 	end
 	f:SetScript("OnEvent", ftpTimed("Tracker/InstanceCap", function(_, event, arg)
@@ -185,10 +230,8 @@ ns.onLogin[#ns.onLogin + 1] = function()
 		elseif event == "CHAT_MSG_SYSTEM" then
 			onSystem(arg)
 		elseif event == "UPDATE_INSTANCE_INFO" then
+			if api.dungeonSavedRefresh then api.dungeonSavedRefresh() end
 			if api.applyLayout and api.dungeonInstance and api.dungeonInstance() then api.applyLayout() end
-		else
-			local unit = event == "PLAYER_TARGET_CHANGED" and "target" or event == "UPDATE_MOUSEOVER_UNIT" and "mouseover" or arg
-			if unit and UnitExists(unit) then onCreature(UnitGUID(unit)) end
 		end
 	end))
 end

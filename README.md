@@ -147,8 +147,6 @@ Type `/ftp help` in game for this list.
 | `/ftp unlock` | Unlocks the tracker so you can drag it. |
 | `/ftp distance` | Tells why a quest shows or hides its distance arrow. |
 | `/ftp bags` | Shows what the quest marks in your bags see (open your bags first). |
-| `/ftp reset` | Scrolls the tracker back to the top. |
-| `/ftp on` / `/ftp off` | Turns the quest tracker on or off (then type `/reload`). |
 | `/ftp debug` | Opens the tracker's layout details in a window, to copy into a bug report. |
 | `/ftp bug` | Makes a bug report to copy: version, addons, our errors and changed settings. |
 | `/ftp news` | Shows what is new in this version. |

@@ -516,7 +516,7 @@ local function place()
 	-- the addon's own logo (a stock icon when its file is missing)
 	if button.logo ~= addon.logo then
 		button.logo = addon.logo
-		if button.icon:SetTexture(addon.logo) == false then button.icon:SetTexture("Interface\\Icons\\Spell_Arcane_PortalDalaran") end
+		if button.icon:SetTexture(addon.logo) == false then button.icon:SetTexture("Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Portal") end
 		button.hl:SetTexture(addon.logo)
 	end
 	button:SetParent(header)

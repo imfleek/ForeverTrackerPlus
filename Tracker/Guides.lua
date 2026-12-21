@@ -34,8 +34,8 @@ local LEGACY_FLAG = 0x8000000
 local ICON_DONE = "Interface\\RaidFrame\\ReadyCheck-Ready"
 local ICON_OPEN = "Interface\\GossipFrame\\AvailableQuestIcon"
 local ICON_LOG = "Interface\\GossipFrame\\ActiveQuestIcon"
-local ICON_BAG = "Interface\\Icons\\INV_Misc_Bag_08"
-local ICON_UNKNOWN = "Interface\\Icons\\INV_Misc_QuestionMark"
+local ICON_BAG = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Bag"
+local ICON_UNKNOWN = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Question"
 local ICON_NO = "Interface\\RaidFrame\\ReadyCheck-NotReady"
 local GOLD = { 1, 0.82, 0.25 }
 local GREEN = { 0.45, 0.9, 0.45 }
@@ -851,7 +851,7 @@ end
 local SECRETS = {
 	-- 3.2 (user: "Add steps to complete Cozy Sleeping Bag under it, like other secrets"): the chain as a secret. Quest IDs,
 	-- places and how each step goes: facts used with permission, in our own words.
-	{ id = "bedroll", name = "Cozy Sleeping Bag", kind = "Quest chain", quest = 79976, item = 211527, icon = "Interface\\Icons\\INV_Misc_Bag_08",
+	{ id = "bedroll", name = "Cozy Sleeping Bag", kind = "Quest chain", quest = 79976, item = 211527, icon = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Bag",
 		about = "A quest chain from level 14, both factions. Its reward is the Cozy Sleeping Bag.",
 		steps = {
 			{ "... and that note you found", quests = { 79007, 79008 },
@@ -957,9 +957,22 @@ local SECRETS = {
 			{ "Speak to Lorekeeper Lydros", tip = "He points you to the Libram of Binding." },
 			{ "Arcanum of Binding", item = 282707, tip = "First do Elven Legends (level 54+) to open the librams. The Dire Maul North library needs the Crescent Key from Pusillin (Dire Maul East). Bring the Libram of Binding, a Pristine Black Diamond, 2 Large Brilliant Shards and an Arcane Crystal to Lorekeeper Lydros." },
 			{ "Scrawled Note from Tortheldrin", item = 283387 },
-			{ "Quel'Serrar in your group", tip = "One Paladin or Warrior in your group needs Quel'Serrar (The Forging of Quel'Serrar, Dire Maul). A friend who already has it can come along." },
-			{ "Forge Eluvi'tor at Altairus", item = 284042, pet = 282291, tip = "Zephras Isle. Bring a bigger group with a tank: Altairus hits hard. Put the bound Ancient Hilt down in front of him, then pull him. He breathes once and flies away. While his breath hits the hilt, the player with Eluvi'ana and the player with Quel'Serrar both click the hilt (a 10 second channel). Then each player who did every step can loot Eluvi'tor. Have the hilt and the items from the earlier steps in your bags. The Shen'dorei Wisp pet then comes to your bags.",
+			{ "Quel'Serrar or Quel'Shalla in your group", tip = "One Paladin or Warrior in your group needs Quel'Serrar (The Forging of Quel'Serrar, Dire Maul). Quel'Shalla works too (see its own secret). A friend who already has one can come along." },
+			{ "Forge Eluvi'tor at Altairus", item = 284042, pet = 282291, tip = "Zephras Isle. Bring a bigger group with a tank: Altairus hits hard. Put the bound Ancient Hilt down in front of him, then pull him. He breathes once and flies away. While his breath hits the hilt, the player with Eluvi'ana and the player with Quel'Serrar (or Quel'Shalla) both click the hilt (a 10 second channel). Then each player who did every step can loot Eluvi'tor. Have the hilt and the items from the earlier steps in your bags. The Shen'dorei Wisp pet then comes to your bags.",
 				spots = { { 2521, 0.582, 0.246, "Altairus" } } },
+		} },
+	-- 3.3.4: the glaive's quests have no known quest IDs yet, so its steps are text: the sword itself marks it found.
+	{ id = "quelshalla", name = "Quel'Shalla, the Perfect Darkness", kind = "Mystery", item = 276786, icon = 276786,
+		about = "A hidden chain that turns a glaive from The Barrow Deeps into a one-hand sword. Level 60 raid.",
+		steps = {
+			{ "Sonya's Darkened Glaive", item = 269027, tip = "Sonya Darkhallow in The Barrow Deeps can drop it, not every time. She is behind a locked door: someone in the raid needs the Brooch of the Wardens." },
+			{ "Show the glaive to Maerion Thaelemaches", tip = "Mount Hyjal. Wear the glaive, or he does not talk about it.",
+				spots = { { 2482, 0.6332, 0.2589, "Maerion Thaelemaches" } } },
+			{ "Speak to Lorekeeper Lydros", tip = "In the library of Dire Maul. He studies the glaive." },
+			{ "Go back to Maerion", tip = "He tells you which demon to fight with the glaive.",
+				spots = { { 2482, 0.6332, 0.2589, "Maerion Thaelemaches" } } },
+			{ "Wake Umbrinoth", tip = "The Barrow Deeps. Kill Sonya Darkhallow, then cast a resurrection spell on her body. Ask her to show you the way: a hidden passage opens." },
+			{ "Quel'Shalla", item = 276786, tip = "Wear the glaive in the fight. Kill Umbrinoth's minions with it until it has fed enough, then kill Umbrinoth. How many minions it needs is not known yet." },
 		} },
 	{ id = "hunt", name = "Manual Scavenger Hunt", kind = "Mystery", unsolved = true, unordered = true, icon = 281358,
 		about = "Stashes all over the world. Not solved yet; some things have moved.",
@@ -1157,7 +1170,7 @@ local function itemIcon(id)
 	if type(id) == "string" then return id end -- a texture path
 	local fn = C_Item and C_Item.GetItemIconByID or GetItemIcon
 	local ok, icon = try(fn, id)
-	return ok and icon or "Interface\\Icons\\INV_Misc_QuestionMark"
+	return ok and icon or "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Question"
 end
 
 local function secretRows()

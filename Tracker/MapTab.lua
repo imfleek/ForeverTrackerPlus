@@ -80,13 +80,13 @@ local function markOf(key, id)
 		local f = C_Item and C_Item.GetItemIconByID or rawget(_G, "GetItemIcon")
 		local ok, icon = false, nil
 		if f then ok, icon = pcall(f, id) end
-		return ok and icon or "Interface\\Icons\\INV_Misc_QuestionMark", "square"
+		return ok and icon or "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Question", "square"
 	elseif key == "quests" then
 		return "Interface\\GossipFrame\\AvailableQuestIcon", "plain"
 	elseif key == "objects" and api.dbObjectIcon and api.questieGet and api.dbKindQ then
 		local ok, name = pcall(api.questieGet, api.dbKindQ("objects"), id, "name")
 		local icon = ok and type(name) == "string" and api.dbObjectIcon(name)
-		if icon then return icon, "round" end
+		if icon then return icon, "square" end
 	end
 	return TEX .. "CircleHD", "dot", DOT[key] or DOT.objects
 end
@@ -152,7 +152,7 @@ local function paint()
 		if key then
 			local tex, look, tint = markOf(key, id)
 			local m = look == "round" and r.round or r.icon
-			m:SetTexture(tex)
+			if api.softIcon then api.softIcon(m, tex, look ~= "square") else m:SetTexture(tex) end
 			if m ~= r.round and m.SetTexCoord then
 				if look == "square" then m:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 				else local dx, dy = iconShift(tex); m:SetTexCoord(dx, 1 + dx, dy, 1 + dy) end -- the "!" centred
@@ -244,7 +244,7 @@ end
 -- quest atlases are set so the template's SetChecked has atlases to use)
 -- (user: the tab still had no icon) INV_Misc_Spyglass_03 may not be in Forever's files; the book is (the settings
 -- window's Profiles icon, What's new's Database heading)
-local ICON = "Interface\\Icons\\INV_Misc_Book_11"
+local ICON = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Book"
 local function dressTab(t)
 	if t.ftpIcon then return end
 	t.tooltipText = "Database"

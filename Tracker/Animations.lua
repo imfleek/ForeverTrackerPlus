@@ -77,7 +77,6 @@ api.animKinds = {
 	{ key = "cleared", label = "Cleared stamp", sub = "after the last boss: the card flashes and says CLEARED" },
 	{ key = "deaths", label = "Death shake", sub = "the deaths number shakes and shows red" },
 	{ key = "tombstone", label = "Tombstone bump", sub = "the tombstone hops when someone dies" },
-	{ key = "coinflip", label = "Gold icon flip", sub = "click the gold: the coin turns over and shows the money bag" },
 	{ key = "party", label = "Party bump", sub = "the players number bumps when someone joins or leaves" },
 	{ key = "cap", label = "Instance limit shake", sub = "the instance line shakes when you reach the hourly limit" },
 	-- 3.2.10 (user: "Yes, add it"): the Gold per Hour card's number glows when loot comes in
@@ -116,6 +115,7 @@ api.animKinds = {
 	{ area = "Battlegrounds" },
 	{ key = "bgcapture", label = "Base captured flash", sub = "a base bar flashes in its side's colour, then fades" },
 	{ key = "bgpulse", label = "Last 10 seconds pulse", sub = "a base bar pulses red in its last 10 seconds" },
+	{ key = "bgwave", label = "Resurrection flash", sub = "the resurrection bar flashes green when the spirit healer raises the dead" },
 	{ key = "bgswap", label = "Win bar flips", sub = "the win bar flips over when the winning side changes" },
 	{ key = "bgcarrier", label = "Flag carrier low health", sub = "the carrier's line shakes when their health is low" },
 	{ key = "bgdrop", label = "Flag dropped ping", sub = "a dropped flag's line pops once" },
@@ -1404,32 +1404,6 @@ function api.animTombBump(icon)
 		end,
 		finish = function() setY(0) end })
 end
--- 3.2.6 (user: "Add the icon flip animation."): the gold's coin turns over (it gets thin, then wide again) and shows
--- the other picture halfway. Off: the picture just changes. swapped(): called when the picture changes
-function api.animCoinFlip(tex, path, swapped)
-	if not (tex and tex.SetTexture) then return end
-	local function swap()
-		tex:SetTexture(path)
-		if swapped then pcall(swapped) end
-	end
-	if not on("coinflip") then
-		if effects.coinflip then finish("coinflip") end
-		swap()
-		return
-	end
-	local size = effects.coinflip and effects.coinflip.size or (tex.GetHeight and tonumber((tex:GetHeight()))) or 14
-	tex.ftpFlipping = true
-	start("coinflip", { dur = 0.35, size = size,
-		apply = function(e, p)
-			if p >= 0.5 and not e.swapped then e.swapped = true; swap() end
-			tex:SetWidth(math.max(size * math.abs(math.cos(math.pi * p)), 0.5))
-		end,
-		finish = function(e)
-			if not e.swapped then e.swapped = true; swap() end
-			tex:SetWidth(size)
-			tex.ftpFlipping = nil
-		end })
-end
 -- 3. the hourly instance limit is reached: the card's instance line shakes
 function api.animCapShake(fs) shake("cap", fs, "cap", 5) end
 
@@ -1749,7 +1723,26 @@ end
 function api.animBgReset(w)
 	if not w then return end
 	finish("bgcapture:" .. tostring(w))
+	finish("bgwave:" .. tostring(w))
 	if w.SetAlpha then w:SetAlpha(1) end
+end
+
+-- 3.3.4 (user: "Add the flash"): a resurrection wave: the bar flashes green once. age: seconds since the wave, so the
+-- flash goes on where it was when the bar moves to another line
+local WAVE_FLASH = 0.8
+function api.animBgWave(w, age)
+	age = math.max(age or 0, 0)
+	if not (w and w.CreateTexture and enabled("bgwave")) or age >= WAVE_FLASH then return false end
+	local t = overlay(w, "qtsWave")
+	t:SetVertexColor(0.3, 1, 0.35, 1)
+	t:Show()
+	start("bgwave:" .. tostring(w), { dur = WAVE_FLASH - age,
+		apply = function(e, p)
+			local at = (age + p * (WAVE_FLASH - age)) / WAVE_FLASH
+			t:SetAlpha(at < 0.25 and at / 0.25 or 1 - (at - 0.25) / 0.75)
+		end,
+		finish = function() t:SetAlpha(0); t:Hide() end })
+	return true
 end
 
 -- 2 and 7. a bar's last seconds: a red glow pulses on it (want: in its last seconds)

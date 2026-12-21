@@ -114,8 +114,23 @@ local function onGreeting()
 	return nil
 end
 
+-- 3.3.4: an NPC with one quest opens it at once, without a list that says what kind it is, so the game is asked
+-- about the open quest itself ("Also repeatable" and "Also grey" off: left to you there too)
+local function askGame(name, id)
+	local fn = C_QuestLog and C_QuestLog[name]
+	if type(fn) ~= "function" or type(id) ~= "number" or id == 0 then return false end
+	local ok, yes = pcall(fn, id)
+	if not ok or (issecretvalue and issecretvalue(yes)) then return false end
+	return yes == true
+end
+local function openIsRepeat(id)
+	return id and repeatable[id] or askGame("IsRepeatableQuest", id) or call("QuestIsDaily") == true
+end
 local function onDetail()
 	if not on("autoAccept") or paused() then return end
+	local id = call("GetQuestID")
+	if not on("autoTrivial") and askGame("IsQuestTrivial", id) then return end
+	if not on("autoRepeatable") and openIsRepeat(id) then return end
 	if call("QuestGetAutoAccept") then
 		call("AcknowledgeAutoAcceptQuest")
 	else
@@ -125,8 +140,7 @@ local function onDetail()
 end
 
 local function skipRepeat()
-	local id = call("GetQuestID")
-	return id and repeatable[id] and not on("autoRepeatable")
+	return not on("autoRepeatable") and openIsRepeat(call("GetQuestID"))
 end
 local function onProgress()
 	if not on("autoTurnIn") or paused() or skipRepeat() then return end

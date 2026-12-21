@@ -20,7 +20,7 @@ local foreverButtons, nextButton, prevButton, restartButton, browseButton, helpB
 -- MicroMenuContainerOverrides; forever source 1.60.1.70888), at the atlas's proportions. (The Questlog button's art
 -- is a "!" scroll, not a book.) A client without those atlases gets a book icon.
 local JOURNAL_ATLAS = "UI-HUD-MicroMenu-AdventureGuide-"
-local JOURNAL_ICON, JOURNAL_SIZE, JOURNAL_GAP = "Interface\\Icons\\INV_Misc_Book_09", 16, 4
+local JOURNAL_ICON, JOURNAL_SIZE, JOURNAL_GAP = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Book", 16, 4
 local JOURNAL_HEIGHT = 22
 local journal, journalForeverPoint
 

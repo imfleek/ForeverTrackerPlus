@@ -213,7 +213,7 @@ local function refreshBar()
 			-- 3.1.1 speed: a button whose item did not change is left as it is
 			if b.itemID ~= e.itemID or not b:IsShown() then
 				b:SetAttribute("item", "item:" .. e.itemID)
-				b.icon:SetTexture(e.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+				b.icon:SetTexture(e.icon or "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Question")
 				if not b.placed then
 					b.placed = true
 					b:ClearAllPoints()

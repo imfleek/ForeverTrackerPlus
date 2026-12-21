@@ -1,7 +1,6 @@
 -- Another quest tracker addon: 8 seconds after entering the world, ask which one to disable.
 --
--- ForeverTrackerPlus only works with Blizzard's default quest tracker (it makes that tracker scroll and shows the
--- RestedXP guide in it); an addon that replaces or hides it leaves nothing for this one to attach to, and both
+-- ForeverTrackerPlus has its own quest tracker (Tracker/Own); a second one shows every quest twice, and both
 -- together hide or overlap each other. Choices: disable ForeverTrackerPlus, disable the other addon (for Questie: turn
 -- off only its tracker) (both reload the UI), or keep both (not asked again for that addon). Escape and the close button do nothing.
 local ftpTimed = (type((select(2, ...))) == "table" and (select(2, ...)).timedFn) or function(_, f) return f end -- (Bootstrap.lua: slow handlers written down)
@@ -70,11 +69,11 @@ local function ask()
 			.. "most of all while the world map is open.\n\nDisable one of them? Only %s is disabled, the rest of "
 			.. "that addon suite keeps working. The UI reloads.")
 			or questie and (root.BRAND .. " found Questie's own quest tracker switched on.\n\n" .. root.BRAND
-			.. " only works with Blizzard's default quest tracker, which Questie's tracker replaces; with both on they "
-			.. "can hide or overlap each other.\n\nTurn off Questie's tracker (the rest of Questie keeps working), or "
+			.. " has its own quest tracker. With both on, you see your quests twice and they can "
+			.. "overlap each other.\n\nTurn off Questie's tracker (the rest of Questie keeps working), or "
 			.. "disable " .. root.BRAND .. "? The UI reloads.")
-			or (root.BRAND .. " found another quest tracker addon: %s.\n\n" .. root.BRAND .. " only works with "
-			.. "Blizzard's default quest tracker, which %s replaces or hides; with both enabled they can hide or "
+			or (root.BRAND .. " found another quest tracker addon: %s.\n\n" .. root.BRAND .. " has its "
+			.. "own quest tracker, and so has %s. With both on, you see your quests twice and they can "
 			.. "overlap each other.\n\nDisable one of them? The UI reloads."),
 		button1 = "Disable " .. root.BRAND,
 		button2 = questie and "Turn off Questie's tracker" or ("Disable " .. otherTitle),

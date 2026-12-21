@@ -60,6 +60,7 @@ local FOREVER_RAID_BOSSES = {
 		["Bandalar"] = { 249790, 136071 }, ["Old Gloomlurker"] = { 250070, 140148 },
 		["Gharalis the Abyssal"] = { 250075, 138177 }, ["Kathris the Haunted"] = { 250077, 136184 },
 		["Anara Chillwind"] = { 249787, 136065 }, ["Tracker Stillwind"] = { 250074, 136167 },
+		["Time-Lost Battalion"] = { nil, 136165 }, -- (a group with no single NPC: its commander's look)
 	},
 }
 -- the raids' instance (map) IDs, so the loot page opens inside them; their boss fights (encounter IDs) for kills.
@@ -70,6 +71,11 @@ local FOREVER_RAID_FIGHTS = {
 	[3487] = { "Del'lynar Songwood", npc = 259911 }, [3489] = { "Khalith the Dreadspinner", npc = 259902 },
 	[3490] = { "Sonya Darkhallow", npc = 259912 }, [3491] = { "Chillhowl", npc = 259867 },
 	[3345] = { "Gharalis the Abyssal", npc = 250075 },
+	-- 3.3.4: the rest of Hyjal, by the order of the game's own lock list (its 13 fights are 3337 to 3349 in that order)
+	[3337] = { "Bandalar", npc = 249790 }, [3338] = { "Old Gloomlurker", npc = 250070 },
+	[3341] = { "Anara Chillwind", npc = 249787 }, [3343] = { "Tracker Stillwind", npc = 250074 },
+	[3344] = { "Ancient of Decay", npc = 250076 }, [3346] = { "Kathris the Haunted", npc = 250077 },
+	[3349] = { "The Wild King" }, [3488] = { "Umbrinoth (Bonus Boss)", npc = 259913 },
 	-- 3.2.10: the other known fights (boss fights with no single NPC have only the name)
 	[3483] = { "Well of Sorrow" }, [3485] = { "Ravus and Darlissa" },
 	[3339] = { "Time-Lost Battalion" }, [3340] = { "Sylvestris Dusksong", npc = 257638 },

@@ -59,7 +59,8 @@ local function onClick(self, button)
 		-- Blizzard's tracker, a Shift-click with a chat box open puts the quest's link in it
 		if api.ownLinkQuest and api.ownLinkQuest(id, self.title) then return end
 		-- as on Blizzard's tracker: Shift-click stops tracking the quest
-		if C_QuestLog.RemoveQuestWatch then pcall(C_QuestLog.RemoveQuestWatch, id) end
+		if api.untrackQuest then api.untrackQuest(id)
+		elseif C_QuestLog.RemoveQuestWatch then pcall(C_QuestLog.RemoveQuestWatch, id) end
 		return
 	end
 	if api.questClick then api.questClick(self, button) end
@@ -234,7 +235,7 @@ local function place()
 			local b = itemButton(i)
 			if b.itemID ~= p.item.itemID then
 				b:SetAttribute("item", "item:" .. p.item.itemID)
-				b.icon:SetTexture(p.item.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+				b.icon:SetTexture(p.item.icon or "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Question")
 				b.itemID = p.item.itemID
 			end
 			b.link = p.item.link

@@ -115,6 +115,20 @@ local function skippedStep(step)
 	return false
 end
 
+-- 3.3.4: objectives you ticked off with our "mark step done" (Rows.lua markNow): RestedXP's classic window forgets the
+-- tick when the step goes away, its V2 look keeps it, so < passed the step for good and you could not go back to it.
+-- Going back to the step (the one just before, or a click on it) takes our ticks away.
+local marked = setmetatable({}, { __mode = "k" }) -- [step] = { element, ... }
+function ns.rememberMarked(step, elements) marked[step] = elements end
+function ns.clearMarked(index)
+	local guide = RXP.currentGuide
+	local step = type(guide) == "table" and type(guide.steps) == "table" and guide.steps[index]
+	local list = step and marked[step]
+	if not list then return end
+	marked[step] = nil
+	for _, e in ipairs(list) do e.skip = nil end
+end
+
 local firstStep -- below: a guide's real first step
 
 -- A step that sends you elsewhere at once: one of its objectives carries a label to jump to (".maxlevel 43,SoSSkip",
@@ -153,7 +167,10 @@ end
 -- Any other move by RestedXP, or another click of yours, stops it (a loop that also reacted to those fought RestedXP's
 -- own step changes). BOUNCE_MAX only guards against an endless run.
 local BOUNCE_CHECK, BOUNCE_MAX = 0.6, 40
+-- 3.3.4: every click of yours that moves the guide counts (>, a step in the list, "done", restart), not only <: a quick
+-- < then > was taken for RestedXP's bounce and went one step too far back, or even a guide back.
 local backClicks = 0
+function ns.stepMovedByYou() backClicks = backClicks + 1 end
 local function stepBackFrom(origin, target, tries, click)
 	if not click then
 		backClicks = backClicks + 1
@@ -338,6 +355,8 @@ function ns.stepBack()
 		ns.backToPreviousGuide()
 		return
 	end
+	local okNow, here = pcall(RXP.GetGuideProgress)
+	if okNow and type(here) == "number" and not ns.isSecret(here) then ns.clearMarked(here - 1) end
 	local target = previousStep()
 	if not target then
 		-- no step before this one that stays put: the previous zone guide
@@ -486,6 +505,7 @@ function ns.restartToggle()
 	local guide = RXP.currentGuide
 	if type(guide) ~= "table" or guide.empty then return end
 	local back = restartState()
+	ns.stepMovedByYou()
 	local _ = (root.playSound or pcall)(PlaySound, SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
 	if back then
 		returnTo = nil
@@ -528,6 +548,8 @@ function ns.goToStep(index)
 	local progress, total = guideSteps()
 	index = tonumber(index)
 	if not (progress and index) or index < 1 or index > total or index == progress then return end
+	ns.stepMovedByYou()
+	ns.clearMarked(index)
 	local _ = (root.playSound or pcall)(PlaySound, SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
 	local ok, err = pcall(RXP.SetStep, index)
 	if not ok then ns.say("Could not change step: " .. tostring(err)) end
@@ -545,6 +567,7 @@ function ns.stepForward()
 		ns.goToStep(progress + 1)
 		return
 	end
+	ns.stepMovedByYou()
 	-- no steps left: RestedXP loads its next guide (functions.next with no arguments, as its own "next guide" does)
 	local name = ns.nextGuideName()
 	if not name then return end

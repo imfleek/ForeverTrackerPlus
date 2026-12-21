@@ -1,5 +1,5 @@
 -- 3.2.6: our own dungeon loot (the loot window, the dungeon card). Made by tests/make_lootdata.lua: do not edit by hand.
--- Data from AtlasLootClassic (Forever edition, v1.7.3), GNU GPL; item and NPC facts of the game.
+-- Data from AtlasLootClassic (Forever edition, v1.7.4), GNU GPL; item and NPC facts of the game.
 -- ns.lootData.instances[key] = { name, area, map, inst, content, lvl = { min, from, to }, bosses = { { name, npc, d
 --   (display ID), lvl, rare, items = { itemID | {"h", header} | { itemID, cost } } } } }
 -- ns.lootData.drop[npcID][itemID] = percent; .sets[setID] = { itemIDs } (.pvpSets: Forever's own PvP sets, which
@@ -15,11 +15,11 @@ D.instances = {
 		{ name = "Elder Tangleclaw", items = {278947,278958,278959,279497,278960,278961,278962,278668,278669,278963,277175} },
 		{ name = "Well of Sorrow", items = {278928,279495,278929,278930,278931,278932,278933,278927,278661,278667,277178} },
 		{ name = "Amethrax", items = {278662,278663,278914,279494,278918,278919,278920,278921,278614,278658,277179} },
-		{ name = "Del'lynar Songwood", items = {278941,278937,278975} },
-		{ name = "Ravus and Darlissa", items = {279034,279035,279036,278964,278965,278966,278967,278968,278916,279498,278969,278556} },
-		{ name = "Sonya Darkhallow", items = {279037,279038,279039,278977,278943,278981,269027} },
-		{ name = "Umbrinoth (Bonus Boss)", rare = true, items = {278946,278988,278913} },
-		{ name = "UNCONFIRMED WICH BOSS DROPS THIS", items = {278940,278971,278970,278976,279503,278925,278978,278979,278944,278980,279499,278945,278665,278670,278678,278671,278957} },
+		{ name = "Del'lynar Songwood", items = {278941,278937,278975,278940,278971,279499,278945,278665,278671,278943} },
+		{ name = "Ravus and Darlissa", items = {279034,279035,279036,278964,278965,278966,278967,278968,278916,279498,278969,278556,278670} },
+		{ name = "Sonya Darkhallow", items = {279037,279038,279039,278977,278981,269027,278976,279503,278978,278979,278944,278980} },
+		{ name = "Umbrinoth (Bonus Boss)", rare = true, items = {278946,278988,278913,278613,278655,278924,278951,278956,278985,278970,278925,278678} },
+		{ name = "UNCONFIRMED WICH BOSS DROPS THIS", items = {278957} },
 		{ name = "Trash", items = {279511,279512,278992,18291,278991,275985,279307} },
 	} },
 	["BlackfathomDeeps"] = { name = "Blackfathom Deeps", area = 719, map = 719, inst = 48, content = "Dungeons", lvl = { 15, 24, 32 }, bosses = {
@@ -197,7 +197,7 @@ D.instances = {
 		{ name = "Anara Chillwind", items = {278299,278306,278307,278300,278308,278302,278524,278309,278301,278500,278310,278303,278538,278311,278304,278221,278305,278540,279487} },
 		{ name = "Tracker Stillwind", items = {279040,279041,279042,278389,278502,278390,278410,278451,278393,278411,278412,278224,16665} },
 		{ name = "Council of Thorns", items = {278455,279488,278456,278443,279490,278506,278407,278457,278408,278409,278522,278458,278392,278459,278446,278447,278454,278460} },
-		{ name = "The Wild King", items = {279024,279025,279026,280208,278488,279482,280209,278481,280210,280211,278486,278495,280205,280213,278487,291869,280207,278427,278477,278478} },
+		{ name = "The Wild King", items = {279024,279025,279026,280208,278488,279482,280209,278481,280210,280211,278486,278495,280205,280213,278487,291869,280207,278427,278477,278478,280212} },
 		{ name = "Nythus the Dreambound", items = {278441,278448,278429,278464,278473,278444,278394,278507,278475,278395,278476,278461,278405,266151} },
 		{ name = "UNCONFIRMED WICH BOSS DROPS THIS", items = {278452} },
 		{ name = "Trash", items = {279514,279515,279516,279517,279518,279513,279519} },
@@ -222,7 +222,7 @@ D.instances = {
 		{ name = "Tier 3 Sets", items = {529,525,524,530,523,526,521,528} },
 	} },
 	["OnyxiasLairNew"] = { name = "Onyxia's Lair", content = "Forever Raids", bosses = {
-		{ name = "Onyxia", items = {279031,279032,279033,279047,278548,278552,278553,278549,18205,17078,278550,18813,17064,278551,17068,17075,228166,228162,228165,17067} },
+		{ name = "Onyxia", items = {279031,279032,279033,279047,278548,278552,278553,278549,18205,17078,278550,18813,17064,278551,17068,17075,228166,228162,228165,17067,{"h","Head of Onyxia"},18403,18404,18406} },
 	} },
 	["Ragefire"] = { name = "Ragefire Chasm", area = 2437, map = 2437, inst = 389, content = "Dungeons", lvl = { 10, 13, 18 }, bosses = {
 		{ name = "Taragaman the Hungerer", npc = 11520, d = 7970, lvl = 16, items = {14149,14148,14145,{"h","Forever"},251361,251362,251363,252782} },

@@ -230,7 +230,7 @@ function api.levelWornScore(slot)
 			if link:find(":" .. x[2] .. "%f[%D]") then return (scoreOf(r, W, slot, x[2])), two end
 		end
 	end
-	local ok, v = pcall(api.specScore or function() end, link)
+	local ok, v = pcall(api.specScore or function() end, link, W) -- (W: the picked spec, as the lists)
 	return ok and tonumber(v) or 0, two
 end
 
@@ -330,11 +330,14 @@ function api.levelSheet(slots)
 			-- the dungeons: each one's best item for the slot
 			local seen = {}
 			for _, x in ipairs(list) do
-				if x.kind == "i" and not seen[x.key] and x.score > worn * 1.02 + 0.01 and free(x) and insts[x.key] then
+				-- 3.3.4: an off hand counts only when the sheet uses one, a two-hand weapon must beat both of your weapons
+				local over = sk == "mainhand" and x.two and not wornTwo and worn + (api.levelWornScore(17)) or worn
+				if x.kind == "i" and not seen[x.key] and not (sk == "offhand" and res.unused) and x.score > over * 1.02 + 0.01
+					and free(x) and insts[x.key] then
 					seen[x.key] = true
 					local p = perInst[x.key] or { key = x.key, name = insts[x.key].name, count = 0, score = 0, list = {} }
 					perInst[x.key] = p
-					p.count, p.score = p.count + 1, p.score + (x.score - worn)
+					p.count, p.score = p.count + 1, p.score + (x.score - over)
 					local b = bossOf(x)
 					p.list[#p.list + 1] = { sl[3], "level", x.id, nil, b and b.npc and api.lootDropChance and api.lootDropChance(b.npc, x.id) or nil }
 				end

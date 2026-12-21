@@ -322,22 +322,25 @@ api.gearSpecIcon = specIcon -- (tests)
 -- every list an item is on: index[id] = { [class] = { [spec] = "bis" or "alt" } } (our pre-raid lists: the pick is
 -- best in slot; the level-60 lists: all best in slot)
 local index
-local function buildIndex()
-	index = {}
+-- breathe: called between two specs (preload: a pause to the next frame); nil: all at once
+local function buildIndex(breathe)
+	local guide = api.bisGuide and api.bisGuide()
+	local index_ = {}
 	local function put(id, class, spec, tier)
 		if type(id) ~= "number" or PARTS[spec] then return end
-		local c = index[id] or {}
-		index[id] = c
+		local c = index_[id] or {}
+		index_[id] = c
 		c[class] = c[class] or {}
 		if c[class][spec] ~= "bis" then c[class][spec] = tier end
 	end
 	-- (3.2.8: the chosen guide's lists first; our own lists only for a spec the guide has none for)
 	local covered = {}
-	local g = ns.bisGuides and api.bisGuide and ns.bisGuides[api.bisGuide()]
+	local g = ns.bisGuides and guide and ns.bisGuides[guide]
 	for class, specs in pairs(g or {}) do
 		covered[class] = {}
 		for spec, slots in pairs(specs) do
 			covered[class][spec] = true
+			if breathe then breathe() end
 			for _, list in pairs(type(slots) == "table" and slots or {}) do
 				for _, x in ipairs(list) do
 					if x < 0 then put(-x, class, spec, "bis")
@@ -350,12 +353,14 @@ local function buildIndex()
 	local d = ns.lootData
 	for class, specs in pairs(d and type(d.bis) == "table" and d.bis or {}) do
 		for spec, slots in pairs(specs) do
+			if breathe then breathe() end
 			if own(class, spec) and type(slots) == "table" then for _, list in pairs(slots) do
 				for _, x in ipairs(list) do if x < 0 then put(-x, class, spec, "bis") else put(x, class, spec, "alt") end end
 			end end
 		end
 	end
-	index.guide = api.bisGuide and api.bisGuide()
+	index_.guide = guide
+	index = index_
 end
 -- the lists an item (or its other faction's twin) is on
 local function listsOf(id)
@@ -398,7 +403,25 @@ local function preload()
 	end, math.ceil(#ids / 10))
 end
 api.gearPreload = preload -- (tests)
-ns.onLogin[#ns.onLogin + 1] = function() if C_Timer and C_Timer.After then C_Timer.After(5, function() pcall(preload) end) end end
+-- 3.3.4 (stutter 5 s after login): the lists are read a few specs a frame, about 3 ms each, then the items are asked for
+local function preloadSoon()
+	local clock = debugprofilestop
+	if index or type(clock) ~= "function" then return preload() end
+	local till = 0
+	local co = coroutine.create(function()
+		buildIndex(function() if clock() > till then coroutine.yield() end end)
+	end)
+	local function step()
+		if index then return preload() end -- (a tooltip needed them first)
+		if InCombatLockdown and InCombatLockdown() then C_Timer.After(1, step) return end
+		till = clock() + 3
+		local ok, err = coroutine.resume(co)
+		if not ok then geterrorhandler()(err) return end
+		if coroutine.status(co) == "dead" then preload() else C_Timer.After(0, step) end
+	end
+	step()
+end
+ns.onLogin[#ns.onLogin + 1] = function() if C_Timer and C_Timer.After then C_Timer.After(5, function() pcall(preloadSoon) end) end end
 local function myClass()
 	local ok, _, class = pcall(UnitClass, "player")
 	return ok and type(class) == "string" and not isSecret(class) and class or nil
@@ -426,7 +449,7 @@ local function realsIcon()
 		local ok, t = pcall(C.GetCurrencyInfo, 3469)
 		if ok and type(t) == "table" and t.iconFileID and not isSecret(t.iconFileID) then return t.iconFileID end
 	end
-	return "Interface\\Icons\\INV_Misc_Coin_17"
+	return "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\CoinGold"
 end
 -- (user: "Add "Source - " infront of all sources in tooltip, unless you have it." and "Add a drop % after the
 -- (Dungeon)."; "tarnished reals bis should show "Pix Xizzix: Tarnished Undermine Reals", an icon and amount of reals

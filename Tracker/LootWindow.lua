@@ -194,7 +194,7 @@ local TILE_MIN, GAP = 180, 12
 -- 3.2.6 (user: "Add tiles to every tab, making them all similar to Instances."): every tab opens on a page of tiles
 -- 3.2.6 (user: "Remove our loot journal. Keep the gear finder portion section."): only the Gear Finder is left
 local TABS = {
-	{ key = "gear", text = "Gear Finder", grid = true, icon = "Interface\\Icons\\INV_Misc_Spyglass_02" },
+	{ key = "gear", text = "Gear Finder", grid = true, icon = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Magnifier" },
 }
 local TAB_OF_HEAD = { ["Dungeons"] = "instances", ["Forever dungeons"] = "instances", ["Raids"] = "instances",
 	["Forever raids"] = "instances", ["Sets"] = "sets", ["Tarnished Undermine Reals"] = "reals", ["PvP"] = "pvp",
@@ -483,7 +483,7 @@ function api.lootEnchantLook(o)
 		local ok, ic = pcall(fn or function() end, o.s)
 		if ok and ic and not isSecret(ic) then icon = ic end
 	end
-	return icon or "Interface\\Icons\\Trade_Engraving"
+	return icon or "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Wand"
 end
 api.lootEnchantFits = enchantFits -- (tests)
 
@@ -1271,6 +1271,7 @@ local function itemRow(col, i)
 	r.iconBorder = r:CreateTexture(nil, "ARTWORK")
 	r.iconBorder:SetSize(28, 28)
 	r.iconBorder:SetPoint("LEFT", 4, 0)
+	r.iconBorder:SetAlpha(0) -- 3.3.4 (user): no square behind the picture; the name has the quality colour
 	r.icon = r:CreateTexture(nil, "OVERLAY")
 	r.icon:SetSize(26, 26)
 	r.icon:SetPoint("CENTER", r.iconBorder)
@@ -1550,7 +1551,8 @@ local function drawItems()
 			r.id, r.ability = nil, e.a
 			r.headText:Hide(); r.headSub:Hide()
 			for _, k in ipairs({ "owned", "star", "pin", "tag" }) do r[k]:Hide() end
-			r.icon:SetTexture(e.a.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+			local tex = e.a.icon or "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Question"
+			if api.softIcon then api.softIcon(r.icon, tex) else r.icon:SetTexture(tex) end
 			r.iconBorder:SetColorTexture(0.541, 0.416, 0.184, 0.9)
 			r.name:SetText("|cffffd100" .. e.a.name .. "|r")
 			r.up:Hide()
@@ -1570,7 +1572,8 @@ local function drawItems()
 				local ok, ic = pcall(fn or function() end, o.s)
 				if ok and ic and not isSecret(ic) then icon = ic end
 			end
-			r.icon:SetTexture(icon or "Interface\\Icons\\Spell_Holy_GreaterHeal")
+			local tex = icon or "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Heal"
+			if api.softIcon then api.softIcon(r.icon, tex) else r.icon:SetTexture(tex) end
 			r.iconBorder:SetColorTexture(0.541, 0.416, 0.184, 0.9)
 			r.name:SetText("|cff5fd0ff" .. o.n .. "|r" .. (e.worn and "  |cff5fd068(on your item)|r" or ""))
 			-- 3.2.6 (user: "Text is overlapping on enchants"): where it comes from goes on the wrapped line
@@ -1609,7 +1612,8 @@ local function drawItems()
 			r.headText:Hide(); r.headSub:Hide()
 			local info, icon = api.lootItemInfo(e.id)
 			local q = info and info.quality or 1
-			r.icon:SetTexture(info and info.icon or icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+			local tex = info and info.icon or icon or "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Question"
+			if api.softIcon then api.softIcon(r.icon, tex) else r.icon:SetTexture(tex) end
 			local hex = Q[q] or "ffffff"
 			r.iconBorder:SetColorTexture(tonumber(hex:sub(1, 2), 16) / 255, tonumber(hex:sub(3, 4), 16) / 255, tonumber(hex:sub(5, 6), 16) / 255, 0.9)
 			-- (3.2.8: the guide's random suffix after the name, "Master's Boots of Shadow Wrath")
@@ -2499,7 +2503,7 @@ local function paintCell(c, slot, x)
 	if x then
 		local q = info and info.quality or 1
 		local hex = Q[q] or "ffffff"
-		c.icon:SetTexture(info and info.icon or icon or itemIcon(x.id) or "Interface\\Icons\\INV_Misc_QuestionMark")
+		c.icon:SetTexture(info and info.icon or icon or itemIcon(x.id) or "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Question")
 		c.icon:SetDesaturated(false)
 		c.icon:SetAlpha(1)
 		c.border:SetColorTexture(tonumber(hex:sub(1, 2), 16) / 255, tonumber(hex:sub(3, 4), 16) / 255, tonumber(hex:sub(5, 6), 16) / 255, 0.9)
@@ -3008,9 +3012,10 @@ local function drawSheet()
 	if sheetPick and sheetPick.cell then
 		local c = sheetPick.cell
 		local sl = GEAR_SLOTS[sheetPick.sub]
-		s.listHead.icon:SetTexture(c.icon:GetTexture() or "Interface\\Icons\\INV_Misc_QuestionMark")
+		local tex = c.icon:GetTexture() or "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Question"
+		if api.softIcon then api.softIcon(s.listHead.icon, tex) else s.listHead.icon:SetTexture(tex) end
 		if sheetPick.ench then
-			s.listHead.icon:SetTexture("Interface\\Icons\\Trade_Engraving")
+			if api.softIcon then api.softIcon(s.listHead.icon, "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Wand") else s.listHead.icon:SetTexture("Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Wand") end
 			s.listHead.text:SetText("Enchants: " .. (c.slotName or ""))
 		else
 			s.listHead.text:SetText((c.slotName or "") .. ((sl and c.slotName ~= sl.name) and ("  |cffb8a888" .. sl.name .. "|r") or ""))

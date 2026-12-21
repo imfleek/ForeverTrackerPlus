@@ -421,7 +421,7 @@ local cast = { tag = "cast", ids = { 18960 }, icon = "|T135758:0|t" }
 cast.step = { elements = { cast } }
 out = decorate("|T135758:0|tCast |T135758:0|t[Teleport: Moonglade]", cast, {})
 print("     " .. out)
-check("a cast line starts with the general spell icon, once", out:find("^|TInterface/ICONS/INV_Misc_Book_09:0|t") ~= nil
+check("a cast line starts with the general spell icon, once", out:find("^|TInterface/AddOns/ForeverTrackerPlus/Textures/Book:0|t") ~= nil
 	and select(2, out:gsub("135758", "")) == 1)
 check("the cast spell becomes a spell link", out:find("|Hspell:18960|h|T135758:0|t[Teleport: Moonglade]|h", 1, true) ~= nil)
 out = decorate("|T135758:0|tCast Teleport: Moonglade", cast, {})

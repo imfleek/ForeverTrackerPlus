@@ -479,7 +479,7 @@ ns.spellFor = spellFor
 
 -- A cast step: RestedXP puts the spell's own icon in front of the line, and the step names the spell with the same
 -- icon again; the line starts with one general spell icon instead.
-local CAST_ICON = "|TInterface/ICONS/INV_Misc_Book_09:0|t"
+local CAST_ICON = "|TInterface/AddOns/ForeverTrackerPlus/Textures/Book:0|t"
 local function castIcon(text, element)
 	if type(element) ~= "table" or element.tag ~= "cast" then return text end
 	local lead = text:match("^(|T[^|]-|t)")
@@ -986,6 +986,8 @@ local function stepPlace(step)
 end
 
 local function openQuest(questID)
+	local tapi = root.tracker and root.tracker.api
+	if tapi and tapi.questLogWaits and tapi.questLogWaits() then return true end -- (in a fight: it says so)
 	if QuestMapFrame_OpenToQuestDetails then return pcall(QuestMapFrame_OpenToQuestDetails, questID) end
 	local index = C_QuestLog.GetLogIndexForQuestID(questID)
 	if not index then return false end
@@ -1142,13 +1144,17 @@ local function markNow(number)
 	local RXP, step = ns.rxp, stepOf(number)
 	if type(step) ~= "table" then return false end
 	local any = false
+	local ticked = {}
+	if ns.stepMovedByYou then ns.stepMovedByYou() end
 	for _, element in ipairs(type(step.elements) == "table" and step.elements or {}) do
 		if type(element) == "table" and not (element.completed or element.skip or element.textOnly) then
 			if element.OnComplete then pcall(element.OnComplete, element) end
 			element.skip = true
+			ticked[#ticked + 1] = element
 			any = true
 		end
 	end
+	if any and ns.rememberMarked then ns.rememberMarked(step, ticked) end -- (so < can go back to it)
 	if not any then step.completed = true end -- nothing left to tick (text only): the step itself
 	RXP.updateSteps = true
 	if type(RXP.UpdateMap) == "function" then pcall(RXP.UpdateMap) end

@@ -422,6 +422,30 @@ db.talentPickAsk, points = nil, 0
 evt(nil, "PLAYER_LEVEL_UP", 25); runTimers()
 check("no free point: no window", not win.shown)
 
+-- 3.3.4: a point the game will not take back in a fight is taken back after it, not forgotten
+do
+	api.talentPick("wowhead-frost-leveling-1-60"); runTimers()
+	learned = {}; undo(); points, shown = 1, nil
+	local n = #api.talentPlace()
+	combat = true
+	api.talentTakeBack()
+	check("a fight: the point cannot be taken back yet", n == 1 and nstaged() == 1)
+	combat = false
+	evt(nil, "PLAYER_REGEN_ENABLED")
+	check("after the fight it is", nstaged() == 0)
+	-- a point you placed yourself, then closed the window: the popup names it as well as ours
+	points = 2
+	local mine
+	for _, t in ipairs(ns.talentBuilds[class].talents) do
+		if ranks(t[1]) == 0 and not closed[t[1]] then mine = t end
+	end
+	C_Traits.PurchaseRank(7, mine[1]); staged = { [mine[1]] = 1 }; stagedOrder = { mine[1] }
+	api.talentAskNow()
+	check("the popup names your own point too", shown ~= nil and popupText:find("Spell" .. mine[2], 1, true) ~= nil and nstaged() == 1)
+	undo(); points, shown = 0, nil; StaticPopup_Hide("FOREVERTRACKERPLUS_TALENTS")
+	api.talentPick(nil); runTimers()
+end
+
 -- your talents change while the level popup is open
 local POPUP = "FOREVERTRACKERPLUS_TALENTS"
 local function accept() local fn = StaticPopupDialogs[POPUP].OnAccept; shown = nil; fn(); runTimers() end -- as the game: closed by the click

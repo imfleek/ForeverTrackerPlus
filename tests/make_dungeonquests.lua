@@ -67,7 +67,12 @@ local function addQuest(q, area)
 		if not seen then table.insert(byArea[area], id) end
 	end
 end
-for name, d in pairs(rawget(FDJ, "DB") or {}) do
+-- (21 Dec: by name, so the order is the same each time: the first dungeon's text of a quest wins)
+local names = {}
+for name in pairs(rawget(FDJ, "DB") or {}) do names[#names + 1] = name end
+table.sort(names, function(a, b) return tostring(a) < tostring(b) end)
+for _, name in ipairs(names) do
+	local d = FDJ.DB[name]
 	local area = areaOf[norm(name)] or (ALIAS[norm(name)] and areaOf[norm(ALIAS[norm(name)])])
 	if not area then missing[#missing + 1] = name end
 	for _, q in ipairs(type(d) == "table" and type(d.quests) == "table" and d.quests or {}) do
@@ -76,7 +81,11 @@ for name, d in pairs(rawget(FDJ, "DB") or {}) do
 end
 -- the steps before each quest (its chain), and their details
 local chains = {}
-for id, steps in pairs(rawget(FDJ, "QUEST_PREREQ_CHAINS") or {}) do
+local chainIds = {}
+for id in pairs(rawget(FDJ, "QUEST_PREREQ_CHAINS") or {}) do chainIds[#chainIds + 1] = id end
+table.sort(chainIds, function(a, b) return tostring(a) < tostring(b) end)
+for _, id in ipairs(chainIds) do
+	local steps = FDJ.QUEST_PREREQ_CHAINS[id]
 	if type(id) == "number" and Q[id] and type(steps) == "table" then
 		local c = {}
 		for _, s in ipairs(steps) do

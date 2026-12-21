@@ -325,7 +325,7 @@ local function timersDone()
 	for fs in pairs(now) do pulsing[fs] = true end
 	if timerUsed > 0 then drawTimers() end
 	if timerUsed > 0 and not timerTick and C_Timer and C_Timer.NewTicker then
-		timerTick = C_Timer.NewTicker(1, drawTimers)
+		timerTick = C_Timer.NewTicker(1, ftpTimed("Tracker/Own/Frame timer", drawTimers))
 	elseif timerUsed == 0 and timerTick then
 		timerTick:Cancel()
 		timerTick = nil
@@ -1001,7 +1001,7 @@ local function drawBlock(b, show)
 					t:SetSize(iconW, iconW)
 					t:ClearAllPoints()
 					t:SetPoint("TOPRIGHT", fs, "TOPLEFT", -2, 1)
-					t:SetTexture(icon)
+					if api.softIcon then api.softIcon(t, icon) else t:SetTexture(icon) end
 					t:SetTexCoord(0.07, 0.93, 0.07, 0.93)
 					t:Show()
 				end
@@ -1060,6 +1060,8 @@ function applyCollapse()
 		if layout then
 			local ok, r = pcall(layout, anchor, base, frameAlpha())
 			if ok and type(r) == "number" and r > 0 then base = base + r end
+			-- 3.3.4 (user report: "now card wont show; no errors tho"): the dungeon card's error is said once in the chat
+			if not ok and name == "layoutDungeonCard" and api.dungeonCardError then api.dungeonCardError(r, "be drawn") end
 		end
 	end
 	local room = base > 0 and base / s or 0
@@ -1370,6 +1372,6 @@ ns.onLogin[#ns.onLogin + 1] = function()
 	build()
 	hookSetters()
 	for _, e in ipairs(EVENTS) do pcall(events.RegisterEvent, events, e) end
-	if C_Timer.NewTicker then C_Timer.NewTicker(MOVE_CHECK, moveCheck) end
+	if C_Timer.NewTicker then C_Timer.NewTicker(MOVE_CHECK, ftpTimed("Tracker/Own/Frame timer", moveCheck)) end
 	markDirty()
 end

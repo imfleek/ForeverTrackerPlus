@@ -71,11 +71,37 @@ function api.questieOn()
 	return ns.db and ns.db.questie ~= false and ready()
 end
 
+-- 3.3.4 (user: "I feel like some of these nodes are missing"): Questie has many of Felwood's plants (one object ID per
+-- place) at another plant's place, so places were missing and others had two pins. Their real places (x, y in %), checked
+-- against a second and a third source; used in place of Questie's "spawns".
+local FELWOOD = 361
+local PLANT_SPOTS = {
+	-- Corrupted Night Dragon
+	[164885] = { 40.7, 78.3 }, [173324] = { 50.6, 30.4 },
+	-- Cleansed Night Dragon
+	[164881] = { 40.7, 78.3 }, [173325] = { 50.6, 30.4 }, [174609] = { 42.5, 13.9 }, [174685] = { 35.1, 58.9 },
+	-- Corrupted Songflower
+	[164886] = { 52.9, 87.8 }, [171942] = { 48.3, 75.7 }, [174594] = { 63.3, 22.6 }, [174597] = { 50.6, 13.9 }, [174598] = { 34.3, 52.2 }, [174712] = { 40.1, 56.5 }, [174713] = { 40.1, 44.3 },
+	-- Cleansed Songflower
+	[164882] = { 52.9, 87.8 }, [171943] = { 48.3, 75.7 }, [174610] = { 63.3, 22.6 }, [174614] = { 50.6, 13.9 }, [174615] = { 34.3, 52.2 }, [174714] = { 40.1, 56.5 }, [174715] = { 40.1, 44.3 },
+	-- Corrupted Whipper Root
+	[164888] = { 40.1, 85.2 }, [174606] = { 40.7, 19.1 }, [174607] = { 43, 47 }, [174686] = { 34.1, 60.2 },
+	-- Cleansed Whipper Root
+	[164883] = { 40.1, 85.2 }, [174624] = { 40.7, 19.1 }, [174625] = { 43, 47 }, [174687] = { 34.1, 60.2 },
+	-- Corrupted Windblossom
+	[173327] = { 55.2, 23.5 }, [174599] = { 55.8, 7 }, [174600] = { 57.5, 20 }, [174602] = { 38.8, 21.9 }, [174604] = { 39, 59.1 }, [174708] = { 36.6, 62 }, [174709] = { 44.8, 41.7 },
+	-- Cleansed Windblossom
+	[174616] = { 55.8, 7 }, [174617] = { 57.5, 20 }, [174618] = { 45.4, 18.3 }, [174620] = { 34.3, 48.7 }, [174621] = { 39, 59.1 }, [174710] = { 36.6, 62 },
+}
+local plantSpawns = {}
+for id, p in pairs(PLANT_SPOTS) do plantSpawns[id] = { [FELWOOD] = { p } } end
+
 local function get(kind, id, field)
 	if not id then return nil end
 	local fn = getter(kind)
 	if not fn then return nil end
 	local ok, value = pcall(fn, id, field)
+	if ok and value and kind == "Object" and field == "spawns" and plantSpawns[id] then return plantSpawns[id] end
 	return ok and value or nil
 end
 
@@ -277,7 +303,20 @@ end
 -- Quest -> reward items, from Questie's item data (Item.questRewards is item -> quests): built once, a slice of items
 -- per frame (a single pass over every item would risk the client's script time limit). nil while building.
 local rewardIndex, building
-local ITEMS_PER_FRAME = 1500
+-- 3.3.4 (stutter): Questie's data is read a slice a frame: at most PER_FRAME entries and SLICE_MS milliseconds (it was
+-- 1,500 entries whatever they took), and nothing in a fight. slice(i, count, each) -> the next entry to read
+local PER_FRAME, SLICE_MS = 1500, 3
+local function slice(i, count, each)
+	if InCombatLockdown and InCombatLockdown() then return i end
+	local clock = type(debugprofilestop) == "function" and debugprofilestop or nil
+	local start = clock and clock()
+	local stop = math.min(i + PER_FRAME - 1, count)
+	for n = i, stop do
+		each(n)
+		if start and n % 20 == 0 and clock() - start > SLICE_MS then return n + 1 end
+	end
+	return stop + 1
+end
 local function buildRewardIndex()
 	if rewardIndex or building then return end
 	-- every item Questie knows: LibQuestieDB's list, else the QuestieDB module's item pointers (keys)
@@ -297,9 +336,8 @@ local function buildRewardIndex()
 	building = true
 	local index, i = {}, 1
 	local ticker
-	ticker = C_Timer.NewTicker(0, function()
-		local stop = math.min(i + ITEMS_PER_FRAME - 1, #ids)
-		for n = i, stop do
+	ticker = C_Timer.NewTicker(0, ftpTimed("Tracker/Questie timer", function()
+		i = slice(i, #ids, function(n)
 			local item = ids[n]
 			local quests = get("Item", item, "questRewards")
 			if type(quests) == "table" then
@@ -308,15 +346,14 @@ local function buildRewardIndex()
 					table.insert(index[quest], item)
 				end
 			end
-		end
-		i = stop + 1
+		end)
 		if i > #ids then
 			ticker:Cancel()
 			rewardIndex, building = index, false
 			if api.refreshQuestTooltip then api.refreshQuestTooltip() end
 			if api.refreshPrereqs then api.refreshPrereqs() end -- the journal's reward items
 		end
-	end)
+	end))
 end
 
 local function rewardItems(quest)
@@ -366,7 +403,6 @@ end
 -- opens the quest; preQuestGroup: all of them). Built once from every quest Questie knows, a slice per frame like the
 -- reward index; nil while building.
 local unlockIndex, unlockBuilding
-local QUESTS_PER_FRAME = 1500
 local function buildUnlockIndex()
 	if unlockIndex or unlockBuilding then return end
 	local ok, ids
@@ -385,9 +421,8 @@ local function buildUnlockIndex()
 	unlockBuilding = true
 	local index, i = {}, 1
 	local ticker
-	ticker = C_Timer.NewTicker(0, function()
-		local stop = math.min(i + QUESTS_PER_FRAME - 1, #ids)
-		for n = i, stop do
+	ticker = C_Timer.NewTicker(0, ftpTimed("Tracker/Questie timer", function()
+		i = slice(i, #ids, function(n)
 			local quest = ids[n]
 			for _, field in ipairs({ "preQuestSingle", "preQuestGroup" }) do
 				local pre = get("Quest", quest, field)
@@ -400,14 +435,13 @@ local function buildUnlockIndex()
 					end
 				end
 			end
-		end
-		i = stop + 1
+		end)
 		if i > #ids then
 			ticker:Cancel()
 			unlockIndex, unlockBuilding = index, false
 			if api.refreshQuestTooltip then api.refreshQuestTooltip() end
 		end
-	end)
+	end))
 end
 
 -- a quest this character can take: Questie's requiredRaces / requiredClasses masks (bit raceID-1 / classID-1; 0 or
@@ -742,7 +776,12 @@ local function addSpawns(out, spawns)
 	end
 end
 local function addThing(out, kind, id)
-	if id then addSpawns(out, get(kind, id, "spawns")) end
+	-- (3.3.4: full: no need to read the other mobs, an item can have over 700)
+	if id and #out < MAX_POINTS then addSpawns(out, get(kind, id, "spawns")) end
+end
+local function dropsOf(item, field)
+	local t = get("Item", item, field)
+	return type(t) == "table" and t or {}
 end
 local function computePoints(id, complete)
 	local out = {}
@@ -758,10 +797,10 @@ local function computePoints(id, complete)
 			for _, entry in ipairs(type(objectives[3]) == "table" and objectives[3] or {}) do
 				local item = type(entry) == "table" and entry[1] or nil
 				if item then
-					for _, npc in ipairs(type(get("Item", item, "npcDrops")) == "table" and get("Item", item, "npcDrops") or {}) do
+					for _, npc in ipairs(dropsOf(item, "npcDrops")) do
 						addThing(out, "Npc", npc)
 					end
-					for _, object in ipairs(type(get("Item", item, "objectDrops")) == "table" and get("Item", item, "objectDrops") or {}) do
+					for _, object in ipairs(dropsOf(item, "objectDrops")) do
 						addThing(out, "Object", object)
 					end
 				end
@@ -881,8 +920,8 @@ local function computeActionPoints(id, wanted)
 	for _, entry in ipairs(type(objectives[3]) == "table" and objectives[3] or {}) do
 		local item = type(entry) == "table" and entry[1] or nil
 		if item and not finished(get("Item", item, "name")) then
-			for _, npc in ipairs(type(get("Item", item, "npcDrops")) == "table" and get("Item", item, "npcDrops") or {}) do add("Npc", npc) end
-			for _, object in ipairs(type(get("Item", item, "objectDrops")) == "table" and get("Item", item, "objectDrops") or {}) do add("Object", object) end
+			for _, npc in ipairs(dropsOf(item, "npcDrops")) do add("Npc", npc) end
+			for _, object in ipairs(dropsOf(item, "objectDrops")) do add("Object", object) end
 		end
 	end
 	for _, entry in ipairs(type(objectives[5]) == "table" and objectives[5] or {}) do
@@ -997,9 +1036,8 @@ function api.questieGuideData(want, onReady)
 	local wanted = {}
 	for _, n in ipairs(want or {}) do wanted[n] = true end
 	local ticker
-	ticker = C_Timer.NewTicker(0, function()
-		local stop = math.min(i + QUESTS_PER_FRAME - 1, #ids)
-		for n = i, stop do
+	ticker = C_Timer.NewTicker(0, ftpTimed("Tracker/Questie timer", function()
+		i = slice(i, #ids, function(n)
 			local quest = ids[n]
 			local by = get("Quest", quest, "startedBy")
 			if type(by) == "table" and type(by[1]) == "table" and type(by[2]) == "table" and by[1][1] and by[2][1] then
@@ -1017,8 +1055,7 @@ function api.questieGuideData(want, onReady)
 					table.insert(named[name], quest)
 				end
 			end
-		end
-		i = stop + 1
+		end)
 		if i > #ids then
 			ticker:Cancel()
 			local books = {}
@@ -1041,7 +1078,7 @@ function api.questieGuideData(want, onReady)
 			for _, fn in ipairs(guideWaiters) do pcall(fn) end
 			wipe(guideWaiters)
 		end
-	end)
+	end))
 	return nil
 end
 
@@ -1082,21 +1119,19 @@ function api.questieScan(name, keep, onReady)
 	scans[name] = s
 	local i = 1
 	local ticker
-	ticker = C_Timer.NewTicker(0, function()
-		local stop = math.min(i + QUESTS_PER_FRAME - 1, #ids)
-		for n = i, stop do
+	ticker = C_Timer.NewTicker(0, ftpTimed("Tracker/Questie timer", function()
+		i = slice(i, #ids, function(n)
 			local q = ids[n]
 			local ok, yes = pcall(keep, q, get)
 			if ok and yes then s.list[#s.list + 1] = q end
-		end
-		i = stop + 1
+		end)
 		if i > #ids then
 			ticker:Cancel()
 			s.done = true
 			for _, fn in ipairs(s.waiters) do pcall(fn) end
 			s.waiters = {}
 		end
-	end)
+	end))
 	return nil
 end
 api.questieForPlayerQuest = forPlayer
@@ -1114,7 +1149,7 @@ function api.questieAvailableNear(me, maxYards, skip)
 	local list = aq and aq.__availableQuests
 	if type(list) ~= "table" then return nil end
 	local myLevel = UnitLevel("player") or 1
-	local grey = myLevel - ((GetQuestGreenRange and GetQuestGreenRange()) or 8)
+	local grey = myLevel - (api.greyRange and api.greyRange() or 8)
 	local best
 	local maxSq = maxYards * maxYards
 	local built = 0

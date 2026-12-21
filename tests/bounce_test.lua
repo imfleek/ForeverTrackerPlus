@@ -94,4 +94,32 @@ do
 	check("< tooltip mentions Shift+click", ns.stepBackTip():find("Shift+click", 1, true) ~= nil)
 	check("> tooltip mentions Shift+click", ns.stepForwardTip():find("Shift+click", 1, true) ~= nil)
 end
+-- 3.3.4: a quick < then > (or a click on a step, or "done") is yours, not a bounce
+do
+	local loaded
+	RXP.guides = { prev = { name = "Prev", group = "G", next = "Here" } }
+	local here = { name = "Here", group = "G", next = "There", steps = {} }
+	for i = 1, 12 do here.steps[i] = { index = i, elements = { { tag = "kill" } } } end
+	RXP.LoadGuide = function(_, g) loaded = g.name end
+	local waiting = {}
+	local oldTimer = C_Timer
+	_G.C_Timer = { After = function(_, fn) waiting[#waiting + 1] = fn end }
+	RXP.currentGuide, progress = here, 10
+	local set = RXP.SetStep
+	RXP.SetStep = function(n) progress = n end
+	ns.stepBack(); ns.stepForward()
+	for _, fn in ipairs(waiting) do fn() end
+	check("< then > at once: back where you were", progress == 10 and loaded == nil)
+	waiting = {}
+	ns.stepBack(); ns.stepForward(); ns.stepForward()
+	for _, fn in ipairs(waiting) do fn() end
+	check("< > >: one step on, no other guide", progress == 11 and loaded == nil)
+	-- a step you marked done by mistake: < goes back to it
+	local e = here.steps[10].elements[1]
+	e.skip = true
+	ns.rememberMarked(here.steps[10], { e })
+	ns.stepBack()
+	check("< goes back to a step you marked done", progress == 10 and e.skip == nil)
+	RXP.SetStep, _G.C_Timer = set, oldTimer
+end
 print(pass and "PASS" or "FAILED")

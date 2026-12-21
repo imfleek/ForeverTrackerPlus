@@ -448,8 +448,8 @@ do
 			for _, b in ipairs(ns.lootData.instances[key].bosses) do
 				local seen = {}
 				for _, id in ipairs(b.items or {}) do if seen[id] then twice = id end seen[id] = true end
-				-- (17 Dec, AtlasLoot 1.7.2: Hyjal has 1 drop with no known boss, The Barrow Deeps 17)
-				if b.name == "Boss not known yet" then check(key .. ": drops with no known boss", #b.items == (key == "MountHyjal" and 1 or 17)) end
+				-- (21 Dec: Hyjal and The Barrow Deeps have 1 drop each with no known boss)
+				if b.name == "Boss not known yet" then check(key .. ": drops with no known boss", #b.items == 1) end
 			end
 		end
 		check("no raid drop twice on one boss", not twice)
@@ -1213,7 +1213,7 @@ do
 	-- (user: "Instead of just "BIS", can you write "Offensive BIS"..."; "fix the bis enchants too"; "Add the classifying text")
 	local he = api.bisGuideEnchants("head")
 	check("Wowhead words and enchants: Ironfoe BiS, a Defensive head enchant first, an Offensive one next",
-		api.ourBisRank(11684) == "BiS" and api.ourBisRank(13952) == "Great" and he and he[1][2] == "Defensive" and he[2][2] == "Offensive")
+		api.ourBisRank(11684) == "BiS" and api.ourBisRank(13952) == "Good" and he and he[1][2] == "Defensive" and he[2][2] == "Offensive")
 	-- 3.2.9 (user: "a mystic medium armor kit is NOT the best enchant" / "Arcanum of Focus would be best ... Were you
 	-- looking at the level 60 list or leveling list"): Wowhead's Level 60 tab for Balance
 	do
@@ -1229,7 +1229,7 @@ do
 	bis, from = api.ourBisFor(1)
 	check("WoWSims: its first set when none is picked", from == "WoWSims list" and bis and #bis == 1
 		and api.bisGuideListName() == api.bisGuideLists("wowsims")[1][2] and not api.bisGuideMissing("wowsims"))
-	check("WoWSims: two sets for a Protection Warrior, no list of all", #api.bisGuideLists("wowsims") == 2)
+	check("WoWSims: four sets for a Protection Warrior, no list of all", #api.bisGuideLists("wowsims") == 4)
 	local wrank = api.ourBisRank(bis[1])
 	check("WoWSims: an item has the set's name", wrank == api.bisGuideListName())
 	local went = api.bisGuideEnchants("head")
@@ -1655,7 +1655,7 @@ do
 	-- 3.2.10 (user: "Yes, update them"): Wowhead's raid sets of 12 December come first; an older "BiS" is "Pre-Raid BiS"
 	local W, R = guides.wowhead, ns.bisGuideRanks.wowhead
 	check("Wowhead raid sets: Arcane head, Feral Tank head (a gear planner set), Balance neck", W.MAGE.Arcane.head[1] == -280455
-		and W.DRUID["Feral Tank"].head[1] == -226801 and W.DRUID.Balance.neck[1] == -278495) -- (Feral Tank, 15 Dec: its "Raid BIS 5pc (Experimental)" set)
+		and W.DRUID["Feral Tank"].head[1] == -278488 and W.DRUID.Balance.neck[1] == -278495) -- (Feral Tank, 19 Dec: its head table has raid gear now)
 	local oldBis = math.abs(guides.wowhead_pre.MAGE.Arcane.head[1])
 	check("Wowhead: the pre-raid pick stays as Pre-Raid BiS, not best in slot now", R.MAGE.Arcane[oldBis] == "Pre-Raid BiS"
 		and api.bisGuideBisWord("Pre-Raid BiS") == false and api.bisGuideBisWord("BiS") == true)

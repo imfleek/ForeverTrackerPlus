@@ -4,6 +4,33 @@ All notable changes to ForeverTrackerPlus (called RXP ForeverTracker before 3.1.
 
 ## 3.3.4
 
+### Added
+- **A resurrection timer in battlegrounds.** The Battleground section has a "Resurrection" bar. It counts down to the moment the spirit healer raises the dead next, and flashes green when it happens (Animations > "Resurrection flash"). Turn the bar off with "Resurrection" on the Battleground settings page.
+- **A new secret: Quel'Shalla, the Perfect Darkness.** The Secrets page shows how to turn Sonya's Darkened Glaive into this sword, step by step, and how to wake Umbrinoth. The Dawn Waker secret now says that Quel'Shalla works in place of Quel'Serrar.
+
+### Changed
+- **A new look for the dungeon card and the Gold per Hour card.** The bosses are round pictures on a trail. The trail turns orange as you kill them, the next boss is bigger and glows, and a line below names it. The gold card has a big number, a small graph of your gold per hour over the farm, and your goal under it.
+- **Do you like the old cards more?** Right-click the dungeon card or the Gold per Hour card and pick "Original card look". It changes both cards at once. "New card look" in the same menu changes them back.
+- **The dungeon card knows your raid lock.** Go back into a saved raid, and the bosses you killed before have their check. They count in "9 of 13".
+- **Hyjal Summit on the dungeon card:** Time-Lost Battalion has its picture, and all 13 fights count when you win them. The trail no longer runs on to Trash.
+- **No more black squares behind icons.** The addon has its own small pictures now, with a clear background: coins, bags, keys, maps and more. Item pictures in our lists and on our cards lose their black square too.
+- **One gold counter on the dungeon card.** The small gold amount next to the time is gone. Gold per hour on the same card shows your gold now.
+- **The loot bag on the tracker stays in dungeons.** Click it there to show or hide gold per hour on the dungeon card. Right-click still opens the Gold Journal.
+- **The dungeon card asks "Track gold per hour in this dungeon?"**, also in a group. Before, it asked only when you were alone. Turn the question off with "Ask to track gold per hour" in the dungeon card's settings.
+- **More raid loot.** Umbrinoth, the hidden boss of The Barrow Deeps, shows 17 more items. Sonya Darkhallow, The Wild King and Nythus the Dreambound show one more each. 16 drops of The Barrow Deeps that had no known boss are now under their boss; only one is left. Onyxia also shows the rewards for her head.
+- **Newer best in slot lists** from Wowhead, wowtbc.gg and WoWSims (21 December). On Wowhead, all three Rogue specs have a raid list now, Protection Paladin has three raid sets, Feral Tank has two, and many other specs have newer gear, such as Restoration Druid, mages, warlocks and hunters. Beast Mastery, Retribution and Elemental are newer too. The wowtbc.gg lists changed for almost every spec. WoWSims has new raid sets for Balance Druid, Enhancement Shaman, Shadow Priest and Protection Warrior, and newer ones for mages. wowtbc.gg also has newer lists for Discipline, Holy Priest, Holy Paladin and Restoration Shaman, and WoWSims has newer Hunter weights and Protection Warrior talents.
+- **Newer gold farm data.** The Gold Journal knows 29 more mobs, and its drop chances are newer.
+- **Dungeon quests:** Dire Maul East has one more quest, The Prison's Bindings. Scholomance has a new chain of 11 quests, and Dire Maul lists two more quests.
+- **Boss notes:** more abilities and better tips for Onyxia, Scarlet Commander Mograine, Lord Cobrahn, Theka the Martyr, Edwin VanCleef and more.
+- **Rare spawn spots:** many rares have more places on the map where they can appear.
+
+### Fixed
+- **No more "Font not set" errors from a folded dungeon card.** When you logged in or reloaded in a dungeon with the card folded, an old hidden text without a font gave an error every 30 seconds.
+- **Felwood plants are in the right places.** The Database showed many Whipper Roots, Songflowers, Night Dragons and Windblossoms in the wrong place, some on top of each other. Now each one has its own pin: all 6 Corrupted Whipper Roots show.
+- **The Gold per Hour card shows all its rows again.** A text without a font stopped the card while it was made, so the time, graph, buttons and items were missing, with a "line2" error.
+- **"Instances this hour" no longer counts too many.** Mobs in the same dungeon could count as new instances. Now only a reset or another dungeon counts.
+- **The dungeon card starts a new run after a reset.** Before, when you left, reset the dungeon and went back in within 30 minutes, the card kept the old time, gold and killed bosses.
+
 ## 3.3.3
 
 ### Added
