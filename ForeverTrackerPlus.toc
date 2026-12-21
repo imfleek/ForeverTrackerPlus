@@ -42,6 +42,7 @@ Objectives/Slash.lua
 Objectives/Settings.lua
 
 Tracker/Core.lua
+Tracker/Trail.lua
 Tracker/Own/Data.lua
 Tracker/Own/Look.lua
 Tracker/Own/Rows.lua

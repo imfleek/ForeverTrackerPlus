@@ -187,6 +187,19 @@ function api.lootArtFit(co, aspect, w, h)
 	local m = (co[1] + co[2]) / 2
 	return { m - keep / 2, m + keep / 2, co[3], co[4] }
 end
+-- 3.3.4: a place's picture (dungeon, raid, battleground key) on any texture, cut to w x h; false: there is none.
+-- The Trail look's picture headers use it (Trail.lua T.picture :SetPlace)
+function api.placeArt(tex, key, w, h)
+	local art = key and ART[key]
+	local used = art and setArt(tex, art)
+	if not used then return false end
+	local full = FULL[key]
+	local co = full and { 0, 1, 0, 1 } or FILE_COORDS[used] or LOADSCREEN[key] or ART_COORDS
+	local aspect = (full or FILE_COORDS[used] or LOADSCREEN[key]) and 2 or ART_ASPECT
+	co = api.lootArtFit(co, aspect, w, h)
+	tex:SetTexCoord(co[1], co[2], co[3], co[4])
+	return true
+end
 local TILE_MIN, GAP = 180, 12
 -- the tabs on the right of the window (the world map's tab look; user: "Move the tabs to the right side of the window.
 -- Copy the style that we use for the worldmap"); grid: a home page of tiles (user: "Put the raids tab into the
