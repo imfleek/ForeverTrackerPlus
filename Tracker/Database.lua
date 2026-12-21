@@ -116,14 +116,14 @@ local function buildIndex(onDone, now)
 		return true
 	end
 	local ticker
-	ticker = C_Timer.NewTicker(0, function()
+	ticker = C_Timer.NewTicker(0, ftpTimed("Tracker/Database timer", function()
 		local ok, over = pcall(step)
 		if not ok or over then
 			ticker:Cancel()
 			finished()
 		end
 		if api.dbRefresh then pcall(api.dbRefresh) end
-	end)
+	end))
 	return false
 end
 api.dbBuildIndex = buildIndex

@@ -24,6 +24,7 @@ local NOTES = {
 		{ "b", "Newer best in slot lists from Wowhead, wowtbc.gg and WoWSims, with raid lists for all three Rogue specs." },
 		{ "b", "Battlegrounds: a bar shows when the spirit healer raises the dead next." },
 		{ "b", "A new secret on the Secrets page: Quel'Shalla, the Perfect Darkness." },
+		{ "b", "Many bug fixes: loading a profile keeps your history, \"Stop tracking\" works, and dungeons count as cleared." },
 	},
 	["3.3.3"] = {
 		{ "p", "The Gear Finder while you level, and small fixes." },

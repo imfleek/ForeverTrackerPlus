@@ -304,7 +304,7 @@ api.dungeonRunsXPEvent = events:GetScript("OnEvent") -- (tests)
 ns.onLogin[#ns.onLogin + 1] = function()
 	dropDoubles()
 	if C_Timer and C_Timer.NewTicker then
-		C_Timer.NewTicker(1, function()
+		C_Timer.NewTicker(1, ftpTimed("Tracker/DungeonRuns timer", function()
 			local run = current()
 			if not run or run.left or not run.lastXP then return end
 			if api.dungeonDeaths then
@@ -315,7 +315,7 @@ ns.onLogin[#ns.onLogin + 1] = function()
 			-- 3.3.4: our own boss list (the game's journal has none here, so it said "4 of 4" for half a run)
 			local n = api.dungeonBossTotal and api.dungeonBossTotal() or 0
 			if n > 0 then run.bosses = n end
-		end)
+		end))
 	end
 	if api.addSlash then
 		api.addSlash("runcard", "show the summary of your last dungeon run", function()

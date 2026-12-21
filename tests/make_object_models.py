@@ -1,6 +1,6 @@
 # Run from the repo root (dev-only; tests/ is not shipped):
 #   python -I tests/make_object_models.py [--cmangos ClassicDB_*.sql.gz]
-# (default: the newest ClassicDB_*.sql.gz in C:\Users\Dawson\Desktop\claude stuff\CMaNGOS, kept there for this)
+# (default: the newest ClassicDB_*.sql.gz in the CMaNGOS folder beside the repo folder, kept there for this)
 # Writes Tracker/ObjectModels.lua (R106-99): game object id -> model file id, for the model panel (Tracker/NpcPanel.lua).
 # The game has no lookup from an object to its model. An object's display id comes from the server, so no client table
 # has it for quest objects (the client's GameObjects table holds only ~1,500 placed signposts and doors). Sources:
@@ -15,7 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import casc_read
 
 args = dict(zip(sys.argv[1::2], sys.argv[2::2]))
-CMANGOS_DIR = r"C:\Users\Dawson\Desktop\claude stuff\CMaNGOS"
+CMANGOS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "CMaNGOS")
 cmangos = args.get("--cmangos") or (sorted(glob.glob(os.path.join(CMANGOS_DIR, "ClassicDB_*.sql.gz"))) or [None])[-1]
 ROW = re.compile(r"\((\d+),(\d+),(\d+),'((?:[^'\\]|\\.)*)'")
 

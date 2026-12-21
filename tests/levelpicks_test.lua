@@ -164,5 +164,20 @@ do
 	end
 	check("no low copies of raid epics", n == 0 and src:find("[\";]1982,") ~= nil)
 end
+-- 3.3.4: with a two-hand weapon picked, a dungeon's off hands are no upgrades
+do
+	local bad, seen = 0, 0
+	for _, cls in ipairs({ "WARRIOR", "PALADIN", "SHAMAN", "DRUID", "HUNTER" }) do
+		for l = 14, 54, 4 do
+			class, level = cls, l
+			local r = sheet()
+			if r.unused then
+				seen = seen + 1
+				for _, p in ipairs(r.dungeons) do for _, x in ipairs(p.list) do if x[1] == "Off Hand" then bad = bad + 1 end end end
+			end
+		end
+	end
+	check("no off hands in the dungeon counts with a two-hand weapon (" .. seen .. " sheets)", seen > 0 and bad == 0)
+end
 print(pass and "ALL OK" or "SOME FAILED")
 if not pass then os.exit(1) end

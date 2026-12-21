@@ -1,5 +1,6 @@
 # Release on a new version: when a push to main carries a toc "## Version:" that has no v<version> tag yet, this tags
 # the commit and builds the release (BigWigs packager: the addon zip plus a GitHub Release with CHANGELOG.md).
+# The tests run first (tests/run_all.sh): one that fails stops the release before anything is tagged or uploaded.
 # A pushed v* tag releases too. A version whose GitHub Release already exists is not released again.
 name: Release
 
@@ -22,6 +23,12 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Test
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q lua5.4
+          bash tests/run_all.sh
+
       - name: Tag a new version
         id: version
         env:
@@ -37,7 +44,11 @@ jobs:
               git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
               git tag -a "${tag}" -m "ForeverTrackerPlus ${version}"
               git push origin "${tag}"
+              echo "created=true" >> "$GITHUB_OUTPUT"
               echo "Tagged ${tag}."
+            elif [ "$(git rev-parse "${tag}^{commit}")" != "$(git rev-parse HEAD)" ] && ! gh release view "${tag}" >/dev/null 2>&1; then
+              echo "::error::${tag} is on an older commit and was never released. Delete that tag, or raise the version."
+              exit 1
             fi
           fi
           echo "tag=${tag}" >> "$GITHUB_OUTPUT"
@@ -83,7 +94,17 @@ jobs:
           else
             echo "::warning::No '## ${version}' section in CHANGELOG.md: the whole file is used."
           fi
-          curl -sSfL https://raw.githubusercontent.com/BigWigsMods/packager/v2/release.sh -o "${RUNNER_TEMP}/release.sh"
+          # (v2.7.0, by its commit: the script gets the CurseForge token, so a changed one must not run unseen)
+          curl -sSfL https://raw.githubusercontent.com/BigWigsMods/packager/01e8631a69c69d7654c788d152630d5fed9e3812/release.sh -o "${RUNNER_TEMP}/release.sh"
           GITHUB_REF="refs/tags/${{ steps.version.outputs.tag }}" GITHUB_REF_TYPE=tag \
             GITHUB_REF_NAME="${{ steps.version.outputs.tag }}" bash "${RUNNER_TEMP}/release.sh" \
             -n "ForeverTrackerPlus:{project-version}"   # the zip is always ForeverTrackerPlus.zip (label: the version)
+
+      # a failed release takes its new tag away again: the next push then releases the repaired commit, not this one
+      - name: Remove the tag of a failed release
+        if: failure() && steps.version.outputs.created == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || git push origin ":refs/tags/$TAG"

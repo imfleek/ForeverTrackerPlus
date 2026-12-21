@@ -35,6 +35,8 @@ ns.api.playerWorldPos = function() return { continent = 0, x = 0, y = 0, map = 1
 local panel
 ns.api.showNpcPanel = function(name, o) panel = { name = name, opts = o } end
 ns.api.hideNpcPanel = function() panel = nil end
+local root = { tracker = ns }
+function root.setPin(m, x, y) waypoint, superTrack = { m = m, x = x, y = y }, true return true end -- (Bootstrap.lua)
 local env = setmetatable({
 	CreateFrame = function(_, name) return frame(name) end, UIParent = frame("UIParent"), GetTime = function() return now end,
 	C_Map = {
@@ -62,7 +64,7 @@ local env = setmetatable({
 		AddDoubleLine = function(_, a, b) tips[#tips + 1] = a .. "|" .. b end }, { __index = function() return function() end end }),
 }, { __index = _G })
 env._G = env
-assert(loadfile(dir .. "/Tracker/Rares.lua", "t", env))("ForeverTrackerPlus", { tracker = ns })
+assert(loadfile(dir .. "/Tracker/Rares.lua", "t", env))("ForeverTrackerPlus", root)
 local api = ns.api
 ns.onLogin[1]()
 local function fire(e, a) handlers(nil, e, a) end

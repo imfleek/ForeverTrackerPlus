@@ -34,6 +34,7 @@ local function loadRun()
 			ScarletMonasteryCathedral = { bosses = { { name = "High Inquisitor Whitemane" } } },
 		} } }
 	local api = ns.api
+	api.playerKey = function() return WHO or "Me" end -- (Core.lua)
 	api.dungeonInstance = function() return inside[1], inside[2], inside[3] end
 	api.lootHere = function() return "TheDeadmines", { bosses = bosses } end
 	api.lootBossByNpc = function(npc) for _, b in ipairs(bosses) do if b.npc == npc then return b end end end
@@ -419,5 +420,28 @@ do
 	m.OnAlt()
 	check("Full Run: every boss", list() == "Veng,Noxxion,Razorlash,Maraudos,Lord Vyletongue,Meshlok the Harvester,Princess Theradras,Trash")
 	api.lootHere = oldHere
+end
+-- 3.3.4: Trash is no boss; another character or an old save does not get the run back
+do
+	local list = bosses
+	bosses = { { name = "Rhahk'Zor", npc = 644 }, { name = "Van Cleef", npc = 639 }, { name = "Trash" } }
+	inside = { nil }; api, fire = loadRun(); db.dungeonRunSave = nil
+	inside = { "party", "The Deadmines", 36 }; fire("PLAYER_ENTERING_WORLD")
+	check("Trash is not counted as a boss", api.dungeonBossTotal() == 2)
+	local mine = api.dungeonRunInfo()
+	local function again(name)
+		WHO = name
+		local a = loadRun()
+		WHO = nil
+		return a.dungeonRunInfo()
+	end
+	db.dungeonRunSave = mine; mine.char, mine.seen = nil, nil
+	local first = again("Me")
+	clockNow = clockNow + 60
+	check("a /reload: the same run", again("Me") == first)
+	check("another character: not that run", again("Alt") ~= first)
+	db.dungeonRunSave = first; first.seen = clockNow; clockNow = clockNow + 31 * 60
+	check("last seen 31 minutes ago: a new run", again("Me") ~= first)
+	bosses = list
 end
 print(pass and "PASS" or "FAILED")
