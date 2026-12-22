@@ -10,6 +10,8 @@
 --   books    every library book and level 60 book (3.2: a fixed list, facts used with permission; Questie
 --            only adds the book's item for "in your bags"), the librarian with the 10/20/25 reward quests, and the two
 --            books not in the game. Click for a waypoint. db.booksShowDone (on) keeps the books already turned in.
+--   3.3.4 (user picked the concept art for every module): the pages are drawn as trails (GuidePages.lua): the row
+--            builders here also say what a row is (state, have, need, sub, card), and rowList is the plain look.
 --   secrets  3.1.2 hidden toys, quests and mysteries (SECRETS below), with a found counter. 3.2: the Cozy Sleeping
 --            Bag chain is one of them, with its steps.
 -- Every achievement call is in pcall; a page whose data is not there says so.
@@ -75,7 +77,23 @@ api.guideWaypoint = waypoint -- 3.2.2: tracked Legacy steps (Own/Legacy.lua)
 -- header = bool, note = bool, fold = bool (folded), clickHint } }; a tip line is a string (white) or { text, r, g, b };
 -- a note row is grey and wraps
 ---------------------------------------------------------------------------------------------------------------------
-local function rowList(rows, emptyText, maxRows)
+local function showRowTip(self)
+	local d = self.data
+	if not (d and (d.tip or d.onClick)) or not GameTooltip then return end
+	-- 3.2: the title is the row's text (d.text was never set: the tooltip had an empty first line)
+	self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+	GameTooltip:ClearLines()
+	local title = tostring(d[2] or d.text or ""):gsub("^%s+", "")
+	GameTooltip:AddLine(title ~= "" and title or " ", 1, 0.82, 0, true)
+	for _, t in ipairs(d.tip or {}) do
+		if type(t) == "table" then GameTooltip:AddLine(t[1], t[2], t[3], t[4], true)
+		else GameTooltip:AddLine(t, 1, 1, 1, true) end
+	end
+	if d.onClick then GameTooltip:AddLine(d.clickHint or "Click: waypoint", 0.6, 0.85, 1) end
+	GameTooltip:Show()
+end
+api.guideRowTip = showRowTip -- (GuidePages.lua)
+local function plainList(rows, emptyText, maxRows)
 	return function(holder, kit)
 		local C = kit.C
 		local list, arrows, splits = {}, {}, {}
@@ -93,21 +111,7 @@ local function rowList(rows, emptyText, maxRows)
 			hl:SetAllPoints()
 			hl:SetColorTexture(1, 0.9, 0.6, 0.06)
 			r:SetScript("OnClick", function(self) if self.data and self.data.onClick then pcall(self.data.onClick) end end)
-			r:SetScript("OnEnter", function(self)
-				local d = self.data
-				if not (d and (d.tip or d.onClick)) or not GameTooltip then return end
-				-- 3.2: the title is the row's text (d.text was never set: the tooltip had an empty first line)
-				self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-				GameTooltip:ClearLines()
-				local title = tostring(d[2] or d.text or ""):gsub("^%s+", "")
-				GameTooltip:AddLine(title ~= "" and title or " ", 1, 0.82, 0, true)
-				for _, t in ipairs(d.tip or {}) do
-					if type(t) == "table" then GameTooltip:AddLine(t[1], t[2], t[3], t[4], true)
-					else GameTooltip:AddLine(t, 1, 1, 1, true) end
-				end
-				if d.onClick then GameTooltip:AddLine(d.clickHint or "Click: waypoint", 0.6, 0.85, 1) end
-				GameTooltip:Show()
-			end)
+			r:SetScript("OnEnter", showRowTip)
 			r:SetScript("OnLeave", function(self) if GameTooltip and GameTooltip:GetOwner() == self then GameTooltip:Hide() end end)
 			list[i] = r
 			return r
@@ -198,6 +202,31 @@ local function rowList(rows, emptyText, maxRows)
 			return math.max(y, 1)
 		end
 		w.refresh = function() end
+		return w
+	end
+end
+-- 3.3.4: the list as trails (GuidePages.lua api.guideTrailList); the plain list when that is missing or has an error.
+-- look: { trail = every group is a chain, cards = the next step gets a card with its tip and a Waypoint button }
+local function rowList(rows, emptyText, maxRows, look)
+	local makePlain = plainList(rows, emptyText, maxRows)
+	return function(holder, kit)
+		local plain, trail, broken
+		local w = { refresh = function() end }
+		function w.draw(width)
+			if not broken and api.guideTrailList and api.trail then
+				local ok, h = pcall(function()
+					trail = trail or api.guideTrailList(holder, rows, { empty = emptyText, max = maxRows, look = look })
+					trail:SetPoint("TOPLEFT", holder, "TOPLEFT", 0, 0)
+					return trail:Refresh(width)
+				end)
+				if ok then return h end
+				broken = true
+				if trail then trail:Hide() end
+				if geterrorhandler then geterrorhandler()(h) end
+			end
+			plain = plain or makePlain(holder, kit)
+			return plain.draw(width)
+		end
 		return w
 	end
 end
@@ -460,7 +489,7 @@ local function legacyRows()
 			-- 3.1.2: each category folds; open until you close it (db.legacyClosed[category name], kept)
 			local isOpen = not (db and type(db.legacyClosed) == "table" and db.legacyClosed[cat.name] == true) or search ~= ""
 			local catName = cat.name
-			rows[#rows + 1] = { nil, cat.name, ("%d of %d done"):format(#list - open, #list), header = true, fold = not isOpen,
+			rows[#rows + 1] = { nil, cat.name, ("%d of %d done"):format(#list - open, #list), header = true, fold = not isOpen, have = #list - open, need = #list,
 				clickHint = isOpen and "Click: close" or "Click: open",
 				onClick = function()
 					if not db then return end
@@ -506,7 +535,7 @@ local function legacyRows()
 					if tracked then right = "|cff33ff99tracked|r  " .. right end
 					local id = a.id
 					rows[#rows + 1] = { icon, title and (a.name .. "  |cffffd100" .. title .. "|r") or a.name,
-						right, color, tip = tip,
+						right, color, tip = tip, have = not a.done and a.have or nil, need = not a.done and a.need or nil,
 						clickHint = canTrack and (tracked and "Click: stop tracking" or "Click: track in the tracker") or nil,
 						onClick = canTrack and function()
 							api.legacySetTracked(id, not api.legacyIsTracked(id))
@@ -640,10 +669,29 @@ local function bookRow(b, items, librarian, showDone)
 		isDone and "turned in" or inBag and "in your bags" or zone,
 		isDone and GREEN or nil,
 		onClick = not isDone and function() waypoint(map, x, y, name) end or nil,
-		tip = tip }, isDone
+		tip = tip, look = "Book", bag = inBag or nil }, isDone
+end
+-- 3.3.4: the books you turned in, for the rewards. The level 60 books count too: there are only 30 normal books in the
+-- game and the last reward takes 35 (user: "I know because I did it.")
+local function booksDone()
+	local n, n60 = 0, 0
+	for _, b in ipairs(BOOKS) do if questDone(b[1]) then n = n + 1 end end
+	for _, b in ipairs(BOOKS_60) do if questDone(b[1]) then n60 = n60 + 1 end end
+	return n + n60, n, n60
+end
+-- { done (both lists), books (normal ones), total, total60, steps = { { need, name, level, done } }, next = its step }
+function api.guideBookState()
+	local all, n, n60 = booksDone()
+	local out = { done = all, books = n, books60 = n60, total = #BOOKS, total60 = #BOOKS_60, steps = {} }
+	for _, step in ipairs(FRIEND_QUESTS) do
+		local s = { need = step[2], name = step[3], level = step[4], done = questDone(step[1]) }
+		out.steps[#out.steps + 1] = s
+		if not s.done and not out.next then out.next = s end
+	end
+	return out
 end
 
-local function turnInRow(lib, done, steps)
+local function turnInRow(lib, steps)
 	local tip = { ("Turn your books in to %s in %s (%.1f, %.1f)."):format(lib[1], lib[5], lib[3] * 100, lib[4] * 100) }
 	local nextStep
 	for _, step in ipairs(steps or {}) do
@@ -654,9 +702,9 @@ local function turnInRow(lib, done, steps)
 		if not got and not nextStep then nextStep = step end
 	end
 	-- the status: how far to the next reward quest (or the city)
-	local status = nextStep and ("%d of %d: %s"):format(math.min(done, nextStep[2]), nextStep[2], nextStep[3]) or lib[5]
+	local status = nextStep and ("%d of %d: %s"):format(math.min((booksDone()), nextStep[2]), nextStep[2], nextStep[3]) or lib[5]
 	return { ICON_LOG, "Turn in: " .. lib[1], status, nil, onClick = function() waypoint(lib[2], lib[3], lib[4], lib[1]) end,
-		tip = tip }
+		tip = tip, look = "Scroll" }
 end
 
 local function bookRows()
@@ -670,8 +718,8 @@ local function bookRows()
 			if isDone then done = done + 1 end
 			if row then bookList[#bookList + 1] = row end
 		end
-		rows[#rows + 1] = { nil, title, ("%d of %d turned in"):format(done, #list), header = true }
-		rows[#rows + 1] = turnInRow(lib, done, steps)
+		rows[#rows + 1] = { nil, title, ("%d of %d turned in"):format(done, #list), header = true, have = done, need = #list }
+		rows[#rows + 1] = turnInRow(lib, steps)
 		for _, row in ipairs(bookList) do rows[#rows + 1] = row end
 		if #bookList == 0 then rows[#rows + 1] = { ICON_DONE, "Every book is turned in.", nil, GREEN } end
 	end
@@ -804,16 +852,24 @@ local function writRows()
 				shown[#shown + 1] = { isDone and ICON_DONE or bag and ICON_BAG or inLog and ICON_LOG or ICON_OPEN,
 					bag and (w[3] .. "  |cff73e673(in bags)|r") or w[3], right, color,
 					onClick = w[8] and function() waypoint(w[8], w[9], w[10], w[7]) end or nil, tip = tip, pulse = pulse,
-					bag = bag or nil }
+					bag = bag or nil, look = "Letter" }
 			end
 		end
-		rows[#rows + 1] = { nil, tier .. " writs", ("%d of %d done  pays %s each"):format(done, #tierList, payText), header = true }
+		rows[#rows + 1] = { nil, tier .. " writs", ("%d of %d done  pays %s each"):format(done, #tierList, payText), header = true, have = done, need = #tierList }
 		for _, r in ipairs(shown) do rows[#rows + 1] = r end
 		if #shown == 0 then rows[#rows + 1] = { ICON_DONE, "Every " .. tier .. " writ is done.", nil, GREEN } end
 	end
 	return rows
 end
 api.guideWritRows = writRows -- (tests)
+-- 3.3.4: done, total, and the first open writ in your bags
+function api.guideWritCount()
+	local done, bag = 0, nil
+	for _, w in ipairs(ns.writs or {}) do
+		if questDone(w[2]) then done = done + 1 elseif not bag and inBags(w[1]) then bag = w end
+	end
+	return done, #(ns.writs or {}), bag
+end
 
 local function giverSpot(quest)
 	local by = api.questieGet("Quest", quest, "startedBy")
@@ -1173,10 +1229,64 @@ local function itemIcon(id)
 	return ok and icon or "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Question"
 end
 
+-- 3.3.4: the step to do now: one whose item you carry, else the first open one (not optional, not unsolved)
+local function nextStepOf(e, states)
+	local first
+	for i, s in ipairs(e.steps) do
+		if states[i] == "bag" then return i end
+		if states[i] == "open" and not s.optional and not s.unsolved and not first then first = i end
+	end
+	return first
+end
+local function mapName(id)
+	local ok, info = try(C_Map and C_Map.GetMapInfo, id)
+	return ok and type(info) == "table" and type(info.name) == "string" and not isSecret(info.name) and info.name or nil
+end
+-- the zones of a step's spots: "Westfall, The Barrens"
+local function stepPlace(s)
+	local names, seen = {}, {}
+	for _, p in ipairs(s.spots or {}) do
+		local n = mapName(p[1])
+		if n and not seen[n] then seen[n] = true; names[#names + 1] = n end
+	end
+	return #names > 0 and #names <= 2 and table.concat(names, ", ") or names[1]
+end
+-- what to do at a step: { title, text, onClick } (the card with the Waypoint button)
+local function stepCard(e, i, bag)
+	local s = e.steps[i]
+	local p = s.spots and s.spots[1]
+	local title = p and (#s.spots > 1 and ("%s, %d spots"):format(p[4], #s.spots) or ("%s, %.1f, %.1f"):format(p[4], p[2] * 100, p[3] * 100))
+	local text = s.tip or e.about
+	if bag then text = "In your bags: turn it in. " .. (s.tip or "") end
+	return { title = title or s[1], text = text, onClick = s.spots and spotClick(e.id .. i, s.spots) or nil }
+end
+-- every secret of your faction: { id, name, kind, about, icon, found, unsolved, unordered, have, need, next,
+-- steps = { { name, state = "done"|"next"|"todo", place, optional, tip } } , card }
+function api.guideSecretList()
+	local out, faction = {}, playerFaction()
+	for _, e in ipairs(SECRETS) do
+		if not (e.faction and faction and e.faction ~= faction) then
+			local states, found = secretState(e)
+			local at = not found and nextStepOf(e, states) or nil
+			local x = { id = e.id, name = e.name, kind = e.kind, about = e.about, icon = itemIcon(e.icon), found = found,
+				unsolved = e.unsolved, unordered = e.unordered, have = 0, need = 0, next = at, steps = {} }
+			for i, s in ipairs(e.steps) do
+				local d = states[i] == "done"
+				if not s.optional then x.need = x.need + 1; if d then x.have = x.have + 1 end end
+				x.steps[i] = { name = s[1], state = d and "done" or i == at and "next" or "todo", place = stepPlace(s),
+					optional = s.optional, tip = s.tip, onClick = not d and s.spots and spotClick(e.id .. i, s.spots) or nil }
+			end
+			if at then x.card = stepCard(e, at, states[at] == "bag") end
+			out[#out + 1] = x
+		end
+	end
+	return out
+end
+
 local function secretRows()
 	local rows = {}
 	local found, total = secretsCount()
-	rows[#rows + 1] = { nil, "Secrets", ("%d of %d found"):format(found, total), header = true,
+	rows[#rows + 1] = { nil, "Secrets", ("%d of %d found"):format(found, total), header = true, have = found, need = total,
 		tip = { "Counts the secrets on this page and Greater Friend of the Library (the Library books page)." } }
 	local showFound = not (db and db.secretsShowFound == false)
 	local showOther = not (db and db.secretsOtherFaction == false)
@@ -1205,7 +1315,7 @@ local function secretRows()
 			if foldable then fold = not isOpen end
 			-- 3.2 (user): a found secret keeps its own icon and its gold name ("found" on the right says it)
 			rows[#rows + 1] = { other and ICON_NO or itemIcon(e.icon), e.name, right,
-				other and GREY or GOLD, split = not first,
+				other and GREY or GOLD, split = not first, big = true, trail = not e.unordered, have = stepsDone, need = stepsAll,
 				fold = fold,
 				clickHint = foldable and (isOpen and "Click: close" or "Click: open") or nil,
 				onClick = foldable and function()
@@ -1217,6 +1327,7 @@ local function secretRows()
 				tip = { e.about, e.unsolved and { "Not solved yet: these are the steps found so far.", ORANGE[1], ORANGE[2], ORANGE[3] } or nil } }
 			first = false
 			if foldable and isOpen then
+				local at = not isFound and nextStepOf(e, states) or nil
 				for i, s in ipairs(e.steps) do
 					local st = states[i]
 					local text = "    " .. s[1] .. (s.optional and "  |cff999999(optional)|r" or "")
@@ -1231,6 +1342,8 @@ local function secretRows()
 					rows[#rows + 1] = { st == "done" and ICON_DONE or st == "bag" and ICON_BAG or s.unsolved and ICON_UNKNOWN or ICON_OPEN,
 						text, r, st == "done" and GREEN or s.unsolved and ORANGE or nil,
 						onClick = st ~= "done" and s.spots and spotClick(e.id .. i, s.spots) or nil,
+						state = st == "done" and "done" or i == at and "next" or "todo", sub = stepPlace(s),
+						card = i == at and stepCard(e, i, st == "bag") or nil,
 						tip = #tip > 0 and tip or nil }
 				end
 			end
@@ -1271,9 +1384,15 @@ api.guideSecretRows = secretRows -- (tests)
 -- 3.2: for the newer guide pages (Chains.lua)
 api.guideWaypoint, api.guideRowList, api.guideLegacyData = waypoint, rowList, legacyData
 api.guideQuestDone, api.guideQuestInLog, api.guideItemCount = questDone, questInLog, itemCount
+api.guideRefreshPage = function() refreshPage() end
 api.guideGiverSpot, api.guideKnownSkills, api.guideProfessions = giverSpot, knownSkills, PROFESSIONS
 function api.declareGuidePages(k)
 	refreshPage = function() if k.refresh then pcall(k.refresh) end end
+	-- 3.3.4 (the concept art's "Carry on"): your next step in each guide, on one page: the first tab of Quest chains
+	k.page("carryon", "quests", "Carry on")
+	k.pageByKey.carryon.cardTitle = "Where you stopped, and what comes next"
+	k.pageByKey.carryon.section = "chains"
+	k.custom("Carry on next step guides overview", rowList(function() return api.guideCarryRows and api.guideCarryRows() or {} end, nil, 60), true)
 	k.page("legacy", "quests", "Legacy Challenges")
 	k.pageByKey.legacy.cardTitle = "WoW Forever's Legacy Challenges"
 	k.check("Show finished challenges", function() return db.legacyShowDone == true end,
@@ -1332,6 +1451,7 @@ function api.declareGuidePages(k)
 	k.page("writs", "quests", "Craftsman's Writs")
 	k.pageByKey.writs.cardTitle = "Craftsman's Writs"
 	k.note("Every writ, with what it costs you and what it pays. You can do each writ once per character. Click a writ for a waypoint to its customer; hover it for the cost. Prices come from your auction price addon.")
+	if k.declared and k.declared[#k.declared] then k.declared[#k.declared].drawn = false end -- (stays under the drawn page)
 	k.check("Show done writs", function() return db.writsShowDone ~= false end,
 		function(v) db.writsShowDone = v and true or false; refreshPage() end)
 	k.help("writs this character has already done")
@@ -1343,7 +1463,7 @@ function api.declareGuidePages(k)
 	k.note("Steps tick themselves when you have the item or the quest is done. Click a step for a waypoint; hover it for more. Ideas from SecretChecklist.")
 	k.check("Show found secrets", function() return db.secretsShowFound ~= false end,
 		function(v) db.secretsShowFound = v and true or false; refreshPage() end)
-	k.help("a found secret shows as one green line; click it for its steps")
+	k.help("a found secret shows as one gold line; click it for its steps")
 	k.check("Show the other faction's secrets", function() return db.secretsOtherFaction ~= false end,
 		function(v) db.secretsOtherFaction = v and true or false; refreshPage() end)
 	k.help("secrets only the other faction can do, shown as grey lines")
@@ -1360,7 +1480,7 @@ function api.declareGuidePages(k)
 		end, 110 },
 	})
 	k.custom("Secrets toys mysteries cozy sleeping bag bedroll alcaz insignia night watchman torch chicken egg traveler symbols scarlet banner dawn waker scavenger hunt",
-		rowList(secretRows, nil, 120), true)
+		rowList(secretRows, nil, 120, { cards = true }), true)
 end
 
 ns.onLogin[#ns.onLogin + 1] = function()

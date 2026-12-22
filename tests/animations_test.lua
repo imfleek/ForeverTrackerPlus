@@ -342,6 +342,13 @@ db.animations = nil
 -- 3.2 (user): each animation has its own switch (db.animOff[kind]), listed in api.animKinds for the settings page
 local keys = {}
 for _, k in ipairs(api.animKinds or {}) do if k.key then keys[k.key] = true end end
+-- 3.3.4: the settings page says Gear Finder everywhere
+check("no old name on the animation switches", (function()
+	for _, k in ipairs(api.animKinds or {}) do
+		if ((k.label or "") .. " " .. (k.sub or "")):lower():find("loot journal", 1, true) then return false end
+	end
+	return keys.loottab == true
+end)())
 check("kinds: every switch is listed", keys.flash and keys.knob and keys.steps and keys.strike and keys.countup)
 db.animOff = { flash = true }
 check("kind off: that one is off", api.animOn("flash") == false)

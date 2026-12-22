@@ -261,14 +261,14 @@ local function t05Parts(faction, class)
 	end
 	if not cls(1) then return nil end
 	return {
-		{ key = "mux", title = "Mux's ectoplasm and your bracers, belt and gloves",
+		{ key = "mux", name = "Mux's ectoplasm", gives = "Bracers, belt and gloves", icon = "Shard", title = "Mux's ectoplasm and your bracers, belt and gloves",
 			steps = { cls(1), { side.dev }, { 8921 }, { 8924 }, { 8925 }, { 8928 }, { side.ret }, cls(2) } },
-		{ key = "anthion", title = "Anthion and The Challenge: your boots, legs and shoulders",
+		{ key = "anthion", name = "Anthion and The Challenge", gives = "Boots, legs and shoulders", icon = "Boot", title = "Anthion and The Challenge: your boots, legs and shoulders",
 			steps = { { side.search }, { 8945 }, { 8946 }, { 8947 }, { 8948 }, { 8949 }, { 8950 }, { 9015 }, cls(3) } },
-		{ key = "valthalak", title = "Bodley and Lord Valthalak",
+		{ key = "valthalak", name = "Bodley and Lord Valthalak", icon = "Scroll", title = "Bodley and Lord Valthalak",
 			steps = { { side.bodley }, { 8961 }, { 8962, 8963, 8964, 8965 }, { 8966, 8967, 8968, 8969 }, { 8970 },
 				{ 8985, 8986, 8987, 8988 }, { 8989, 8990, 8991, 8992 }, { 8994 }, { 8995 }, { 8996 }, { side.back } } },
-		{ key = "best", title = "Saving the Best for Last: your helm and chest", steps = { cls(4) } },
+		{ key = "best", name = "Saving the Best for Last", gives = "Helm and chest", icon = "Armor", title = "Saving the Best for Last: your helm and chest", steps = { cls(4) } },
 	}
 end
 api.chainsT05Parts = t05Parts -- (tests)
@@ -306,6 +306,257 @@ local function t05Rows()
 	return rows
 end
 api.chainsT05Rows = t05Rows -- (tests)
+
+-- 3.3.4 (the user's concept art): the 0.5 chain page as a trail: how far you are, the four parts as stops, the part you
+-- are in as a card with a dot for each step and the next quest. Click a part: all its steps. The rows above stay as the
+-- page without the Trail toolkit. db.t05Open[part] = opened (true) or closed (false) by hand.
+local function t05State()
+	local faction = UnitFactionGroup and UnitFactionGroup("player")
+	local _, class = UnitClass("player")
+	if isSecret(faction) or isSecret(class) then return nil, "Not known right now." end
+	local parts = t05Parts(faction, class)
+	if not parts then return nil, "Your class has no tier 0.5 set." end
+	local out = { have = 0, total = 0, parts = {} }
+	for i, part in ipairs(parts) do
+		local p = { part = part, have = 0, total = #part.steps, steps = {} }
+		for n, ids in ipairs(part.steps) do
+			local d, l = t05Done(ids), t05InLog(ids)
+			p.steps[n] = { id = d or l or ids[1], done = d and true or false, oneOf = #ids == 4 and not d and not l }
+			if d then p.have = p.have + 1 end
+		end
+		out.have, out.total = out.have + p.have, out.total + p.total
+		p.done = p.have == p.total
+		-- the next stop: the first step not done, in the first part not done
+		if not p.done and not out.now then
+			out.now, p.now = i, true
+			for n, st in ipairs(p.steps) do if not st.done then p.next = n break end end
+		end
+		out.parts[i] = p
+	end
+	return out
+end
+api.chainsT05State = t05State -- (tests)
+local function rowTip(self)
+	local tip = self.row and self.row.tip
+	if not tip and not self.hint then return end
+	self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+	GameTooltip:SetText(self.name, 1, 0.82, 0)
+	for _, line in ipairs(tip or {}) do GameTooltip:AddLine(line, 1, 1, 1, true) end
+	if self.hint then GameTooltip:AddLine(self.hint, 0.56, 0.75, 0.94, true) end
+	GameTooltip:Show()
+end
+local function rowLeave(self) if GameTooltip:GetOwner() == self then GameTooltip:Hide() end end
+api.pageDrawers = api.pageDrawers or {}
+api.pageDrawers.t05chain = function(parent)
+	local T, kit = assert(api.trail, "no toolkit"), assert(api.themeKit, "no kit")
+	local C = T.C
+	local ICONS = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\Icons\\"
+	local NODE_X, TEXT_X = 34, 74
+	local f = CreateFrame("Frame", nil, parent)
+	f.big = kit.text(f, "GameFontNormalLarge", 2.2, C.big)
+	f.of = kit.text(f, "GameFontNormal", 1, C.head)
+	f.of:SetPoint("BOTTOMLEFT", f.big, "RIGHT", 12, 1)
+	f.what = kit.text(f, "GameFontHighlightSmall", 1, C.quiet)
+	f.what:SetPoint("TOPLEFT", f.big, "RIGHT", 12, -2)
+	f.what:SetText("Tier 0.5, for your class")
+	f.note = kit.text(f, "GameFontHighlightSmall", 1, C.quiet)
+	f.note:SetJustifyH("LEFT")
+	f.parts, f.steps = {}, {}
+	local function button(level)
+		local b = CreateFrame("Button", nil, f)
+		b:SetFrameLevel((f:GetFrameLevel() or 1) + level)
+		b.hl = b:CreateTexture(nil, "HIGHLIGHT")
+		b.hl:SetAllPoints()
+		b.hl:SetColorTexture(1, 0.9, 0.6, 0.07)
+		b:SetScript("OnEnter", rowTip)
+		b:SetScript("OnLeave", rowLeave)
+		b:SetScript("OnClick", function(self) if self.click then rowLeave(self); self.click() end end)
+		return b
+	end
+	local function label(b, font, color)
+		local fs = kit.text(b, font, 1, color)
+		fs:SetJustifyH("LEFT")
+		fs:SetWordWrap(false)
+		return fs
+	end
+	local function partFrame(i)
+		local p = f.parts[i]
+		if p then return p end
+		p = button(2)
+		p.line = f:CreateTexture(nil, "BACKGROUND")
+		p.card = CreateFrame("Frame", nil, f)
+		p.card:SetFrameLevel((f:GetFrameLevel() or 1) + 1)
+		p.card.bg = p.card:CreateTexture(nil, "BACKGROUND")
+		p.card.bg:SetAllPoints()
+		kit.gradient(p.card.bg, { 0.2, 0.15, 0.1 }, { 0.12, 0.095, 0.07 })
+		kit.border(p.card, { 0.541, 0.416, 0.184 })
+		p.node = T.node(p, 30)
+		p.title = label(p, "GameFontNormal", C.label)
+		p.gives = label(p, "GameFontHighlightSmall", C.quiet)
+		p.count = label(p, "GameFontHighlight", C.quiet)
+		p.dots = T.row(p)
+		p.next = button(4)
+		p.next.kicker = label(p.next, "GameFontNormalSmall", C.done)
+		p.next.title = label(p.next, "GameFontHighlight", C.head)
+		p.next.where = label(p.next, "GameFontHighlightSmall", C.quiet)
+		f.parts[i] = p
+		return p
+	end
+	local function stepFrame(i)
+		local b = f.steps[i]
+		if b then return b end
+		b = button(4)
+		b.node = T.node(b, 14)
+		b.node:SetPoint("CENTER", b, "LEFT", 10, 0)
+		b.title = label(b, "GameFontHighlight", C.label)
+		b.right = label(b, "GameFontHighlightSmall", C.quiet)
+		b.title:SetPoint("LEFT", 26, 0)
+		b.right:SetPoint("RIGHT", -8, 0)
+		f.steps[i] = b
+		return b
+	end
+	local function setRow(b, row)
+		b.row, b.click, b.name = row, row.onClick, row[2]
+		b.hint = row.onClick and "Click: waypoint to where it starts" or nil
+		b.hl:SetShown(b.click ~= nil)
+	end
+	function f:Refresh(width)
+		for _, p in ipairs(self.parts) do p:Hide(); p.line:Hide(); p.card:Hide(); p.next:Hide() end
+		for _, b in ipairs(self.steps) do b:Hide() end
+		local s, why = t05State()
+		self.big:SetShown(s ~= nil); self.of:SetShown(s ~= nil); self.what:SetShown(s ~= nil)
+		self.note:ClearAllPoints()
+		self.note:SetWidth(width - 28)
+		if not s then
+			self.note:SetText(why)
+			self.note:SetPoint("TOPLEFT", 14, -14)
+			return 40
+		end
+		local k = kit.ts and kit.ts() or 1
+		self.big:SetPoint("TOPLEFT", 16, -10)
+		self.big:SetText(tostring(s.have))
+		self.of:SetText(("of %d steps done"):format(s.total))
+		local y = 10 + math.ceil(self.big:GetStringHeight() or 30) + 12
+		local used, lastY = 0, nil
+		for i, st in ipairs(s.parts) do
+			local p, part = partFrame(i), st.part
+			local open = type(db.t05Open) == "table" and db.t05Open[part.key]
+			if open == nil then open = st.done and db.chainsShowDone == true end
+			local top = y
+			local isNow = st.now
+			local rowH = math.floor((isNow and 42 or 44) * k)
+			p.name = part.name
+			p.row = nil
+			p.hint = open and "Click: hide its steps" or "Click: show every step"
+			p.click = function()
+				db.t05Open = type(db.t05Open) == "table" and db.t05Open or {}
+				db.t05Open[part.key] = not open
+				refreshPage()
+			end
+			p:ClearAllPoints()
+			p:SetPoint("TOPLEFT", 0, -top)
+			p:SetSize(width, rowH)
+			p.hl:ClearAllPoints()
+			p.hl:SetPoint("TOPLEFT", TEXT_X - 8, 0)
+			p.hl:SetPoint("BOTTOMRIGHT")
+			p.count:SetText(("%d of %d"):format(st.have, st.total))
+			local cc = st.have > 0 and C.done or C.quiet
+			p.count:SetTextColor(cc[1], cc[2], cc[3])
+			p.count:ClearAllPoints()
+			p.count:SetPoint("RIGHT", -14, 0)
+			local room = width - TEXT_X - math.ceil(p.count:GetStringWidth() or 40) - 26
+			p.title:SetText(part.name)
+			local tc = isNow and C.head or st.done and C.quiet or C.label
+			p.title:SetTextColor(tc[1], tc[2], tc[3])
+			p.title:SetWidth(room)
+			p.gives:SetText(part.gives or (st.total .. " steps"))
+			p.gives:SetWidth(room)
+			p.title:ClearAllPoints()
+			p.title:SetPoint("BOTTOMLEFT", p, "LEFT", TEXT_X, 1)
+			p.gives:ClearAllPoints()
+			p.gives:SetPoint("TOPLEFT", p, "LEFT", TEXT_X, -2)
+			-- the stop and the trail up to the one before
+			local at = top + rowH / 2
+			p.node:Set({ state = st.done and "done" or isNow and "next" or "todo", icon = not st.done and ICONS .. part.icon or nil,
+				size = isNow and 42 or st.done and 26 or 32 })
+			p.node:ClearAllPoints()
+			p.node:SetPoint("CENTER", self, "TOPLEFT", NODE_X, -at)
+			if lastY then
+				local lc = (st.done or isNow) and C.done or C.line
+				p.line:SetColorTexture(lc[1], lc[2], lc[3], 1)
+				p.line:ClearAllPoints()
+				p.line:SetPoint("TOP", self, "TOPLEFT", NODE_X, -lastY)
+				p.line:SetSize(3, math.max(at - lastY, 1))
+				p.line:Show()
+			end
+			lastY = at
+			p:Show()
+			y = y + rowH
+			p.dots:SetShown(isNow and st.total > 1 or false)
+			if isNow then
+				if st.total > 1 then
+					local list = {}
+					for n, step in ipairs(st.steps) do list[n] = { state = step.done and "done" or n == st.next and "next" or "todo" } end
+					p.dots:Set(list, math.min(width - TEXT_X - 14, 30 * st.total), { size = 12, nextSize = 16, thick = 3 })
+					p.dots:ClearAllPoints()
+					p.dots:SetPoint("TOPLEFT", self, "TOPLEFT", TEXT_X, -(y + 4))
+					y = y + 26
+				end
+				local step = st.steps[st.next]
+				local row = stepRow(step.id, step.oneOf and "one of four, Bodley picks" or nil, false)
+				local b = p.next
+				setRow(b, row)
+				b:ClearAllPoints()
+				b:SetPoint("TOPLEFT", TEXT_X - 6, -y)
+				local h = math.floor(42 * k)
+				b:SetSize(width - TEXT_X - 2, h)
+				b.kicker:SetText(("Next stop  \194\183  step %d of %d"):format(st.next, st.total))
+				b.kicker:SetPoint("BOTTOMLEFT", b, "LEFT", 6, 2)
+				b.where:SetText(row[3] or "")
+				b.where:ClearAllPoints()
+				b.where:SetPoint("TOPRIGHT", b, "RIGHT", -8, -2)
+				b.title:SetText(row[2])
+				b.title:SetWidth(math.max(width - TEXT_X - 30 - math.ceil(b.where:GetStringWidth() or 0), 60))
+				b.title:SetPoint("TOPLEFT", b, "LEFT", 6, -1)
+				b:Show()
+				y = y + h + 4
+			end
+			if open then
+				for n, step in ipairs(st.steps) do
+					used = used + 1
+					local b = stepFrame(used)
+					local row = stepRow(step.id, step.oneOf and "one of four, Bodley picks" or nil, isNow and n == st.next)
+					setRow(b, row)
+					b.node:Set({ state = step.done and "done" or isNow and n == st.next and "next" or "todo" })
+					b.right:SetText(row[3] or "")
+					b.title:SetText(row[2])
+					b.title:SetWidth(math.max(width - TEXT_X - 60 - math.ceil(b.right:GetStringWidth() or 0), 60))
+					local sc = step.done and C.quiet or C.label
+					b.title:SetTextColor(sc[1], sc[2], sc[3])
+					local h = math.floor(22 * k)
+					b:SetSize(width - TEXT_X - 8, h)
+					b:ClearAllPoints()
+					b:SetPoint("TOPLEFT", TEXT_X - 2, -y)
+					b:Show()
+					y = y + h
+				end
+				y = y + 4
+			end
+			if isNow then
+				p.card:ClearAllPoints()
+				p.card:SetPoint("TOPLEFT", NODE_X + 8, -(top - 2))
+				p.card:SetPoint("BOTTOMRIGHT", self, "TOPLEFT", width, -(y + 2))
+				p.card:Show()
+			end
+			y = y + 10
+		end
+		self.note:SetText(s.now and "Click a part to see every step. Click a step for a waypoint to its giver (needs Questie)."
+			or "Every tier 0.5 quest is done.")
+		self.note:SetPoint("TOPLEFT", 16, -(y + 4))
+		return y + 4 + math.ceil(self.note:GetStringHeight() or 12) + 10
+	end
+	return f
+end
 
 ---------------------------------------------------------------------------------------------------------------------
 -- 3.2.6 (user: "Dungeon quests"): each dungeon's and raid's quests (Questie: zoneOrSort is its area), in chains
@@ -673,9 +924,21 @@ local function refreshTag()
 	end
 	-- 3.2.2 (stutter report, speed): this runs every 3 s; the font, text and place are set only when they changed
 	local file, size, flags = label:GetFont()
-	local text = ("|cffaaaaaaExplored %d/%d|r"):format(d, t)
+	local text = ("Explored %d/%d"):format(d, t)
 	local x = (label:GetStringWidth() or 0) + 8
 	local parent = label:GetParent()
+	-- 3.3.4: never wider than its place: "7/12" when the word does not fit, nothing when that does not either
+	local room = api.zoneTagRoom and api.zoneTagRoom(label) or nil
+	if not room then
+		local right, left = parent.GetRight and parent:GetRight(), label:GetLeft()
+		room = right and left and right - left - x - 4 or nil
+	end
+	if room then
+		local px = math.max((size or 12) - 1, 8) * 0.55 -- (about one letter)
+		if #text * px > room then text = ("%d/%d"):format(d, t) end
+		if #text * px > room then hideTag() return end
+	end
+	text = "|cffaaaaaa" .. text .. "|r"
 	local key = tostring(file) .. "|" .. tostring(size) .. "|" .. tostring(flags) .. "|" .. text .. "|" .. x
 	if key ~= tag.ftpKey or tag.ftpLabel ~= label or tag:GetParent() ~= parent or not tag:IsShown() then
 		tag.ftpKey, tag.ftpLabel = key, label

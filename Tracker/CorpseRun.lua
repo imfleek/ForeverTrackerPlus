@@ -1,5 +1,5 @@
 -- ForeverTrackerPlus: corpse run helper (3.2, user idea 31).
--- While you are a ghost, a small window (3.2.4: in the settings window's look) shows an arrow to your corpse, the yards and about how long the run takes at
+-- While you are a ghost, a small window shows an arrow to your corpse, the yards and about how long the run takes at
 -- your speed now; when you are close, how long until you can come back (GetCorpseRecoveryDelay); and what the spirit
 -- healer costs (resurrection sickness from level 11: 1 minute for each level over 10, at most 10; 25 % durability).
 -- The corpse: C_DeathInfo.GetCorpseMapPosition on the map you are on; turned to world yards as the quest arrows are
@@ -58,9 +58,9 @@ api.corpseDirection = corpseDirection -- (tests)
 -- what the spirit healer costs at your level (one line)
 local function healerText(level)
 	level = tonumber(level) or 1
-	if level < 11 then return "Spirit healer: no sickness below level 11; 25 % durability" end
+	if level < 11 then return "Spirit healer: no sickness below level 11, 25% durability" end
 	local minutes = math.min(level - 10, 10)
-	return ("Spirit healer: %d min of resurrection sickness and 25 %% durability"):format(minutes)
+	return ("Spirit healer: %d min sick, 25%% durability"):format(minutes)
 end
 api.corpseHealerText = healerText -- (tests)
 
@@ -70,31 +70,19 @@ local function runText(yards, speed)
 end
 api.corpseRunText = runText -- (tests)
 
--- 3.2.4 (user: "Beautify the corpse helper"): the settings window's look (api.themeKit): a dark brown window with a
--- bronze edge, a title strip with the skull, the arrow in a round dark dial with a bronze ring, the
--- yards large, the status in colour, and a gold bar that runs down while you wait to come back.
-local FALLBACK = { window = { 0.086, 0.071, 0.055 }, edge = { 0.29, 0.243, 0.184 }, titleTop = { 0.176, 0.153, 0.122 },
-	titleBottom = { 0.102, 0.082, 0.067 }, titleLine = { 0.247, 0.204, 0.157 }, headText = { 0.949, 0.902, 0.784 },
-	panel = { 0.059, 0.047, 0.039 }, subLabel = { 0.6, 0.573, 0.522 }, label = { 0.86, 0.83, 0.77 },
-	on = { 0.788, 0.635, 0.29 }, track = { 0.082, 0.067, 0.051 }, trackEdge = { 0.302, 0.255, 0.2 } }
+-- 3.3.4 (the "Trail" look the user picked): a slim strip of the alerts family (LevelBanner.lua api.alertStrip): the arrow
+-- in the round seal, what to do on top in its colour, the yards large in gold, the trail to your tombstone (full = you
+-- are there; its length is the farthest you were this death), the spirit healer and about how long under it, and a thin
+-- gold bar at the bottom that runs down while you wait to come back.
 local GREEN, WAIT = { 0.4, 0.9, 0.45 }, { 1, 0.7, 0.3 }
 local TEX = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\"
-local TITLE_H, DIAL, LEFT = 20, 54, 78
-
--- a round texture, trilinear (CircleHD as the settings window's circles)
-local function disc(f, layer, sub, file, size, c, a)
-	local t = f:CreateTexture(nil, layer, nil, sub)
-	if not pcall(t.SetTexture, t, TEX .. file, "CLAMP", "CLAMP", "TRILINEAR") then t:SetTexture(TEX .. file) end
-	t:SetSize(size, size)
-	if c then t:SetVertexColor(c[1], c[2], c[3], a or 1) end
-	return t
-end
+local WIDTH = 340
 
 local function build()
-	local kit = api.themeKit
-	local C = kit and kit.C or FALLBACK
+	if not api.alertStrip then return nil end -- (no toolkit)
+	local T = api.trail
+	local put, C = api.alertPut, T.C
 	local f = CreateFrame("Frame", "ForeverTrackerPlusCorpseRun", UIParent)
-	f:SetSize(260, 96)
 	f:SetPoint("TOP", 0, -170)
 	f:SetFrameStrata("MEDIUM")
 	f:EnableMouse(true)
@@ -102,87 +90,35 @@ local function build()
 	f:RegisterForDrag("LeftButton")
 	f:SetScript("OnDragStart", f.StartMoving)
 	f:SetScript("OnDragStop", f.StopMovingOrSizing)
-	-- the window: the dark body, a bronze edge (3.2.4, user: no soft shadow)
-	local body = f:CreateTexture(nil, "BACKGROUND", nil, -7)
-	body:SetAllPoints()
-	body:SetColorTexture(C.window[1], C.window[2], C.window[3], 0.94)
-	if kit and kit.border then kit.border(f, C.edge, 1, "BORDER") end
-	-- the title strip: a soft gradient, the skull, "Corpse run", a thin line under it
-	local strip = f:CreateTexture(nil, "BACKGROUND", nil, -6)
-	strip:SetPoint("TOPLEFT", 1, -1)
-	strip:SetPoint("TOPRIGHT", -1, -1)
-	strip:SetHeight(TITLE_H)
-	if kit and kit.gradient then kit.gradient(strip, C.titleTop, C.titleBottom)
-	else strip:SetColorTexture(C.titleTop[1], C.titleTop[2], C.titleTop[3], 1) end
-	local line = f:CreateTexture(nil, "BORDER")
-	line:SetPoint("TOPLEFT", strip, "BOTTOMLEFT")
-	line:SetPoint("TOPRIGHT", strip, "BOTTOMRIGHT")
-	line:SetHeight(1)
-	line:SetColorTexture(C.titleLine[1], C.titleLine[2], C.titleLine[3], 1)
-	f.skull = f:CreateTexture(nil, "ARTWORK")
-	f.skull:SetTexture(TEX .. "Skull")
-	f.skull:SetSize(13, 13)
-	f.skull:SetPoint("LEFT", strip, "LEFT", 7, 0)
-	f.skull:SetVertexColor(C.headText[1], C.headText[2], C.headText[3], 0.9)
-	f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-	f.title:SetPoint("LEFT", f.skull, "RIGHT", 5, 0)
-	f.title:SetText("Corpse run")
-	f.title:SetTextColor(C.headText[1], C.headText[2], C.headText[3])
-	-- the dial: a gold ring, a bronze ring, the dark face, the arrow on it (no shadow)
-	local dialAt = { "TOPLEFT", f, "TOPLEFT", 12, -(TITLE_H + 10) }
-	f.dial = CreateFrame("Frame", nil, f)
-	f.dial:SetSize(DIAL, DIAL)
-	f.dial:SetPoint(unpack(dialAt))
-	disc(f.dial, "BORDER", 0, "CircleHD", DIAL, C.on, 0.85):SetPoint("CENTER")
-	disc(f.dial, "BORDER", 1, "CircleHD", DIAL - 3, C.edge, 1):SetPoint("CENTER")
-	disc(f.dial, "ARTWORK", 0, "CircleHD", DIAL - 5, C.panel, 1):SetPoint("CENTER")
+	api.alertStrip(f, { width = WIDTH, trail = true, goal = TEX .. "Tombstone" })
+	f.line2, f.yards, f.line3, f.eta = f.title, f.big, f.sub, f.right
+	f.seal:Look({ color = C.gold, glow = 0.3 })
 	-- 3.2 (user): close enough to come back: a gold glow pulses behind the arrow (Animations.lua animCorpseGlow)
-	f.glow = f.dial:CreateTexture(nil, "ARTWORK", nil, 1)
+	f.glow = f.seal:CreateTexture(nil, "ARTWORK", nil, 1)
 	f.glow:SetTexture(TEX .. "MarkerGlow")
 	f.glow:SetBlendMode("ADD")
 	f.glow:SetVertexColor(1, 0.82, 0.25, 1)
-	f.glow:SetSize(DIAL + 22, DIAL + 22)
+	f.glow:SetSize(76, 76)
 	f.glow:SetPoint("CENTER")
 	f.glow:Hide()
-	f.arrow = f.dial:CreateTexture(nil, "OVERLAY")
-	f.arrow:SetSize(DIAL - 14, DIAL - 14)
+	f.arrow = f.seal:CreateTexture(nil, "OVERLAY")
+	f.arrow:SetSize(40, 40)
 	f.arrow:SetPoint("CENTER")
 	f.arrow:SetTexture(ARROW)
-	-- the text: the yards large, about how long in grey; the status; the bar; the spirit healer in grey
-	f.yards = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
-	f.yards:SetPoint("TOPLEFT", f, "TOPLEFT", LEFT, -(TITLE_H + 10))
-	f.yards:SetJustifyH("LEFT")
-	f.eta = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	f.eta:SetPoint("BOTTOMLEFT", f.yards, "BOTTOMRIGHT", 6, 1)
-	f.eta:SetTextColor(C.subLabel[1], C.subLabel[2], C.subLabel[3])
-	f.line2 = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	f.line2:SetPoint("TOPLEFT", f.yards, "BOTTOMLEFT", 0, -5)
-	f.line2:SetJustifyH("LEFT")
-	f.bar = CreateFrame("Frame", nil, f)
-	f.bar:SetHeight(5)
-	f.bar:SetPoint("TOPLEFT", f.line2, "BOTTOMLEFT", 0, -5)
-	f.bar:SetPoint("RIGHT", f, "RIGHT", -14, 0)
-	local track = f.bar:CreateTexture(nil, "BACKGROUND")
-	track:SetAllPoints()
-	track:SetColorTexture(C.track[1], C.track[2], C.track[3], 1)
-	if kit and kit.border then kit.border(f.bar, C.trackEdge, 1, "BORDER") end
-	f.fill = f.bar:CreateTexture(nil, "ARTWORK")
-	f.fill:SetPoint("TOPLEFT")
-	f.fill:SetPoint("BOTTOMLEFT")
-	f.fill:SetWidth(1)
-	f.fill:SetColorTexture(C.on[1], C.on[2], C.on[3], 1)
+	f.bar = T.bar(f.content, 2)
+	f.bar:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 72, 3)
+	f.bar:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -12, 3)
+	f.fill = f.bar.fill
 	f.bar:Hide()
-	f.line3 = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-	f.line3:SetJustifyH("LEFT")
-	f.line3:SetTextColor(C.subLabel[1], C.subLabel[2], C.subLabel[3])
 	local function colour(fs, c) fs:SetTextColor(c[1], c[2], c[3]) end
-	local since, longest = 1, 0
+	local since, longest, farthest = 1, 0, 0
+	f:SetScript("OnShow", function() since, longest, farthest = 1, 0, 0 end) -- (a new death: a new trail)
 	f:SetScript("OnUpdate", function(self, dt)
 		since = since + (dt or 0)
 		if since < 0.1 then return end
 		since = 0
 		local yards, angle = corpseDirection()
-		local why = angle
+		local why, changed = angle, false
 		if yards then
 			local facing = GetPlayerFacing and GetPlayerFacing() or nil
 			if facing ~= nil and (isSecret(facing) or type(facing) ~= "number") then facing = nil end
@@ -190,12 +126,13 @@ local function build()
 			self.arrow:Show()
 			local speed = GetUnitSpeed and GetUnitSpeed("player")
 			speed = (type(speed) == "number" and not isSecret(speed) and speed > 0) and speed or GHOST_SPEED
-			self.yards:SetText(("%d yd"):format(math.floor(yards + 0.5)))
-			self.eta:SetText(("about %d s"):format(math.ceil(yards / speed)))
+			changed = put(self.yards, ("%d yd"):format(math.floor(yards + 0.5)))
+			changed = put(self.eta, ("about %d s"):format(math.ceil(yards / speed))) or changed
+			if yards > farthest then farthest = yards end
 		else
 			self.arrow:Hide()
-			self.yards:SetText(why == "you" and "No position here" or "Corpse not on this map")
-			self.eta:SetText("")
+			changed = put(self.yards, "")
+			changed = put(self.eta, why == "you" and "no position here" or "corpse not on this map") or changed
 		end
 		if api.animCorpseGlow then api.animCorpseGlow(self.glow, yards ~= nil and yards < 40) end
 		local delay = GetCorpseRecoveryDelay and GetCorpseRecoveryDelay() or 0
@@ -203,32 +140,25 @@ local function build()
 		if delay > 0 then
 			-- the gold bar runs down from the longest wait seen this death
 			if delay > longest then longest = delay end
-			self.line2:SetText(("You can come back in %d s"):format(math.ceil(delay)))
+			changed = put(self.line2, ("You can come back in %d s"):format(math.ceil(delay))) or changed
 			colour(self.line2, WAIT)
-			local w = (self.bar:GetWidth() or 0) * delay / longest
-			self.fill:SetWidth(math.max(1, w))
 			self.bar:Show()
+			self.bar:Set(delay / longest, C.big)
 		else
 			longest = 0
 			self.bar:Hide()
 			if yards and yards < 40 then
-				self.line2:SetText("Close enough: come back to life")
+				changed = put(self.line2, "Close enough: come back to life") or changed
 				colour(self.line2, GREEN)
 			else
-				self.line2:SetText("Run to your corpse to come back to life")
-				colour(self.line2, C.label)
+				changed = put(self.line2, "Run to your corpse") or changed
+				colour(self.line2, C.head)
 			end
 		end
-		self.line3:ClearAllPoints()
-		self.line3:SetPoint("TOPLEFT", self.bar:IsShown() and self.bar or self.line2, "BOTTOMLEFT", 0, -6)
-		self.line3:SetText(healerText(UnitLevel and UnitLevel("player")))
-		-- 3.2 (user: "text also exceeds the box"): the box is as wide as its longest line
-		local function sw(fs) local v = fs.GetStringWidth and fs:GetStringWidth(); return type(v) == "number" and v or 0 end
-		local widest = math.max(sw(self.yards) + 6 + sw(self.eta), sw(self.line2), sw(self.line3))
-		local want = math.max(240, math.ceil(widest) + LEFT + 16)
-		if math.abs((self:GetWidth() or 0) - want) > 1 then self:SetWidth(want) end
-		local height = self.bar:IsShown() and 106 or 96
-		if math.abs((self:GetHeight() or 0) - height) > 0.5 then self:SetHeight(height) end
+		changed = put(self.line3, healerText(UnitLevel and UnitLevel("player"))) or changed
+		-- 3.2 (user: "text also exceeds the box"): the strip is as wide as its longest line
+		if changed then self:Fit(WIDTH) end
+		self.trail:Set(yards and farthest > 0 and 1 - yards / farthest or nil)
 	end)
 	f:Hide()
 	frame = f
@@ -248,7 +178,7 @@ local function update()
 	local ghost = UnitIsGhost and UnitIsGhost("player")
 	if isSecret(ghost) then ghost = false end
 	local want = db and db.corpseRun ~= false and ghost and not inPvp() and true or false
-	if want and not frame then build() end
+	if want and not frame then build() end -- (3.3.4: a strip of the alerts family)
 	if frame then frame:SetShown(want) end
 end
 api.updateCorpseRun = update

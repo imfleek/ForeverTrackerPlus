@@ -1,5 +1,5 @@
 -- /qt debug: the tracker's layout details in a window in the same look as the /qt settings window, the Prerequisite
--- Journal and "Why did guide skip?" (the theme kit from Config.lua), as plain text ready to copy into a bug report.
+-- Journal and "Why did guide skip?" (3.3.4: the frame our small windows share, Menu.lua api.tools), as plain text ready to copy into a bug report.
 --
 -- "Copy all and close": WoW does not let addons write to the clipboard (CopyToClipboard is restricted to Blizzard's
 -- own code), so the button selects all of the text and waits for Ctrl+C; the window closes once it is copied.
@@ -32,57 +32,16 @@ local function copyAll()
 end
 
 local function build()
-	local k = api.themeKit
-	local C = k.C
-	local f = k.create("Frame", "ForeverTrackerPlusDebugFrame", UIParent)
-	frame = f
-	f:SetSize(WIDTH, HEIGHT)
+	local tools, C = api.tools, api.themeKit.C
+	local f = tools.window("ForeverTrackerPlusDebugFrame", WIDTH, HEIGHT, "Quest tracker debug", "Icons\\Scroll", true)
+	frame, titleText = f, f.title
 	f:SetPoint("CENTER", UIParent, "CENTER", 0, 20)
-	f:SetFrameStrata("DIALOG")
-	f:SetToplevel(true)
-	f:SetMovable(true)
-	f:SetClampedToScreen(true)
-	f:EnableMouse(true)
-	f:RegisterForDrag("LeftButton")
-	f:SetScript("OnDragStart", f.StartMoving)
-	f:SetScript("OnDragStop", f.StopMovingOrSizing)
-	if UISpecialFrames then tinsert(UISpecialFrames, "ForeverTrackerPlusDebugFrame") end
 
-	k.solid(f, "BACKGROUND", C.window, 0.98, -7):SetAllPoints()
-	k.border(f, C.edge, 2, "BORDER")
-	local inner = CreateFrame("Frame", nil, f)
-	inner:SetPoint("TOPLEFT", 2, -2)
-	inner:SetPoint("BOTTOMRIGHT", -2, 2)
-	k.border(inner, { 0, 0, 0 }, 1, "BORDER")
-
-	-- title bar
-	local bar = CreateFrame("Frame", nil, f)
-	bar:SetPoint("TOPLEFT", 2, -2)
-	bar:SetPoint("TOPRIGHT", -2, -2)
-	bar:SetHeight(32)
-	local barBg = bar:CreateTexture(nil, "BACKGROUND")
-	barBg:SetAllPoints()
-	k.gradient(barBg, C.titleTop, C.titleBottom)
-	local barLine = k.solid(bar, "BORDER", C.titleLine)
-	barLine:SetPoint("BOTTOMLEFT")
-	barLine:SetPoint("BOTTOMRIGHT")
-	barLine:SetHeight(1)
-	local title = bar:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	title:SetPoint("LEFT", PAD, 0)
-	title:SetText("Quest tracker debug")
-	titleText = title
-	local close = k.create("Button", nil, f, "UIPanelCloseButton")
-	close:SetSize(28, 28)
-	close:SetPoint("TOPRIGHT", -3, -4)
-	close:SetFrameLevel(bar:GetFrameLevel() + 5)
-	close:HookScript("OnClick", function() f:Hide() end)
-
-	-- the text, in a dark panel like the settings window's
+	-- the text, in a dark field
 	local panel = CreateFrame("Frame", nil, f)
-	panel:SetPoint("TOPLEFT", PAD, -40)
-	panel:SetPoint("BOTTOMRIGHT", -PAD, 46)
-	k.solid(panel, "BACKGROUND", C.panel, 1):SetAllPoints()
-	k.border(panel, C.panelEdge, 1, "BORDER")
+	panel:SetPoint("TOPLEFT", PAD, -f.top)
+	panel:SetPoint("BOTTOMRIGHT", -PAD, 50)
+	tools.field(panel)
 
 	scroll = CreateFrame("ScrollFrame", nil, panel)
 	scroll:SetPoint("TOPLEFT", 10, -8)
@@ -115,22 +74,20 @@ local function build()
 	end)
 	box:SetScript("OnEditFocusLost", function() if waitingForCopy then stopWaiting() end end)
 
-	-- footer, in the settings window's style
-	copyButton = k.makeButton(f, "Copy all and close", 150, copyAll)
+	copyButton = tools.button(f, "Copy all and close", 150, copyAll, true)
 	copyButton:SetPoint("BOTTOMRIGHT", -PAD, 12)
-	hint = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	hint:SetPoint("BOTTOMLEFT", PAD, 18)
-	hint:SetPoint("RIGHT", copyButton, "LEFT", -10, 0)
-	hint:SetJustifyH("LEFT")
-	hint:SetTextColor(C.subLabel[1], C.subLabel[2], C.subLabel[3])
+	copyButton:Fit()
+	hint = tools.text(f, 0.95, C.subLabel)
+	hint:SetPoint("BOTTOMLEFT", PAD, 12)
+	hint:SetPoint("BOTTOMRIGHT", copyButton, "BOTTOMLEFT", -10, 0)
+	hint:SetHeight(26)
 
 	f:SetScript("OnHide", function() stopWaiting(); box:ClearFocus() end)
-	f:Hide() -- new frames start shown; the first Show lays it out
 end
 
 -- 3.2: an optional title (the flight log uses this window too)
 function api.showDebugWindow(lines, title)
-	if not api.themeKit then
+	if not (api.themeKit and api.tools) then
 		for _, text in ipairs(lines) do DEFAULT_CHAT_FRAME:AddMessage("|cff33ff99ForeverTrackerPlus|r " .. text) end
 		return
 	end

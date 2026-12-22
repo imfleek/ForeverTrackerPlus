@@ -7,6 +7,7 @@
 --      blocks the listing then; R106-105; R106-123 tries it again with Blizzard's button). R106-122: Blizzard's Group Finder opens with the activity picked; its own
 --      "List Group" button lists (the game blocks the addon's listing from the prompt).
 --   3. Two lines in the chat frame for you: "Recruitment posted to General." and "Searching for players for [quest]."
+--   3.3.4 (the Trail look): the window shows the chat line as it will be posted, before you click.
 --   R106-104: a prompt first asks which: "LFM in chat" (1), "List in LFG" (2) or "Both".
 -- Quest list > "Ctrl+click a quest: find a group" (db.questGroupFinder, on by default).
 --
@@ -264,6 +265,8 @@ end
 -- the post ---------------------------------------------------------------------------------------------------------------
 -- how: "chat" (LFM in General), "lfg" (a Looking For Group listing) or "both"; run from a real click (the prompt's
 -- buttons), as sending to a channel and listing need one
+-- the General message, word for word (the window shows it before you send it)
+local function chatLine(link) return ("LFM %s - whisper 'inv' to join."):format(link) end
 function api.postGroupForQuest(id, how)
 	if type(id) ~= "number" then return end
 	local title = questTitle(id)
@@ -271,7 +274,7 @@ function api.postGroupForQuest(id, how)
 	local link = questLink(id, title)
 	if how == "chat" or how == "both" then
 		local number = generalChannel()
-		if number and send(("LFM %s - whisper 'inv' to join."):format(link), number) then
+		if number and send(chatLine(link), number) then
 			say("Recruitment posted to General.")
 			recruitUntil = GetTime() + INVITE_WINDOW
 		else
@@ -283,42 +286,61 @@ function api.postGroupForQuest(id, how)
 end
 
 -- R106-104: the prompt: post LFM in chat, list in Looking For Group, or both (user)
+-- 3.3.4: the chat line stands in the window; "Both" is the gold one
 local prompt
+local WIDTH, PAD, GAP = 340, 14, 8
 local function buildPrompt()
 	if prompt then return prompt end
-	local f = CreateFrame("Frame", "ForeverTrackerPlusGroupPrompt", UIParent, "BackdropTemplate")
-	f:SetSize(300, 96)
+	local tools = api.tools
+	if not tools then return nil end
+	local f = tools.window("ForeverTrackerPlusGroupPrompt", WIDTH, 170, "Find a group", "Icons\\BannerBlue", true)
 	f:SetPoint("CENTER", UIParent, "CENTER", 0, 160)
-	f:SetFrameStrata("DIALOG")
-	f:SetToplevel(true)
-	f:EnableMouse(true)
-	if f.SetBackdrop then
-		f:SetBackdrop({ bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
-			edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border", tile = true, tileSize = 32, edgeSize = 24,
-			insets = { left = 6, right = 6, top = 6, bottom = 6 } })
-	end
-	f.text = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-	f.text:SetPoint("TOP", f, "TOP", 0, -16)
-	f.text:SetWidth(270)
-	f.close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
-	f.close:SetPoint("TOPRIGHT", f, "TOPRIGHT", -2, -2)
+	f.where = tools.text(f, 1, { 0.86, 0.83, 0.77 })
+	f.where:SetPoint("TOPLEFT", PAD, -f.top)
+	f.where:SetWidth(WIDTH - 2 * PAD)
+	f.field = CreateFrame("Frame", nil, f)
+	tools.field(f.field)
+	f.line = tools.text(f.field, 1, { 1, 0.784, 0.753 })
+	f.line:SetPoint("TOPLEFT", 10, -7)
+	f.line:SetWidth(WIDTH - 2 * PAD - 20)
+	f.after = tools.text(f, 1, { 0.86, 0.83, 0.77 })
+	f.after:SetWidth(WIDTH - 2 * PAD)
+	f.after:SetText("Who whispers |cffffe7b0inv|r gets an invite, for 15 minutes.")
 	f.buttons = {}
-	for i, b in ipairs({ { "chat", "LFM in chat" }, { "lfg", "List in LFG" }, { "both", "Both" } }) do
-		local btn = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-		btn:SetSize(86, 24)
-		btn:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 14 + (i - 1) * 92, 14)
-		btn:SetText(b[2])
-		btn.how = b[1]
+	for _, b in ipairs({ { "chat", "LFM in chat" }, { "lfg", "List in LFG" }, { "both", "Both" } }) do
 		-- R106-124: the post runs first, the prompt hides after it (user: "LFM in chat" was blocked too, with the
 		-- prompt hidden before the post)
-		btn:SetScript("OnClick", function(self)
+		local btn = tools.button(f, b[2], (WIDTH - 2 * PAD - 2 * GAP) / 3, function(self)
 			api.postGroupForQuest(f.questID, self.how)
 			f:Hide()
-		end)
+		end, b[1] == "both")
+		btn.how = b[1]
 		f.buttons[b[1]] = btn
 	end
-	if type(UISpecialFrames) == "table" then table.insert(UISpecialFrames, "ForeverTrackerPlusGroupPrompt") end
-	f:Hide()
+	-- from top to bottom, as high as the texts need (a long quest name takes two lines)
+	function f:Layout()
+		local y = f.top + tools.height(f.where) + 7
+		f.field:ClearAllPoints()
+		f.field:SetPoint("TOPLEFT", PAD, -y)
+		f.field:SetPoint("TOPRIGHT", -PAD, -y)
+		local h = tools.height(f.line) + 14
+		f.field:SetHeight(h)
+		y = y + h + 8
+		f.after:ClearAllPoints()
+		f.after:SetPoint("TOPLEFT", PAD, -y)
+		y = y + tools.height(f.after) + 12
+		local x, tall = PAD, 26
+		for _, how in ipairs({ "chat", "lfg", "both" }) do
+			local btn = f.buttons[how]
+			btn:Fit()
+			btn:ClearAllPoints()
+			btn:SetPoint("TOPLEFT", x, -y)
+			local w, bh = btn:GetWidth(), btn:GetHeight()
+			x = x + (type(w) == "number" and w or 98) + GAP
+			tall = type(bh) == "number" and bh or tall
+		end
+		f:SetSize(math.max(WIDTH, x - GAP + PAD), y + tall + PAD)
+	end
 	prompt = f
 	return f
 end
@@ -337,9 +359,12 @@ function api.findGroupForQuest(id)
 	local title = questTitle(id)
 	if not title then return end
 	local f = buildPrompt()
+	if not f then return end
 	f.questID = id
-	f.text:SetText(("Find a group for %s:"):format(questLink(id, title)))
+	f.where:SetText(generalChannel() and "This goes to General chat:" or "You are not in General chat. It would say:")
+	f.line:SetText(chatLine(questLink(id, title)))
 	f:Show()
+	f:Layout()
 end
 
 ns.onLogin[#ns.onLogin + 1] = function()

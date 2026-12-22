@@ -60,6 +60,8 @@ local env = setmetatable({
 	unpack = unpack or table.unpack,
 }, { __index = _G })
 env._G = env
+-- (3.3.4: the card and the journal are drawn with the Trail toolkit)
+assert(loadfile(dir .. "/Tracker/Trail.lua", "t", env))("ForeverTrackerPlus", { tracker = ns })
 assert(loadfile(dir .. "/Tracker/GoldFarm.lua", "t", env))("ForeverTrackerPlus", { tracker = ns })
 for _, fn in ipairs(ns.onLogin) do fn() end
 local api = ns.api
@@ -187,7 +189,9 @@ api.animGoldRate = function() glows = glows + 1 end
 api.goldPaintCard()
 check("no glow without new loot", glows == 0)
 api.goldOnMoney("You loot 3 Silver")
+api.applyLayout = function() api.layoutGoldCard(anchor, 0, 1) end -- (the first loot: another state, so laid out again)
 api.goldPaintCard()
+api.applyLayout = nil
 check("glow when loot comes in", glows == 1)
 api.goldPaintCard()
 check("glow only once", glows == 1)
@@ -202,6 +206,22 @@ do
 	for i = 1, 200 do s.start = s.start - 30; api.goldSample() end
 	check("graph: never over 40, the step grows", #s.graph <= 40 and #s.graph >= 20 and s.graph.step > 30)
 	check("graph: drawn", pcall(api.goldRefreshContent))
+	-- 3.3.4: it was drawn again each second before the first sample; now only with a new sample
+	local graphF = api.goldCardParts().graph
+	s.idle, s.graph, s.start = 0, nil, env.time() - 30
+	api.layoutGoldCard(anchor, 0, 1)
+	local n = graphF.draws
+	for _ = 1, 5 do api.goldPaintCard(); api.goldRefreshContent() end
+	check("graph: not drawn before the first sample", graphF.draws == n)
+	s.start = env.time() - 61
+	api.goldSample()
+	api.layoutGoldCard(anchor, 0, 1)
+	check("graph: drawn with the first sample", graphF.draws == n + 1)
+	for _ = 1, 5 do api.goldPaintCard(); api.goldRefreshContent() end
+	check("graph: not again without a new sample", graphF.draws == n + 1)
+	s.start = s.start - 60
+	api.goldSample(); api.goldPaintCard()
+	check("graph: a new sample draws it", graphF.draws == n + 2)
 	s.start, s.idle, s.graph = start, idle, graph
 end
 -- (user: "To the dungeon card and GPH card, in the rightclick tooltip add an option to change the theme")
@@ -224,6 +244,63 @@ do
 	check("back: as before", api.layoutGoldCard(anchor, 0, 1) == new)
 	api.goldSetGoal(nil)
 	api.cardClassic, api.cardThemeItem, api.contextMenu = nil, nil, nil
+end
+-- 3.3.4: the card's numbers and states
+do
+	local two, sum = api.goldAddUp({ 43649, 305551 })
+	check("coin and items add up to the sum", two[1] + two[2] == sum and sum == 349200)
+	local small, sum2 = api.goldAddUp({ 12, 34 })
+	check("small sums: to the copper", small[1] == 12 and small[2] == 34 and sum2 == 46)
+	local rowsV = api.goldAddUp({ 128049, 96049, 33049, 48404 }, 100, two[2])
+	check("the item rows add up to the items", rowsV[1] + rowsV[2] + rowsV[3] + rowsV[4] == two[2])
+	check("gold marks: round steps, 3 at most", api.goldNiceStep(490000) == 200000 and api.goldNiceStep(1000000) == 500000
+		and api.goldNiceStep(90) == 50 and api.goldNiceStep(0) == 1)
+	-- your best farm in a zone: this character's, by gold an hour
+	local db, keep = ns.db, ns.db.goldLog
+	local function e(zone, gold, secs, char) return { t = 5, zone = zone, money = gold * 10000, items = 0, secs = secs, kills = 1, char = char or "Me-Realm" } end
+	db.goldLog = { e("Felwood", 20, 3600), e("Felwood", 30, 1800), e("Felwood", 90, 3600, "Alt-Realm"), e("The Shaper's Terrace", 7, 3600) }
+	check("your best here: from the log, not another character's", api.goldBestLogged("Felwood") == 600000)
+	check("your best here: with or without The", api.goldBestLogged("Shaper's Terrace") == 70000)
+	check("your best here: none in a new zone", api.goldBestLogged("Winterspring") == nil)
+	db.goldLog = keep
+	-- the states
+	local s = api.goldSession()
+	local old = { s.money, s.items, s.kills, s.paused, s.start, s.idle }
+	s.money, s.items, s.kills, s.paused, s.start, s.idle = 0, {}, 0, nil, env.time() - 21, 0
+	local L = api.goldCardParts()
+	local function lay() return api.layoutGoldCard(anchor, 0, 1) end
+	local hNew = lay()
+	check("just started: says what to do, no number, no graph", api.goldCardState() == "new" and L.start.shown and not L.rate.shown and not L.graph.shown and L.setGoal.shown)
+	s.money = 5000
+	local hRun = lay()
+	check("counting: the number, no graph in the first minute", api.goldCardState() == "run" and L.rate.shown and not L.graph.shown and hRun > hNew)
+	s.start = env.time() - 100
+	api.goldSample(); lay()
+	check("counting: the graph after the first sample", L.graph.shown == true)
+	s.paused = env.time()
+	lay()
+	check("paused: the big play button, no graph", api.goldCardState() == "paused" and L.go.shown and not L.graph.shown)
+	s.paused = nil
+	env.GetMoney = function() return 0 end
+	api.goldSetGoal(100000)
+	lay()
+	check("a goal: its trail in place of the button", L.goal.shown and not L.setGoal.shown)
+	env.GetMoney = function() return 200000 end
+	lay()
+	check("goal reached: its own panel", api.goldCardState() == "done" and L.done.shown and not L.graph.shown)
+	ns.db.goldCollapsed = true
+	local hFold = lay()
+	check("folded: one row that still shows the number", hFold > 0 and hFold < 70 and L.rate.shown and L.spark.shown and L.foldBar.shown and not L.done.shown
+		and api.goldCardFolded() == true)
+	ns.db.goldCollapsed = nil
+	lay()
+	api.goldGoalAgain()
+	check("start again: the same goal from zero", api.goldGoal() == 100000 and api.goldGoalState().have == 0)
+	api.goldSetGoal(nil)
+	env.GetMoney = function() return 0 end
+	s = api.goldSession()
+	s.money, s.items, s.kills, s.paused, s.start, s.idle = old[1], old[2], old[3], old[4], old[5], old[6]
+	lay()
 end
 -- 3.2.10: the goal reached animates once, when it happens (not at the first paint)
 local reached = 0
@@ -825,6 +902,92 @@ check("tiles: this session", win.tiles[2].label.text:find("This session", 1, tru
 check("tiles: the best farm in your zone", win.tiles[3].label.text:find("Best farm in", 1, true) == 1)
 check("chips: the Farm tab picked", win.farmBtn.on == true and win.craftBtn.on == false and win.logBtn.on == false)
 check("chips: By item picked", win.byItem.on == true and win.byMob.on == false)
+-- 3.3.4: "Best for you now" was the first row of the list, so a sort by Item or Zone showed another farm
+do
+	local v = api.goldJournalView()
+	local function rowsOf() local l = api.goldFarmRowsReady(ns.db.goldOpts or {}) return l end
+	local top
+	for _, r in ipairs(rowsOf()) do if not r.unknown and (not top or r.hour > top.hour) then top = r end end
+	for _, key in ipairs({ "item", "zone", "lvl", "hour" }) do
+		for _, asc in ipairs({ true, false }) do
+			api.goldSetSort(key, asc or nil)
+			api.goldJournalForget(); api.goldJournalRefresh()
+			check("best for you now: right when sorted by " .. key, win.tiles[1].pickRow and win.tiles[1].pickRow.hour == top.hour)
+		end
+	end
+	check("the page: shows the best when nothing is picked", win.farmPage.farm and win.farmPage.farm.hour == top.hour)
+	local other
+	for _, r in ipairs(win.rows) do if type(r.row) == "table" and r.row.hour ~= top.hour then other = r end end
+	other.s_OnClick(other)
+	check("a click on a row: its page", win.farmPage.farm == other.row)
+	api.goldSetFilter("zone", "no such zone"); api.goldJournalRefresh()
+	check("a filter hides the picked farm: its page goes", v.pick == nil)
+	api.goldSetFilter("zone", nil); api.goldJournalRefresh()
+	-- by craft
+	v.tab = "craft"
+	local best
+	for _, r in ipairs(api.goldCraftRows({ gray = true })) do if r.profit and not r.missing and (not best or r.profit > best) then best = r.profit end end
+	local was = ns.db.goldOpts.gray
+	for _, key in ipairs({ "item", "prof", "mats" }) do
+		api.goldSetSort(key, true)
+		api.goldJournalForget(); api.goldJournalRefresh()
+		local row = win.tiles[1].pickRow
+		local most
+		for _, r in ipairs(win.craftRows) do if type(r.row) == "table" and r.row.profit and not r.row.missing and (not most or r.row.profit > most) then most = r.row.profit end end
+		check("most profitable craft: right when sorted by " .. key, row and row.profit == most and best ~= nil)
+	end
+	api.goldSetSort(nil)
+	ns.db.goldOpts.gray = was
+	v.tab = "farm"
+	api.goldSetSort(nil)
+	-- the order menu: every column to sort by, and the filters
+	local texts = {}
+	api.goldSortMenu(win.sort)
+	for _, e in ipairs(made.ForeverTrackerPlusGoldFilter.list) do texts[#texts + 1] = e[1] end
+	local all = table.concat(texts, "\n")
+	for _, name in ipairs({ "Item", "Type", "Best source", "Chance", "Each", "Est. /hour", "Zone" }) do
+		check("order menu: sort by " .. name, all:find("Sort: " .. name, 1, true) ~= nil)
+	end
+	for _, name in ipairs({ "Type", "Best source", "Zone" }) do check("order menu: filter by " .. name, all:find("Only one: " .. name, 1, true) ~= nil) end
+	api.goldSortBy("item")
+	check("sort: names from A", ns.db.goldOpts.sort_farm == "item" and ns.db.goldOpts.asc_farm == true)
+	api.goldSortBy("item")
+	check("sort: again, the other way", ns.db.goldOpts.asc_farm == nil)
+	api.goldSetSort(nil)
+	api.goldJournalForget(); api.goldJournalRefresh()
+	-- a page's parts add up to its big number
+	local bad = 0
+	for _, byMob in ipairs({ false, true }) do
+		local o = { byMob = byMob or nil, allLevels = true, otherProfs = true, rare = true }
+		for _, r in ipairs(api.goldFarmRows(o)) do
+			local sum = 0
+			for _, p in ipairs(api.goldPartsOf(r)) do sum = sum + p.hour end
+			if not r.unknown and math.abs(sum - (r.hour or 0)) > 1 then bad = bad + 1 end
+		end
+	end
+	check("the page: what one hour gives adds up to the farm's number", bad == 0)
+	local lines = {}
+	local t = setmetatable({ AddLine = function(_, x) lines[#lines + 1] = x end, AddDoubleLine = function(_, x, y) lines[#lines + 1] = x .. " | " .. y end },
+		{ __index = function() return function() end end })
+	api.goldFarmTip(t, { id = 2589, journal = true, kills = 10, chance = 0.1, each = 5, hour = 50, kind = "mob", source = "Boss", mob = nil, others = {} })
+	local text = table.concat(lines, "\n")
+	check("tooltip: names the Gear Finder", text:find("Gear Finder", 1, true) ~= nil and text:lower():find("loot journal", 1, true) == nil)
+	-- the log's bars: the oldest first, the one that runs now last, your best always there
+	local log = { { now = true, hour = 9 } }
+	for i = 1, 20 do log[#log + 1] = { t = 100 - i, hour = i == 20 and 99 or i } end
+	local bars, b = api.goldLogBars(log, 7)
+	check("log bars: 7, now is last, your best is there", #bars == 7 and bars[7].now and bars[1] == b and b.hour == 99 and bars[2].t < bars[3].t)
+	-- Start this farm
+	local way, reset, keepW, keepR, keepT = nil, 0, api.addWaypoint, api.goldReset, api.goldCardToggle
+	api.goldReset = function() reset = reset + 1 end
+	local on
+	api.goldCardToggle = function(x) on = x end
+	ns.db.goldCollapsed = true
+	api.goldStartFarm({ id = 1 })
+	check("Start this farm: a new count on the open card", reset == 1 and on == true and ns.db.goldCollapsed == nil and win.shown == false)
+	api.goldReset, api.goldCardToggle = keepR, keepT
+	api.goldJournalToggle(true)
+end
 api.goldJournalView().tab = "log"
 api.goldJournalRefresh()
 check("log tab draws its rows", win.pages.text == "1-2 of 2")

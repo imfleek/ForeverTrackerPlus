@@ -141,8 +141,43 @@ function ns.buildCircleArt(button, host, cooldownParent, armTexture)
 	button.cooldown = cooldown
 end
 
+-- 3.3.4, the Trail look: a dark disc, a coloured ring and a soft glow. CONSTRAINT as below: the ring, its pressed look
+-- and the hover are the button's own state textures, so the engine draws them in combat too.
+local TRAIL = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\"
+local function buildTrailRing(button)
+	button.trailDisc = button:CreateTexture(nil, "BACKGROUND", nil, -1)
+	button.trailDisc:SetTexture(TRAIL .. "CircleHD")
+	button.trailDisc:SetVertexColor(0.13, 0.11, 0.09, 1)
+	button.trailGlow = button:CreateTexture(nil, "BACKGROUND", nil, -2)
+	button.trailGlow:SetTexture(TRAIL .. "TrailGlow")
+	button:SetNormalTexture(TRAIL .. "TrailRing")
+	button:SetPushedTexture(TRAIL .. "TrailRing")
+	button:SetHighlightTexture(TRAIL .. "CircleHD", "ADD")
+	local rim = {button:GetNormalTexture(), button:GetPushedTexture(), button:GetHighlightTexture()}
+	for _, texture in ipairs(rim) do
+		texture:ClearAllPoints()
+		texture:SetPoint("CENTER")
+	end
+	button.trailDisc:SetPoint("CENTER")
+	button.trailGlow:SetPoint("CENTER")
+	rim[2]:SetVertexColor(1, 1, 1, 1)
+	rim[3]:SetVertexColor(1, 0.9, 0.6, 0.18)
+	button.rim = rim
+end
+-- the ring says what a click does: gold uses, green or orange targets, red throws away or leaves
+function ns.tintCircle(button, use)
+	if not button.trailDisc then return end
+	local C = ns.trail().C
+	local c = C.gold
+	if use.type == "destroy" or use.type == "abandon" then c = C.bad
+	elseif use.type == "unit" then c = use.kind == "friendly" and C.good or C.done end
+	button.rim[1]:SetVertexColor(c[1], c[2], c[3], 1)
+	button.trailGlow:SetVertexColor(c[1], c[2], c[3], 0.8)
+end
+
 -- CONSTRAINT: ring on the button's own textures, so the engine draws press and hover in combat too.
 function ns.buildButtonRing(button)
+	if ns.trail and ns.trail() then return buildTrailRing(button) end
 	button:SetNormalAtlas(RING)
 	button:SetPushedAtlas(RING_PUSHED)
 	button:SetHighlightAtlas(RING_GLOW, "ADD")
@@ -185,6 +220,17 @@ function ns.sizeRing(button, disc)
 end
 
 function ns.sizeCircle(button, disc)
+	if button.trailDisc then
+		for _, texture in ipairs(button.rim) do texture:SetSize(disc, disc) end
+		button.trailDisc:SetSize(disc, disc)
+		button.trailGlow:SetSize(disc * 1.5, disc * 1.5)
+		button.armGlow:SetSize(disc * RING_SCALE, disc * RING_SCALE)
+		local inside = disc * INNER
+		button.icon:SetSize(inside, inside)
+		button.cross:SetSize(inside * CROSS, inside * CROSS)
+		ns.sizeUnseenMark(button, disc)
+		return
+	end
 	local ringSize = ns.sizeRing(button, disc)
 	button.armGlow:SetSize(ringSize, ringSize)
 	local inner = disc * INNER

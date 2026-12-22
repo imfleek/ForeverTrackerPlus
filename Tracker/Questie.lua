@@ -209,6 +209,19 @@ function api.questieFinisher(id)
 	return kind, who, get(kind, who, "name"), zoneName(zone)
 end
 
+-- 3.3.4: who takes a finished quest in, for its line in the tracker: name, zone name (nil: not known). Kept once found
+local turnInPlace = {}
+function api.turnInPlace(id)
+	local t = turnInPlace[id]
+	if not t then
+		local ok, _, _, name, zone = pcall(api.questieFinisher, id)
+		if not ok or type(name) ~= "string" or name == "" then return nil end
+		t = { name, zone }
+		turnInPlace[id] = t
+	end
+	return t[1], t[2]
+end
+
 -- Where each objective is found: creatures and objects by their spawn zones, items by what drops them.
 -- The entries of one kind of a quest's Questie objectives (1 creatures, 2 objects, 3 items, 5 kill credit): only
 -- table entries, so an unexpected shape (reputation is a single {faction, value} pair) is skipped, not an error.

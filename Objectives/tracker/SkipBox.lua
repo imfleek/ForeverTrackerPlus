@@ -3,6 +3,55 @@ if not ns.rxp then return end
 
 local RXP = ns.rxp
 
+-- 3.3.4, the Trail look: the shared parts live in Tracker/Trail.lua, which loads after this half, so they are looked up
+-- when used. nil (tests, or the tracker half is off): the look from before.
+function ns.trail()
+	local api = root.tracker and root.tracker.api
+	return api and api.trail or nil
+end
+local ART = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\"
+-- Textures/GuideSigns.tga (tests/make_guideart.py): 4 x 2 cells
+local SIGNS = { prev = 0, next = 1, down = 2, minus = 3, plus = 4, box = 5, tick = 6, done = 7 }
+function ns.guideSign(texture, name)
+	if texture.ftpSign == name then return end
+	texture.ftpSign = name
+	if name == "restart" then
+		texture:SetTexture(ART .. "TrailReset")
+		texture:SetTexCoord(0, 1, 0, 1)
+		return
+	end
+	local cell = SIGNS[name]
+	local x, y = cell % 4, math.floor(cell / 4)
+	texture:SetTexture(ART .. "GuideSigns")
+	texture:SetTexCoord(x / 4, (x + 1) / 4, y / 2, (y + 1) / 2)
+end
+-- a round dark button with a gold edge and a sign; grey while it is off
+function ns.dressRound(button, size, sign)
+	local gold = ns.trail().C.gold
+	local disc = button:CreateTexture(nil, "BACKGROUND")
+	disc:SetTexture(ART .. "CircleHD")
+	disc:SetVertexColor(0.125, 0.106, 0.086, 1)
+	local ring = button:CreateTexture(nil, "BORDER")
+	ring:SetTexture(ART .. "TrailRing")
+	ring:SetVertexColor(0.541, 0.416, 0.184, 1)
+	local glow = button:CreateTexture(nil, "HIGHLIGHT")
+	glow:SetTexture(ART .. "CircleHD")
+	glow:SetVertexColor(gold[1], gold[2], gold[3], 0.2)
+	local icon = button:CreateTexture(nil, "ARTWORK")
+	icon:SetVertexColor(gold[1], gold[2], gold[3], 1)
+	for _, t in ipairs({ disc, ring, glow }) do
+		t:SetPoint("CENTER")
+		t:SetSize(size, size)
+	end
+	icon:SetPoint("CENTER")
+	icon:SetSize(size * 0.56, size * 0.56)
+	ns.guideSign(icon, sign)
+	button.icon = icon
+	button:SetScript("OnEnable", function() icon:SetVertexColor(gold[1], gold[2], gold[3], 1) end)
+	button:SetScript("OnDisable", function() icon:SetVertexColor(0.45, 0.43, 0.4, 1) end)
+	return button
+end
+
 local TRANSPARENT = {0, 0, 0, 0}
 local SKIP_IDLE_ALPHA, SKIP_HOVER_ALPHA = 0.8, 1
 -- CONSTRAINT: RestedXP's V2 box is 11 px (UI/V2/Core.lua createElementRow); the tracker line font is 12 pt
@@ -699,6 +748,25 @@ local function hintFor(reason)
 	return "tick \"Disable step skips\" in RestedXP's settings"
 end
 
+-- What is behind you on the trail: the last step you did, and how many RestedXP passed by itself after it. Steps that
+-- stay open beside the others are not behind you.
+function ns.trailBehind()
+	local guide = RXP.currentGuide
+	local steps = type(guide) == "table" and not guide.empty and guide.steps
+	local ok, progress = pcall(RXP.GetGuideProgress)
+	if type(steps) ~= "table" or not ok or type(progress) ~= "number" or ns.isSecret(progress) then return nil, 0 end
+	local level, passed = UnitLevel("player"), 0
+	if ns.isSecret(level) then return nil, 0 end
+	for index = math.min(progress - 1, #steps), 1, -1 do
+		local step = steps[index]
+		if type(step) == "table" and not step.sticky and not step.active then
+			if not skipReason(step, level) then return index, passed end
+			passed = passed + 1
+		end
+	end
+	return nil, passed
+end
+
 local function noteSkips(guide)
 	if RXP.currentGuide ~= guide or type(guide) ~= "table" or type(guide.steps) ~= "table" then return end
 	local okProgress, progress = pcall(RXP.GetGuideProgress)
@@ -788,8 +856,10 @@ local function stepHook(n, n2)
 	local guide = RXP.currentGuide
 	local step = type(guide) == "table" and type(guide.steps) == "table" and guide.steps[n]
 	local flags, objectives = stepFacts(step)
+	local level = UnitLevel("player")
+	local reason = not ns.isSecret(level) and skipReason(step, level) or nil
 	record({ kind = "step", guide = guideLabel(guide), step = n, now = progressNow(), byUs = byUs(), flags = flags,
-		objectives = objectives })
+		objectives = objectives, reason = reason })
 end
 
 -- the moment RestedXP decides an active step is finished: which of its objectives made it so
@@ -827,6 +897,61 @@ function ns.describeMove(m)
 		detail = (detail and (detail .. ". ") or "") .. "Its objectives: " .. table.concat(m.objectives, ", ")
 	end
 	return ("Passed step %s on the way to step %s"):format(tostring(m.step), tostring(m.now or "?")), detail
+end
+
+-- The latest way the guide went, for the window's trail: { from, to, time, byUs, passed = { { step, why, fix } } }; the
+-- latest one that passed a step, else the latest. RestedXP's SetStep calls itself for each step it passes, so the step
+-- it ends on is written down first and the passed ones after it, all with the same "now".
+local function sentenceCase(text) return (text:gsub("^%l", string.upper)) end
+local function whyPassed(m)
+	local fix = m.reason and sentenceCase(hintFor(m.reason)) .. "." or nil
+	if m.reason == "above your level" then
+		for _, flag in ipairs(m.flags) do
+			if flag:find("^it needs level") then return sentenceCase((flag:gsub("%((you are %d+)%)", ", %1"):gsub(" ,", ","))), fix end
+		end
+	end
+	return sentenceCase(m.reason or m.flags[1] or "RestedXP gave no reason"), fix
+end
+function ns.whyWay()
+	local latest
+	local i = #moves
+	while i >= 1 do
+		local m = moves[i]
+		if m.kind ~= "step" or not m.now then
+			i = i - 1
+		else
+			local way = { to = m.now, guide = m.guide, time = m.time, byUs = false, passed = {} }
+			local seen = {}
+			while i >= 1 do
+				local p = moves[i]
+				if p.guide ~= way.guide or p.kind == "load" or p.kind == "next" then break end
+				if p.kind == "finished" then
+					if type(p.step) == "number" and p.step < way.to then way.from, way.finished = p.step, true break end
+				elseif p.now ~= way.to then
+					if p.now and p.now < way.to then way.from = p.now end
+					break
+				elseif p.step == way.to then
+					way.time, way.byUs = p.time, p.byUs
+				elseif p.step and not seen[p.step] then
+					seen[p.step] = true
+					local why, fix = whyPassed(p)
+					table.insert(way.passed, { step = p.step, why = why, fix = fix })
+				end
+				i = i - 1
+			end
+			table.sort(way.passed, function(a, b) return a.step < b.step end)
+			if #way.passed > 0 then return way end
+			latest = latest or way
+		end
+	end
+	return latest
+end
+-- a step's own words, when it belongs to the guide you are on
+function ns.wordsOf(index, guide)
+	local current = RXP.currentGuide
+	if guide and guideLabel(current) ~= guide then return nil end
+	local step = type(current) == "table" and type(current.steps) == "table" and current.steps[index]
+	return step and ns.stepWords and ns.stepWords(step) or nil
 end
 
 -- The window's summary: { guide, step, total, level, skipOver (on/off), autoSkip (on/off), skipped = { {reason, n} } }

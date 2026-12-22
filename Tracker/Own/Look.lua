@@ -24,6 +24,7 @@ local SOURCES = {
 	line = { "ObjectiveTrackerLineFont", "GameFontHighlightSmall" },
 	header = { "ObjectiveTrackerHeaderFont", "GameFontNormal" },
 	zone = { "GameFontNormalSmall" },
+	section = { "ObjectiveTrackerHeaderFont", "GameFontNormal" }, -- 3.3.4: "Quests" and the other section headers
 }
 local function source(kind)
 	for _, name in ipairs(SOURCES[kind]) do
@@ -50,6 +51,8 @@ function api.ownFontSpec(kind)
 		size, flags = size * qs, withOutline(flags, db.titleOutline)
 	elseif kind == "line" then
 		size, flags = size * qs, withOutline(flags, db.objectiveOutline)
+	elseif kind == "section" then
+		size = size * 1.2
 	elseif kind == "zone" then
 		size = size * clamp(db.zoneHeaderScale, 0.5, 3, 1) * qs
 		flags = db.zoneHeaderOutline and withOutline(flags, true) or flags
@@ -70,6 +73,7 @@ function api.ownFont(kind)
 		local r, g, b = c:GetTextColor()
 		if r and not isSecret(r) then o:SetTextColor(r, g, b) end
 	end
+	if kind == "section" then o:SetTextColor(0.95, 0.9, 0.78) end
 	o:SetShadowOffset(1, -1)
 	o:SetShadowColor(0, 0, 0, 1)
 	return o
@@ -155,4 +159,58 @@ function api.ownMirrorButton(src, dst, expand)
 	local w, h = src:GetSize()
 	if w and h and w > 0 then dst:SetSize(w, h) end
 	return any
+end
+
+---------------------------------------------------------------------------------------------------------------------
+-- 3.3.4 (the picked concept art): our own header parts
+local TEX = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\"
+-- a round "+" or "-" button's art on a button; :Look(plus, color or nil) (its sign and ring in that colour)
+function api.ownRoundButton(b, size)
+	local art = {}
+	local function piece(layer, file, share, r, g, bl)
+		local t = b:CreateTexture(nil, layer)
+		if file then t:SetTexture(TEX .. file, "CLAMP", "CLAMP", "TRILINEAR") end
+		t:SetPoint("CENTER")
+		t:SetSize(size * share, size * share)
+		if r then t:SetVertexColor(r, g, bl, 1) end
+		return t
+	end
+	art.disc = piece("BACKGROUND", "CircleHD", 1, 0.1, 0.083, 0.067)
+	art.ring = piece("BORDER", "TrailRing", 1)
+	art.flat, art.up = piece("ARTWORK", nil, 1), piece("ARTWORK", nil, 1)
+	local long, thick = math.floor(size * 0.5 + 0.5), math.max(math.floor(size * 0.12 + 0.5), 1)
+	art.flat:SetSize(long, thick)
+	art.up:SetSize(thick, long)
+	art.light = piece("HIGHLIGHT", "CircleHD", 0.92, 1, 0.85, 0.5)
+	art.light:SetAlpha(0.2)
+	function art:Look(plus, c)
+		local r, g, bl, a = 0.94, 0.75, 0.38, 1
+		if c then r, g, bl, a = c[1], c[2], c[3], c[4] or 1 end
+		self.flat:SetColorTexture(r, g, bl, a)
+		self.up:SetColorTexture(r, g, bl, a)
+		self.up:SetShown(plus and true or false)
+		if c then self.ring:SetVertexColor(r, g, bl, a) else self.ring:SetVertexColor(0.54, 0.42, 0.18, 1) end
+	end
+	return art
+end
+-- the gold line that fades to the right
+function api.ownFadeLine(t, c)
+	local r, g, b, a = 0.79, 0.64, 0.29, 1
+	if c then r, g, b, a = c[1], c[2], c[3], c[4] or 1 end
+	t:SetColorTexture(1, 1, 1, 1)
+	local ok = t.SetGradient and CreateColor and pcall(t.SetGradient, t, "HORIZONTAL", CreateColor(r, g, b, a), CreateColor(r, g, b, a * 0.12))
+	if not ok then t:SetColorTexture(r, g, b, a * 0.6) end
+end
+
+-- one dot for each quest of a zone, in the header's own text (so what stands after the text needs no other room): the
+-- finished ones first, orange, then the open ones, hollow
+local DOT, DOTS_FULL = "|T" .. TEX .. "%s:%d:%d|t", 12
+function api.ownZoneDots(quests, fontSize)
+	local n, done = #quests, 0
+	if n == 0 then return "" end
+	for _, q in ipairs(quests) do if q.complete then done = done + 1 end end
+	local px = math.max((tonumber(fontSize) or 10) * 0.85, 8)
+	if n > DOTS_FULL then px = math.max(px * DOTS_FULL / n, 5) end -- a full zone: smaller, on one line
+	px = math.floor(px + 0.5)
+	return DOT:format("TrailDot", px, px):rep(done) .. DOT:format("TrailDotOpen", px, px):rep(n - done)
 end

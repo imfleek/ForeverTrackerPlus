@@ -65,6 +65,13 @@ api.themeKit = { C = col,
 	text = function(parent) return parent:CreateFontString() end,
 	makeButton = function(parent, label, w, onClick)
 		local b = frame("Button", nil, parent); b.text = label; b.w = w; b.scripts.OnClick = onClick; return b
+	end,
+	makeSwitch = function(parent, h, get, set)
+		local b = frame("Button", nil, parent)
+		b.switch, b.redraw = true, function() b.on = get() end
+		b.scripts.OnClick = function() set(not get()); b.redraw() end
+		b.redraw()
+		return b
 	end }
 local env = setmetatable({
 	CreateFrame = function(kind, name, parent) return frame(kind, name, parent) end,
@@ -73,6 +80,7 @@ local env = setmetatable({
 	IsShiftKeyDown = function() return shift end, date = function() return "02 Dec 10:00" end,
 }, { __index = _G })
 env._G = env
+assert(loadfile(dir .. "/Tracker/Trail.lua", "t", env))("ForeverTrackerPlus", { tracker = ns })
 assert(loadfile(dir .. "/Tracker/RunLog.lua", "t", env))("ForeverTrackerPlus", { tracker = ns })
 for _, fn in ipairs(ns.onLogin) do fn() end
 
@@ -107,10 +115,35 @@ shift = true
 r1.scripts.OnClick(r1, "RightButton")
 shift = false
 check("Shift-right-click: deleted", #ns.db.dungeonRuns == 2 and ns.db.dungeonRuns[2].name == "Deadmines")
-local bb
-for _, f in ipairs(all) do if f.kind == "Button" and f.text == "All runs" then bb = f end end
+local function switchOf(label)
+	-- (its words stand at the switch's left)
+	for _, f in ipairs(all) do
+		if f.kind == "text" and f.text == label then return f.points[1] and f.points[1][2], f end
+	end
+end
+local bb, bbText = switchOf("Best times only")
+check("the switches: best times and this character, off", bb and bb.switch and not bb.on and switchOf("This character").switch)
 bb.scripts.OnClick(bb)
-check("the Best times button: kept", ns.db.runLogBest == true and bb.text == "Best times only")
+check("the Best times switch: kept", ns.db.runLogBest == true and bb.on == true)
+-- 3.3.4: "best" is counted anew each time, for the same dungeon and the same side
+do
+	local old = ns.db.dungeonRuns
+	ns.db.runLogBest = nil
+	local a = { name = "Scarlet Monastery", side = "Cathedral", dur = 1000, lastKill = 900, cleared = true, newBest = true, kills = 4, bosses = 4, char = "Tester-Realm", at = 1 }
+	local b = { name = "Scarlet Monastery", side = "Graveyard", dur = 500, lastKill = 400, cleared = true, kills = 2, bosses = 2, char = "Tester-Realm", at = 2 }
+	ns.db.dungeonRuns = { a, b }
+	check("another side's faster run: both are best times", api.runLogStanding(a) == "best time" and api.runLogStanding(b) == "best time")
+	local c = { name = "Scarlet Monastery", side = "Cathedral", dur = 900, lastKill = 775, cleared = true, newBest = true, kills = 4, bosses = 4, char = "Alt-Realm", at = 3 }
+	ns.db.dungeonRuns[3] = c
+	check("a faster run: the old one loses its best tag and shows the difference", api.runLogStanding(c) == "best time" and api.runLogStanding(a) == "+2:05")
+	check("not cleared: the bosses", api.runLogStanding({ name = "Scarlet Monastery", kills = 3, bosses = 4 }) == "3 of 4")
+	api.runLogRefresh()
+	check("the list shows it", texts():find("+2:05", 1, true) and select(2, texts():gsub("best time", "")) == 2)
+	ns.db.runLogBest = true
+	rows = api.runLogRows()
+	check("best times only: one for each side", #rows == 2 and rows[1].r == c and rows[2].r == b)
+	ns.db.dungeonRuns = old
+end
 -- 3.2.6 (user): the loot of each run, and the loot history view
 ns.db.runLogBest = nil
 ns.db.dungeonRuns[#ns.db.dungeonRuns + 1] = { name = "Wailing Caverns", dur = 900, kills = 3, bosses = 8, char = "Tester-Realm", at = 3 }
@@ -121,12 +154,15 @@ env.GameTooltip.AddDoubleLine = function(_, a, b) tipLines[#tipLines + 1] = a ..
 for _, f in ipairs(all) do if f.kind == "Button" and rawget(f, "e") and f.e.r and f.e.r.name == "Wailing Caverns" then r1 = f end end
 r1.scripts.OnEnter(r1)
 check("a run's tooltip lists its drops and who got them", table.concat(tipLines, ";"):find("Item502 | Mutanus  Alice", 1, true) ~= nil)
-local mb
-for _, f in ipairs(all) do if f.kind == "Button" and f.text == "Loot history" then mb = f end end
-check("a Loot history button", mb ~= nil)
+local mb, tr
+for _, f in ipairs(all) do
+	if f.kind == "Button" and f.text == "Loot history" then mb = f elseif f.kind == "Button" and f.text == "Runs" then tr = f end
+end
+check("the two tabs", mb ~= nil and tr ~= nil)
 mb.scripts.OnClick(mb)
 check("loot history view: every drop", ns.db.runLogLoot and #api.runLogLootRows() == 2 and texts():find("Item501", 1, true)
-	and texts():find("Mutanus, Wailing Caverns", 1, true) and texts():find("Got it", 1, true) and mb.text == "Runs")
+	and texts():find("Mutanus, Wailing Caverns", 1, true) and texts():find("Alice", 1, true))
+check("loot history view: no best times switch, this character stays", not bb.shown and not bbText.shown and switchOf("This character").shown)
 ns.db.runLogMine = true
 check("this character: only its drops", #api.runLogLootRows() == 1 and api.runLogLootRows()[1].x.id == 501)
 ns.db.runLogMine = nil
@@ -135,12 +171,35 @@ local dr
 for _, f in ipairs(all) do if f.kind == "Button" and rawget(f, "e") and f.e.x and f.e.x.id == 502 then dr = f end end
 dr.scripts.OnEnter(dr)
 check("hover a drop: its rolls", env.GameTooltip.histFor == drops[2])
+-- 3.3.4: a drop opens to its rolls, the highest first, a bar as long as the roll; the newest one with rolls at first
+do
+	drops[2].rolls = { { p = "Bob", k = "greed", r = 40 }, { p = "Alice", k = "need", r = 88 }, { p = "Cy", k = "pass" } }
+	api.openRunLog(true)
+	for _, f in ipairs(all) do if f.kind == "Button" and f.shown and rawget(f, "e") and f.e.x and f.e.x.id == 502 then dr = f end end
+	local function bars()
+		local n = 0
+		for _, b in ipairs(dr.bars) do if b.shown then n = n + 1 end end
+		return n
+	end
+	local b1, b2, b3 = dr.bars[1], dr.bars[2], dr.bars[3]
+	check("the rolls are open: highest first, Need or Greed, the number", bars() == 3 and b1.who.text == "Alice" and b1.what.text == "Need"
+		and b1.num.text == "88" and b2.who.text == "Bob" and b2.what.text == "Greed" and b3.what.text == "Pass" and b3.num.text == "")
+	check("the bars: as long as the roll, none for a pass", b1.bar.share == 0.88 and b2.bar.share == 0.4 and b3.bar.shown == false)
+	local tall = dr.h
+	dr.scripts.OnClick(dr, "LeftButton")
+	check("a click closes them", bars() == 0 and dr.h < tall)
+	dr.scripts.OnClick(dr, "LeftButton")
+	check("and opens them again", bars() == 3 and dr.h == tall)
+end
 local linked
 env.ChatEdit_InsertLink = function(l) linked = l end
 shift = true
 dr.scripts.OnClick(dr, "LeftButton")
 shift = false
 check("Shift-click a drop: linked, nothing deleted", linked == "item:502" and #ns.db.dungeonRuns == 3)
+tr.scripts.OnClick(tr)
+check("the Runs tab: the runs again, nothing left of a drop", not ns.db.runLogLoot and bb.shown and not texts():find("Greed", 1, true))
+mb.scripts.OnClick(mb)
 slash()
 check("/ftp runs in the loot view: back to the runs", win.shown and not ns.db.runLogLoot)
 lootSlash()

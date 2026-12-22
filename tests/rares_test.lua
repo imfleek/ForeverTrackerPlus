@@ -62,7 +62,8 @@ local env = setmetatable({
 		AddDoubleLine = function(_, a, b) tips[#tips + 1] = a .. "|" .. b end }, { __index = function() return function() end end }),
 }, { __index = _G })
 env._G = env
-assert(loadfile(dir .. "/Tracker/Rares.lua", "t", env))("ForeverTrackerPlus", { tracker = ns })
+assert(loadfile(dir .. "/Tracker/Rares.lua", "t", env))("ForeverTrackerPlus", { tracker = ns,
+	setPin = function(m, x, y) waypoint, superTrack = { m = m, x = x, y = y }, true end })
 local api = ns.api
 ns.onLogin[1]()
 local function fire(e, a) handlers(nil, e, a) end
@@ -77,7 +78,7 @@ fire("VIGNETTES_UPDATED")
 local tag = named.ForeverTrackerPlusRareTag
 check("a kill vignette: the tag shows", tag and tag.shown)
 check("on the zone header's block", tag and tag.parent == headerParent)
-check("its name and yards", tag and tag.text.text:find("Thuros Lightfingers", 1, true) and tag.text.text:find("500 yd", 1, true))
+check("its name and yards", tag and tag.text.text:find("Thuros Lightfingers", 1, true) and tag.text.text:find("500 yds", 1, true))
 units.mouseover = { class = "rareelite", guid = "Creature-0-1-0-5-99-1", name = "Mother Fang" }
 fire("UPDATE_MOUSEOVER_UNIT")
 check("a rare unit you see: first (nearby), '+1' for the other", tag.text.text:find("Mother Fang", 1, true)
@@ -85,7 +86,7 @@ check("a rare unit you see: first (nearby), '+1' for the other", tag.text.text:f
 tag.scripts.OnEnter(tag)
 check("hover: the model panel for it", panel and panel.name == "Mother Fang" and panel.opts.id == 99)
 local both = table.concat(tips, "\n")
-check("hover: the tooltip lists both", both:find("Mother Fang|nearby", 1, true) and both:find("Thuros Lightfingers|500 yd", 1, true))
+check("hover: the tooltip lists both", both:find("Mother Fang|nearby", 1, true) and both:find("Thuros Lightfingers|500 yds", 1, true))
 tag.scripts.OnLeave(tag)
 check("leave: the panel goes", panel == nil)
 fire("UNIT_DIED", "Creature-0-1-0-5-99-1")

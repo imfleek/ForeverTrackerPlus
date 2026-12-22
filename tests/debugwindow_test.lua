@@ -20,6 +20,7 @@ _G.UIParent = obj(); _G.UISpecialFrames = {}; _G.tinsert = table.insert
 local timers = {}
 _G.C_Timer = { After = function(_, f) timers[#timers + 1] = f end }
 local ctrl = false
+_G.issecretvalue = function() return false end
 _G.IsControlKeyDown = function() return ctrl end
 local chat = {}
 _G.DEFAULT_CHAT_FRAME = { AddMessage = function(_, t) chat[#chat + 1] = t end }
@@ -28,7 +29,12 @@ local C = setmetatable({}, { __index = function() return { 0.5, 0.5, 0.5 } end }
 local api = { themeKit = { C = C, create = function() return obj({ _shown = true }), true end, solid = function() return obj() end,
 	gradient = function() end, border = function() end,
 	makeButton = function(_, label, _, onClick) local b = obj({ _shown = true, label = label, _OnClick = onClick }); made[label] = b; return b end } }
-assert(loadfile(A .. "/Tracker/DebugWindow.lua"))("x", { tracker = { api = api } })
+local ns = { api = api, onLogin = {} }
+api.themeKit.text = function() return obj() end
+assert(loadfile(A .. "/Tracker/Menu.lua"))("x", { tracker = ns }) -- the frame and buttons all small windows share
+local realButton = api.tools.button
+api.tools.button = function(p, label, w, fn, main) local b = realButton(p, label, w, fn, main); made[label] = b; return b end
+assert(loadfile(A .. "/Tracker/DebugWindow.lua"))("x", { tracker = ns })
 local pass = true
 local function check(l, c) print((c and "ok   " or "FAIL ") .. l); pass = pass and c end
 local up = function(fn, want) local i = 1 while true do local n, v = debug.getupvalue(fn, i); if not n then return end; if n == want then return v end; i = i + 1 end end

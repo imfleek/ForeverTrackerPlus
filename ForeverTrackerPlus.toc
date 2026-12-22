@@ -98,6 +98,7 @@ Tracker/LegacySpots.lua
 Tracker/Rares.lua
 Tracker/QuestClicks.lua
 Tracker/Stats.lua
+Tracker/StatsPages.lua
 Tracker/FlightData.lua
 Tracker/Helpers.lua
 Tracker/Questing.lua
@@ -105,6 +106,7 @@ Tracker/AutoQuest.lua
 Tracker/WorldMarker.lua
 Tracker/StepMarkers.lua
 Tracker/Guides.lua
+Tracker/GuidePages.lua
 Tracker/MapSafe.lua
 Tracker/MinimapPins.lua
 Tracker/Journal.lua
@@ -137,6 +139,7 @@ Tracker/LayerButton.lua
 Tracker/GoldFarm.lua
 Tracker/QuestAction.lua
 Tracker/Chains.lua
+Tracker/ConfigPreview.lua
 Tracker/Config.lua
 Tracker/DebugWindow.lua
 Tracker/TooltipSkin.lua

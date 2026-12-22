@@ -561,35 +561,20 @@ local function inInstance()
 	local inside, kind = IsInInstance()
 	return inside and kind ~= "none"
 end
+-- 3.3.4 (the "Trail" look): a slim strip of the alerts family (LevelBanner.lua api.alertStrip): the sign in the seal, the
+-- quest in gold, how far in large gold, who gives it, and the clicks in blue
 local function buildCard()
-	local kit = api.themeKit
-	if card or not kit then return card end
-	local C = kit.C
+	if card or not api.alertStrip then return card end
+	local C = api.trail.C
 	card = CreateFrame("Button", "ForeverTrackerPlusNearbyQuest", UIParent)
-	card:SetSize(300, 50)
 	card:SetPoint("TOP", UIParent, "TOP", 0, -110)
 	card:SetFrameStrata("MEDIUM")
 	card:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-	local bg = card:CreateTexture(nil, "BACKGROUND")
-	bg:SetAllPoints()
-	kit.gradient(bg, C.titleTop, C.titleBottom)
-	kit.border(card, { 0.55, 0.43, 0.18 }, 1, "BORDER")
-	local icon = card:CreateTexture(nil, "ARTWORK")
-	icon:SetTexture(QUEST_SIGN)
-	icon:SetSize(26, 26)
-	icon:SetPoint("LEFT", 10, 0)
-	card.title = card:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	card.title:SetPoint("TOPLEFT", icon, "TOPRIGHT", 8, 2)
-	card.title:SetPoint("RIGHT", -10, 0)
-	card.title:SetJustifyH("LEFT")
-	card.sub = card:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	card.sub:SetPoint("TOPLEFT", card.title, "BOTTOMLEFT", 0, -3)
-	card.sub:SetPoint("RIGHT", -10, 0)
-	card.sub:SetJustifyH("LEFT")
-	card.sub:SetTextColor(C.label[1], C.label[2], C.label[3])
-	local hl = card:CreateTexture(nil, "HIGHLIGHT")
-	hl:SetAllPoints()
-	hl:SetColorTexture(1, 0.9, 0.6, 0.06)
+	api.alertStrip(card, { width = 340 })
+	card.seal:Look({ icon = QUEST_SIGN, color = C.gold, glow = 0.3 })
+	card.title:SetTextColor(1, 0.82, 0)
+	card.sub:SetTextColor(C.hint[1], C.hint[2], C.hint[3])
+	api.alertPut(card.sub, "Click: waypoint. Right-click: close")
 	card:SetScript("OnClick", function(self, button)
 		if button == "LeftButton" and cardQuest and cardQuest.map and C_Map.CanSetUserWaypointOnMap
 			and C_Map.CanSetUserWaypointOnMap(cardQuest.map) and UiMapPoint then
@@ -598,13 +583,14 @@ local function buildCard()
 		self:Hide()
 	end)
 	card:SetScript("OnEnter", function(self)
+		self.over:Show()
 		self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
 		GameTooltip:SetText("A quest close by", 1, 0.82, 0)
 		GameTooltip:AddLine("Left-click: map waypoint to its giver", 1, 1, 1)
 		GameTooltip:AddLine("Right-click: put this away", 1, 1, 1)
 		GameTooltip:Show()
 	end)
-	card:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	card:SetScript("OnLeave", function(self) self.over:Hide(); GameTooltip:Hide() end)
 	card:Hide()
 	return card
 end
@@ -622,14 +608,16 @@ local function nearbyTick()
 	buildCard()
 	if not card then return end
 	cardQuest = found
-	card.title:SetText(("Quest nearby: %s%s"):format(found.title or "?", found.level and (" (" .. found.level .. ")") or ""))
-	card.sub:SetText(("%s, %d yd. Click: waypoint. Right-click: close."):format(found.giver or "Quest giver", math.floor(found.d + 0.5)))
-	card:SetWidth(math.max(300, math.min(460, (card.title:GetStringWidth() or 200) + 60)))
+	api.alertPut(card.title, ("%s%s"):format(found.title or "?", found.level and (" (" .. found.level .. ")") or ""))
+	api.alertPut(card.big, ("%d yd"):format(math.floor(found.d + 0.5)))
+	api.alertPut(card.mid, "Quest nearby: " .. (found.giver or "quest giver"))
+	card:Fit(340, 460)
 	card:Show()
 	cardShownAt = GetTime()
 	if PlaySound and SOUNDKIT and SOUNDKIT.IG_QUEST_LIST_OPEN then (root.playSound or pcall)(PlaySound, SOUNDKIT.IG_QUEST_LIST_OPEN) end
 end
 
+api.nearbyQuestTick = nearbyTick -- (tests)
 ---------------------------------------------------------------------------------------------------------------------
 -- Breath and fatigue
 ---------------------------------------------------------------------------------------------------------------------
@@ -670,17 +658,46 @@ local function buildEdge()
 	edge:Hide()
 	return edge
 end
+-- 3.3.4 (the "Trail" look): the danger card (LevelBanner.lua api.alertCard): the seconds in a red seal, what runs out,
+-- one red dot for each second left; with the pulsing edges, under the same switch
+local danger
+local DANGER_TEXT = { BREATH = "Breath is running out", EXHAUSTION = "Fatigue: turn back" }
+local function showDanger(kind, left)
+	if not danger then
+		if not api.alertCard then return end
+		local red = { 1, 0.353, 0.29 }
+		danger = api.alertCard("ForeverTrackerPlusDanger", 260, 92, 64, 30)
+		danger:SetPoint("TOP", UIParent, "TOP", 0, -240)
+		danger.top:Set(red)
+		danger.red = red
+		danger.title = api.alertText(danger, danger.content, 18, { 1, 0.54, 0.48 }, "CENTER")
+		danger.title:SetPoint("TOP", danger, "TOP", 0, -38)
+		danger.dots = api.trail.dots(danger.content)
+		danger.dots:SetPoint("TOP", danger, "TOP", 0, -68)
+	end
+	local sec = math.max(math.ceil(left), 0)
+	if danger.sec == sec and danger.kind == kind and danger:IsShown() then return end
+	danger.sec, danger.kind = sec, kind
+	api.alertFonts(danger)
+	danger.seal:Look({ text = tostring(sec), color = danger.red, textColor = { 1, 0.62, 0.56 }, glow = 0.55 })
+	api.alertPut(danger.title, DANGER_TEXT[kind] or DANGER_TEXT.BREATH)
+	danger.dots:Set(math.min(sec, WARN_AT), WARN_AT, 176, danger.red)
+	danger:Width(math.max(260, api.alertTextWidth(danger.title) + 48))
+	danger:Show()
+end
+api.dangerCard = function() return danger end -- (tests)
 local function timeLeft(t)
 	if t.paused then return t.value end
 	return t.value + (t.scale or -1) * (GetTime() - t.at)
 end
 local function breathCheck()
-	local low
-	for _, t in pairs(timers) do
+	local low, kind
+	for name, t in pairs(timers) do
 		local left = timeLeft(t)
-		if (t.scale or -1) < 0 and (not low or left < low) then low = left end
+		if (t.scale or -1) < 0 and (not low or left < low) then low, kind = left, name end
 	end
 	local warn = low and low <= WARN_AT and opt("breathWarn")
+	if warn then showDanger(kind, low) elseif danger and danger:IsShown() then danger:Hide() end
 	if warn then
 		buildEdge()
 		if not edge:IsShown() then
@@ -925,23 +942,11 @@ end
 -- flight master icon; the route (start > end) and the time left in large white numbers; a gold bar that fills as you
 -- fly, with a light dot where you are; under it the time flown and when you land ("known time" or "estimate").
 -- With no time known, the bar stays empty and the big number counts the time flown.
-local FLIGHT_FALLBACK = { window = { 0.086, 0.071, 0.055 }, edge = { 0.29, 0.243, 0.184 },
-	headText = { 0.949, 0.902, 0.784 }, panel = { 0.059, 0.047, 0.039 }, subLabel = { 0.6, 0.573, 0.522 },
-	on = { 0.788, 0.635, 0.29 }, track = { 0.082, 0.067, 0.051 }, trackEdge = { 0.302, 0.255, 0.2 } }
-local FLIGHT_TEX = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\"
 local FLIGHT_ICON = "Interface\\Minimap\\Tracking\\FlightMaster"
-local FLIGHT_DIAL, FLIGHT_LEFT, FLIGHT_W, FLIGHT_H = 44, 64, 360, 66
+local FLIGHT_W = 340
 -- "Orgrimmar, Durotar" -> "Orgrimmar" (the map's own names have the zone after a comma)
 local function shortNode(name) return type(name) == "string" and (name:match("^([^,]+)") or name) or "?" end
 api.flightShortNode = shortNode -- (tests)
-local function flightDisc(f, layer, sub, size, c)
-	local t = f:CreateTexture(nil, layer, nil, sub)
-	if not pcall(t.SetTexture, t, FLIGHT_TEX .. "CircleHD", "CLAMP", "CLAMP", "TRILINEAR") then t:SetTexture(FLIGHT_TEX .. "CircleHD") end
-	t:SetSize(size, size)
-	t:SetVertexColor(c[1], c[2], c[3], 1)
-	t:SetPoint("CENTER")
-	return t
-end
 -- the texts for a flight: route, big time, left line, right line, how full (0..1, or nil: no time known), and
 -- whether the right line is a warning
 -- 3.2.6 (user: "When a user relogs or reloads during a flight, show that the landing time may now be inaccurate"):
@@ -963,11 +968,10 @@ end
 api.flightBarTexts = flightTexts -- (tests)
 local function buildFlightBar()
 	if flightBar then return flightBar end
-	local kit = api.themeKit
-	local C = kit and kit.C or FLIGHT_FALLBACK
+	if not api.alertStrip then return nil end -- (no toolkit)
+	local put, C = api.alertPut, api.trail.C
 	local f = CreateFrame("Frame", nil, UIParent)
 	flightBar = f
-	f:SetSize(FLIGHT_W, FLIGHT_H)
 	-- 3.2.4 (user: "Make it so you can move the flight bar like the corpse helper"): drag it with the left mouse
 	-- button; the spot is kept in db.flightBarPos (point, x, y from the screen's top), so it stays after a reload
 	local pos = db and type(db.flightBarPos) == "table" and db.flightBarPos
@@ -992,61 +996,11 @@ local function buildFlightBar()
 			self:SetPoint("TOP", UIParent, "BOTTOMLEFT", left + w / 2, top)
 		end
 	end)
-	local body = f:CreateTexture(nil, "BACKGROUND")
-	body:SetAllPoints()
-	body:SetColorTexture(C.window[1], C.window[2], C.window[3], 0.94)
-	if kit and kit.border then kit.border(f, C.edge, 1, "BORDER") end
-	-- the dial: a gold ring, a bronze ring, the dark face, the flight master icon
-	f.dial = CreateFrame("Frame", nil, f)
-	f.dial:SetSize(FLIGHT_DIAL, FLIGHT_DIAL)
-	f.dial:SetPoint("LEFT", f, "LEFT", 10, 0)
-	flightDisc(f.dial, "BORDER", 0, FLIGHT_DIAL, C.on)
-	flightDisc(f.dial, "BORDER", 1, FLIGHT_DIAL - 3, C.edge)
-	flightDisc(f.dial, "ARTWORK", 0, FLIGHT_DIAL - 5, C.panel)
-	f.icon = f.dial:CreateTexture(nil, "OVERLAY")
-	f.icon:SetTexture(FLIGHT_ICON)
-	f.icon:SetSize(FLIGHT_DIAL - 18, FLIGHT_DIAL - 18)
-	f.icon:SetPoint("CENTER")
-	-- the route at the top left, the big time at the top right
-	f.time = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
-	f.time:SetPoint("TOPRIGHT", f, "TOPRIGHT", -12, -9)
-	f.time:SetJustifyH("RIGHT")
-	f.route = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-	f.route:SetPoint("BOTTOMLEFT", f, "TOPLEFT", FLIGHT_LEFT, -24)
-	f.route:SetPoint("RIGHT", f.time, "LEFT", -8, 0)
-	f.route:SetJustifyH("LEFT")
-	f.route:SetTextColor(C.headText[1], C.headText[2], C.headText[3])
-	if f.route.SetWordWrap then f.route:SetWordWrap(false) end
-	-- the bar: a dark track with an edge, the gold fill, the dot
-	f.bar = CreateFrame("Frame", nil, f)
-	f.bar:SetHeight(6)
-	f.bar:SetPoint("TOPLEFT", f, "TOPLEFT", FLIGHT_LEFT, -32)
-	f.bar:SetPoint("RIGHT", f, "RIGHT", -12, 0)
-	local track = f.bar:CreateTexture(nil, "BACKGROUND")
-	track:SetAllPoints()
-	track:SetColorTexture(C.track[1], C.track[2], C.track[3], 1)
-	if kit and kit.border then kit.border(f.bar, C.trackEdge, 1, "BORDER") end
-	f.fill = f.bar:CreateTexture(nil, "ARTWORK")
-	f.fill:SetPoint("TOPLEFT")
-	f.fill:SetPoint("BOTTOMLEFT")
-	f.fill:SetWidth(1)
-	f.fill:SetColorTexture(C.on[1], C.on[2], C.on[3], 1)
-	f.dotRing = f.bar:CreateTexture(nil, "OVERLAY", nil, 0)
-	if not pcall(f.dotRing.SetTexture, f.dotRing, FLIGHT_TEX .. "CircleHD", "CLAMP", "CLAMP", "TRILINEAR") then f.dotRing:SetTexture(FLIGHT_TEX .. "CircleHD") end
-	f.dotRing:SetSize(11, 11)
-	f.dotRing:SetVertexColor(C.on[1], C.on[2], C.on[3], 1)
-	f.dot = f.bar:CreateTexture(nil, "OVERLAY", nil, 1)
-	if not pcall(f.dot.SetTexture, f.dot, FLIGHT_TEX .. "CircleHD", "CLAMP", "CLAMP", "TRILINEAR") then f.dot:SetTexture(FLIGHT_TEX .. "CircleHD") end
-	f.dot:SetSize(8, 8)
-	f.dot:SetVertexColor(1, 0.945, 0.784, 1)
-	f.dot:SetPoint("CENTER", f.dotRing, "CENTER")
-	-- the small grey line under the bar
-	f.leftText = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-	f.leftText:SetPoint("TOPLEFT", f.bar, "BOTTOMLEFT", 0, -6)
-	f.leftText:SetTextColor(C.subLabel[1], C.subLabel[2], C.subLabel[3])
-	f.rightText = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-	f.rightText:SetPoint("TOPRIGHT", f.bar, "BOTTOMRIGHT", 0, -6)
-	f.rightText:SetTextColor(C.subLabel[1], C.subLabel[2], C.subLabel[3])
+	-- 3.3.4 (the "Trail" look): a slim strip of the alerts family (LevelBanner.lua): the flight master's sign in the seal,
+	-- the route, the time left large in gold, the trail with the dot where you are, flown and landing under it
+	api.alertStrip(f, { width = FLIGHT_W, trail = true })
+	f.seal:Look({ icon = FLIGHT_ICON, color = C.gold, glow = 0.3 })
+	f.route, f.time, f.leftText, f.rightText = f.title, f.big, f.sub, f.right
 	f.text = f.route -- (older code and tests read flightBar.text)
 	-- 3.2.6 (user: "When I take off for a flight, I briefly see a flash of a empty flight tracker"): the texts are
 	-- filled when the bar shows (OnShow), not up to 0.25 s later in OnUpdate
@@ -1059,30 +1013,17 @@ local function buildFlightBar()
 		local kept = db and db.flightNow
 		if type(kept) == "table" then kept.flown = gone; if type(time) == "function" then kept.at = time() end end
 		local route, big, leftLine, rightLine, part, warn = flightTexts(flight, gone, type(time) == "function" and time() or nil)
-		if self.route:GetText() ~= route then self.route:SetText(route) end
-		self.time:SetText(big)
-		self.leftText:SetText(leftLine)
-		self.rightText:SetText(rightLine)
+		local changed = put(self.route, route)
+		changed = put(self.time, big) or changed
+		changed = put(self.leftText, leftLine) or changed
+		changed = put(self.rightText, rightLine) or changed
 		if warn ~= self.warned then
 			self.warned = warn
-			if warn then self.rightText:SetTextColor(1, 0.7, 0.3)
-			else self.rightText:SetTextColor(C.subLabel[1], C.subLabel[2], C.subLabel[3]) end
+			local c = warn and { 1, 0.7, 0.3 } or C.label
+			self.rightText:SetTextColor(c[1], c[2], c[3])
 		end
-		local w = self.bar:GetWidth() or 0
-		if part then
-			self.fill:SetWidth(math.max(1, w * part))
-			self.fill:Show()
-			self.dotRing:ClearAllPoints()
-			self.dotRing:SetPoint("CENTER", self.bar, "LEFT", w * part, 0)
-			self.dotRing:Show(); self.dot:Show()
-		else
-			self.fill:Hide(); self.dotRing:Hide(); self.dot:Hide()
-		end
-		-- as wide as the route and the time need (at least FLIGHT_W)
-		local function sw(fs) local v = fs.GetStringWidth and fs:GetStringWidth(); return type(v) == "number" and v or 0 end
-		local want = math.max(FLIGHT_W, math.ceil(FLIGHT_LEFT + sw(self.route) + 8 + sw(self.time) + 14),
-			math.ceil(FLIGHT_LEFT + sw(self.leftText) + 16 + sw(self.rightText) + 14))
-		if math.abs((self:GetWidth() or 0) - want) > 1 then self:SetWidth(want) end
+		if changed then self:Fit(FLIGHT_W) end -- (as wide as its texts need)
+		self.trail:Set(part)
 	end
 	f:SetScript("OnUpdate", function(self, elapsed)
 		self.wait = (self.wait or 0) + elapsed
@@ -1203,7 +1144,7 @@ local function restoreFlight(isReload)
 	s.flown = gone
 	if type(time) == "function" then s.at = time() end
 	db.flightNow = s
-	if opt("flightTimes") then buildFlightBar():Show() end
+	if opt("flightTimes") then local bar = buildFlightBar(); if bar then bar:Show() end end
 end
 api.flightRestore = restoreFlight -- (tests)
 function api.flightLanded()
@@ -1272,7 +1213,7 @@ local function onFlightEvent(event)
 			if flight and not flight.started and UnitOnTaxi and UnitOnTaxi("player") and GetTime() - flight.chosen < 15 then
 				flight.started = GetTime()
 				saveFlight()
-				if opt("flightTimes") then buildFlightBar():Show() end
+				if opt("flightTimes") then local bar = buildFlightBar(); if bar then bar:Show() end end
 			end
 		end)
 	elseif event == "PLAYER_CONTROL_GAINED" then

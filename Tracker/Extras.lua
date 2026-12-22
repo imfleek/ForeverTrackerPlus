@@ -154,24 +154,34 @@ local function applyIcon(tex, desc)
 	if c then tex:SetTexCoord(c[1], c[2], c[3], c[4]) else tex:SetTexCoord(0, 1, 0, 1) end
 end
 
--- A finished quest's check: RestedXP's skip-step tick (UI/V2/Core.lua createElementRow: two rotated strokes in an
--- 11 px box), green, drawn with textures so it stays sharp at any size. It sits on its own left of the title and its
--- icons (anchored to the title's left edge, outside it): it never moves the title. Quest titles > "Checks on
--- finished quests", with its scale and opacity.
-local CHECK_TICK = { 0.27, 0.87, 0.47 }
+-- A finished quest's check: an orange disc with a dark check (Textures/TrailCheck.tga, as a killed boss on the dungeon
+-- card); with a colour of your own ("Check colour") the plain tick in that colour: two rotated strokes in an 11 px box.
+-- It sits left of the title (anchored to the title's left edge, outside it): it never moves the title. With an icon next
+-- to the title it is a small badge on that icon's corner, so both can be read. Quest titles > "Checks on finished
+-- quests", with its scale and opacity.
+local CHECK_TICK = { 1, 0.616, 0.27 }
+local CHECK_DISC = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\TrailCheck"
+local CHECK_BACK = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\CircleHD"
+local CHECK_GROW, CHECK_BADGE = 1.3, 0.62 -- the disc against an icon's size; the badge against the disc
 local CHECK_STROKES = {
 	{ rotation = -math.pi / 4, w = 3.5, h = 1.25, x = -1.5, y = -0.8 },
 	{ rotation = math.pi / 4, w = 6, h = 1.25, x = 1, y = -0.1 },
 }
 local CHECK_GAP = 2
 local ICON_GAP = 2 -- between the title and the icon next to it
--- the outline: the same strokes in black, a little larger, behind (as the zone header's outlined text)
+-- the outline: the same strokes (or the disc) in black, a little larger, behind (as the zone header's outlined text)
 local CHECK_OUTLINE = 0.55 -- in 11 px units
 local function checkWidget(fs)
 	local w = fs.qtsCheck
 	if w then return w end
 	w = CreateFrame("Frame", nil, fs:GetParent())
 	w:SetFrameLevel((fs:GetParent():GetFrameLevel() or 1) + 2)
+	w.back = w:CreateTexture(nil, "BORDER")
+	w.back:SetTexture(CHECK_BACK)
+	w.back:SetVertexColor(0, 0, 0, 1)
+	w.disc = w:CreateTexture(nil, "ARTWORK")
+	w.disc:SetTexture(CHECK_DISC)
+	w.disc:SetAllPoints()
 	w.strokes, w.outlines = {}, {}
 	for i, def in ipairs(CHECK_STROKES) do
 		local o = w:CreateTexture(nil, "BORDER")
@@ -186,7 +196,11 @@ local function checkWidget(fs)
 	fs.qtsCheck = w
 	return w
 end
--- Quest titles > Checks on finished quests: its colour and opacity (false: green, at the old opacity setting)
+local function checkSize()
+	return math.floor(iconSize() * CHECK_GROW * (tonumber(db and db.completeCheckScale) or 1) + 0.5)
+end
+api.checkSize = checkSize -- (Own/Frame.lua: the room left of a finished quest's title)
+-- Quest titles > Checks on finished quests: its colour and opacity (false: the orange disc, at the old opacity setting)
 local function checkColor()
 	local c = type(db.completeCheckColor) == "table" and db.completeCheckColor or nil
 	if c then return c[1], c[2], c[3], c[4] or 1 end
@@ -196,7 +210,7 @@ api.checkColor = checkColor
 api.CHECK_GREEN = CHECK_TICK
 -- A finished quest's icons in front of its title are faded to 87 % (placeTitleIcons set them to Icon opacity)
 local DONE_ICON_ALPHA = 0.87
--- show (complete) or hide the check: on top of the icon next to the title when there is one, else left of the title
+-- show (complete) or hide the check: on the corner of the icon next to the title when there is one, else left of the title
 local function placeCheck(fs, complete)
 	if complete and (fs.qtsIconsWidth or 0) > 0 then
 		local iconAlpha = math.min(math.max(tonumber(db and db.iconAlpha) or 1, 0.1), 1)
@@ -209,11 +223,14 @@ local function placeCheck(fs, complete)
 	local w = checkWidget(fs)
 	local _, fontSize = fs:GetFont()
 	local lineH = (type(fontSize) == "number" and fontSize > 0) and fontSize or SLOT
-	local size = math.floor(iconSize() * (tonumber(db.completeCheckScale) or 1) + 0.5)
+	local size, badge = checkSize(), (fs.qtsIconsWidth or 0) > 0
+	if badge then size = math.max(math.floor(size * CHECK_BADGE + 0.5), 8) end
 	w:SetSize(size, size)
 	w:ClearAllPoints()
-	if (fs.qtsIconsWidth or 0) > 0 then
-		w:SetPoint("CENTER", fs, "TOPLEFT", fs.qtsNearIconX, -lineH / 2) -- on the icon next to the title
+	if badge then
+		-- on the lower right corner of the icon next to the title
+		local icon = iconSize()
+		w:SetPoint("CENTER", fs, "TOPLEFT", fs.qtsNearIconX + icon * 0.36, -lineH / 2 - icon * 0.34)
 	else
 		w:SetPoint("RIGHT", fs, "TOPLEFT", -CHECK_GAP, -lineH / 2)
 	end
@@ -221,13 +238,20 @@ local function placeCheck(fs, complete)
 	w:SetAlpha(math.min(math.max(a, 0.1), 1))
 	local outline = db.completeCheckOutline and true or false
 	local unit = size / 11
+	local own = type(db.completeCheckColor) == "table" -- a colour of your own: the plain tick
+	w.disc:SetShown(not own)
+	w.back:SetShown(outline and not own)
+	w.back:ClearAllPoints()
+	w.back:SetPoint("CENTER")
+	w.back:SetSize(size + 2 * CHECK_OUTLINE * unit, size + 2 * CHECK_OUTLINE * unit)
 	for i, def in ipairs(CHECK_STROKES) do
 		local t, o = w.strokes[i], w.outlines[i]
 		t:SetVertexColor(r, g, b, 1)
 		t:SetSize(def.w * unit, def.h * unit)
 		t:ClearAllPoints()
 		t:SetPoint("CENTER", w, "CENTER", def.x * unit, def.y * unit)
-		if outline then
+		t:SetShown(own)
+		if outline and own then
 			o:SetSize((def.w + 2 * CHECK_OUTLINE) * unit, (def.h + 2 * CHECK_OUTLINE) * unit)
 			o:ClearAllPoints()
 			o:SetPoint("CENTER", w, "CENTER", def.x * unit, def.y * unit)
@@ -254,7 +278,7 @@ local function placeTitleIcons(fs, icons)
 	-- Quest titles > Icon opacity
 	local alpha = math.min(math.max(tonumber(db and db.iconAlpha) or 1, 0.1), 1)
 	-- drawn on their own left of the title, the last one next to it (they never move the title); a finished quest's
-	-- check sits on the one next to the title (placeCheck reads qtsIconsWidth and qtsNearIconX)
+	-- check sits on the corner of the one next to the title (placeCheck reads qtsIconsWidth and qtsNearIconX)
 	local n = #icons
 	for i, desc in ipairs(icons) do
 		local tex = pool[i]
@@ -311,7 +335,8 @@ local ICONS = {
 	-- wow forever icon size"; screenshot: the W 20 px tall, the dungeon portal 18 px in the same 14 px-scaled slot).
 	-- The slots and their spacing stay the same; the skull (our own art, 97 % of its image) already matches the W (94 %).
 	-- R106-61: dungeon and raid 20 % larger again (user): 1.1 x 1.2
-	dungeon = { atlas = "Dungeon", file = "Interface\\Minimap\\Dungeon", scale = 1.32 },
+	-- 3.3.4 (the picked concept art): a dungeon is our own gate; its art fills 84 % of the picture
+	dungeon = { file = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\Icons\\Gate", fallback = "Interface\\Minimap\\Dungeon", scale = 1.32 },
 	raid = { atlas = "Raid", file = "Interface\\Minimap\\Raid", scale = 1.32 },
 	pvp = { file = "Interface\\TargetingFrame\\UI-PVP-Horde", coords = { 0, 40 / 64, 0, 40 / 64 } },
 	-- elite: the addon's own skull (Textures/Skull.tga, from the user's reference art, no square behind it)
@@ -609,11 +634,12 @@ local function itemQuality(itemID, link, given)
 end
 api.itemQuality = itemQuality
 
-local function itemLine(name, texture, count, quality, value)
+-- round: its picture is drawn on the tooltip as a round one (tipDecor), not in the text
+local function itemLine(name, texture, count, quality, value, round)
 	local text = name
 	local hex = qualityHex(quality)
 	if hex then text = hex .. name .. "|r" end
-	if texture then text = "|T" .. texture .. ":16:16|t " .. text end
+	if texture and not round then text = "|T" .. texture .. ":16:16|t " .. text end
 	if type(count) == "number" and count > 1 then text = text .. " x" .. count end
 	if value and value > 0 then text = text .. "  |cffaaaaaa(vendor|r " .. tipGold(value) .. "|cffaaaaaa)|r" end
 	return text
@@ -622,7 +648,7 @@ end
 -- the reward lines, and the best vendor value among them ({ value, name }: what selling it brings, its count included)
 local function readItems(numName, infoName, id)
 	local numFn, infoFn = _G[numName], _G[infoName]
-	local list = {}
+	local list = { info = {} } -- info: what the round pictures need, by line
 	local best = { value = 0 }
 	if type(numFn) ~= "function" or type(infoFn) ~= "function" then return list, best end
 	local linkType = infoName == "GetQuestLogChoiceInfo" and "choice" or "reward"
@@ -639,7 +665,10 @@ local function readItems(numName, infoName, id)
 				end
 				local id = type(itemID) == "number" and not isSecret(itemID) and itemID or nil
 				local value = vendorValue(id, link, count)
-				list[#list + 1] = itemLine(name, texture, count, itemQuality(id, link, quality), value)
+				local q = itemQuality(id, link, quality)
+				local round = api.trail ~= nil
+				list[#list + 1] = itemLine(name, texture, count, q, value, round)
+				if round then list.info[#list] = { texture = texture, quality = q, link = link or (id and "item:" .. id) } end
 				if type(value) == "number" and value > best.value then best.value, best.name = value, name end
 			end
 		end
@@ -674,16 +703,37 @@ local function smallLastLine(tip)
 	list[#list + 1] = fs
 end
 
+-- (it draws only on a tooltip whose lines have names: tipDecor)
+local function addItems(tip, decor, items)
+	for i, item in ipairs(items) do
+		local info = decor and items.info and items.info[i]
+		if not info then tip:AddLine("  " .. item, 1, 1, 1) else
+			local gain = info.link and api.itemUpgradeGain and select(2, pcall(api.itemUpgradeGain, info.link))
+			local left = decor:room(28, 24) .. item
+			if type(gain) == "number" and gain > 0 then tip:AddDoubleLine(left, "Upgrade for you", 1, 1, 1, 0.45, 0.95, 0.45)
+			else tip:AddLine(left, 1, 1, 1) end
+			local c = type(info.quality) == "number" and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[info.quality]
+			decor:icon(info.texture, 22, c and c.r and { c.r, c.g, c.b } or nil, 0)
+		end
+	end
+end
+
 local function addRewards(id)
 	local tip = GameTooltip
+	local decor = api.tipDecor and api.tipDecor(tip)
 	local xp = call("GetQuestLogRewardXP", id, true)
 	local money = call("GetQuestLogRewardMoney", id, true)
 	local items, bestItem = readItems("GetNumQuestLogRewards", "GetQuestLogRewardInfo", id)
 	local choices, bestChoice = readItems("GetNumQuestLogChoices", "GetQuestLogChoiceInfo", id)
 	if not ((xp and xp > 0) or (money and money > 0) or #items > 0 or #choices > 0) then return end
 	tip:AddLine(" ")
-	tip:AddLine(REWARDS or "Rewards", 1, 0.82, 0)
-	if xp and xp > 0 then tip:AddLine(xp .. (db.tooltipXpOrb and XP_ORB_TIGHT or " experience"), 0.69, 0.53, 1) end
+	if decor then decor:rule() end
+	if decor and xp and xp > 0 then
+		tip:AddDoubleLine(REWARDS or "Rewards", xp .. (db.tooltipXpOrb and XP_ORB_TIGHT or " xp"), 0.94, 0.75, 0.38, 0.76, 0.64, 1)
+	else
+		tip:AddLine(REWARDS or "Rewards", 1, 0.82, 0)
+	end
+	if not decor and xp and xp > 0 then tip:AddLine(xp .. (db.tooltipXpOrb and XP_ORB_TIGHT or " experience"), 0.69, 0.53, 1) end
 	-- the gold with the vendor value of the most valuable item reward added (what the quest is worth in gold)
 	-- (only when the quest gives gold itself: no Gold line just for an item's vendor value)
 	local best = bestChoice.value > bestItem.value and bestChoice or bestItem
@@ -698,12 +748,86 @@ local function addRewards(id)
 	end
 	if #items > 0 then
 		tip:AddLine("You will receive:", 0.8, 0.8, 0.8)
-		for _, item in ipairs(items) do tip:AddLine("  " .. item, 1, 1, 1) end
+		addItems(tip, decor, items)
 	end
 	if #choices > 0 then
 		tip:AddLine("Choose one of:", 0.8, 0.8, 0.8)
-		for _, item in ipairs(choices) do tip:AddLine("  " .. item, 1, 1, 1) end
+		addItems(tip, decor, choices)
 	end
+end
+
+-- Round pictures, progress bars and thin lines on the game tooltip (the picked concept art). The tooltip only has lines
+-- of text: a line keeps the room (decor:room: an empty picture in the text, or an empty line) and our part is hung on
+-- that line. All parts go when the tooltip is cleared or hides (the game uses it for everything). nil without the
+-- toolkit, or on a tooltip whose lines have no names.
+local decor
+local CLEAR = "|TInterface\\AddOns\\" .. ADDON .. "\\Textures\\BarFillGreen:%d:%d:0:0:128:32:0:1:0:1|t" -- a see-through corner of it
+local function decorClear()
+	if not (decor and decor.any) then return end
+	decor.any = false
+	for _, pool in ipairs({ decor.icons, decor.bars, decor.rules }) do
+		for i = 1, pool.used do pool[i]:Hide() end
+		pool.used = 0
+	end
+end
+function api.tipDecor(tip)
+	local T = api.trail
+	local name = T and tip and tip == GameTooltip and tip.GetName and tip:GetName()
+	if type(name) ~= "string" or not (tip.NumLines and tip.HookScript) then return nil end
+	if decor then return decor end
+	decor = { icons = { used = 0 }, bars = { used = 0 }, rules = { used = 0 } }
+	local holder = CreateFrame("Frame", nil, tip)
+	holder:SetAllPoints(tip)
+	local function lastLine() return _G[name .. "TextLeft" .. (tip:NumLines() or 0)] end
+	local function take(pool, make)
+		pool.used = pool.used + 1
+		local p = pool[pool.used]
+		if not p then p = make(); pool[pool.used] = p end
+		decor.any = true
+		p:ClearAllPoints()
+		p:Show()
+		return p
+	end
+	-- the text that keeps room for a picture at the start of a line
+	function decor:room(w, h) return CLEAR:format(h, w) end
+	-- a round picture at the start of the last line; dy: down from its top (nil or 0: on its middle)
+	function decor:icon(file, size, color, dy, coords)
+		local at = lastLine()
+		if not at then return end
+		local f = take(self.icons, function() return T.icon(holder, size) end)
+		f:SetSize(size, size)
+		f:Set(file, color or T.C.todo)
+		if not T.isGameIcon(file) then
+			f.pic:SetTexCoord(coords and coords[1] or 0, coords and coords[2] or 1, coords and coords[3] or 0, coords and coords[4] or 1)
+		end
+		if dy and dy ~= 0 then f:SetPoint("TOPLEFT", at, "TOPLEFT", 0, dy) else f:SetPoint("LEFT", at, "LEFT", 0, 0) end
+		return f
+	end
+	-- a bar or a thin line over the last (empty) line, as wide as the tooltip
+	local function across(p, at)
+		p:SetPoint("LEFT", at, "LEFT", 0, 0)
+		p:SetPoint("RIGHT", tip, "RIGHT", -10, 0)
+	end
+	function decor:bar(share, color)
+		local at = lastLine()
+		if not at then return end
+		local b = take(self.bars, function() return T.bar(holder, 6) end)
+		across(b, at)
+		b:Set(share, color)
+	end
+	function decor:rule()
+		local at = lastLine()
+		if not at then return end
+		across(take(self.rules, function()
+			local t = holder:CreateTexture(nil, "ARTWORK")
+			t:SetColorTexture(T.C.edge[1], T.C.edge[2], T.C.edge[3], 1)
+			t:SetHeight(1)
+			return t
+		end), at)
+	end
+	pcall(tip.HookScript, tip, "OnTooltipCleared", decorClear)
+	pcall(tip.HookScript, tip, "OnHide", decorClear)
+	return decor
 end
 
 -- The quest tooltip for any quest in the log: Blizzard's quest blocks (showTip) and the "More quests" section.
@@ -729,6 +853,7 @@ local function lockWidth(tip, target)
 end
 
 local fill -- below: the tooltip's lines
+local ICON_DIR = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\"
 local function questTooltip(owner, id, fallbackTitle, extra, redraw)
 	if not db or not db.tooltips or not id then return false end
 	local tip = GameTooltip
@@ -768,8 +893,23 @@ fill = function(tip, id, fallbackTitle, extra)
 	local info = index and C_QuestLog.GetInfo(index)
 	local title = info and info.title
 	if type(title) ~= "string" or isSecret(title) then title = fallbackTitle or "Quest" end
-	tip:AddLine(title, 1, 1, 1, true)
-	if info and tonumber(info.level) and info.level > 0 then tip:AddLine("Level " .. info.level, 0.7, 0.7, 0.7) end
+	local decor = api.tipDecor and api.tipDecor(tip)
+	local under = info and tonumber(info.level) and info.level > 0 and "Level " .. info.level or nil
+	local zone = decor and api.questZoneName and api.questZoneName(id)
+	if type(zone) == "string" and not isSecret(zone) and zone ~= "" then under = under and under .. ", " .. zone or zone end
+	if decor and under then
+		-- the quest's kind in a round picture, over the title's and the level's line
+		local ok, marker = pcall(api.questClassifier or function() end, id)
+		if not (ok and type(marker) == "table" and marker.file) then marker = nil end
+		local room = decor:room(38, 1)
+		tip:AddLine(room .. title, 0.95, 0.9, 0.78)
+		decor:icon(marker and marker.file or ICON_DIR .. (api.isForeverQuest and api.isForeverQuest(id) and "ForeverW" or "Icons\\Scroll"), 32,
+			{ 0.79, 0.64, 0.29 }, 1, marker and marker.coords)
+		tip:AddLine(room .. under, 0.64, 0.6, 0.54)
+	else
+		tip:AddLine(title, 1, 1, 1, true)
+		if under then tip:AddLine(under, 0.7, 0.7, 0.7) end
+	end
 	local textFn = _G.GetQuestLogQuestText
 	if index and type(textFn) == "function" then
 		local ok, description, objectives = pcall(textFn, index)
@@ -783,11 +923,20 @@ fill = function(tip, id, fallbackTitle, extra)
 		local ok, objectives = pcall(C_QuestLog.GetQuestObjectives, id)
 		if ok and type(objectives) == "table" and #objectives > 0 then
 			tip:AddLine(" ")
-			for _, o in ipairs(objectives) do
+			for i, o in ipairs(objectives) do
 				if type(o.text) == "string" and not isSecret(o.text) and o.text ~= "" then
 					local r, g, b = 1, 1, 1
 					if o.finished then r, g, b = 0.5, 0.9, 0.5 end
-					tip:AddLine("- " .. o.text, r, g, b, true)
+					local name, have, need
+					if decor and api.progressParts then name, have, need = api.progressParts(o.text) end
+					if name then
+						-- a goal with a count: its bar, its name, the count at the right
+						if i > 1 then tip:AddLine(" ") end
+						decor:bar(have / need, have >= need and api.trail.C.good or api.trail.C.big)
+						tip:AddDoubleLine(name, have .. "/" .. need, r, g, b, 0.95, 0.9, 0.78)
+					else
+						tip:AddLine((decor and "" or "- ") .. o.text, r, g, b, true)
+					end
 				end
 			end
 		end
@@ -985,16 +1134,22 @@ api.progressUnderBarHeight = underBarHeight
 local function barUnder() return db and db.progressBarUnder and true or false end
 api.progressBarUnder = barUnder
 
--- Distance and direction after quest titles: how far away the quest is ("120 yds") and a small gold arrow
--- (Textures/DirArrow.tga, drawn by tests/make_dirarrow.py in the look of the waypoint arrow's pointer) that turns to
--- point at it, at the right edge of the title's line. Where the quest is: ZoneSort.lua api.questDirection (Questie's
--- nearest spawn, the turn-in once complete; else the game's next waypoint; else the game's distance, without an
--- arrow). The place is read twice a second, the arrow turns 20 times a second, only while titles show it. Inside an
--- instance (no map position) or on another continent nothing is shown. The title keeps a fixed room for it, so it does
--- not re-wrap as the number changes. Quest list > "Distance and direction after quest titles" (db.questDistance).
--- R106-126: 2 px between a title and its yards (was 6: "40 (silver)" wrapped though it fitted before the yards, user)
-local DIST_GAP, DIST_ARROW_GAP = 2, 3
-local DIR_ARROW = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\DirArrow"
+-- Distance and direction after quest titles: a gold ring with a pointer (Textures/arrow_gold.tga, the look of the
+-- waypoint arrow) that turns to point at the quest, the yards inside it (the picked concept art: "Distance sits in the
+-- arrow"). All rings stand in one column at the right edge of the list; the nearest quest's card has a big one, with
+-- "yds" under the number. Where the quest is: ZoneSort.lua api.questDirection (Questie's nearest spawn, the turn-in
+-- once complete; else the game's next waypoint; else the game's distance: a plain ring with no pointer). The place is
+-- read twice a second, the arrow turns 20 times a second, only while titles show it. Inside an instance (no map
+-- position) or on another continent nothing is shown. The title keeps a fixed room for it, so it does not re-wrap as
+-- the number changes. Quest list > "Distance and direction after quest titles" (db.questDistance).
+local DIR_ARROW = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\arrow_gold"
+local RING_PLAIN = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\TrailRing"
+local RING_DISC = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\CircleHD"
+local RING_GOLD, YARDS_COLOR = { 0.78, 0.65, 0.34 }, { 0.957, 0.776, 0.329 }
+-- the picture's size against the title's font size (a row, the card), and in it: the round body's width and how far the
+-- pointer reaches from the middle
+local RING_ROW, RING_BIG, RING_BODY, RING_TIP = 3.4, 5.2, 0.53, 0.46
+local RING_EDGE, RING_GAP = 4, 2 -- the column to the list's right edge; the title to the ring
 local distanceShown = setmetatable({}, { __mode = "k" }) -- title FontString -> quest ID
 
 local function distanceText(yards)
@@ -1019,57 +1174,53 @@ local function etaText(yards)
 	return ("%d:%02d"):format(math.floor(sec / 60), sec % 60)
 end
 api.distanceEta = etaText
-local function distanceLabel(yards)
-	local eta = etaText(yards)
-	return eta and (distanceText(yards) .. " " .. eta) or distanceText(yards)
+-- the yards inside a ring: short, so they fit ("340", "1.5k", "12k")
+local function ringText(yards)
+	if yards >= 9950 then return ("%dk"):format(math.floor(yards / 1000 + 0.5)) end
+	if yards >= 999.5 then return ("%.1fk"):format(yards / 1000) end
+	return ("%d"):format(math.floor(yards + 0.5))
 end
 
--- the arrow's size (the title's font size x "Arrow size", 50-200 %) and opacity ("Arrow opacity", 10-100 %)
-local function arrowSize(fontSize)
-	local scale = math.min(math.max(tonumber(db and db.distArrowScale) or 1, 0.5), 2)
-	return math.floor((tonumber(fontSize) or 12) * scale + 0.5)
-end
+-- "Arrow size" (50-200 %) and "Arrow opacity" (10-100 %)
+local function arrowScale() return math.min(math.max(tonumber(db and db.distArrowScale) or 1, 0.5), 2) end
 local function arrowAlpha()
 	return math.min(math.max(tonumber(db and db.distArrowAlpha) or 1, 0.1), 1)
 end
-
-local measure
--- the room kept at the right of a title in this font: the widest distance text, the arrow at 100 %, the gaps. It does
--- not follow "Arrow size": the yards stay where they are, and a bigger arrow grows to the right (user).
--- R106-60: the yards a little smaller (85 % of the title's size, was 1 pt less) and stacked above the arrow (user):
--- the room is the wider of the two (the widest yards, the arrow at 100 %) and the gap before them
-local function distanceTextSize(size) return math.max(math.floor((tonumber(size) or 12) * 0.85 + 0.5), 8) end
-api.distanceTextSize = distanceTextSize
--- R106-63: "Show distance" (db.distanceText) and "Show arrow" (db.distanceArrow), both on by default: the room is
--- what is shown (the yards only, the arrow only, or the wider of the two)
+-- R106-63: "Show distance" (db.distanceText) and "Show arrow" (db.distanceArrow), both on by default: without the
+-- arrow the yards stand in a plain ring, without the yards the ring is empty
 local function showYards() return not (db and db.distanceText == false) end
 local function showArrow() return not (db and db.distanceArrow == false) end
 api.distanceArrowShown, api.distanceYardsShown = showArrow, showYards
--- R106-65: how far the distance column reaches down from the title's top (the yards, 1 px, the arrow), title units
-function api.distanceColumnHeight(size)
-	local h = 0
-	if showYards() then h = h + distanceTextSize(size) + 1 end
-	if showArrow() then h = h + arrowSize(size) end
-	return h
+local function showEta() return (db and db.distanceEta and showYards()) and true or false end
+-- a ring picture's size for a title's font size; big: the nearest quest's card. A row's ring with "Time to arrive" is
+-- larger: two lines in it
+local function ringSize(fontSize, big)
+	local k = (tonumber(fontSize) or 12) * arrowScale()
+	return math.floor(k * (big and RING_BIG or RING_ROW * (showEta() and 1.3 or 1)) + 0.5)
 end
-local function distanceReserve(font, size, flags)
-	size = tonumber(size) or 12
-	local textW = 0
-	if showYards() then
-		if not measure then measure = UIParent:CreateFontString(nil, "OVERLAY"); measure:Hide() end
-		if font then measure:SetFont(font, distanceTextSize(size), flags) end
-		measure:SetText((db and db.distanceEta) and "9.9k yds 9:59" or "9.9k yds")
-		textW = math.ceil(measure:GetStringWidth() or size * 4)
-	end
-	local arrowW = showArrow() and math.floor(size + 0.5) or 0
-	return math.max(textW, arrowW) + DIST_GAP, textW
+local function nearCard() return api.trail ~= nil and not (db and db.nearCard == false) end
+api.nearCardOn = nearCard
+-- the middle of the column, from the list's right edge; how far a ring reaches from its middle
+local function ringReach(fontSize, big) return math.ceil(ringSize(fontSize, big) * RING_TIP) end
+local function columnMiddle(fontSize) return math.max(ringReach(fontSize), nearCard() and ringReach(fontSize, true) or 0) + RING_EDGE end
+api.distanceRingReach, api.distanceColumnMiddle = ringReach, columnMiddle
+-- how far a row's ring reaches down from the title's top: its body (the next title starts under it) and its pointer
+-- (the lines beside it keep its room)
+local function ringMiddle(fontSize) return math.ceil(ringSize(fontSize) * RING_BODY / 2) + 1 end
+function api.distanceRowHeight(fontSize) return 2 * ringMiddle(fontSize) end
+function api.distanceColumnHeight(fontSize) return ringMiddle(fontSize) + ringReach(fontSize) end
+-- the room kept at the right of a title (the list keeps 4 px more)
+local function distanceReserve(_, size)
+	return columnMiddle(size) + ringReach(size) + RING_GAP
 end
-api.distanceArrowSize = arrowSize
 api.questDistanceReserve = distanceReserve
 
+local function hideRing(w)
+	w.text:Hide(); w.unit:Hide(); w.eta:Hide(); w.arrow:Hide(); w.plain:Hide(); w.disc:Hide()
+end
 local function hideDistance(fs)
 	local w = fs and fs.qtsDistance
-	if w then w.text:Hide(); w.arrow:Hide() end
+	if w then hideRing(w) end
 	if fs then distanceShown[fs] = nil end
 end
 api.hideQuestDistance = hideDistance
@@ -1104,11 +1255,11 @@ local function closestLimit()
 	if n == nil then return 3 end
 	return math.max(math.floor(n), 0)
 end
-local function nearQuests(me)
-	local limit = closestLimit()
-	if limit == 0 or not me then return nil end
+-- every quest in the log with a place known: { id, yards }, read at most once a second
+local logList, logListAt
+local function questYards(me)
 	local now = GetTime()
-	if nearSet and now - nearAt < 1 then return nearSet end
+	if logList and now - logListAt < 1 then return logList end
 	local list = {}
 	local log = rawget(_G, "C_QuestLog")
 	local count = log and log.GetNumQuestLogEntries and log.GetNumQuestLogEntries() or 0
@@ -1117,11 +1268,20 @@ local function nearQuests(me)
 		local id = info and not info.isHeader and not info.isHidden and info.questID
 		if type(id) == "number" and not isInstanceQuest(id) then
 			local yards = api.questDirection(id, me)
-			if type(yards) == "number" then
-				if nearSet and nearSet[id] then yards = yards - NEAR_KEEP end
-				list[#list + 1] = { id = id, d = yards }
-			end
+			if type(yards) == "number" then list[#list + 1] = { id = id, yards = yards } end
 		end
+	end
+	logList, logListAt = list, now
+	return list
+end
+local function nearQuests(me)
+	local limit = closestLimit()
+	if limit == 0 or not me then return nil end
+	local now = GetTime()
+	if nearSet and now - nearAt < 1 then return nearSet end
+	local list = {}
+	for i, e in ipairs(questYards(me)) do
+		list[i] = { id = e.id, d = e.yards - (nearSet and nearSet[e.id] and NEAR_KEEP or 0) }
 	end
 	-- no quest with a place known: no limit (nothing to compare)
 	if #list == 0 then nearSet, nearAt = nil, now return nil end
@@ -1132,7 +1292,33 @@ local function nearQuests(me)
 	return set
 end
 api.distanceNearSet = nearQuests
+-- The nearest quest: it gets the card at the top of the list. The card moves to another quest only when that one is
+-- clearly nearer (LEAD_SHARE of the yards and at least LEAD_YARDS less), so the list does not jump while you walk between
+-- two quests. want: { [quest ID] = true }, the quests that may have it (the ones on the list, not folded away).
+local LEAD_SHARE, LEAD_YARDS, LEAD_HOLD = 0.7, 40, 5
+local leadId, leadAt
+function api.nearestQuest(want)
+	local me = api.questDirection and api.playerWorldPos and api.playerWorldPos() or nil
+	local now = GetTime()
+	if not me then
+		-- no place for a moment (a loading screen, a zone's edge): the card stays; longer (a dungeon): none
+		if leadId and want[leadId] and now - leadAt < LEAD_HOLD then return leadId end
+		leadId = nil
+		return nil
+	end
+	local best, held
+	for _, e in ipairs(questYards(me)) do
+		if want[e.id] then
+			if not best or e.yards < best.yards or (e.yards == best.yards and e.id < best.id) then best = e end
+			if e.id == leadId then held = e end
+		end
+	end
+	if held and not (best.yards < held.yards * LEAD_SHARE and held.yards - best.yards >= LEAD_YARDS) then best = held end
+	leadId, leadAt = best and best.id or nil, now
+	return leadId
+end
 local function isNear(id, me)
+	if id == leadId and nearCard() then return true end -- the card always shows its ring
 	local set = nearQuests(me)
 	return set == nil or set[id] == true
 end
@@ -1150,61 +1336,92 @@ end
 api.questHasDistance = hasDistance
 
 local sinceSpot, sinceTurn = 1, 1
--- the yards end at the title's right edge, in the room the title keeps for them (fs.qtsReserve)
-local function placeDistanceText(fs, w)
-	w.text:ClearAllPoints()
-	w.text:SetPoint("TOPRIGHT", fs, "TOPRIGHT", (fs.qtsReserve or DIST_GAP) - DIST_GAP, 0)
+local function ringFont(fs, font, size, flags, floor)
+	if font then fs:SetFont(font, math.max(math.floor(size + 0.5), floor or 8), flags) end
 end
--- the distance and arrow on a title whose right edge has fs.qtsReserve of room; a title without the room (its quest
--- showed no distance when it was laid out) is still watched, so it gets the room once a distance appears
+-- the ring at its place: in the column right of the title (fs.qtsReserve), or where the card puts it
+-- (fs.qtsRing = { x, y } from the title's top right corner: the big one)
+local function placeRing(fs, w)
+	local font, size, flags = fs:GetFont()
+	size = tonumber(size) or 12
+	local ring = fs.qtsRing
+	local big = ring ~= nil
+	local px = ringSize(size, big)
+	w.arrow:SetSize(px, px)
+	w.arrow:ClearAllPoints()
+	if big then w.arrow:SetPoint("CENTER", fs, "TOPRIGHT", ring[1], ring[2])
+	else w.arrow:SetPoint("CENTER", fs, "TOPRIGHT", 4 + (fs.qtsReserve or 0) - columnMiddle(size), -ringMiddle(size)) end
+	w.plain:SetSize(px * RING_BODY, px * RING_BODY)
+	w.disc:SetSize(px * RING_BODY * 0.96, px * RING_BODY * 0.96)
+	w.arrow:SetAlpha(arrowAlpha())
+	w.plain:SetAlpha(arrowAlpha())
+	-- the lines in it, one under the other round the middle: the yards, "yds" (the card), the time to arrive
+	w.big, w.hasEta = big, showEta()
+	local lines = { { w.text, px * (big and (w.hasEta and 0.17 or 0.2) or w.hasEta and 0.17 or 0.215) } }
+	if big then lines[2] = { w.unit, px * 0.11 } end
+	if w.hasEta then lines[#lines + 1] = { w.eta, px * (big and 0.11 or 0.13) } end
+	local total = 0
+	for _, l in ipairs(lines) do l[2] = math.max(math.floor(l[2] + 0.5), 8); total = total + l[2] end
+	local at = total / 2
+	for _, l in ipairs(lines) do
+		ringFont(l[1], font, l[2], flags)
+		l[1]:ClearAllPoints()
+		l[1]:SetPoint("CENTER", w.arrow, "CENTER", 0, at - l[2] / 2)
+		at = at - l[2]
+	end
+end
+local function setYards(w, yards)
+	w.text:SetText(ringText(yards))
+	if w.hasEta then w.eta:SetText(etaText(yards) or "") end
+end
+-- the ring on a title whose right edge has fs.qtsReserve of room; a title without the room (its quest showed no
+-- distance when it was laid out) is still watched, so it gets the room once a distance appears
 local function attachDistance(fs, id)
 	if not (db and db.questDistance ~= false) or type(id) ~= "number" then hideDistance(fs) return end
 	local w = fs.qtsDistance
 	if not w then
 		local parent = fs:GetParent()
-		w = { text = parent:CreateFontString(nil, "OVERLAY"), arrow = parent:CreateTexture(nil, "OVERLAY", nil, 7) }
-		-- SetTexture answers false when the file cannot be loaded (a file added since the game started): the game's
-		-- own minimap player arrow then, so an arrow always shows
-		if w.arrow:SetTexture(DIR_ARROW) == false then
+		w = { text = parent:CreateFontString(nil, "OVERLAY"), unit = parent:CreateFontString(nil, "OVERLAY"),
+			eta = parent:CreateFontString(nil, "OVERLAY"), disc = parent:CreateTexture(nil, "ARTWORK", nil, 1),
+			plain = parent:CreateTexture(nil, "ARTWORK", nil, 2), arrow = parent:CreateTexture(nil, "ARTWORK", nil, 3) }
+		-- SetTexture answers false when the file cannot be loaded: the game's own minimap player arrow then, so an arrow
+		-- always shows
+		if w.arrow:SetTexture(DIR_ARROW, "CLAMP", "CLAMP", "TRILINEAR") == false then
 			w.arrow:SetTexture("Interface\\Minimap\\MinimapArrow")
 			w.arrowFallback = true
 		end
-		w.text:SetJustifyH("RIGHT")
-		w.text:SetShadowOffset(1, -1)
-		w.text:SetShadowColor(0, 0, 0, 1)
-		w.text:SetTextColor(0.85, 0.85, 0.85)
+		w.plain:SetTexture(RING_PLAIN, "CLAMP", "CLAMP", "TRILINEAR")
+		w.plain:SetVertexColor(RING_GOLD[1], RING_GOLD[2], RING_GOLD[3], 1)
+		w.disc:SetTexture(RING_DISC)
+		w.disc:SetVertexColor(0.055, 0.059, 0.071, 0.82)
+		w.plain:SetPoint("CENTER", w.arrow, "CENTER")
+		w.disc:SetPoint("CENTER", w.arrow, "CENTER")
+		for _, t in ipairs({ w.text, w.unit, w.eta }) do
+			t:SetJustifyH("CENTER")
+			t:SetShadowOffset(1, -1)
+			t:SetShadowColor(0, 0, 0, 1)
+		end
+		w.text:SetTextColor(YARDS_COLOR[1], YARDS_COLOR[2], YARDS_COLOR[3])
+		w.unit:SetTextColor(0.86, 0.83, 0.77)
+		w.eta:SetTextColor(0.86, 0.83, 0.77)
 		fs.qtsDistance = w
 	end
-	local font, size, flags = fs:GetFont()
-	size = tonumber(size) or 12
-	if font then w.text:SetFont(font, distanceTextSize(size), flags) end
-	w.arrow:SetSize(arrowSize(size), arrowSize(size))
-	w.arrow:SetAlpha(arrowAlpha())
-	-- the yards at a fixed place (where they end does not depend on the arrow's size); the arrow starts right after
-	-- them, centred on them, and a bigger one grows to the right
-	w.base = math.floor(size + 0.5)
-	placeDistanceText(fs, w)
-	w.arrow:ClearAllPoints()
-	-- under the yards, centred on them (R106-60); a bigger arrow grows downwards
-	if showYards() then
-		w.arrow:SetPoint("TOP", w.text, "BOTTOM", 0, -1)
-	else
-		w.arrow:SetPoint("TOPRIGHT", w.text, "TOPRIGHT", 0, 0) -- the yards hidden: the arrow in their place
-	end
+	placeRing(fs, w)
+	w.unit:SetText("yds")
 	local new = distanceShown[fs] ~= id
 	if new then
 		distanceShown[fs] = id
 		fs.qtsYards, fs.qtsAngle = nil, nil
 		sinceSpot = 1 -- measured on the next frame
 	end
-	if new or not fs.qtsReserve then w.text:Hide(); w.arrow:Hide() end
+	if new or not fs.qtsReserve then hideRing(w) end
 end
 api.attachQuestDistance = attachDistance
 
 -- CONSTRAINT: not Texture:SetRotation: in the Forever client it left the arrow blank (/qt distance: every turned
 -- arrow's GetTexture was nil, the unturned ones kept the file). The texture's corners are sampled turned the other way
 -- instead (SetTexCoord with the four corners), which turns the image by angle (counter-clockwise, as GetPlayerFacing
--- counts). Only what lies within the image's inscribed circle always shows, so DirArrow.tga keeps its art inside it.
+-- counts). Only what lies within the image's inscribed circle always shows, so the arrow pictures keep their art inside it.
 local function turnTexture(tex, angle)
 	local c, s = math.cos(angle), math.sin(angle)
 	-- a quad corner (x right, y up, from the centre in half sizes) -> the texture point it shows (u right, v down)
@@ -1219,7 +1436,7 @@ end
 api.turnTexture = turnTexture
 
 local lastRelayout = 0
-local CLOSE_YARDS = 20 -- 3.2 (user): within this the yards glow gold (an animation: off with them)
+local CLOSE_YARDS = 20 -- 3.2 (user): within this the yards glow (an animation: off with them)
 local function refreshDistances(spot, dt)
 	local me = spot and api.playerWorldPos and api.playerWorldPos() or nil
 	if spot then meCache, meAt = me, GetTime() end
@@ -1234,12 +1451,16 @@ local function refreshDistances(spot, dt)
 				if me and api.questDirection and not isInstanceQuest(id) then yards, angle = api.questDirection(id, me) end
 				if yards and not isNear(id, me) then yards, angle = nil, nil end -- 3.2: only the closest quests
 				fs.qtsYards, fs.qtsAngle = yards, angle
-				-- shown only where the title kept the room for it
+				local shown = yards ~= nil and fs.qtsReserve ~= nil -- only where the title kept the room for it
+				w.disc:SetShown(shown)
+				w.plain:SetShown(shown and not (angle and showArrow()))
+				w.unit:SetShown(shown and w.big and showYards())
+				w.eta:SetShown(shown and w.hasEta)
 				-- 3.2 (user): the number counts toward the new one (Animations.lua animTicker; the ticks below)
-				if yards and fs.qtsReserve and showYards() then
+				if shown and showYards() then
 					local v = api.animTicker and api.animTicker(fs.qtsShownYards, yards, 0) or yards
 					fs.qtsShownYards = v
-					w.text:SetText(distanceLabel(v)); w.text:Show()
+					setYards(w, v); w.text:Show()
 				else
 					fs.qtsShownYards = nil
 					w.text:Hide()
@@ -1256,14 +1477,14 @@ local function refreshDistances(spot, dt)
 				local v = api.animTicker(fs.qtsShownYards, fs.qtsYards, dt)
 				local was = math.floor(fs.qtsShownYards + 0.5)
 				fs.qtsShownYards = v
-				if math.floor(v + 0.5) ~= was then w.text:SetText(distanceLabel(v)) end
+				if math.floor(v + 0.5) ~= was then setYards(w, v) end
 			end
 			-- no facing from the game (restricted there): the arrow points the map's way (north up), as a map would
 			if fs.qtsYards and fs.qtsAngle and fs.qtsReserve and showArrow() then
 				-- the image went empty (seen in Forever, cause unknown): set it again before showing the arrow
 				if w.arrow.GetTexture and w.arrow:GetTexture() == nil then
 					w.arrowResets = (w.arrowResets or 0) + 1
-					if w.arrow:SetTexture(w.arrowFallback and "Interface\\Minimap\\MinimapArrow" or DIR_ARROW) == false then
+					if w.arrow:SetTexture(w.arrowFallback and "Interface\\Minimap\\MinimapArrow" or DIR_ARROW, "CLAMP", "CLAMP", "TRILINEAR") == false then
 						w.arrow:SetTexture("Interface\\Minimap\\MinimapArrow")
 						w.arrowFallback = true
 					end
@@ -1278,14 +1499,14 @@ local function refreshDistances(spot, dt)
 			else
 				w.arrow:Hide()
 			end
-			-- close by: the yards glow gold and breathe
+			-- close by: the yards light up and breathe
 			local close = fs.qtsYards and fs.qtsYards < CLOSE_YARDS and api.animOn and api.animOn("close")
 			if close then
-				w.text:SetTextColor(1, 0.82, 0.25)
+				w.text:SetTextColor(1, 0.93, 0.6)
 				w.text:SetAlpha(0.75 + 0.25 * math.sin(GetTime() * 5))
 				w.closeGlow = true
 			elseif w.closeGlow then
-				w.text:SetTextColor(0.85, 0.85, 0.85)
+				w.text:SetTextColor(YARDS_COLOR[1], YARDS_COLOR[2], YARDS_COLOR[3])
 				w.text:SetAlpha(1)
 				w.closeGlow = nil
 			end
@@ -1322,11 +1543,11 @@ function api.distanceReport(say)
 			say(("  quest %d: %s, direction %s, room %s, arrow %s, texture %s"):format(id,
 				yards and distanceText(yards) or "no place", angle and ("%.2f"):format(angle) or "none (distance only)",
 				fs.qtsReserve and "yes" or "no", w.arrow:IsShown() and "shown" or "hidden",
-				tostring(tex) .. (w.arrowFallback and " (DirArrow.tga not found: the game's minimap arrow)" or "")))
+				tostring(tex) .. (w.arrowFallback and " (arrow_gold.tga not found: the game's minimap arrow)" or "")))
 		end
 	end
 	if n == 0 then say("  no quest title shows a distance") end
-	say("A texture added since the game started (Textures\\DirArrow.tga) is found only after a full game restart, not /reload.")
+	say("A texture added since the game started (Textures\\arrow_gold.tga) is found only after a full game restart, not /reload.")
 end
 
 local SPOT_EVERY, TURN_EVERY = 0.5, 0.1

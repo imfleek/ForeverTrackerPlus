@@ -1,5 +1,5 @@
 -- R106-101: rares near your quests (user picked the idea): a rare spotted in your zone, while that zone has
--- tracked quests, shows as a tag at the right end of its zone header: "★ Mother Fang 120 yd" (the nearest; "+N" for
+-- tracked quests, shows as a tag at the right end of its zone header: "★ Mother Fang 120 yds" (the nearest; "+N" for
 -- more). Hover: its 3D model panel (NpcPanel.lua) and a tooltip with every rare spotted; click: a map waypoint to it
 -- (when its place is known). Option: Quest list > "Rares near your quests" (db.rareAlert, on by default).
 -- Spotted: the map's vignettes (C_VignetteInfo: a "kill" vignette, with its place on the map) and any unit you see
@@ -25,6 +25,8 @@ local db
 
 local FORGET = 120 -- seconds a rare stays listed after it was last seen
 local STAR = "|TInterface\\AddOns\\" .. ADDON .. "\\Textures\\SilverStar:0|t"
+local TEX = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\"
+local SILVER = { 0.84, 0.88, 0.95 }
 local RARE = { rare = true, rareelite = true }
 
 local function isSecret(v) return issecretvalue and issecretvalue(v) or false end
@@ -213,9 +215,39 @@ function api.raresSpotted()
 end
 
 local function distanceText(d, r)
-	if d and d > 0 then return ("%d yd"):format(math.floor(d + 0.5)) end
+	if d and d > 0 then return ("%d yds"):format(math.floor(d + 0.5)) end
 	if r.near then return "nearby" end
 	return ""
+end
+
+-- 3.3.4: the zone header line can be too full for the tag (the quest dots, the turn-ins, "Explored 7/12"): our tracker
+-- then keeps a line under the header for it (Own/Frame.lua). The room it asks for: the longest name listed and four
+-- digits of yards, so walking does not lay the list out again; nil when the zone has no rare
+local SUFFIX = " 9999 yds"
+local ruler
+local function widthOf(text, font, size, flags)
+	if not ruler then ruler = UIParent:CreateFontString(nil, "OVERLAY"); ruler:Hide() end
+	if font then ruler:SetFont(font, size, flags) end
+	ruler:SetText(text)
+	return ruler:GetStringWidth() or 0
+end
+local tagFor, tagName, tagMore -- the zone, the longest name and "+N or not" the list was last laid out with
+function api.rareTagWidth(zone, font, size, flags)
+	if not tagName or (zone ~= tagFor[1] and zone ~= tagFor[2]) then return nil end
+	return widthOf(STAR .. " " .. tagName .. SUFFIX .. (tagMore and " +9" or ""), font, size, flags)
+end
+-- the list changed in a way that needs other room: our tracker lays itself out again (next frame)
+local function noteRoom(list)
+	local name
+	for _, e in ipairs(list) do
+		local n = e.r.name
+		if type(n) == "string" and (not name or #n > #name or (#n == #name and n < name)) then name = n end
+	end
+	local mapName, realName = playerZone()
+	local more = #list > 1
+	if name == tagName and more == (tagMore or false) and (not name or (tagFor[1] == mapName and tagFor[2] == realName)) then return end
+	tagFor, tagName, tagMore = { mapName, realName }, name, more
+	if api.ownMarkDirty then api.ownMarkDirty() end
 end
 
 local function buildTag()
@@ -232,16 +264,29 @@ local function buildTag()
 			api.showNpcPanel(first.r.name, { id = first.r.npcId, kind = "enemy", owner = self })
 		end
 		self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
-		GameTooltip:AddLine("Rares near your quests", 1, 0.82, 0)
-		for _, e in ipairs(self.list or {}) do
+		local list = self.list or {}
+		local decor = first and api.tipDecor and api.tipDecor(GameTooltip)
+		if decor then
+			-- the nearest one: its star in a round picture, its name and yards; then the others
+			local room = decor:room(38, 1)
+			GameTooltip:AddDoubleLine(room .. first.r.name, distanceText(first.d, first.r), 0.95, 0.9, 0.78, 0.96, 0.78, 0.33)
+			decor:icon(TEX .. "SilverStar", 32, SILVER, 1)
+			if first.r.x then GameTooltip:AddLine(room .. "Click: map waypoint", 0.56, 0.75, 0.94)
+			else GameTooltip:AddLine(room .. "Rares near your quests", 0.64, 0.6, 0.54) end
+		else
+			GameTooltip:AddLine("Rares near your quests", 1, 0.82, 0)
+		end
+		for i = decor and 2 or 1, #list do
+			local e = list[i]
 			GameTooltip:AddDoubleLine(e.r.name, distanceText(e.d, e.r), 1, 1, 1, 0.8, 0.8, 0.8)
 		end
-		if first and first.r.x then GameTooltip:AddLine("Click: map waypoint to the nearest.", 0.6, 0.6, 0.6) end
+		if not decor and first and first.r.x then GameTooltip:AddLine("Click: map waypoint to the nearest.", 0.6, 0.6, 0.6) end
 		-- the zone's known rares (RareSpots.lua)
 		local _, _, map = playerZone()
 		local here = knownHere(map)
 		if here and #here > 0 then
 			GameTooltip:AddLine(" ")
+			if decor then decor:rule() end
 			GameTooltip:AddLine("Known rares in this zone", 0.75, 0.78, 0.85)
 			for i, e in ipairs(here) do
 				if i > 10 then GameTooltip:AddLine(("+%d more"):format(#here - 10), 0.6, 0.6, 0.6) break end
@@ -266,8 +311,6 @@ local function buildTag()
 end
 
 -- the fake rare waypoint ----------------------------------------------------------------------------------------------
-local TEX = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\"
-local SILVER = { 0.84, 0.88, 0.95 }
 local dismissed = {} -- [key] = true: right-clicked away
 local arrow, plate
 local function waypointOn() return enabled() and db.rareWaypoint ~= false end
@@ -350,7 +393,7 @@ local function buildArrow()
 			if not d then worldAngle = nil; self:Hide() return end
 			worldAngle = angle
 			local yd = math.floor(d + 0.5)
-			if self.distYd ~= yd then self.distYd = yd; self.dist:SetText(yd .. " yd") end
+			if self.distYd ~= yd then self.distYd = yd; self.dist:SetText(yd .. " yds") end
 		end
 		local facing = GetPlayerFacing and GetPlayerFacing() or nil
 		if facing ~= nil and (isSecret(facing) or type(facing) ~= "number") then facing = nil end
@@ -481,6 +524,7 @@ local function refresh()
 	forget()
 	local list = enabled() and api.raresSpotted() or {}
 	pcall(guide, list)
+	noteRoom(list)
 	local label
 	if #list > 0 and api.zoneLabelFor then
 		local mapName, realName = playerZone()
@@ -495,21 +539,29 @@ local function refresh()
 		buildTag()
 		tag.list = list
 		local first = list[1]
-		local more = #list > 1 and (" |cffaaaaaa+%d|r"):format(#list - 1) or ""
+		local more = #list > 1 and (" |cffb0a898+%d|r"):format(#list - 1) or ""
 		local dist = distanceText(first.d, first.r)
 		local font, fsize, flags = label:GetFont()
 		if tag.font ~= font or tag.fsize ~= fsize or tag.flags ~= flags then
 			tag.font, tag.fsize, tag.flags = font, fsize, flags
 			tag.text:SetFont(font, fsize, flags)
 		end
-		local text = ("%s |cffff5722%s|r%s%s"):format(STAR, first.r.name, dist ~= "" and (" |cffcccccc" .. dist .. "|r") or "", more)
+		dist = dist ~= "" and (" |cfff2e6c8" .. dist .. "|r") or ""
+		local text = ("%s |cffff8a5c%s|r%s%s"):format(STAR, first.r.name, dist, more)
+		-- never over the header's other texts: without the name when it does not fit, else the star alone (all of it is in
+		-- the tooltip; Own/Frame.lua says how much room there is and whether the tag has its own line)
+		local room, below, fold = rawget(label, "ftpRareRoom"), rawget(label, "ftpRareBelow"), rawget(label, "ftpFoldW")
+		if type(room) == "number" and widthOf(text, font, fsize, flags) > room then
+			text = STAR .. dist .. more
+			if widthOf(text, font, fsize, flags) > room then text = STAR end
+		end
 		if tag.shownText ~= text then tag.shownText = text; tag.text:SetText(text) end
 		tag:SetParent(label:GetParent())
 		tag:SetFrameLevel((label:GetParent():GetFrameLevel() or 1) + 5)
 		tag:ClearAllPoints()
-		-- at the right edge of our list
-		tag:SetPoint("BOTTOM", label, "BOTTOM", 0, 0)
-		tag:SetPoint("RIGHT", label:GetParent(), "RIGHT", -4, 0)
+		-- at the right edge of our list (left of a folded zone's "+")
+		if below then tag:SetPoint("TOP", label, "BOTTOM", 0, -1) else tag:SetPoint("BOTTOM", label, "BOTTOM", 0, 0) end
+		tag:SetPoint("RIGHT", label:GetParent(), "RIGHT", -4 - (tonumber(fold) or 0), 0)
 		tag:SetSize(math.max(tag.text:GetStringWidth() or 10, 10), math.max(tag.text:GetStringHeight() or 12, 12))
 		tag:Show()
 		if newRare then

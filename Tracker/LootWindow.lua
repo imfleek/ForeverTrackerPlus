@@ -32,6 +32,53 @@ local api = ns.api
 
 -- 3.2.10 (user: "Make the gear finder window wider, the suggestion area can use 30% room. Our gear finder character
 -- pane can use 70%."): 1100 wide (was 860); the sheet takes 70% of its width, the right panel 30%
+-- 3.3.4: the "Trail" look (user: the concept pictures of the gear sheet and of one slot). Its helpers sit in one table, G:
+-- Lua allows 200 locals in a file and 60 outer ones in a function
+local T = api.trail
+local G = { TEX = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\", stripH = 78, bossOffset = 0 }
+G.ICON = G.TEX .. "Icons\\"
+function G.tex(parent, layer, file, sub)
+	local t = parent:CreateTexture(nil, layer, nil, sub)
+	if not pcall(t.SetTexture, t, G.TEX .. file, "CLAMP", "CLAMP", "TRILINEAR") then t:SetTexture(G.TEX .. file) end
+	return t
+end
+-- an item quality's ring colour
+local RING = { [2] = { 0.12, 1, 0 }, [3] = { 0.235, 0.55, 1 }, [4] = { 0.706, 0.36, 1 }, [5] = { 1, 0.5, 0 }, [6] = { 0.9, 0.8, 0.5 } }
+function G.ring(q) return RING[q or 1] or { 0.62, 0.62, 0.62 } end
+function G.pct(c) return ("%s%%"):format(c >= 10 and math.floor(c + 0.5) or c) end
+-- "12 gold", or the short coins below one gold
+function G.gold(c)
+	c = tonumber(c) or 0
+	return c >= 10000 and ("%d gold"):format(math.floor(c / 10000 + 0.5)) or api.lootShortCoins(c)
+end
+-- a text as wide as its words, w at most; returns its width
+function G.fit(fs, w)
+	fs:SetWidth(0)
+	local n = math.max(math.min(math.ceil(tonumber((fs:GetStringWidth())) or 0) + 2, w), 1)
+	fs:SetWidth(n)
+	return n
+end
+-- a pill (two round ends and a middle): paint(edge colour, fill colour)
+function G.pill(f, h)
+	local function part(inset, sub)
+		local d = h - 2 * inset
+		local a, b, m = G.tex(f, "BACKGROUND", "CircleHD", sub), G.tex(f, "BACKGROUND", "CircleHD", sub), f:CreateTexture(nil, "BACKGROUND", nil, sub)
+		a:SetSize(d, d); a:SetPoint("LEFT", inset, 0)
+		b:SetSize(d, d); b:SetPoint("RIGHT", -inset, 0)
+		m:SetPoint("TOPLEFT", h / 2, -inset); m:SetPoint("BOTTOMRIGHT", -h / 2, inset)
+		return function(c)
+			a:SetVertexColor(c[1], c[2], c[3], 1); b:SetVertexColor(c[1], c[2], c[3], 1); m:SetColorTexture(c[1], c[2], c[3], 1)
+		end
+	end
+	local edge, fill = part(0, 0), part(1, 1)
+	return function(e, c) edge(e); fill(c) end
+end
+-- a gradient from left to right (Config.lua's, where the kit has it)
+function G.across(t, c, left, right)
+	local kit = api.themeKit
+	if kit and kit.hGradient then kit.hGradient(t, c, left, right) else t:SetColorTexture(c[1], c[2], c[3], (left + right) / 2) end
+end
+
 local W, H = 1100, 566
 local TOP = 70 -- the columns start under the two bars
 local NAV_W, SUB_W = 210, 200
@@ -956,6 +1003,7 @@ local function itemRows()
 				local w = not x.standIn and api.ourBisRank and api.ourBisRank(x.id) or nil
 				local rank = x.tier == "bis" and ("|cffe8c860%s|r"):format(w or "BiS") or w and ("|cff9fc0e0%s|r"):format(w) or nil
 				rows[#rows + 1] = { kind = "item", id = x.id, npc = src and src.npc, rank = rank, note = ("|cff9d9d9d%s|r"):format(where),
+					step = w or x.tier == "bis" and "BiS" or "Alternative", where = api.gearWhere and api.gearWhere(x.id) or "",
 					sfx = api.ourBisSuffix and api.ourBisSuffix(x.id) }
 			end
 		end
@@ -1266,86 +1314,29 @@ local function drawSub(col)
 	scrollBar(col, subOffset, #list)
 end
 
-local function itemRow(col, i)
-	local r = col.rows[i]
-	if r then return r end
-	r = CreateFrame("Button", nil, col)
-	r:SetHeight(ITEM_H)
-	r:SetPoint("TOPLEFT", 0, -(i - 1) * ITEM_H)
-	r:SetPoint("TOPRIGHT", -6, -(i - 1) * ITEM_H)
-	r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-	r.line = r:CreateTexture(nil, "BACKGROUND")
-	r.line:SetPoint("BOTTOMLEFT"); r.line:SetPoint("BOTTOMRIGHT")
-	r.line:SetHeight(1)
-	r.line:SetColorTexture(0.165, 0.125, 0.078, 1)
-	r.hl = r:CreateTexture(nil, "HIGHLIGHT")
-	r.hl:SetAllPoints()
-	r.hl:SetColorTexture(1, 0.9, 0.6, 0.07)
-	r.iconBorder = r:CreateTexture(nil, "ARTWORK")
-	r.iconBorder:SetSize(28, 28)
-	r.iconBorder:SetPoint("LEFT", 4, 0)
-	r.iconBorder:SetAlpha(0) -- 3.3.4 (user): no square behind the picture; the name has the quality colour
-	r.icon = r:CreateTexture(nil, "OVERLAY")
-	r.icon:SetSize(26, 26)
-	r.icon:SetPoint("CENTER", r.iconBorder)
-	r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-	r.name = makeText(r, "GameFontHighlight", 13)
-	r.name:SetPoint("TOPLEFT", 40, -3)
-	r.name:SetPoint("RIGHT", -150, 0)
-	-- 3.2.10 (user: "Wordwrap to avoid ..."): the name wraps too (two lines at most); the row grows with it
-	r.name:SetWordWrap(true)
-	r.name:SetJustifyV("TOP")
-	if r.name.SetMaxLines then pcall(r.name.SetMaxLines, r.name, 2) end
-	-- 3.2.6 (user: "Wordwrap so it never cuts off in gearfinder"): the second line wraps; the row grows with it
-	-- (drawItems sets its width and the row's height)
-	r.kind = makeText(r, "GameFontHighlightSmall", 11, { 0.6, 0.55, 0.45 })
-	r.kind:SetPoint("TOPLEFT", r.name, "BOTTOMLEFT", 0, -2)
-	r.kind:SetJustifyH("LEFT")
-	r.kind:SetJustifyV("TOP")
-	r.kind:SetWordWrap(true)
-	r.extra = makeText(r, "GameFontHighlightSmall", 12, { 0.85, 0.8, 0.7 })
-	r.extra:SetJustifyH("RIGHT")
-	r.extra:SetPoint("RIGHT", -64, 0)
-	r.extra:SetWidth(78)
-	r.extra:SetWordWrap(false)
-	r.tag = makeText(r, "GameFontHighlightSmall", 11)
-	r.tag:SetJustifyH("RIGHT")
-	r.tag:SetPoint("RIGHT", -28, 0)
-	r.owned = r:CreateTexture(nil, "OVERLAY")
-	r.owned:SetSize(14, 14)
-	r.owned:SetPoint("RIGHT", -112, 0)
-	r.owned:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
-	r.pin = r:CreateTexture(nil, "OVERLAY")
-	r.pin:SetSize(12, 12)
-	r.pin:SetPoint("TOPLEFT", r.iconBorder, "TOPLEFT", -3, 3)
-	-- 3.2.6 (user: "Upgrade arrows in the loot journal"): the green arrow of the quest rewards (Rewards.lua), bottom left
-	-- of the icon, on an item better than what you wear
-	r.up = r:CreateTexture(nil, "OVERLAY")
-	r.up:SetSize(16, 16)
-	r.up:SetPoint("BOTTOMLEFT", r.iconBorder, "BOTTOMLEFT", -4, -3)
-	r.up:SetTexture("Interface\\Buttons\\UI-MicroStream-Green")
-	r.up:SetTexCoord(0, 1, 1, 0) -- pointing up
-	r.up:Hide()
-	r.pin:SetTexture("Interface\\Buttons\\UI-GuildButton-PublicNote-Up")
-	r.star = CreateFrame("Button", nil, r)
-	r.star:SetSize(18, 18)
-	r.star:SetPoint("RIGHT", -4, 0)
-	r.star.t = r.star:CreateTexture(nil, "OVERLAY")
-	r.star.t:SetAllPoints()
-	r.star.t:SetTexture("Interface\\Common\\FavoritesIcon")
-	r.star:SetScript("OnClick", function() if r.id then api.lootSetFav(r.id, not api.lootFav(r.id)) end end)
-	r.star:SetScript("OnEnter", function(self)
+-- the favourite star of an item row or card (r.id)
+function G.makeStar(r, size)
+	local star = CreateFrame("Button", nil, r)
+	star:SetSize(size, size)
+	star.t = star:CreateTexture(nil, "OVERLAY")
+	star.t:SetAllPoints()
+	star.t:SetTexture("Interface\\Common\\FavoritesIcon")
+	star:SetScript("OnClick", function() if r.id then api.lootSetFav(r.id, not api.lootFav(r.id)) end end)
+	star:SetScript("OnEnter", function(self)
 		self.ftpTip = true; api.lootTipOwner(self)
 		GameTooltip:SetText(api.lootFav(r.id) and "Favourite" or "Not a favourite")
 		GameTooltip:AddLine("Click: favourite or not. Favourites show on the dungeon card as \"Loot you want\".", 0.56, 0.75, 0.94, true)
 		GameTooltip:Show()
 	end)
-	r.star:SetScript("OnLeave", function() GameTooltip:Hide() end)
-	-- a set's name
-	r.headText = makeText(r, "GameFontNormal", 13, { 0.941, 0.753, 0.376 })
-	r.headText:SetPoint("BOTTOMLEFT", 6, 5)
-	r.headSub = makeText(r, "GameFontHighlightSmall", 11, { 0.6, 0.55, 0.45 })
-	r.headSub:SetPoint("LEFT", r.headText, "RIGHT", 8, 0)
+	star:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	function star.Mark(self, fav)
+		self.t:SetDesaturated(not fav)
+		self.t:SetAlpha(fav and 1 or 0.35)
+	end
+	return star
+end
+-- an item row's tooltip and clicks (r.id, r.quest, r.ability, r.enchant, r.hist, r.sfx, r.upGain)
+function G.wireRow(r)
 	r:SetScript("OnEnter", function(self)
 		if type(self.quest) == "table" then
 			local q = self.quest
@@ -1462,6 +1453,76 @@ local function itemRow(col, i)
 		local edit = ChatEdit_GetActiveWindow and ChatEdit_GetActiveWindow()
 		if edit and ChatEdit_InsertLink then ChatEdit_InsertLink(link) end
 	end)
+end
+local function itemRow(col, i)
+	local r = col.rows[i]
+	if r then return r end
+	r = CreateFrame("Button", nil, col)
+	r:SetHeight(ITEM_H)
+	r:SetPoint("TOPLEFT", 0, -(i - 1) * ITEM_H)
+	r:SetPoint("TOPRIGHT", -6, -(i - 1) * ITEM_H)
+	r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+	r.line = r:CreateTexture(nil, "BACKGROUND")
+	r.line:SetPoint("BOTTOMLEFT"); r.line:SetPoint("BOTTOMRIGHT")
+	r.line:SetHeight(1)
+	r.line:SetColorTexture(0.165, 0.125, 0.078, 1)
+	r.hl = r:CreateTexture(nil, "HIGHLIGHT")
+	r.hl:SetAllPoints()
+	r.hl:SetColorTexture(1, 0.9, 0.6, 0.07)
+	r.iconBorder = r:CreateTexture(nil, "ARTWORK")
+	r.iconBorder:SetSize(28, 28)
+	r.iconBorder:SetPoint("LEFT", 4, 0)
+	r.iconBorder:SetAlpha(0) -- 3.3.4 (user): no square behind the picture; the name has the quality colour
+	r.icon = r:CreateTexture(nil, "OVERLAY")
+	r.icon:SetSize(26, 26)
+	r.icon:SetPoint("CENTER", r.iconBorder)
+	r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	r.name = makeText(r, "GameFontHighlight", 13)
+	r.name:SetPoint("TOPLEFT", 40, -3)
+	r.name:SetPoint("RIGHT", -150, 0)
+	-- 3.2.10 (user: "Wordwrap to avoid ..."): the name wraps too (two lines at most); the row grows with it
+	r.name:SetWordWrap(true)
+	r.name:SetJustifyV("TOP")
+	if r.name.SetMaxLines then pcall(r.name.SetMaxLines, r.name, 2) end
+	-- 3.2.6 (user: "Wordwrap so it never cuts off in gearfinder"): the second line wraps; the row grows with it
+	-- (drawItems sets its width and the row's height)
+	r.kind = makeText(r, "GameFontHighlightSmall", 11, { 0.6, 0.55, 0.45 })
+	r.kind:SetPoint("TOPLEFT", r.name, "BOTTOMLEFT", 0, -2)
+	r.kind:SetJustifyH("LEFT")
+	r.kind:SetJustifyV("TOP")
+	r.kind:SetWordWrap(true)
+	r.extra = makeText(r, "GameFontHighlightSmall", 12, { 0.85, 0.8, 0.7 })
+	r.extra:SetJustifyH("RIGHT")
+	r.extra:SetPoint("RIGHT", -64, 0)
+	r.extra:SetWidth(78)
+	r.extra:SetWordWrap(false)
+	r.tag = makeText(r, "GameFontHighlightSmall", 11)
+	r.tag:SetJustifyH("RIGHT")
+	r.tag:SetPoint("RIGHT", -28, 0)
+	r.owned = r:CreateTexture(nil, "OVERLAY")
+	r.owned:SetSize(14, 14)
+	r.owned:SetPoint("RIGHT", -112, 0)
+	r.owned:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
+	r.pin = r:CreateTexture(nil, "OVERLAY")
+	r.pin:SetSize(12, 12)
+	r.pin:SetPoint("TOPLEFT", r.iconBorder, "TOPLEFT", -3, 3)
+	-- 3.2.6 (user: "Upgrade arrows in the loot journal"): the green arrow of the quest rewards (Rewards.lua), bottom left
+	-- of the icon, on an item better than what you wear
+	r.up = r:CreateTexture(nil, "OVERLAY")
+	r.up:SetSize(16, 16)
+	r.up:SetPoint("BOTTOMLEFT", r.iconBorder, "BOTTOMLEFT", -4, -3)
+	r.up:SetTexture("Interface\\Buttons\\UI-MicroStream-Green")
+	r.up:SetTexCoord(0, 1, 1, 0) -- pointing up
+	r.up:Hide()
+	r.pin:SetTexture("Interface\\Buttons\\UI-GuildButton-PublicNote-Up")
+	r.star = G.makeStar(r, 18)
+	r.star:SetPoint("RIGHT", -4, 0)
+	-- a set's name
+	r.headText = makeText(r, "GameFontNormal", 13, { 0.941, 0.753, 0.376 })
+	r.headText:SetPoint("BOTTOMLEFT", 6, 5)
+	r.headSub = makeText(r, "GameFontHighlightSmall", 11, { 0.6, 0.55, 0.45 })
+	r.headSub:SetPoint("LEFT", r.headText, "RIGHT", 8, 0)
+	G.wireRow(r)
 	col.rows[i] = r
 	return r
 end
@@ -1546,6 +1607,7 @@ end
 api.lootSortRows = sortRows -- (tests)
 local function drawItems()
 	local col = win.items
+	for _, r in ipairs(type(rawget(col, "trail")) == "table" and col.trail or {}) do r:Hide() end
 	rows = abilitiesMode and bossAbilityRows() or sortRows(itemRows())
 	itemOffset = math.max(math.min(itemOffset, #rows - 1), 0)
 	local colH = col:GetHeight() or 400
@@ -1682,8 +1744,7 @@ local function drawItems()
 			r.upGain = up
 			r.up:SetShown(up ~= false)
 			local fav = api.lootFav(e.id)
-			r.star.t:SetDesaturated(not fav)
-			r.star.t:SetAlpha(fav and 1 or 0.35)
+			r.star:Mark(fav)
 			for _, k in ipairs({ "icon", "iconBorder", "name", "kind", "extra", "tag", "star" }) do r[k]:Show() end
 			r:Show()
 		end
@@ -1735,16 +1796,502 @@ local function drawItems()
 	elseif nav and nav.kind == "history" then
 		emptyText = "No drops seen yet. Boss drops (green or better) in your runs show here."
 	end
-	if nav and nav.kind == "stats" then
-		local any = false
-		for _ in pairs(statPicks()) do any = true end
-		emptyText = not any and "Tick one or more stats on the left: every boss with items that have them all shows here."
-			or statsWaiting > 0 and ("Reading %d items ..."):format(statsWaiting) or "No item has all these stats."
-	end
 	win.empty:SetText(emptyText)
 end
 
-local footerBase, sheetLine -- (3.2.10: the footer's text, and the gear sheet's line after it)
+-- 3.3.4: the lists in the Trail look: a slot's list beside the sheet (rank words as steps, or the levels as stops) and
+-- "Find items by stats". Same rows' clicks and tooltips as before (G.wireRow)
+-- an item's price or chance, shown big on the right: text, words under it on the card, is it a drop chance, which price
+function G.value(e)
+	local id = e.id
+	if e.npc or e.drop then
+		local c = api.lootDropChance(e.npc, id, e.drop)
+		if c then return G.pct(c), "drop chance", true end
+	end
+	local src = api.lootSources and api.lootSources(id)
+	src = src and src[1]
+	if src and type(src.reals) == "number" then
+		local ic = currencyIcon()
+		return ("%s%d Reals"):format(ic and ("|T%s:14|t "):format(ic) or "", src.reals), "to buy it"
+	end
+	local vc = api.vendorCost and api.vendorCost(id)
+	if vc and (vc.m or vc.c) then
+		if vc.m and not vc.c then return "|TInterface\\MoneyFrame\\UI-GoldIcon:14|t " .. G.gold(vc.m), "at the vendor", false, "vendor" end
+		local cost = (api.vendorCostShort and api.vendorCostShort(id) or ""):gsub("%s*rank %d+", "")
+		local st = vc.st and api.vendorStanding and api.vendorStanding(vc.st)
+		if st then
+			local at = cost:find(st, 1, true)
+			if at then cost = cost:sub(1, at - 1) end
+		end
+		cost = cost:gsub("%s+$", "")
+		if cost ~= "" then return cost, "at the vendor", false, "vendor" end
+	end
+	local ah = api.auctionPrice and api.auctionPrice(id)
+	if ah then return "AH " .. api.lootShortCoins(ah), "auction house", false, "ah" end
+	local cc, miss
+	if api.lootCraftCost then cc, miss = api.lootCraftCost(id) end
+	if cc then return ("Craft %s%s"):format(api.lootShortCoins(cc), miss and "+" or ""), "to craft it", false, "craft" end
+	return e.word or ""
+end
+-- where it is from, with the prices the right side does not show, and the level it needs
+function G.line(e, used)
+	local id = e.id
+	local src = api.lootSources and api.lootSources(id)
+	src = src and src[1]
+	local where = e.place
+	if not where then
+		if src and src.boss and not (ns.t05Prereq and ns.t05Prereq[id]) then where = ("%s, %s"):format(tostring(src.boss), tostring(src.inst))
+		else
+			where = tostring((api.gearWhereShort and api.gearWhereShort(id)) or e.where or "")
+			local vc = api.vendorCost and api.vendorCost(id)
+			if src and src.reals then where = "Pix Xizzix"
+			elseif vc and vc.r and used == "vendor" and where:find("Rank", 1, true) then where = ("Rank %d"):format(vc.r) end
+		end
+	end
+	local parts = { where ~= "" and where or nil }
+	local ah = used ~= "ah" and api.auctionPrice and api.auctionPrice(id)
+	if ah then parts[#parts + 1] = ("|cffe8c860AH %s|r"):format(api.lootShortCoins(ah)) end
+	local cc, miss
+	if used ~= "craft" and api.lootCraftCost then cc, miss = api.lootCraftCost(id) end
+	if cc then parts[#parts + 1] = ("|cffe8c860Craft %s%s|r"):format(api.lootShortCoins(cc), miss and "+" or "") end
+	if not e.lv then
+		local info = api.lootItemInfo(id)
+		local need = info and info.minLevel or 0
+		if need > myLevel() and not (api.gearViewClass and api.gearViewClass()) then parts[#parts + 1] = ("|cffff7060Level %d|r"):format(need) end
+	end
+	return table.concat(parts, "  ")
+end
+function G.itemName(e)
+	local info, icon = api.lootItemInfo(e.id)
+	local q = info and info.quality or 1
+	return info and ("|cff%s%s%s|r"):format(Q[q] or "ffffff", info.name, e.sfx and (" " .. e.sfx) or "") or ("|cff9d9d9dItem %d (loading)|r"):format(e.id),
+		info and info.icon or icon or G.ICON .. "Question", q, info
+end
+-- a rank word's colour: gold for best in slot, blue for the next good ones, grey for the rest
+function G.wordColour(w)
+	if w:find("BiS", 1, true) or w == "Best" then return T.C.big end
+	if w:find("Great", 1, true) or w == "Alternative" then return T.C.hint end
+	return T.C.quiet
+end
+-- better than what you wear: the gain, or false
+function G.upgrade(e, info)
+	if not (ns.db and ns.db.rewardArrow ~= false and api.itemUpgradeGain) then return false end
+	local gain = e.gain
+	if not gain and info then gain = api.itemUpgradeGain(info.link or ("item:" .. e.id)) end
+	return gain and gain > 0.5 and gain or false
+end
+function G.setSize(fs, size)
+	if fs.ftpPt == size then return end
+	fs.ftpPt = size
+	local f, _, fl = fs:GetFont()
+	if f then fs:SetFont(f, size, fl) end
+end
+function G.slotRow(col, i)
+	local r = col.trail[i]
+	if r then return r end
+	r = CreateFrame("Button", nil, col)
+	r.id, r.sfx, r.quest, r.ability, r.enchant, r.hist, r.upGain = false, false, false, false, false, false, false
+	r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+	r.bg = r:CreateTexture(nil, "BACKGROUND", nil, -2)
+	r.bg:SetColorTexture(0.941, 0.753, 0.376, 0.12)
+	r.hl = r:CreateTexture(nil, "HIGHLIGHT")
+	r.hl:SetAllPoints()
+	r.hl:SetColorTexture(1, 0.9, 0.6, 0.06)
+	r.line = r:CreateTexture(nil, "BORDER")
+	r.line:SetHeight(1)
+	-- the steps' side: a dot and the rank word, or a stop with the level on the trail
+	r.dot = G.tex(r, "ARTWORK", "CircleHD")
+	r.dot:SetSize(11, 11)
+	r.dot:SetPoint("TOPLEFT", 8, -13)
+	r.word = makeText(r, "GameFontNormal", 14)
+	r.word:SetPoint("TOPLEFT", 26, -11)
+	r.word:SetWordWrap(true)
+	r.word:SetWidth(76)
+	r.rail = r:CreateTexture(nil, "BACKGROUND", nil, -1)
+	r.rail:SetWidth(2)
+	r.rail:SetColorTexture(T.C.line[1], T.C.line[2], T.C.line[3], 1)
+	r.node = T.node(r, 28)
+	r.pic = T.icon(r, 34)
+	r.over = CreateFrame("Frame", nil, r)
+	r.over:SetFrameLevel((r:GetFrameLevel() or 1) + 4)
+	r.over:SetAllPoints(r.pic)
+	r.owned = G.tex(r.over, "OVERLAY", "TrailCheck")
+	r.owned:SetSize(15, 15)
+	r.owned:SetPoint("BOTTOMRIGHT", 3, -2)
+	r.kindPic = r.over:CreateTexture(nil, "OVERLAY")
+	r.kindPic:SetSize(18, 18)
+	r.kindPic:SetPoint("TOPRIGHT", 7, 5)
+	r.pin = r.over:CreateTexture(nil, "OVERLAY")
+	r.pin:SetSize(12, 12)
+	r.pin:SetPoint("TOPLEFT", -3, 3)
+	r.pin:SetTexture("Interface\\Buttons\\UI-GuildButton-PublicNote-Up")
+	r.up = r.over:CreateTexture(nil, "OVERLAY")
+	r.up:SetSize(16, 16)
+	r.up:SetPoint("BOTTOMLEFT", -5, -3)
+	r.up:SetTexture("Interface\\Buttons\\UI-MicroStream-Green")
+	r.up:SetTexCoord(0, 1, 1, 0) -- pointing up
+	r.name = makeText(r, "GameFontHighlight", 14)
+	r.name:SetWordWrap(true)
+	r.kind = makeText(r, "GameFontHighlightSmall", 12, T.C.label)
+	r.kind:SetWordWrap(true)
+	r.kind:SetPoint("TOPLEFT", r.name, "BOTTOMLEFT", 0, -2)
+	r.best = r:CreateTexture(nil, "ARTWORK")
+	r.best:SetHeight(16)
+	r.best:SetPoint("LEFT", r.name, "RIGHT", 8, 0)
+	kit.gradient(r.best, { 0.878, 0.737, 0.384 }, { 0.69, 0.541, 0.208 })
+	r.bestText = makeText(r, "GameFontNormalSmall", 11, { 0.102, 0.071, 0.035 })
+	if r.bestText.SetShadowOffset then r.bestText:SetShadowOffset(0, 0) end
+	r.bestText:SetPoint("CENTER", r.best, "CENTER")
+	r.bestText:SetText("Best now")
+	r.best:SetWidth((tonumber((r.bestText:GetStringWidth())) or 50) + 12)
+	r.val = makeText(r, "GameFontNormal", 14)
+	r.val:SetJustifyH("RIGHT")
+	r.val:SetPoint("RIGHT", -44, 0)
+	r.star = G.makeStar(r, 18)
+	r.star:SetPoint("RIGHT", -12, 0)
+	G.wireRow(r)
+	col.trail[i] = r
+	return r
+end
+local KIND_PIC = { i = "Gate", q = "Scroll", v = "CoinGold", c = "CoinGold", w = "CoinGold" }
+-- one row: x = { e = entry, step = rank word, stop = level, now = you can get it now }; prev: the row over it; w: its
+-- width; gut: the steps' side. Returns its height
+function G.paintRow(r, x, prev, nextX, w, gut, mode)
+	local e = x.e
+	local newStep = not prev or prev.step ~= x.step or prev.stop ~= x.stop
+	r.dot:SetShown(mode == "rank" and newStep and x.step ~= nil)
+	r.word:SetShown(mode == "rank" and newStep and x.step ~= nil)
+	if mode == "rank" and x.step then
+		local c = G.wordColour(x.step)
+		r.dot:SetVertexColor(c[1], c[2], c[3], 1)
+		r.word:SetTextColor(c[1], c[2], c[3])
+		r.word:SetText(x.step)
+	end
+	r.node:SetShown(mode == "level" and newStep)
+	r.rail:SetShown(mode == "level")
+	r.line:SetShown(prev ~= nil and mode ~= "level")
+	r.line:ClearAllPoints()
+	r.line:SetPoint("TOPLEFT", newStep and 0 or gut, 0); r.line:SetPoint("TOPRIGHT")
+	local lc = newStep and kit.C.titleLine or T.C.line
+	r.line:SetColorTexture(lc[1], lc[2], lc[3], newStep and 1 or 0.6)
+	local best = e.best and true or false
+	r.bg:SetShown(best)
+	r.best:SetShown(best); r.bestText:SetShown(best)
+	r.pic:ClearAllPoints()
+	r.pic:SetPoint("LEFT", gut + 8, 0)
+	r.name:ClearAllPoints()
+	r.sfx, r.quest, r.ability, r.hist, r.enchant = e.sfx or false, false, false, false, false
+	local value, big, valColour, line, name = "", false, T.C.head, "", ""
+	if e.kind == "enchant" then
+		local o = e.o
+		r.id, r.enchant, r.upGain = false, o, false
+		r.pic:Set(api.lootEnchantLook(o), T.C.gold)
+		name = "|cff5fd0ff" .. tostring(o.n) .. "|r" .. (e.worn and "  |cff5fd068(on your item)|r" or "")
+		line = o.p and ("%s %d"):format(o.p, o.req or 0) or (o.src or "")
+		value, valColour = e.text or "", T.C.good
+		if e.score and e.score > 0 then line = line .. ("  |cff5fd068+%d|r"):format(math.floor(e.score + 0.5)) end
+		r.owned:Hide(); r.pin:Hide(); r.up:Hide(); r.star:Hide(); r.kindPic:Hide()
+	else
+		r.id = e.id
+		local _, tex, q, info, used
+		name, tex, q, info = G.itemName(e)
+		r.pic:Set(tex, G.ring(q))
+		value, _, big, used = G.value(e)
+		line = G.line(e, used)
+		if big then valColour = T.C.big end
+		if x.stop and not x.now then value, big, valColour = big and value or ("Level %d"):format(x.stop), big, big and valColour or T.C.quiet end
+		local mine = api.lootOwned and api.lootOwned(e.id) and true or false
+		r.owned:SetShown(mine)
+		if mine then api.lootPaintOwned(r.owned, e.id) end
+		r.pin:SetShown(pins()[e.id] == true)
+		r.upGain = G.upgrade(e, info)
+		r.up:SetShown(r.upGain ~= false)
+		local kp = e.src and KIND_PIC[e.src]
+		r.kindPic:SetShown(kp ~= nil)
+		if kp then r.kindPic:SetTexture(G.ICON .. kp) end
+		r.star:Mark(api.lootFav(e.id))
+		r.star:Show()
+	end
+	G.setSize(r.val, big and 20 or 14)
+	r.val:SetTextColor(valColour[1], valColour[2], valColour[3])
+	r.val:SetText(value)
+	r.val:SetWidth(0)
+	local vw = value ~= "" and math.min(math.ceil(tonumber((r.val:GetStringWidth())) or 50) + 2, math.floor(w * 0.35)) or 0
+	r.val:SetWidth(math.max(vw, 1))
+	local tx = gut + 54
+	local tw = math.max(w - tx - vw - 58, 80)
+	local pill = best and (r.best:GetWidth() or 60) + 8 or 0
+	r.name:SetText(name)
+	G.fit(r.name, tw - pill)
+	r.kind:SetWidth(tw)
+	r.kind:SetText(line)
+	local nh = math.max(math.ceil(tonumber((r.name:GetStringHeight())) or 14), 13)
+	local kh = line ~= "" and math.max(math.ceil(tonumber((r.kind:GetStringHeight())) or 12), 11) or 0
+	local textH = nh + (kh > 0 and kh + 2 or 0)
+	local h = math.max(textH + 14, 48)
+	if mode == "rank" and newStep and x.step then h = math.max(h, 18 + math.ceil(tonumber((r.word:GetStringHeight())) or 14)) end
+	r.name:SetPoint("TOPLEFT", tx, -math.floor((h - textH) / 2))
+	r.bg:ClearAllPoints()
+	r.bg:SetPoint("TOPLEFT", gut, -2); r.bg:SetPoint("BOTTOMRIGHT", -4, 2)
+	-- (what opens later steps back)
+	local a = x.stop and not x.now and 0.7 or 1
+	r.pic:SetAlpha(a); r.name:SetAlpha(a); r.kind:SetAlpha(a); r.val:SetAlpha(a)
+	if mode == "level" then
+		if newStep then
+			r.node:Set({ state = x.now and "next" or "todo", text = tostring(x.stop), size = x.now and 38 or 30, color = x.now and T.C.gold or nil })
+			r.node:ClearAllPoints()
+			r.node:SetPoint("CENTER", r, "LEFT", 32, 0)
+		end
+		r.rail:ClearAllPoints()
+		r.rail:SetPoint("TOP", r, prev and "TOPLEFT" or "LEFT", 32, 0)
+		r.rail:SetPoint("BOTTOM", r, nextX and "BOTTOMLEFT" or "LEFT", 32, 0)
+	end
+	return h
+end
+-- the list's rows into a column, from itemOffset; cols: 1 or 2 side by side
+function G.fillRows(col, list, gut, mode, cols)
+	if type(rawget(col, "trail")) ~= "table" then col.trail = {} end
+	for _, r in ipairs(col.rows) do r:Hide() end
+	local colH, colW = col:GetHeight() or 400, col:GetWidth() or 500
+	if colH < 60 then colH = 400 end
+	if colW < 200 then colW = 800 end
+	local w = math.floor((colW - 8 - (cols - 1) * 24) / cols)
+	itemOffset = math.max(math.min(itemOffset, #list - 1), 0)
+	itemOffset = itemOffset - itemOffset % cols
+	local function fill()
+		local y, n = 0, 0
+		while list[itemOffset + n + 1] and y < colH - 4 do
+			local rowH, made = 0, 0
+			for k = 1, cols do
+				local at = itemOffset + n + k
+				local x = list[at]
+				if x then
+					local r = G.slotRow(col, n + k)
+					local h = G.paintRow(r, x, n + k > cols and list[at - cols] or nil, list[at + 1], w, gut, mode)
+					rowH, made = math.max(rowH, h), made + 1
+				end
+			end
+			if n > 0 and y + rowH > colH then
+				for k = 1, made do col.trail[n + k]:Hide() end
+				break
+			end
+			for k = 1, made do
+				local r = col.trail[n + k]
+				r:ClearAllPoints()
+				r:SetPoint("TOPLEFT", (k - 1) * (w + 24), -y)
+				r:SetSize(w, rowH)
+				r:Show()
+			end
+			n, y = n + made, y + rowH
+		end
+		return n, colH - y
+	end
+	local n, left = fill()
+	-- at the end of the list: no empty space under it while rows above would fit
+	local tries = 0
+	while itemOffset > 0 and itemOffset + n >= #list and left > 48 and tries < 30 do
+		itemOffset, tries = itemOffset - cols, tries + 1
+		local n2, left2 = fill()
+		if itemOffset + n2 < #list then itemOffset = itemOffset + cols; n, left = fill(); break end
+		n, left = n2, left2
+	end
+	for j = n + 1, #col.trail do col.trail[j]:Hide(); col.trail[j].id = false end
+	shownRows[col] = n
+	scrollBar(col, itemOffset, #list)
+end
+-- an item's stats in the game's own words ("+16 Strength, +7 Agility"), the main ones first
+function G.stats(info, id)
+	local fn = (C_Item and C_Item.GetItemStats) or rawget(_G, "GetItemStats")
+	local ok, st = pcall(fn or function() end, info and info.link or ("item:" .. id))
+	if not ok or type(st) ~= "table" then return "" end
+	local found = {}
+	for k, v in pairs(st) do
+		local name = type(k) == "string" and rawget(_G, k)
+		v = not isSecret(v) and tonumber(v) or 0
+		if type(name) == "string" and v > 0 then
+			local at = 99
+			for i, s in ipairs(STATS) do for _, part in ipairs(s.m) do if k:find(part, 1, true) then at = math.min(at, i) end end end
+			-- (armor and damage are on every item of its kind: the tooltip has them)
+			if at < 99 then found[#found + 1] = { at, ("+%s %s"):format(v == math.floor(v) and ("%d"):format(v) or ("%.1f"):format(v), name) } end
+		end
+	end
+	table.sort(found, function(a, b) if a[1] ~= b[1] then return a[1] < b[1] end return a[2] < b[2] end)
+	local out = {}
+	for i = 1, math.min(#found, 5) do out[i] = found[i][2] end
+	return table.concat(out, ", ")
+end
+-- the best item's card over the list (x: its row, as in G.paintRow)
+function G.paintHero(h, x, w)
+	local e = x.e
+	h.id, h.sfx = e.id, e.sfx or false
+	local name, tex, q, info = G.itemName(e)
+	h.pic:Set(tex, G.ring(q))
+	local src = api.lootSources and api.lootSources(e.id)
+	src = src and src[1]
+	h.art:SetShown(src and src.key and api.placeArt(h.art, src.key, w, 96) or false)
+	local mine = api.lootOwned and api.lootOwned(e.id) and true or false
+	h.owned:SetShown(mine)
+	if mine then api.lootPaintOwned(h.owned, e.id) end
+	h.star:Mark(api.lootFav(e.id))
+	h.upGain = G.upgrade(e, info)
+	h.tag:SetText(x.step or "BiS")
+	h.tagBg:SetWidth((tonumber((h.tag:GetStringWidth())) or 30) + 14)
+	local value, sub, big, used = G.value(e)
+	G.setSize(h.big, big and 30 or 18)
+	h.big:SetText(value)
+	h.bigSub:SetText(value ~= "" and sub or "")
+	h.big:SetWidth(0)
+	local vw = value ~= "" and math.max(tonumber((h.big:GetStringWidth())) or 60, tonumber((h.bigSub:GetStringWidth())) or 60) or 0
+	local tw = math.max(w - 90 - 48 - vw - 16, 120)
+	for _, t in ipairs({ h.name, h.stats, h.line }) do t:SetWidth(tw) end
+	h.name:SetText(name)
+	h.stats:SetText(G.stats(info, e.id))
+	h.line:SetText(G.line(e, used))
+	h.line:ClearAllPoints()
+	h.line:SetPoint("TOPLEFT", h.stats:GetText() ~= "" and h.stats or h.name, "BOTTOMLEFT", 0, -3)
+end
+-- the slot's best enchant under its list
+function G.paintEnchant(l, inv, slotKey)
+	local first
+	if inv and api.lootSlotEnchantable(inv) then
+		for _, e in ipairs(enchantRows(slotKey)) do if e.kind == "enchant" then first = e break end end
+	end
+	l:SetShown(first ~= nil)
+	if not first then return end
+	local o, cur = first.o, api.lootWornEnchant(inv)
+	local on = cur ~= nil and cur == o.e
+	l.id, l.enchant = false, o
+	l.gem:Mark(on and "best" or cur and "other" or "none")
+	l.name:SetText(o.n)
+	l.from:SetText(o.p and ("%s %d"):format(o.p, o.req or 0) or (o.src or ""))
+	l.val:SetText(first.text or "")
+	l.state:SetText(on and "|cff73f273on your item|r" or cur and "best, another one is on it" or "best, not on yet")
+end
+-- where the item column sits: "slot": beside the sheet, under the slot's name or its best item's card; "stats": the
+-- whole page under the stats; false: its own place
+function G.dockPoints(x)
+	local col, s = win.items, win.sheet
+	x = x or 0
+	col:ClearAllPoints()
+	col:SetPoint("TOPLEFT", s.hero:IsShown() and s.hero or s.listHead, "BOTTOMLEFT", 0, -2)
+	if s.enchLine:IsShown() then col:SetPoint("BOTTOMRIGHT", s.enchLine, "TOPRIGHT", -3, 2)
+	else col:SetPoint("BOTTOMRIGHT", s.right, "BOTTOMRIGHT", -4 + x, 4) end
+end
+-- the picked slot's list
+function G.drawSlot()
+	local s, pick = win.sheet, sheetPick
+	local sl = GEAR_SLOTS[pick.sub]
+	local inv = GEAR_INV[sl.key]
+	local level = not pick.ench and api.levelPicksOn and api.levelPicksOn() and api.levelTrail
+	local list, note, sub, mode, gut = {}, nil, G.listSub or "", "rank", 104
+	local hero
+	if level then
+		mode, gut = "level", 60
+		local rows, waiting = api.levelTrail(inv, matches)
+		statsWaiting = waiting
+		local later = false
+		for _, e in ipairs(rows) do
+			later = later or not e.now
+			list[#list + 1] = { e = e, stop = e.now and myLevel() or e.lv, now = e.now }
+		end
+		sub = later and "While you level. Grey: opens at that level" or "While you level"
+		if #list == 0 then note = "Nothing for this slot yet\nno gear for your level: look again in a few levels" end
+	else
+		local listName
+		for _, e in ipairs(sortRows(itemRows())) do
+			if e.kind == "head" then
+				if not note and e.text:find("^No") then note = e.text .. "\n" .. (e.sub or "") end
+				listName = listName or (e.text ~= "Enchants" and not e.text:find("^No") and e.sub) or nil
+			elseif pick.ench then list[#list + 1] = { e = e, step = e.label }
+			elseif e.kind == "item" then list[#list + 1] = { e = e, step = e.step } end
+		end
+		if pick.ench then if #list > 0 and not list[1].step then gut, mode = 6, "plain" end
+		else
+			if listName then sub = sub ~= "" and (sub .. ", " .. listName) or listName end
+			-- the card: the item the slot shows, else the list's first
+			local at = #list > 0 and 1 or nil
+			for i, x in ipairs(list) do if pick.cell.item and x.e.id == pick.cell.item.id then at = i break end end
+			if at then hero = table.remove(list, at) end
+		end
+	end
+	s.listHead.sub:SetText(sub)
+	s.hero:SetShown(hero ~= nil)
+	local view = api.gearViewClass and api.gearViewClass()
+	if pick.ench or view then s.enchLine:Hide() else G.paintEnchant(s.enchLine, inv, sl.key) end
+	G.dockPoints(0)
+	if hero then
+		local w = s.right:GetWidth() or 800
+		G.paintHero(s.hero, hero, w > 300 and w or 800)
+	end
+	G.fillRows(win.items, list, gut, mode, 1)
+	win.empty:SetShown(#list == 0 and not hero)
+	win.empty:SetText(statsWaiting > 0 and ("Reading %d items ..."):format(statsWaiting) or note or "No items.")
+end
+-- "Find items by stats": a button per stat, then the items that have them all
+function G.drawChips()
+	local f = G.chips
+	if not f then
+		f = CreateFrame("Frame", nil, win.page)
+		f:SetPoint("TOPLEFT", win.page, "TOPLEFT", 12, -(TOP + 4)); f:SetPoint("TOPRIGHT", win.page, "TOPRIGHT", -12, -(TOP + 4))
+		f.list = {}
+		G.chips = f
+		for i, st in ipairs(STATS) do
+			local b = CreateFrame("Button", nil, f)
+			b.key = st.key
+			b.paint = G.pill(b, 24)
+			b.text = makeText(b, "GameFontHighlightSmall", 13)
+			b.text:SetPoint("CENTER")
+			b.text:SetText(st.name)
+			b:SetSize((tonumber((b.text:GetStringWidth())) or 60) + 24, 24)
+			b.hl = b:CreateTexture(nil, "HIGHLIGHT")
+			b.hl:SetPoint("TOPLEFT", 10, -1); b.hl:SetPoint("BOTTOMRIGHT", -10, 1)
+			b.hl:SetColorTexture(1, 0.9, 0.6, 0.08)
+			b:SetScript("OnClick", function() win.sub.pick({ index = i }); refresh() end)
+			f.list[i] = b
+		end
+	end
+	local w = (win:GetWidth() or W) - 24
+	local x, y = 0, 0
+	local picked = statPicks()
+	for _, b in ipairs(f.list) do
+		local bw = b:GetWidth() or 90
+		if x > 0 and x + bw > w then x, y = 0, y + 32 end
+		b:ClearAllPoints()
+		b:SetPoint("TOPLEFT", x, -y)
+		x = x + bw + 8
+		local on = picked[b.key] and true or false
+		b.on = on
+		b.paint(on and { 0.541, 0.416, 0.184 } or { 0.24, 0.22, 0.2 }, on and { 0.82, 0.67, 0.31 } or { 0.11, 0.095, 0.08 })
+		local c = on and { 0.102, 0.071, 0.035 } or T.C.head
+		b.text:SetTextColor(c[1], c[2], c[3])
+		if b.text.SetShadowOffset then b.text:SetShadowOffset(on and 0 or 1, on and 0 or -1) end
+	end
+	f:SetHeight(y + 24)
+	return y + 24
+end
+function G.drawStats()
+	local chipsH = G.drawChips()
+	G.chips:Show()
+	local col = win.items
+	col:ClearAllPoints()
+	col:SetPoint("TOPLEFT", win.page, "TOPLEFT", 12, -(TOP + 4 + chipsH + 10))
+	col:SetPoint("BOTTOMRIGHT", win.page, "BOTTOMRIGHT", -10, 34)
+	-- (one flat list: each item with its boss and dungeon; the Sort menu sorts all of it)
+	local flat, boss, dungeon = {}, "", ""
+	for _, e in ipairs(itemRows()) do
+		if e.kind == "head" then boss, dungeon = e.text, e.sub or ""
+		else flat[#flat + 1] = { kind = "item", id = e.id, npc = e.npc, drop = e.drop, place = ("%s, %s"):format(boss, dungeon) } end
+	end
+	local list = {}
+	for _, e in ipairs(sortRows(flat)) do list[#list + 1] = { e = e } end
+	G.fillRows(col, list, 0, "plain", 2)
+	local any = next(statPicks()) ~= nil
+	win.empty:SetShown(#list == 0)
+	win.empty:SetText(not any and "Tick one or more stats above: every item that has them all shows here, with the boss that drops it."
+		or statsWaiting > 0 and ("Reading %d items ..."):format(statsWaiting) or "No item has all these stats.")
+end
+
+local sheetLine -- (3.2.10: the gear sheet's line in the footer)
 local function drawTitle()
 	local n = navEntry()
 	local g = groups()[sel.sub]
@@ -1767,7 +2314,7 @@ local function drawTitle()
 		win.way:SetShown(wayTarget ~= nil)
 	elseif n and n.kind == "stats" then
 		footer = statsWaiting > 0 and ("Still reading %d items: the list grows as they come in."):format(statsWaiting)
-			or "Click a stat to tick it or untick it. Your level (or level 60), slot and class filters count too."
+			or "Click a stat to turn it on or off. Your level (or level 60), slot and class filters count too."
 		win.way:Hide()
 	elseif n and n.kind == "allsearch" then
 		footer = "Every dungeon, raid and collection. The class and slot filters count."
@@ -1832,11 +2379,9 @@ local function drawTitle()
 	end
 	win.title:SetText("Gear Finder")
 	-- 3.2.10 (user: "Move this line to after the Still to do & buy text."): on the gear sheet, the sheet's line
-	-- ("Click a slot to see its list. You have best in slot in N of N slots", drawSheet) follows the to do & buy text
-	footerBase = footer
-	if isHome() and sel.tab == "gear" and sheetLine and sheetLine ~= "" then
-		footer = footer ~= "" and (footer .. "    " .. sheetLine) or sheetLine
-	end
+	-- ("Click a slot to see its list.", drawSheet) follows the to do & buy text
+	-- 3.3.4: only while there is nothing to buy, so the costs stand alone (the count is the big score)
+	if isHome() and sel.tab == "gear" and footer == "" then footer = sheetLine or "" end
 	win.footer:SetText(footer)
 	win.model:SetShown(not isHome() and n and n.kind == "inst" and g and g.d and not g.other and true or false)
 	win.abil:SetShown(abil and true or false)
@@ -1871,43 +2416,50 @@ local function drawTitle()
 	win.back:SetShown(back)
 	win.book:SetShown(not back)
 	-- 3.2.6 (user: "Top bar"): the shown dropdowns in one row, right to left from the dials, no gap for a hidden one
-	local right = win.source
+	local right
 	for _, x in ipairs({ { win.reverse, 14 }, { win.sort, 4 }, { win.slot, 8 }, { win.level, 8 }, { win.spec, 8 }, { win.class, 8 } }) do
 		local b = x[1]
 		if b:IsShown() then
 			b:ClearAllPoints()
-			b:SetPoint("RIGHT", right, "LEFT", right == win.source and -18 or -x[2], 0)
+			if right then b:SetPoint("RIGHT", right, "LEFT", -x[2], 0)
+			else b:SetPoint("RIGHT", win, "TOPRIGHT", win.closeButton and win.closeButton:IsShown() and -44 or -14, -21) end
 			right = b
 		end
 	end
-	win.title:SetPoint("RIGHT", right, "LEFT", -8, 0)
+	win.title:SetPoint("RIGHT", right or win.closeButton, "LEFT", -8, 0)
+	G.placeBar(n)
+end
+-- 3.3.4: the row under the title bar. On the sheet: whose lists, which one, what the enchant gems mean, the switches; on
+-- a list page the path is on the left, so whose lists goes to the right ("Find items by stats" uses no list)
+function G.placeBar(n)
+	local home = isHome()
+	local lists = home or not (n and n.kind == "stats")
+	win.source:SetShown(lists); win.phase:SetShown(lists); win.listsFrom:SetShown(lists)
+	win.legend:Hide()
+	if not lists then return end
+	win.source.redraw(); win.phase.redraw()
+	-- (as wide as its list's name)
+	win.phase:SetWidth(math.max(math.min(math.ceil(tonumber((win.phase.text:GetStringWidth())) or 80) + 34, 220), 100))
+	win.listsFrom:ClearAllPoints(); win.source:ClearAllPoints(); win.phase:ClearAllPoints()
+	if not home then
+		win.phase:SetPoint("TOPRIGHT", win, "TOPRIGHT", -14, -42)
+		win.source:SetPoint("RIGHT", win.phase, "LEFT", -8, 0)
+		win.listsFrom:SetPoint("RIGHT", win.source, "LEFT", -8, 0)
+		return
+	end
+	win.listsFrom:SetPoint("LEFT", win, "TOPLEFT", 14, -53)
+	win.source:SetPoint("LEFT", win.listsFrom, "RIGHT", 8, 0)
+	win.phase:SetPoint("LEFT", win.source, "RIGHT", 8, 0)
+	-- (the gems' meaning: where there is room, and only with gems on the sheet: your own gear)
+	local used = 14 + G.barWidth() + 14 + 28 + 18
+	for _, t in ipairs({ win.showPvp, win.showRep, win.showT05 }) do used = used + (t:GetWidth() or 120) end
+	win.legend:SetShown((win:GetWidth() or W) - used > (win.legend:GetWidth() or 190) + 8 and not (api.gearViewClass and api.gearViewClass()))
+end
+function G.barWidth()
+	return (tonumber((win.listsFrom:GetStringWidth())) or 60) + 8 + (win.source:GetWidth() or 250) + 8 + (win.phase:GetWidth() or 120)
 end
 
 -- 3.2.6: the home page: a tile per instance -------------------------------------------------------------------------
--- a tile's picture: the art of instance key (ART), cut the same way as on the Instances tab; false: none
-local function paintArt(t, key)
-	local art = key and ART[key] and setArt(t.art, ART[key])
-	if not art then
-		t.art:Hide()
-		for _, b in ipairs(t.blur) do b:Hide() end
-		t.soft = false
-		return false
-	end
-	local co = FULL[key] and { 0, 1, 0, 1 } or FILE_COORDS[art] or LOADSCREEN[key] or ART_COORDS
-	-- 3.2.6 (user: "The tile art gets distorted when the tiles are big to fill the window"): the picture keeps its own
-	-- shape; the part that does not fit the tile is cut off (the game's dungeon pictures are 175x95, not 2:1)
-	co = api.lootArtFit(co, co == ART_COORDS and ART_ASPECT or 2, t:GetWidth() - 2, t:GetHeight() - 2)
-	t.art:SetTexCoord(co[1], co[2], co[3], co[4])
-	t.art:Show()
-	local soft = SOFT[key] == true
-	t.art:SetVertexColor(soft and 0.9 or 1, soft and 0.88 or 1, soft and 0.84 or 1)
-	for _, b in ipairs(t.blur) do
-		if soft then b:SetTexture(art); b:SetTexCoord(co[1], co[2], co[3], co[4]); b:SetVertexColor(0.9, 0.88, 0.84) end
-		b:SetShown(soft)
-	end
-	t.soft = soft
-	return true
-end
 -- 3.2.6 (user: "The tiles in the loot journal should be full art, similar to our dungeons and raid tiles."): each
 -- tile of the other tabs borrows the picture of a place that fits it (the art the Instances tab already uses: no new
 -- files). The value is an instance key of ART.
@@ -2253,7 +2805,8 @@ local function gearSheet()
 						p.count = p.count + 1
 						p.score = p.score + (x.tier == "bis" and 2 or 1)
 						-- 3.2.6 (user: "Put a drop % on the bottom right of box for items in suggested dungeon")
-						p.list[#p.list + 1] = { sl[3], x.tier, item, need, npc and api.lootDropChance(npc, item) or nil }
+						p.list[#p.list + 1] = { sl[3], x.tier, item, need, npc and api.lootDropChance(npc, item) or nil,
+							sk, src and src.key == inst and src.boss or x.inst == inst and x.boss or nil }
 					end
 				  end
 				end
@@ -2370,11 +2923,11 @@ function api.lootShopText()
 	if needRank > 0 then parts[#parts + 1] = ("Rank %d"):format(needRank) end
 	for _, r in ipairs(repOrder) do
 		local STAND = { "Hated", "Hostile", "Unfriendly", "Neutral", "Friendly", "Honored", "Revered", "Exalted" }
-		parts[#parts + 1] = ("%s with %s"):format(api.vendorStanding and api.vendorStanding(needRep[r]) or STAND[needRep[r]] or tostring(needRep[r]), r)
+		parts[#parts + 1] = ("|T%s:16|t %s with %s"):format(G.ICON .. (okF and fac == "Horde" and "BannerRed" or "BannerBlue"), api.vendorStanding and api.vendorStanding(needRep[r]) or STAND[needRep[r]] or tostring(needRep[r]), r)
 	end
 	if #parts == 0 then return "" end
 	-- (user: "Change line to "Still to do:"" / ""Still to do & buy:"")
-	return "  |cffe8c860Still to do & buy: " .. table.concat(parts, "  ") .. "|r"
+	return "  |cfff0c060Still to do & buy:|r   |cfff2e6c8" .. table.concat(parts, "      ") .. "|r"
 end
 -- 3.2.10 (user: "Instead of our gear finder looking like the first picture, and clicking an item opens a new page with
 -- list. Make it look more like the second picture, where clicking an item opens a list beside seamlessly."): a slot
@@ -2396,76 +2949,49 @@ local function openSheetSlot(sk, id, cell, ench)
 	sel.tab, sel.home = "gear", true
 	refresh()
 	if sheetPick and sheetFrame and api.animSheetList then
-		api.animSheetList(sheetFrame.placeList, { sheetFrame.listHead, win.items })
+		api.animSheetList(sheetFrame.placeList, { sheetFrame.listHead, sheetFrame.hero, sheetFrame.enchLine, win.items })
 	end
 end
 api.lootSheetPick = function() return sheetPick end -- (tests)
-local function sheetCell(parent, right, compact)
-	local C = kit.C
+-- 3.3.4 (user: the "Trail" look, from the concept picture): a slot of the sheet: a round picture with its quality's ring,
+-- its name and where it is from beside it. side: "left" (text on its right), "right", or "strip" (the row at the bottom).
+-- An item you have steps back (dim, the orange check); a slot not used has the X; G.light lights the slots of a boss
+local function sheetCell(parent, side, level)
 	local c = CreateFrame("Button", nil, parent)
-	c.right = right
-	c.compact = compact
-	c.iconBg = c:CreateTexture(nil, "BACKGROUND")
-	c.iconBg:SetSize(compact and 40 or 36, compact and 40 or 36)
-	c.iconBg:SetPoint(right and "RIGHT" or "LEFT", c, right and "RIGHT" or "LEFT", 0, 0)
-	-- (3.2.10, user: "Show the item info text next to the icons again": on the sheet, over your character, the text has
-	-- a dark band behind it and room for the enchant button between it and the picture)
-	if compact then
-		c.textBg = c:CreateTexture(nil, "BACKGROUND", nil, -2)
-		if right then c.textBg:SetPoint("LEFT", c, "LEFT", 0, 0); c.textBg:SetPoint("RIGHT", c.iconBg, "LEFT", -2, 0)
-		else c.textBg:SetPoint("LEFT", c.iconBg, "RIGHT", 2, 0); c.textBg:SetPoint("RIGHT", c, "RIGHT", 0, 0) end
-		c.textBg:SetColorTexture(0, 0, 0, 0.5)
-	end
-	-- (the picked slot: a gold frame around it)
-	c.glow = c:CreateTexture(nil, "BACKGROUND", nil, -1)
-	c.glow:SetPoint("TOPLEFT", c.iconBg, "TOPLEFT", -3, 3)
-	c.glow:SetPoint("BOTTOMRIGHT", c.iconBg, "BOTTOMRIGHT", 3, -3)
-	c.glow:SetColorTexture(1, 0.82, 0.25, 0.85)
+	c:SetFrameLevel(level)
+	c.side, c.right = side, side == "right"
+	c.unused, c.lit, c.item, c.inv, c.lay, c.ench = false, false, false, false, false, false
+	c.pic = T.icon(c, 50)
+	c.icon = c.pic.pic
+	-- (the picked slot, or one the boss under the mouse can fill: a gold ring and a soft glow; it does not move)
+	c.glow = CreateFrame("Frame", nil, c)
+	c.glow:SetFrameLevel(level)
+	c.glow.soft = G.tex(c.glow, "BACKGROUND", "TrailGlow", -2)
+	c.glow.soft:SetPoint("CENTER")
+	c.glow.soft:SetVertexColor(0.957, 0.776, 0.329, 1)
+	c.glow.ring = G.tex(c.glow, "BACKGROUND", "TrailRing", -1)
+	c.glow.ring:SetAllPoints()
+	c.glow.ring:SetVertexColor(0.957, 0.776, 0.329, 1)
 	c.glow:Hide()
-	c.iconBg:SetColorTexture(0, 0, 0, 0.9)
-	c.border = c:CreateTexture(nil, "BORDER")
-	c.border:SetPoint("TOPLEFT", c.iconBg, "TOPLEFT", 0, 0)
-	c.border:SetPoint("BOTTOMRIGHT", c.iconBg, "BOTTOMRIGHT", 0, 0)
-	c.icon = c:CreateTexture(nil, "ARTWORK")
-	c.icon:SetPoint("TOPLEFT", c.iconBg, "TOPLEFT", 2, -2)
-	c.icon:SetPoint("BOTTOMRIGHT", c.iconBg, "BOTTOMRIGHT", -2, 2)
-	c.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-	-- (3.2.8: a best in slot item you have: a green check on its picture)
-	c.check = c:CreateTexture(nil, "OVERLAY")
-	c.check:SetSize(18, 18)
-	c.check:SetPoint("BOTTOMRIGHT", c.iconBg, "BOTTOMRIGHT", 2, -2)
-	c.check:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
+	c.over = CreateFrame("Frame", nil, c)
+	c.over:SetFrameLevel(level + 3)
+	c.over:SetAllPoints(c.pic)
+	c.check = G.tex(c.over, "OVERLAY", "TrailCheck")
 	c.check:Hide()
-	-- (3.2.8: a slot that is not used, as the off hand next to a two-hand weapon: a red X)
-	c.cross = c:CreateTexture(nil, "OVERLAY")
-	c.cross:SetSize(18, 18)
-	c.cross:SetPoint("BOTTOMRIGHT", c.iconBg, "BOTTOMRIGHT", 2, -2)
+	c.cross = c.over:CreateTexture(nil, "OVERLAY")
 	c.cross:SetTexture("Interface\\RaidFrame\\ReadyCheck-NotReady")
 	c.cross:Hide()
-	c.name = makeText(c, "GameFontNormal", 13)
-	c.sub = makeText(c, "GameFontHighlightSmall", 11, { 0.85, 0.85, 0.85 })
-	-- 3.2.10 (user: "Wordwrap to avoid ... on character text lines"): on the sheet, the name and the line under it wrap
-	-- (two lines each at most); the dark band grows with them
+	c.name = makeText(c, "GameFontNormal", 14)
+	c.sub = makeText(c, "GameFontHighlightSmall", 12, T.C.label)
+	c.pct = makeText(c, "GameFontNormal", 16, T.C.big)
 	for _, t in ipairs({ c.name, c.sub }) do
-		t:SetJustifyH(right and "RIGHT" or "LEFT")
-		t:SetWordWrap(compact and true or false)
-		if compact and t.SetMaxLines then pcall(t.SetMaxLines, t, 2) end
-		local pad = compact and 28 or 6
-		if right then
-			t:SetPoint("RIGHT", c.iconBg, "LEFT", -pad, 0); t:SetPoint("LEFT", c, "LEFT", 4, 0)
-		else
-			t:SetPoint("LEFT", c.iconBg, "RIGHT", pad, 0); t:SetPoint("RIGHT", c, "RIGHT", -4, 0)
-		end
+		t:SetJustifyH(c.right and "RIGHT" or "LEFT")
+		t:SetWordWrap(true)
 	end
-	c.name:SetPoint("BOTTOM", c, "CENTER", 0, 1)
-	c.sub:SetPoint("TOP", c, "CENTER", 0, -2)
-	if c.textBg then
-		c.textBg:SetPoint("TOP", c.name, "TOP", 0, 3)
-		c.textBg:SetPoint("BOTTOM", c.sub, "BOTTOM", 0, -3)
-	end
-	c.hl = c:CreateTexture(nil, "HIGHLIGHT")
-	c.hl:SetAllPoints()
-	c.hl:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], 0.08)
+	if c.sub.SetMaxLines then pcall(c.sub.SetMaxLines, c.sub, 2) end
+	c.hl = G.tex(c, "HIGHLIGHT", "TrailGlow")
+	c.hl:SetPoint("CENTER", c.pic, "CENTER")
+	c.hl:SetVertexColor(1, 0.9, 0.6, 0.6)
 	c:RegisterForClicks("LeftButtonUp")
 	c:SetScript("OnEnter", function(self)
 		self.ftpTip = true; api.lootTipOwner(self)
@@ -2506,39 +3032,435 @@ local function sheetCell(parent, right, compact)
 	end)
 	return c
 end
+-- a slot's size: w x h, its picture's size; bare: the picture only (the sheet folded beside a list)
+function G.layCell(c, w, h, size, bare)
+	c.bare = bare
+	c.small = c.side == "strip" and size < 46
+	local key = w .. "/" .. h .. "/" .. size .. "/" .. tostring(bare)
+	if c.lay == key then return end
+	c.lay = key
+	c:SetSize(w, h)
+	c.pic:SetSize(size, size)
+	c.pic:ClearAllPoints()
+	if bare then c.pic:SetPoint("CENTER") else c.pic:SetPoint(c.right and "RIGHT" or "LEFT") end
+	c.glow:SetSize(size + 6, size + 6)
+	c.glow:ClearAllPoints()
+	c.glow:SetPoint("CENTER", c.pic, "CENTER")
+	c.glow.soft:SetSize((size + 6) * 1.5, (size + 6) * 1.5)
+	c.hl:SetSize(size * 1.5, size * 1.5)
+	local badge = math.max(math.floor(size * 0.36), 14)
+	for _, t in ipairs({ c.check, c.cross }) do
+		t:SetSize(badge, badge)
+		t:ClearAllPoints()
+		if c.right then t:SetPoint("BOTTOMLEFT", c.pic, "BOTTOMLEFT", -2, -1) else t:SetPoint("BOTTOMRIGHT", c.pic, "BOTTOMRIGHT", 2, -1) end
+	end
+	local pad = c.side == "strip" and 8 or 12
+	c.textX, c.textW = size + pad, math.max(w - size - pad - 2, 20)
+	local f, _, fl = c.name:GetFont()
+	if f then c.name:SetFont(f, c.small and 12 or 14, fl) end
+	f, _, fl = c.sub:GetFont()
+	if f then c.sub:SetFont(f, c.small and 11 or 12, fl) end
+	c.name:SetWidth(c.textW)
+end
+-- the words beside a slot: the name over the line under it (line, its drop chance), or the name alone in the middle
+function G.cellText(c, name, line, pct)
+	local shown = not c.bare
+	c.name:SetShown(shown); c.sub:SetShown(shown); c.pct:SetShown(shown and pct ~= nil and not c.small)
+	c.name:SetText(name)
+	local ptext = pct and G.pct(pct) or ""
+	-- (a narrow slot: the chance first, in the wrapped line)
+	c.sub:SetText(c.small and pct and ("|cfff4c654%s|r %s"):format(ptext, line) or line)
+	c.pct:SetText(ptext)
+	if not shown then return end
+	local edge, sign = c.right and "RIGHT" or "LEFT", c.right and -1 or 1
+	c.name:ClearAllPoints()
+	c.sub:ClearAllPoints()
+	c.pct:ClearAllPoints()
+	if line == "" then
+		c.name:SetPoint(edge, c, edge, sign * c.textX, 0)
+		return
+	end
+	-- (name and line together in the slot's middle; a long name in a narrow slot leaves one line: the chance alone)
+	local nh = math.max(math.ceil(tonumber((c.name:GetStringHeight())) or 14), 13)
+	local tight = c.small and nh > 32
+	if tight and pct then c.sub:SetText(("|cfff4c654%s|r"):format(ptext)) end
+	if c.small and nh > 46 then
+		c.sub:SetText("")
+		c.name:SetPoint(edge, c, edge, sign * c.textX, 0)
+		return
+	end
+	c.sub:SetWidth(c.textW)
+	c.sub:SetWordWrap(not tight and not (pct and not c.small))
+	local sh = pct and not c.small and 14 or math.max(math.ceil(tonumber((c.sub:GetStringHeight())) or 12), 11)
+	local up = math.floor((nh - sh) / 2)
+	c.name:SetPoint("BOTTOM" .. edge, c, edge, sign * c.textX, 1 - up)
+	if pct and not c.small then
+		local pw = math.ceil(tonumber((c.pct:GetStringWidth())) or 30) + 2
+		G.fit(c.sub, c.textW - pw - 6)
+		if c.right then
+			c.pct:SetPoint("TOPRIGHT", c, "RIGHT", -c.textX, -up)
+			c.sub:SetPoint("RIGHT", c.pct, "LEFT", -6, 0)
+		else
+			c.sub:SetPoint("TOPLEFT", c, "LEFT", c.textX, -3 - up)
+			c.pct:SetPoint("LEFT", c.sub, "RIGHT", 6, 0)
+		end
+	else
+		c.sub:SetPoint("TOP" .. edge, c, edge, sign * c.textX, -1 - up)
+	end
+end
+-- where a sheet item is from, in short words, and a boss drop's chance
+function G.source(x)
+	if x.collected then
+		local at = api.lootOwnedWhere and api.lootOwnedWhere(x.id)
+		return at == "bank" and "|cffff615cIn your bank|r" or at == "bags" and "In your bags" or "You wear it"
+	end
+	if x.tier == "level" and api.levelLine then return api.levelLine(x) end
+	if x.boss and not (ns.t05Prereq and ns.t05Prereq[x.id]) then
+		return tostring(x.boss), x.npc and api.lootDropChance(x.npc, x.id) or nil
+	end
+	-- (a reputation's item with a gold price: "Exalted, 12 gold"; the reputation is in the tooltip and the line below)
+	local vc = api.vendorCost and api.vendorCost(x.id)
+	if vc and vc.st and not vc.c and not vc.r and (tonumber(vc.m) or 0) > 0 and api.vendorStanding then
+		return ("%s, %s"):format(api.vendorStanding(vc.st), G.gold(vc.m))
+	end
+	return (tostring(x.where or x.instName or ""):gsub("^Pix Xizzix: ", ""))
+end
+function G.paintGlow(c)
+	c.glow:SetShown(c.lit or (sheetPick ~= nil and sheetPick.cell == c and not sheetPick.ench))
+end
 local function paintCell(c, slot, x)
-	c.key, c.slotName, c.item, c.inv = slot[1], slot[3], x, slot[2]
-	c.check:SetShown(x and x.collected and true or false)
-	if x and x.collected then api.lootPaintOwned(c.check, x.id) end
+	c.key, c.slotName, c.item, c.inv = slot[1], slot[3], x or false, slot[2]
+	local mine = x and x.collected and true or false
+	c.check:SetShown(mine)
+	if mine then api.lootPaintOwned(c.check, x.id) end
 	c.cross:SetShown(c.unused and true or false)
-	c.glow:SetShown(sheetPick ~= nil and sheetPick.cell == c and not sheetPick.ench)
-	local info, icon = x and api.lootItemInfo(x.id)
+	G.paintGlow(c)
+	c.pic:SetAlpha(mine and 0.62 or c.unused and 0.5 or 1)
+	for _, t in ipairs({ c.name, c.sub, c.pct }) do t:SetAlpha(mine and 0.8 or 1) end
 	if x then
+		local info, icon = api.lootItemInfo(x.id)
 		local q = info and info.quality or 1
-		local hex = Q[q] or "ffffff"
-		c.icon:SetTexture(info and info.icon or icon or itemIcon(x.id) or "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Question")
+		c.pic:Set(info and info.icon or icon or itemIcon(x.id) or G.ICON .. "Question", G.ring(q))
 		c.icon:SetDesaturated(false)
 		c.icon:SetAlpha(1)
-		c.border:SetColorTexture(tonumber(hex:sub(1, 2), 16) / 255, tonumber(hex:sub(3, 4), 16) / 255, tonumber(hex:sub(5, 6), 16) / 255, 0.9)
-		c.name:SetText(info and ("|cff%s%s%s|r"):format(hex, info.name, x.sfx and (" " .. x.sfx) or "") or ("|cff9d9d9dItem %d|r"):format(x.id))
-		local where = ("|cffd8d0c0%s|r"):format(tostring(x.where or x.instName))
-		-- 3.2.9 (user: "I still dont see AH Value/Craft Cost on the gearfinder char sheet"): an item still to get shows
-		-- its auction price and its craft cost, in whole gold
-		if not x.collected and api.lootPriceShort then
-			local p = api.lootPriceShort(x.id)
-			if p then where = where .. "  " .. p end
+		local line, pct = G.source(x)
+		if not mine then
+			-- (the guide's word where it is not plain best in slot; level gear has its level or place in the line)
+			if x.tier ~= "level" and (x.tier ~= "bis" or x.option) and not c.small then line = sheetTag(x) .. "  " .. line end
+			-- 3.2.9 (user: "I still dont see AH Value/Craft Cost on the gearfinder char sheet"): an item still to get shows
+			-- its auction price and its craft cost, in whole gold
+			local p = api.lootPriceShort and api.lootPriceShort(x.id)
+			if p then line = line .. "  " .. p end
 		end
-		c.sub:SetText(c.right and (sheetTag(x) .. "  " .. where) or (where .. "  " .. sheetTag(x)))
+		G.cellText(c, info and ("|cff%s%s%s|r"):format(Q[q] or "ffffff", info.name, x.sfx and (" " .. x.sfx) or "") or ("|cff9d9d9dItem %d|r"):format(x.id),
+			c.side == "strip" and mine and "" or mine and ("|cffa39a89%s|r"):format(line) or line, pct)
 	else
-		local tex = "Interface\\PaperDoll\\UI-PaperDoll-Slot-" .. (SLOT_ART[slot[1]] or "Chest")
-		c.icon:SetTexture(tex)
+		-- (the game's own empty slot picture, round)
+		c.pic:Set("Interface\\PaperDoll\\UI-PaperDoll-Slot-" .. (SLOT_ART[slot[1]] or "Chest"), T.C.todo)
+		local s = (c.pic:GetWidth() or 40) * 0.94
+		c.icon:SetSize(s, s)
+		c.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 		c.icon:SetDesaturated(true)
 		c.icon:SetAlpha(0.6)
-		c.border:SetColorTexture(0.25, 0.22, 0.18, 0.9)
-		c.name:SetText(("|cff8a8070%s|r"):format(slot[3]))
-		c.sub:SetText(c.unused and "|cff6f675cNot used with a two-hand weapon|r" or api.levelPicksOn and api.levelPicksOn() and "|cff6f675cNothing better at your level|r"
-			or "|cff6f675cNothing better on our lists|r")
+		G.cellText(c, ("|cffa39a89%s|r"):format(slot[3]), c.unused and "Not used"
+			or api.levelPicksOn and api.levelPicksOn() and (c.small and "Nothing better" or "Nothing better at your level")
+			or c.small and "Nothing better" or "Nothing better on our lists")
 	end
+end
+-- the slots a boss's items go in light up (list: the suggested dungeon's entries); nil: none. No animation (user)
+function G.light(list)
+	local s = win and rawget(win, "sheet")
+	if not s then return end
+	local all = {}
+	for _, c in ipairs(s.cells) do all[#all + 1] = c; c.lit = false end
+	all[#all + 1] = s.ranged; s.ranged.lit = false
+	for _, x in ipairs(list or {}) do
+		local hit = false
+		for _, c in ipairs(all) do
+			if c.item and (c.item.id == x[3] or c.item.id == x[4]) and not c.item.collected then c.lit, hit = true, true end
+		end
+		if not hit then for _, c in ipairs(all) do if c.key == x[6] then c.lit = true end end end
+	end
+	for _, c in ipairs(all) do G.paintGlow(c) end
+end
+-- a suggested dungeon's bosses that drop its list items, in the dungeon's own order (what is no boss, as the trash, last):
+-- { { name, npc, d, other, gap = bosses between it and the one before, items = { entries } } }
+function api.lootBossTrail(key, list)
+	local e = data() and data().instances[key]
+	local place, n = {}, 0
+	for _, other in ipairs({ false, true }) do
+		for _, b in ipairs(e and e.bosses or {}) do
+			if notBoss(b) == other and not place[b.name] then n = n + 1; place[b.name] = { n, b, other } end
+		end
+	end
+	local out, by = {}, {}
+	for _, x in ipairs(list or {}) do
+		local p = x[7] and place[x[7]]
+		local nm = p and x[7] or "Boss not known"
+		local r = by[nm]
+		if not r then
+			r = { name = nm, at = p and p[1] or 999, npc = p and p[2].npc, d = p and p[2].d, other = not p or p[3], gap = 0, items = {} }
+			by[nm] = r
+			out[#out + 1] = r
+		end
+		r.items[#r.items + 1] = x
+	end
+	table.sort(out, function(a, b) return a.at < b.at end)
+	for i = 2, #out do if not out[i].other then out[i].gap = out[i].at - out[i - 1].at - 1 end end
+	return out
+end
+-- a boss's round picture (the game's flat portrait of its look; a skull, or a bag for what is no boss)
+function G.face(node, b, o)
+	local fn = rawget(_G, "SetPortraitTextureFromCreatureDisplayID")
+	local d = fn and not b.other and type(b.d) == "number" and b.d or false
+	if node.ftpFace ~= d or node.ftpFaceSize ~= o.size then node.ftpFile = nil end -- (drawn again)
+	local new = node.ftpFile == nil or type(node.ftpFile) == "function"
+	o.icon = b.other and G.TEX .. "LootBag" or G.TEX .. "Skull"
+	node:Set(o)
+	node.pic:SetAlpha(1)
+	if d and new then
+		node.pic:SetSize(o.size * 0.94, o.size * 0.94)
+		node.pic:SetTexCoord(0, 1, 0, 1)
+		pcall(fn, node.pic, d)
+	end
+	node.ftpFace, node.ftpFaceSize = d, o.size
+end
+-- a round arrow button of the suggested dungeon (dir: -1 back, 1 next)
+function G.pageButton(parent, dir)
+	local b = CreateFrame("Button", nil, parent)
+	b:SetSize(24, 24)
+	b.disc = G.tex(b, "BACKGROUND", "CircleHD")
+	b.disc:SetAllPoints()
+	b.disc:SetVertexColor(0.059, 0.047, 0.039, 0.9)
+	b.ring = G.tex(b, "BORDER", "TrailRing")
+	b.ring:SetAllPoints()
+	b.arrow = G.tex(b, "ARTWORK", "TrailPlay")
+	b.arrow:SetSize(12, 12)
+	b.arrow:SetPoint("CENTER", dir, 0)
+	if dir < 0 then b.arrow:SetTexCoord(1, 0, 0, 1) end
+	b.hl = G.tex(b, "HIGHLIGHT", "CircleHD")
+	b.hl:SetAllPoints()
+	b.hl:SetVertexColor(1, 0.9, 0.6, 0.15)
+	function b.Mark(self, on)
+		if self.SetEnabled then self:SetEnabled(on) end
+		self.ring:SetVertexColor(on and 0.541 or 0.3, on and 0.416 or 0.28, on and 0.184 or 0.25, 1)
+		self.arrow:SetVertexColor(on and 0.941 or 0.42, on and 0.753 or 0.4, on and 0.376 or 0.36, 1)
+	end
+	return b
+end
+-- the suggested dungeon's page: dir pages on (the panel slides, as before)
+function G.turnPage(dir)
+	local sd = sheetFrame.side
+	sheetPage, G.bossOffset = sheetPage + dir, 0
+	if api.lootWindowRefresh then api.lootWindowRefresh() end
+	if api.animSheetSlide then
+		local parts = { sd.tile }
+		for _, r in ipairs(sd.rows) do parts[#parts + 1] = r end
+		api.animSheetSlide(sd.place, parts, dir)
+	end
+end
+-- one boss of the trail: his round picture, his name, and a line per list item with its chance
+function G.bossRow(sd, i)
+	local r = sd.rows[i]
+	if r then return r end
+	r = CreateFrame("Button", nil, sd)
+	r.entry = false
+	r.bg = r:CreateTexture(nil, "BACKGROUND", nil, -1)
+	r.bg:SetAllPoints()
+	r.bg:SetColorTexture(0.941, 0.753, 0.376, 0.12)
+	r.edge = {}
+	for _, e in ipairs({ { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" }, { "TOPLEFT", "BOTTOMLEFT", true }, { "TOPRIGHT", "BOTTOMRIGHT", true } }) do
+		local t = r:CreateTexture(nil, "BORDER")
+		t:SetPoint(e[1]); t:SetPoint(e[2])
+		if e[3] then t:SetWidth(1) else t:SetHeight(1) end
+		t:SetColorTexture(0.941, 0.753, 0.376, 0.45)
+		r.edge[#r.edge + 1] = t
+	end
+	r.node = T.node(r, 38)
+	r.node:SetPoint("LEFT", r, "LEFT", 8, 0)
+	-- the trail's piece up to the boss before, and a dot for each boss between them that has nothing for you
+	r.rail = r:CreateTexture(nil, "BACKGROUND", nil, -2)
+	r.rail:SetWidth(2)
+	r.dots = {}
+	for k = 1, 3 do
+		r.dots[k] = G.tex(r, "BORDER", "CircleHD")
+		r.dots[k]:SetSize(6, 6)
+	end
+	r.name = makeText(r, "GameFontHighlightSmall", 12, T.C.label)
+	r.name:SetPoint("TOPLEFT", 56, -5)
+	r.name:SetPoint("TOPRIGHT", -8, -5)
+	r.items = {}
+	function r.Lit(self, on)
+		self.bg:SetShown(on)
+		for _, t in ipairs(self.edge) do t:SetShown(on) end
+		self.name:SetTextColor(on and 0.949 or 0.86, on and 0.902 or 0.83, on and 0.784 or 0.77)
+		if self.entry then G.face(self.node, self.entry, { state = self.entry.dead and "done" or on and "next" or "todo", size = 38,
+			color = self.entry.dead and T.C.done or on and T.C.big or { 0.54, 0.56, 0.6 } }) end
+		G.light(on and self.entry and self.entry.items or nil)
+	end
+	r:SetScript("OnEnter", function(self) self:Lit(true) end)
+	r:SetScript("OnLeave", function(self) self:Lit(false) end)
+	sd.rows[i] = r
+	return r
+end
+function G.bossItem(r, j)
+	local b = r.items[j]
+	if b then return b end
+	b = CreateFrame("Button", nil, r)
+	b.id, b.entry = false, false
+	b.l = makeText(b, "GameFontHighlight", 13)
+	b.l:SetPoint("TOPLEFT")
+	b.l:SetWordWrap(true)
+	b.need = makeText(b, "GameFontHighlightSmall", 11, T.C.quiet)
+	b.need:SetPoint("TOPLEFT", b.l, "BOTTOMLEFT", 0, -1)
+	b.need:SetWordWrap(true)
+	b.pct = makeText(b, "GameFontNormal", 15, T.C.big)
+	b.pct:SetPoint("RIGHT", 0, 0)
+	b.pct:SetJustifyH("RIGHT")
+	b:SetScript("OnEnter", function(self)
+		r:Lit(true)
+		if not self.id then return end
+		self.ftpTip = true; api.lootTipOwner(self)
+		pcall(GameTooltip.SetHyperlink, GameTooltip, "item:" .. self.id)
+		GameTooltip:AddLine(("%s: %s"):format(tostring(self.entry[1]), sheetTag({ tier = self.entry[2], id = self.id, kind = "i" })), 0.86, 0.83, 0.77)
+		GameTooltip:Show()
+	end)
+	b:SetScript("OnLeave", function() r:Lit(false); GameTooltip:Hide() end)
+	b:SetScript("OnClick", function(self)
+		local info = self.id and api.lootItemInfo(self.id)
+		if info and info.link and IsShiftKeyDown and IsShiftKeyDown() and HandleModifiedItemClick then HandleModifiedItemClick(info.link) end
+	end)
+	r.items[j] = b
+	return b
+end
+-- the picked slot's list: the big card of the best item above it, the enchant line under it
+function G.makeList(s)
+	local C = kit.C
+	s.listHead = CreateFrame("Frame", nil, s.right)
+	-- (x: the slide-in's offset; the card and the item column hang under the head, their bottom right moves too)
+	function s.placeList(x)
+		s.listHead:SetPoint("TOPLEFT", s.right, "TOPLEFT", 1 + x, -1)
+		s.listHead:SetPoint("TOPRIGHT", s.right, "TOPRIGHT", -1 + x, -1)
+		s.enchLine:SetPoint("BOTTOMLEFT", s.right, "BOTTOMLEFT", 1 + x, 1)
+		s.enchLine:SetPoint("BOTTOMRIGHT", s.right, "BOTTOMRIGHT", -1 + x, 1)
+		if win.items:GetParent() == s.right then G.dockPoints(x) end
+	end
+	s.listHead:SetHeight(32)
+	s.listHead.text = makeText(s.listHead, "GameFontNormalLarge", 18, C.gold)
+	s.listHead.text:SetPoint("LEFT", 12, 0)
+	s.listHead.sub = makeText(s.listHead, "GameFontHighlightSmall", 12, T.C.quiet)
+	s.listHead.sub:SetPoint("LEFT", s.listHead.text, "RIGHT", 10, -1)
+	s.listHead.close = CreateFrame("Button", nil, s.listHead)
+	s.listHead.close:SetHeight(22)
+	s.listHead.close.text = makeText(s.listHead.close, "GameFontHighlightSmall", 12, C.hint)
+	s.listHead.close.text:SetPoint("RIGHT", 0, 0)
+	s.listHead.close.text:SetText("Suggested dungeon >")
+	s.listHead.close:SetWidth((s.listHead.close.text:GetStringWidth() or 110) + 4)
+	s.listHead.close:SetPoint("RIGHT", -12, 0)
+	s.listHead.close:SetScript("OnClick", function() sheetPick = nil; refresh() end)
+	s.listHead.sub:SetPoint("RIGHT", s.listHead.close, "LEFT", -10, 0)
+	s.listHead:Hide()
+	-- the best item: over its dungeon's picture, with its stats and its chance or price
+	local h = CreateFrame("Button", nil, s.right)
+	s.hero = h
+	h:SetHeight(96)
+	h:SetPoint("TOPLEFT", s.listHead, "BOTTOMLEFT", 0, 0)
+	h:SetPoint("TOPRIGHT", s.listHead, "BOTTOMRIGHT", 0, 0)
+	h:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+	h.art = h:CreateTexture(nil, "BACKGROUND", nil, -6)
+	h.art:SetAllPoints()
+	h.shade = h:CreateTexture(nil, "BACKGROUND", nil, -5)
+	h.shade:SetAllPoints()
+	G.across(h.shade, C.panel, 1, 0.4)
+	h.hl = h:CreateTexture(nil, "HIGHLIGHT")
+	h.hl:SetAllPoints()
+	h.hl:SetColorTexture(1, 0.9, 0.6, 0.05)
+	h.pic = T.icon(h, 62)
+	h.pic:SetPoint("LEFT", 14, 0)
+	h.over = CreateFrame("Frame", nil, h)
+	h.over:SetFrameLevel((h:GetFrameLevel() or 1) + 4)
+	h.over:SetAllPoints(h.pic)
+	h.owned = G.tex(h.over, "OVERLAY", "TrailCheck")
+	h.owned:SetSize(20, 20)
+	h.owned:SetPoint("BOTTOMRIGHT", 3, -2)
+	h.tagBg = h:CreateTexture(nil, "ARTWORK")
+	h.tagBg:SetHeight(17)
+	h.tagBg:SetPoint("TOPLEFT", 90, -10)
+	kit.gradient(h.tagBg, { 0.878, 0.737, 0.384 }, { 0.69, 0.541, 0.208 })
+	h.tag = makeText(h, "GameFontNormalSmall", 12, { 0.102, 0.071, 0.035 })
+	if h.tag.SetShadowOffset then h.tag:SetShadowOffset(0, 0) end
+	h.tag:SetPoint("LEFT", h.tagBg, "LEFT", 7, 0)
+	h.name = makeText(h, "GameFontNormalLarge", 18)
+	h.name:SetPoint("TOPLEFT", 90, -29)
+	h.stats = makeText(h, "GameFontHighlightSmall", 12, T.C.head)
+	h.stats:SetPoint("TOPLEFT", h.name, "BOTTOMLEFT", 0, -3)
+	h.line = makeText(h, "GameFontHighlightSmall", 12, T.C.label)
+	h.line:SetPoint("TOPLEFT", h.stats, "BOTTOMLEFT", 0, -3)
+	h.star = G.makeStar(h, 20)
+	h.star:SetPoint("RIGHT", -12, 0)
+	h.big = makeText(h, "GameFontNormalLarge", 30, T.C.big)
+	h.big:SetPoint("BOTTOMRIGHT", h, "RIGHT", -48, -8)
+	h.big:SetJustifyH("RIGHT")
+	h.bigSub = makeText(h, "GameFontHighlightSmall", 12, T.C.head)
+	h.bigSub:SetPoint("TOPRIGHT", h, "RIGHT", -48, -10)
+	h.bigSub:SetJustifyH("RIGHT")
+	G.wireRow(h)
+	h:Hide()
+	-- the slot's best enchant; a click lists all that fit
+	local e = CreateFrame("Button", nil, s.right)
+	s.enchLine = e
+	e:SetHeight(46)
+	kit.solid(e, "BACKGROUND", C.window, 1):SetAllPoints()
+	e.top = kit.solid(e, "BORDER", C.titleLine, 1)
+	e.top:SetPoint("TOPLEFT"); e.top:SetPoint("TOPRIGHT"); e.top:SetHeight(1)
+	e.hl = e:CreateTexture(nil, "HIGHLIGHT")
+	e.hl:SetAllPoints()
+	e.hl:SetColorTexture(1, 0.9, 0.6, 0.06)
+	e.gem = G.gem(e, 26)
+	e.gem:SetPoint("LEFT", 18, 0)
+	e.name = makeText(e, "GameFontHighlight", 14, T.C.head)
+	e.name:SetPoint("BOTTOMLEFT", e, "LEFT", 58, 1)
+	e.from = makeText(e, "GameFontHighlightSmall", 12, T.C.label)
+	e.from:SetPoint("TOPLEFT", e, "LEFT", 58, -2)
+	e.val = makeText(e, "GameFontHighlight", 14, T.C.good)
+	e.val:SetPoint("BOTTOMRIGHT", e, "RIGHT", -12, 1)
+	e.val:SetJustifyH("RIGHT")
+	e.state = makeText(e, "GameFontHighlightSmall", 12, T.C.label)
+	e.state:SetPoint("TOPRIGHT", e, "RIGHT", -12, -2)
+	e.state:SetJustifyH("RIGHT")
+	G.wireRow(e)
+	e:SetScript("OnClick", function()
+		if sheetPick and sheetPick.cell then openSheetSlot(sheetPick.key, sheetPick.cell.item and sheetPick.cell.item.id, sheetPick.cell, true) end
+	end)
+	e:Hide()
+	s.placeList(0)
+end
+-- an enchant's gem: :Mark("best" | "other" | "none"): a green gem, a gold one, or an open diamond with a plus
+function G.gem(parent, size)
+	local g = CreateFrame("Frame", nil, parent)
+	g:SetSize(size, size)
+	g.gem = G.tex(g, "ARTWORK", "MarkerGem")
+	g.gem:SetAllPoints()
+	g.open = G.tex(g, "ARTWORK", "MarkerDiamond")
+	g.open:SetAllPoints()
+	-- 3.2.10 (user: "The + inside the enchant box looks ugly and not centered."): a drawn plus (two bars), not the font's
+	g.plus = CreateFrame("Frame", nil, g)
+	g.plus:SetAllPoints()
+	local long = math.max(math.floor(size * 0.36 / 2) * 2, 6)
+	for _, sz in ipairs({ { long, 2 }, { 2, long } }) do
+		local bar = g.plus:CreateTexture(nil, "OVERLAY")
+		bar:SetSize(sz[1], sz[2])
+		bar:SetPoint("CENTER", g.plus, "CENTER", 0, 0)
+		bar:SetColorTexture(0.941, 0.753, 0.376, 1)
+	end
+	function g.Mark(self, how)
+		self.gem:SetShown(how ~= "none")
+		self.open:SetShown(how == "none")
+		self.plus:SetShown(how == "none")
+		if self.gem.SetDesaturated then self.gem:SetDesaturated(how == "best") end
+		if how == "best" then self.gem:SetVertexColor(0.3, 0.95, 0.68, 1) else self.gem:SetVertexColor(1, 1, 1, 1) end
+	end
+	return g
 end
 local function makeSheet()
 	local C = kit.C
@@ -2552,19 +3474,19 @@ local function makeSheet()
 	local function panel(f)
 		local bg = f:CreateTexture(nil, "BACKGROUND", nil, -8)
 		bg:SetAllPoints()
-		kit.gradient(bg, { 0.12, 0.09, 0.06 }, { 0.05, 0.04, 0.03 })
+		bg:SetColorTexture(C.panel[1], C.panel[2], C.panel[3], 1)
 		local edge = { { "TOPLEFT", "TOPRIGHT", 0, 1 }, { "BOTTOMLEFT", "BOTTOMRIGHT", 0, 1 },
 			{ "TOPLEFT", "BOTTOMLEFT", 1, 0 }, { "TOPRIGHT", "BOTTOMRIGHT", 1, 0 } }
 		for _, e in ipairs(edge) do
 			local t = f:CreateTexture(nil, "BORDER")
 			t:SetPoint(e[1]); t:SetPoint(e[2])
 			if e[3] == 1 then t:SetWidth(1) else t:SetHeight(1) end
-			t:SetColorTexture(C.titleLine[1], C.titleLine[2], C.titleLine[3], 0.8)
+			t:SetColorTexture(C.titleLine[1], C.titleLine[2], C.titleLine[3], 1)
 		end
 	end
 	s.main = CreateFrame("Frame", nil, s)
 	-- 3.2.10 (user: "Remove the two \"Gear Finder\" below the main header", "Remove \"Lists for: SPEC\" line"): no title
-	-- and no lines above the sheet; only the "Suggested dungeon >" link's row (top right)
+	-- and no lines above the sheet
 	s.main:SetPoint("TOPLEFT", 0, 0); s.main:SetPoint("BOTTOMLEFT", 0, 0)
 	s.main:SetWidth(DOLL_W)
 	panel(s.main)
@@ -2573,46 +3495,18 @@ local function makeSheet()
 	panel(s.right)
 	s.side = CreateFrame("Frame", nil, s.right)
 	s.side:SetAllPoints()
-	s.title = makeText(s, "GameFontNormalLarge", 18, C.gold)
-	s.title:SetPoint("TOPLEFT", 2, -2)
-	s.title:SetText("Gear Finder")
-	s.title:Hide()
-	s.scoring = makeText(s, "GameFontHighlightSmall", 11, { 0.85, 0.85, 0.85 })
-	s.scoring:SetPoint("TOPRIGHT", -2, -6)
-	s.scoring:SetPoint("LEFT", s.title, "RIGHT", 16, 0)
-	s.scoring:SetJustifyH("RIGHT")
-	s.scoring:SetWordWrap(false)
-	s.scoring:Hide()
-	s.looking = makeText(s, "GameFontHighlightSmall", 11, { 0.85, 0.85, 0.85 })
-	s.looking:SetPoint("TOPLEFT", 2, -26)
-	s.looking:Hide() -- (3.2.10: its text shows in the footer, sheetLine)
-	-- Find items by stats (this tab's other page)
-	s.stats = CreateFrame("Button", nil, s)
-	s.stats:SetHeight(16)
-	s.stats.text = makeText(s.stats, "GameFontHighlightSmall", 11, C.hint)
-	s.stats.text:SetPoint("RIGHT", 0, 0)
-	s.stats.text:SetText("Find items by stats >")
-	s.stats:SetWidth((s.stats.text:GetStringWidth() or 110) + 4)
-	s.stats:SetPoint("TOPRIGHT", -2, -24)
-	s.stats:Hide() -- (3.2.10: the link moved to the bar above, win.statsLink)
-	s.stats:SetScript("OnClick", function()
-		goTo("statsearch")
-		if api.animLootTab then api.animLootTab(nil, win.page) end
-		refresh()
-	end)
+	-- a warm light behind your character, and the ring under the feet
+	s.warm = G.tex(s.main, "BACKGROUND", "MarkerGlow", -7)
+	s.warm:SetVertexColor(0.45, 0.33, 0.17, 0.55)
+	s.stand = G.tex(s.main, "BACKGROUND", "TrailRing", -6)
+	s.stand:SetVertexColor(0.541, 0.416, 0.184, 0.5)
 	-- your character in the middle (drag to turn it)
+	s.model = false
 	local okM, model = pcall(CreateFrame, "DressUpModel", nil, s.main)
 	if okM and model then
 		s.model = model
-		-- 3.2.10 (user: "Make our 3d character model smaller, and fit within the frame."): the model sits in the room
-		-- between the two slot columns, and the camera stands back so the whole character shows (head to feet)
-		model:SetPoint("TOP", s.main, "TOP", 0, -8)
-		model:SetPoint("BOTTOM", s.main, "BOTTOM", 0, 58)
-		model:SetWidth(DOLL_GAP + 40)
-		local shade = s.main:CreateTexture(nil, "BACKGROUND", nil, -7)
-		shade:SetPoint("TOPLEFT", s.main, "TOPLEFT", 6, -6)
-		shade:SetPoint("BOTTOMRIGHT", s.main, "BOTTOMRIGHT", -6, 58)
-		kit.gradient(shade, { 0.2, 0.15, 0.09 }, { 0.03, 0.02, 0.02 }, 0.55, 0.9)
+		-- 3.2.10 (user: "Make our 3d character model smaller, and fit within the frame."): the camera stands back so the
+		-- whole character shows (head to feet); drawSheet sets the place, under the score and above the weapons
 		local function dress(m)
 			pcall(m.SetUnit, m, "player")
 			pcall(m.SetFacing, m, m.facing or 0)
@@ -2635,75 +3529,63 @@ local function makeSheet()
 		model:SetScript("OnHide", function(m) m:SetScript("OnUpdate", nil) end)
 		dress(model)
 	end
+	-- 3.2.10 (user: "only the idol is clickable to view more BIS"): your character covered every slot but the idol (it
+	-- takes the mouse to turn): the slots sit above it; you turn it in the room between the two columns
+	local base = (s.model and s.model:GetFrameLevel() or s.main:GetFrameLevel() or 1) + 3
+	-- the strip under your character: trinkets, weapons and the ranged slot
+	s.strip = CreateFrame("Frame", nil, s.main)
+	s.strip:SetPoint("BOTTOMLEFT", 1, 1); s.strip:SetPoint("BOTTOMRIGHT", -1, 1)
+	s.strip:SetHeight(G.stripH)
+	local sb = s.strip:CreateTexture(nil, "BACKGROUND")
+	sb:SetAllPoints()
+	kit.gradient(sb, { 0.114, 0.09, 0.071 }, { 0.071, 0.055, 0.043 })
+	local sl = kit.solid(s.strip, "BORDER", C.titleLine, 1)
+	sl:SetPoint("TOPLEFT"); sl:SetPoint("TOPRIGHT"); sl:SetHeight(1)
+	s.split = kit.solid(s.strip, "BORDER", C.titleLine, 0.8)
+	s.split:SetWidth(1)
+	-- the score: a big number, what it counts, and a mark for each place (orange: you have it)
+	s.score = CreateFrame("Frame", nil, s.main)
+	s.score:SetPoint("TOP", 0, -8)
+	s.score:SetSize(DOLL_GAP, 80)
+	s.score:SetFrameLevel(base)
+	s.score.big = makeText(s.score, "GameFontNormalLarge", 38, T.C.big)
+	s.score.of = makeText(s.score, "GameFontNormalLarge", 20, T.C.label)
+	s.score.sub = makeText(s.score, "GameFontHighlight", 13, T.C.head)
+	s.score.sub:SetJustifyH("CENTER")
+	s.score.sub:SetWordWrap(true)
+	s.score.marks = {}
 	s.cells = {}
-	for i = 1, #SHEET_LEFT do s.cells[i] = sheetCell(s.main, false, true) end
-	for i = 1, #SHEET_RIGHT do s.cells[#SHEET_LEFT + i] = sheetCell(s.main, true, true) end
-	-- the list of the picked slot: a head (its name, a close button), then the Gear finder's item column
-	s.listHead = CreateFrame("Frame", nil, s.right)
-	-- (x: the slide-in's offset; the item column hangs under the head, its bottom right moves too)
-	function s.placeList(x)
-		s.listHead:SetPoint("TOPLEFT", s.right, "TOPLEFT", 8 + x, -6)
-		s.listHead:SetPoint("TOPRIGHT", s.right, "TOPRIGHT", -8 + x, -6)
-		if win.items:GetParent() == s.right then win.items:SetPoint("BOTTOMRIGHT", s.right, "BOTTOMRIGHT", -6 + x, 6) end
-	end
-	s.listHead:SetPoint("TOPLEFT", 8, -6); s.listHead:SetPoint("TOPRIGHT", -8, -6)
-	s.listHead:SetHeight(26)
-	s.listHead.icon = s.listHead:CreateTexture(nil, "ARTWORK")
-	s.listHead.icon:SetSize(22, 22)
-	s.listHead.icon:SetPoint("LEFT", 0, 0)
-	s.listHead.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-	s.listHead.text = makeText(s.listHead, "GameFontNormal", 14, C.gold)
-	s.listHead.text:SetPoint("LEFT", s.listHead.icon, "RIGHT", 8, 0)
-	s.listHead.close = CreateFrame("Button", nil, s.listHead)
-	s.listHead.close:SetHeight(18)
-	s.listHead.close.text = makeText(s.listHead.close, "GameFontHighlightSmall", 11, C.hint)
-	s.listHead.close.text:SetPoint("RIGHT", 0, 0)
-	s.listHead.close.text:SetText("Suggested dungeon >")
-	s.listHead.close:SetWidth((s.listHead.close.text:GetStringWidth() or 110) + 4)
-	-- 3.2.10 (user: "Put Suggested dungeon > where \"Find items by stats >\" is."): top right of the sheet
-	s.listHead.close:SetParent(s)
-	s.listHead.close:SetPoint("BOTTOMRIGHT", s, "TOPRIGHT", -2, 4)
-	s.listHead.close.text:SetFont((s.listHead.close.text:GetFont()), 12, "")
-	s.listHead.close:SetWidth((s.listHead.close.text:GetStringWidth() or 110) + 4)
-	s.listHead.close:SetScript("OnClick", function() sheetPick = nil; refresh() end)
-	s.listHead.line = s.listHead:CreateTexture(nil, "ARTWORK")
-	s.listHead.line:SetPoint("BOTTOMLEFT", 0, -3); s.listHead.line:SetPoint("BOTTOMRIGHT", 0, -3)
-	s.listHead.line:SetHeight(1)
-	s.listHead.line:SetColorTexture(C.titleLine[1], C.titleLine[2], C.titleLine[3], 1)
-	s.listHead:Hide()
-	-- the side panel: the suggested dungeon
+	for i, slot in ipairs(SHEET_LEFT) do s.cells[i] = sheetCell(s.main, i > 6 and "strip" or "left", base) end
+	for i, slot in ipairs(SHEET_RIGHT) do s.cells[#SHEET_LEFT + i] = sheetCell(s.main, i > 6 and "strip" or "right", base) end
+	s.ranged = sheetCell(s.main, "strip", base)
+	G.makeList(s)
+	-- the side panel: the suggested dungeon, its picture with the name and the chance on it
 	local sd = s.side
-	sd.head = makeText(sd, "GameFontNormal", 13, C.gold)
-	sd.head:SetPoint("TOP", 0, -8)
-	sd.head:SetText("Suggested dungeon")
 	sd.tile = CreateFrame("Button", nil, sd)
-	-- (x: the slide animation's offset; the count and the rows hang under the tile, so they move with it)
+	-- (x: the slide animation's offset; the rows hang under the tile, so they move with it)
 	function sd.place(x)
 		sd.tile:ClearAllPoints()
-		sd.tile:SetPoint("TOPLEFT", 8 + x, -30); sd.tile:SetPoint("TOPRIGHT", -8 + x, -30)
+		sd.tile:SetPoint("TOPLEFT", 1 + x, -1); sd.tile:SetPoint("TOPRIGHT", -1 + x, -1)
 	end
 	sd.place(0)
-	sd.tile:SetHeight(102)
-	sd.tile.bg = sd.tile:CreateTexture(nil, "BACKGROUND")
-	sd.tile.bg:SetAllPoints()
-	sd.tile.bg:SetColorTexture(C.edge[1], C.edge[2], C.edge[3], 1)
-	sd.tile.art = sd.tile:CreateTexture(nil, "BORDER")
-	sd.tile.art:SetPoint("TOPLEFT", 1, -1); sd.tile.art:SetPoint("BOTTOMRIGHT", -1, 1)
-	sd.tile.blur = {}
-	sd.tile.shade = sd.tile:CreateTexture(nil, "ARTWORK")
-	sd.tile.shade:SetPoint("BOTTOMLEFT", 1, 1); sd.tile.shade:SetPoint("BOTTOMRIGHT", -1, 1)
-	sd.tile.shade:SetHeight(40)
-	kit.gradient(sd.tile.shade, { 0, 0, 0 }, { 0, 0, 0 }, 0, 0.8)
-	sd.tile.name = makeText(sd.tile, "GameFontNormalLarge", 15, C.gold)
-	sd.tile.name:SetPoint("TOP", 0, -8)
-	sd.tile.name:SetPoint("LEFT", 6, 0); sd.tile.name:SetPoint("RIGHT", -6, 0)
-	sd.tile.name:SetJustifyH("CENTER")
+	sd.tile:SetHeight(146)
+	sd.tile.key = false
+	sd.tile.pic = T.picture(sd.tile)
+	sd.tile.pic:SetPoint("TOPLEFT"); sd.tile.pic:SetPoint("BOTTOMRIGHT", 0, 22)
+	local over = CreateFrame("Frame", nil, sd.tile)
+	over:SetAllPoints()
+	over:SetFrameLevel((sd.tile:GetFrameLevel() or 1) + 3)
+	sd.chance = makeText(over, "GameFontNormalLarge", 38, T.C.big)
+	sd.chance:SetPoint("BOTTOMLEFT", 12, 2)
+	sd.count = makeText(over, "GameFontHighlight", 13, T.C.head)
+	sd.count:SetPoint("LEFT", sd.chance, "RIGHT", 10, 0)
+	sd.count:SetWordWrap(true)
+	sd.tile.name = makeText(over, "GameFontNormalLarge", 22, C.gold)
+	sd.tile.name:SetPoint("BOTTOMLEFT", 12, 44); sd.tile.name:SetPoint("BOTTOMRIGHT", -8, 44)
 	sd.tile.name:SetWordWrap(true)
-	sd.tile.lvl = makeText(sd.tile, "GameFontHighlightSmall", 11)
-	sd.tile.lvl:SetPoint("BOTTOMLEFT", 6, 5)
 	sd.tile.hl = sd.tile:CreateTexture(nil, "HIGHLIGHT")
 	sd.tile.hl:SetAllPoints()
-	sd.tile.hl:SetColorTexture(1, 1, 1, 0.06)
+	sd.tile.hl:SetColorTexture(1, 1, 1, 0.04)
 	sd.tile:SetScript("OnEnter", function(self)
 		if not self.key then return end
 		self.ftpTip = true; api.lootTipOwner(self)
@@ -2717,107 +3599,74 @@ local function makeSheet()
 	sd.tile:SetScript("OnClick", function(self)
 		if self.key then api.lootOpenInJournal(self.dname or "", self.firstItem) end
 	end)
-	-- 3.2.8 (user: "5(move "N list items here" down a line, and put in that place"): the chance of at least one list
-	-- item in one run, then the count
-	sd.chance = makeText(sd, "GameFontNormal", 14, { 0.37, 0.82, 0.41 })
-	sd.chance:SetPoint("TOP", sd.tile, "BOTTOM", 0, -8)
-	sd.count = makeText(sd, "GameFontHighlightSmall", 12, { 0.85, 0.85, 0.85 })
-	sd.count:SetPoint("TOP", sd.chance, "BOTTOM", 0, -3)
-	-- 3.2.6 (user: "List what specific items under the suggested dungeon ... Wordwrap them."): a row per item: its
-	-- name (wrapped), its slot and Best in slot or Alternative under it; hover: the item
+	-- the head and the arrows, over the picture (they stay when the page slides)
+	sd.top = CreateFrame("Frame", nil, sd)
+	sd.top:SetPoint("TOPLEFT"); sd.top:SetPoint("TOPRIGHT")
+	sd.top:SetHeight(40)
+	sd.top:SetFrameLevel((sd.tile:GetFrameLevel() or 1) + 6)
+	sd.head = makeText(sd.top, "GameFontHighlight", 13, T.C.head)
+	sd.head:SetPoint("TOPLEFT", 12, -9)
+	sd.head:SetText("Suggested dungeon")
+	sd.tile.lvl = makeText(sd.top, "GameFontHighlightSmall", 12, T.C.label)
+	sd.tile.lvl:SetPoint("TOPLEFT", sd.head, "BOTTOMLEFT", 0, -2)
+	sd.prev, sd.next = G.pageButton(sd.top, -1), G.pageButton(sd.top, 1)
+	sd.page = makeText(sd.top, "GameFontHighlight", 13, T.C.head)
+	sd.next:SetPoint("TOPRIGHT", -8, -6)
+	sd.page:SetPoint("RIGHT", sd.next, "LEFT", -7, 0)
+	sd.prev:SetPoint("RIGHT", sd.page, "LEFT", -7, 0)
+	sd.prev:SetScript("OnClick", function() G.turnPage(-1) end)
+	sd.next:SetScript("OnClick", function() G.turnPage(1) end)
+	-- 3.2.6 (user: "List what specific items under the suggested dungeon ... Wordwrap them."), 3.3.4: under the boss that
+	-- drops them, the bosses in the dungeon's order. A boss under the mouse lights up his slots
 	sd.rows = {}
-	for i = 1, 8 do
-		local r = CreateFrame("Button", nil, sd)
-		r:SetHeight(20)
-		if i == 1 then
-			r:SetPoint("TOPLEFT", sd.tile, "BOTTOMLEFT", 0, -46)
-			r:SetPoint("TOPRIGHT", sd.tile, "BOTTOMRIGHT", 0, -46)
-		else
-			r:SetPoint("TOPLEFT", sd.rows[i - 1], "BOTTOMLEFT", 0, -1)
-			r:SetPoint("TOPRIGHT", sd.rows[i - 1], "BOTTOMRIGHT", 0, -1)
-		end
-		r.bg = r:CreateTexture(nil, "BACKGROUND")
-		r.bg:SetAllPoints()
-		r.bg:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], i % 2 == 1 and 0.07 or 0.03)
-		r.l = makeText(r, "GameFontHighlightSmall", 12, { 0.94, 0.86, 0.70 })
-		r.l:SetPoint("TOPLEFT", 6, -3)
-		r.l:SetJustifyH("LEFT")
-		r.l:SetWordWrap(true)
-		r.r = makeText(r, "GameFontHighlightSmall", 11)
-		r.r:SetPoint("TOPLEFT", r.l, "BOTTOMLEFT", 0, -1)
-		r.r:SetJustifyH("LEFT")
-		r.r:SetWordWrap(true)
-		r.pct = makeText(r, "GameFontHighlightSmall", 11, { 0.85, 0.85, 0.85 })
-		r.pct:SetPoint("BOTTOMRIGHT", -6, 4)
-		r.pct:SetJustifyH("RIGHT")
-		r:SetScript("OnEnter", function(self)
-			if not self.id then return end
-			self.ftpTip = true; api.lootTipOwner(self)
-			pcall(GameTooltip.SetHyperlink, GameTooltip, "item:" .. self.id)
-			GameTooltip:Show()
-		end)
-		r:SetScript("OnLeave", function() GameTooltip:Hide() end)
-		r:SetScript("OnClick", function(self)
-			local info = self.id and api.lootItemInfo(self.id)
-			if info and info.link and IsShiftKeyDown and IsShiftKeyDown() and HandleModifiedItemClick then HandleModifiedItemClick(info.link) end
-		end)
-		sd.rows[i] = r
-	end
-	sd.prev = CreateFrame("Button", nil, sd)
-	sd.next = CreateFrame("Button", nil, sd)
-	sd.page = makeText(sd, "GameFontHighlightSmall", 12)
-	for i, b in ipairs({ sd.prev, sd.next }) do
-		b:SetSize(22, 22)
-		b.arrow = b:CreateTexture(nil, "ARTWORK")
-		b.arrow:SetAllPoints()
-		b.arrow:SetTexture("Interface\\Buttons\\UI-SpellbookIcon-" .. (i == 1 and "Prev" or "Next") .. "Page-Up")
-		b.hl = b:CreateTexture(nil, "HIGHLIGHT")
-		b.hl:SetAllPoints()
-		b.hl:SetTexture("Interface\\Buttons\\ButtonHilight-Square")
-		b.hl:SetBlendMode("ADD")
-		b:SetScript("OnClick", function()
-			sheetPage = sheetPage + (i == 1 and -1 or 1)
-			if api.lootWindowRefresh then api.lootWindowRefresh() end
-			if api.animSheetSlide then
-				local parts = { sd.tile, sd.chance, sd.count }
-				for _, r in ipairs(sd.rows) do parts[#parts + 1] = r end
-				api.animSheetSlide(sd.place, parts, i == 1 and -1 or 1)
-			end
-		end)
-	end
-	-- the ranged slot: with the weapons under your character
-	s.ranged = sheetCell(s.main, false, true)
-	-- 3.2.10 (user: "the new buttons to select the enchant on that item slot"): a small button beside each slot whose
-	-- worn item can take an enchant: it shows what is on it (green frame: the recommended one; a gold "+": nothing);
-	-- a click lists what fits, on the right
-	local function enchButton(c, where)
+	sd.more = makeText(sd, "GameFontHighlightSmall", 12, T.C.quiet)
+	sd:EnableMouseWheel(true)
+	sd:SetScript("OnMouseWheel", function(_, d)
+		local want = math.max(math.min(G.bossOffset - d, G.bossMost or 0), 0)
+		if want ~= G.bossOffset then G.bossOffset = want; refresh() end
+	end)
+	-- the next suggestion, small, at the bottom
+	local nb = CreateFrame("Button", nil, sd)
+	sd.nextBest = nb
+	nb:SetPoint("BOTTOMLEFT", 1, 1); nb:SetPoint("BOTTOMRIGHT", -1, 1)
+	nb:SetHeight(48)
+	kit.solid(nb, "BACKGROUND", C.window, 1, -3):SetAllPoints()
+	local nl = kit.solid(nb, "BORDER", C.titleLine, 1)
+	nl:SetPoint("TOPLEFT"); nl:SetPoint("TOPRIGHT"); nl:SetHeight(1)
+	nb.art = nb:CreateTexture(nil, "BACKGROUND", nil, -2)
+	nb.art:SetPoint("TOPLEFT", 0, -1); nb.art:SetPoint("BOTTOMLEFT")
+	nb.art:SetWidth(88)
+	nb.shade = nb:CreateTexture(nil, "BACKGROUND", nil, -1)
+	nb.shade:SetAllPoints(nb.art)
+	G.across(nb.shade, C.window, 0.15, 1)
+	nb.head = makeText(nb, "GameFontHighlightSmall", 12, T.C.quiet)
+	nb.head:SetPoint("BOTTOMLEFT", nb, "LEFT", 98, 2)
+	nb.head:SetText("Next best")
+	nb.name = makeText(nb, "GameFontNormal", 14, C.gold)
+	nb.name:SetPoint("TOPLEFT", nb, "LEFT", 98, -1)
+	nb.count = makeText(nb, "GameFontHighlightSmall", 12, T.C.label)
+	nb.count:SetPoint("BOTTOMRIGHT", nb, "RIGHT", -10, 2)
+	nb.pct = makeText(nb, "GameFontNormal", 16, T.C.big)
+	nb.pct:SetPoint("TOPRIGHT", nb, "RIGHT", -10, 0)
+	nb.hl = nb:CreateTexture(nil, "HIGHLIGHT")
+	nb.hl:SetAllPoints()
+	nb.hl:SetColorTexture(1, 0.9, 0.6, 0.06)
+	nb:SetScript("OnClick", function() G.turnPage(1) end)
+	-- 3.2.10 (user: "the new buttons to select the enchant on that item slot"): a gem on each slot whose worn item can take
+	-- an enchant (green: the recommended one is on it; gold: another one; a "+": nothing); a click lists what fits
+	local function enchButton(c)
 		local e = CreateFrame("Button", nil, s.main)
-		e:SetSize(20, 20)
-		e:SetFrameLevel((s.model and s.model:GetFrameLevel() or s.main:GetFrameLevel() or 1) + 5)
-		if where == "right" then e:SetPoint("LEFT", c.iconBg, "RIGHT", 4, 0)
-		else e:SetPoint("RIGHT", c.iconBg, "LEFT", -4, 0) end
-		e.edge = e:CreateTexture(nil, "BACKGROUND")
-		e.edge:SetAllPoints()
-		e.edge:SetColorTexture(0.28, 0.25, 0.20, 0.9)
-		e.bg = e:CreateTexture(nil, "BORDER")
-		e.bg:SetPoint("TOPLEFT", 1, -1); e.bg:SetPoint("BOTTOMRIGHT", -1, 1)
-		e.bg:SetColorTexture(0.05, 0.05, 0.06, 0.95)
-		e.icon = e:CreateTexture(nil, "ARTWORK")
-		e.icon:SetPoint("TOPLEFT", 2, -2); e.icon:SetPoint("BOTTOMRIGHT", -2, 2)
-		e.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-		-- 3.2.10 (user: "The + inside the enchant box looks ugly and not centered."): a drawn plus (two bars, even sizes
-		-- in the 20 x 20 box: exactly in the middle), not the font's "+"
-		e.plus = CreateFrame("Frame", nil, e)
-		e.plus:SetAllPoints()
-		for _, sz in ipairs({ { 10, 2 }, { 2, 10 } }) do
-			local bar = e.plus:CreateTexture(nil, "OVERLAY")
-			bar:SetSize(sz[1], sz[2])
-			bar:SetPoint("CENTER", e.plus, "CENTER", 0, 0)
-			bar:SetColorTexture(0.85, 0.66, 0.3, 1)
-		end
-		e.hl = e:CreateTexture(nil, "HIGHLIGHT")
-		e.hl:SetAllPoints(e.icon)
-		e.hl:SetColorTexture(1, 1, 1, 0.15)
+		e:SetSize(22, 22)
+		e:SetFrameLevel(base + 5)
+		e:SetPoint("CENTER", c.pic, c.right and "TOPLEFT" or "TOPRIGHT", c.right and 5 or -5, -5)
+		e.gem = G.gem(e, 20)
+		e.gem:SetPoint("CENTER")
+		e.plus = e.gem.plus
+		e.sel = G.tex(e, "BACKGROUND", "MarkerGlow")
+		e.sel:SetPoint("CENTER")
+		e.sel:SetSize(44, 44)
+		e.sel:SetVertexColor(1, 0.82, 0.25, 1)
+		e.sel:Hide()
 		e:SetScript("OnEnter", function(self)
 			self.ftpTip = true; api.lootTipOwner(self)
 			GameTooltip:SetText(self.curName or "Not enchanted", 1, 0.82, 0)
@@ -2833,24 +3682,16 @@ local function makeSheet()
 		e:Hide()
 		c.ench = e
 	end
-	for i = 1, #SHEET_LEFT do enchButton(s.cells[i], "right") end
-	for i = 1, #SHEET_RIGHT do enchButton(s.cells[#SHEET_LEFT + i], "left") end
-	enchButton(s.ranged, "right")
-	-- 3.2.10 (user: "only the idol is clickable to view more BIS"): your character covered every slot but the idol (it
-	-- takes the mouse to turn): the slots sit above it now; you turn it in the room between the two columns
-	local base = (s.model and s.model:GetFrameLevel() or s.main:GetFrameLevel() or 1)
-	for _, c in ipairs(s.cells) do c:SetFrameLevel(base + 3) end
-	s.ranged:SetFrameLevel(base + 3)
-	sd.page:SetPoint("BOTTOM", sd, "BOTTOM", 0, 14)
-	sd.prev:SetPoint("RIGHT", sd.page, "LEFT", -8, 0)
-	sd.next:SetPoint("LEFT", sd.page, "RIGHT", 8, 0)
-	sd.empty = makeText(sd, "GameFontDisable", 12)
-	sd.empty:SetPoint("TOPLEFT", sd.tile, "TOPLEFT", 0, 0); sd.empty:SetPoint("TOPRIGHT", sd.tile, "TOPRIGHT", 0, 0)
+	for _, c in ipairs(s.cells) do enchButton(c) end
+	enchButton(s.ranged)
+	sd.empty = makeText(sd, "GameFontDisable", 13)
+	sd.empty:SetPoint("TOPLEFT", 14, -60); sd.empty:SetPoint("TOPRIGHT", -14, -60)
 	sd.empty:SetWordWrap(true)
 	sd.empty:SetJustifyH("CENTER")
 	win.sheet, sheetFrame = s, s
 	return s
 end
+
 -- 3.3.3 (user: "Add 1, 2 and 3": "Export to WoWSims"): the gear sheet's set (an empty place: what you wear there), with
 -- the chosen guide's enchants, for the WowSimsExporter addon: { [character slot] = { id, enchant, link } }
 local function exportEnchant(key, id)
@@ -2913,182 +3754,283 @@ function api.sheetExport()
 	if not ok or done == false then if ns.say then ns.say("WowSimsExporter could not export this set.") end; return false end
 	return true
 end
-local function drawSheet()
-	local s = sheetFrame or makeSheet()
-	local res = gearSheet()
-	local mainH = s.main:GetHeight() or 360
-	if mainH < 200 then mainH = 400 end
-	-- (3.2.10: two columns round your character, each picture with its text toward the middle; ranged under them)
-	local span = mainH - 16 - 44 - 6
-	-- 3.2.10: the sheet is 70% of the room, the right panel the rest
-	local room = tonumber(s:GetWidth()) or 0
-	if room < 300 then room = (win and tonumber(win:GetWidth()) or W) - 22 end
-	local dollW = math.max(460, math.floor((room - 10) * DOLL_SHARE))
-	if math.abs((tonumber(s.main:GetWidth()) or 0) - dollW) > 0.5 then s.main:SetWidth(dollW) end
-	local colW = math.max(180, math.floor((dollW - 12 - DOLL_GAP) / 2))
-	local function place(c, i, right, n)
-		c:ClearAllPoints()
-		c:SetSize(colW, 44)
-		local step = n > 1 and math.max(math.floor((span - 44) / (n - 1)), 46) or 0
-		c:SetPoint(right and "TOPRIGHT" or "TOPLEFT", s.main, right and "TOPRIGHT" or "TOPLEFT", right and -6 or 6, -(8 + (i - 1) * step))
-	end
-	local function placeWeapon(c)
-		c:ClearAllPoints()
-		c:SetSize(colW, 44)
-		c:SetPoint("BOTTOMLEFT", s.main, "BOTTOMLEFT", math.floor(dollW / 2) - 22, 8)
-	end
-	for i, slot in ipairs(SHEET_LEFT) do
-		local c = s.cells[i]
-		place(c, i, false, #SHEET_LEFT)
-		c.unused = res.unused and res.unused[slot[1]] or false
-		paintCell(c, slot, res.slots[slot[1]] and res.slots[slot[1]][1])
-	end
-	for i, slot in ipairs(SHEET_RIGHT) do
-		local c = s.cells[#SHEET_LEFT + i]
-		place(c, i, true, #SHEET_RIGHT)
-		c.unused = res.unused and res.unused[slot[1]] or false
-		paintCell(c, slot, res.slots[slot[1]] and res.slots[slot[1]][slot[4] or 1])
-	end
-	s.ranged.unused = false
-	placeWeapon(s.ranged)
-	paintCell(s.ranged, SHEET_RANGED, res.slots.ranged and res.slots.ranged[1])
-	-- 3.2.10 (user: "Center the range weapon/idol slot."): the slot (picture, enchant button and text) as wide as its
-	-- text, in the middle under your character
-	do
-		local c = s.ranged
-		local tw = math.max(tonumber(c.name:GetStringWidth()) or 0, tonumber(c.sub:GetStringWidth()) or 0)
-		local w = math.min(colW, math.ceil(40 + 28 + tw + 8))
-		c:SetSize(w, 44)
-		c:ClearAllPoints()
-		c:SetPoint("BOTTOM", s.main, "BOTTOM", 0, 8)
-	end
-	-- 3.3.3: after a level up: the slots with a newly opened better item glow (LevelPicks.lua)
-	if res.level and api.levelGlow and (not s.IsVisible or s:IsVisible()) then
-		local cells = {}
-		for _, c in ipairs(s.cells) do cells[#cells + 1] = c end
-		cells[#cells + 1] = s.ranged
-		api.levelGlow(res, cells)
-	end
-	-- 3.2.10: the enchant buttons (your own gear only, not another class's view)
-	local d = data()
-	local viewing = api.gearViewClass and api.gearViewClass()
-	local PICK_SLOT = { mainhand = "weapon" }
-	local all = {}
-	for _, c in ipairs(s.cells) do all[#all + 1] = c end
-	all[#all + 1] = s.ranged
-	for _, c in ipairs(all) do
-		local e = c.ench
-		if e then
-			local can = not viewing and c.inv and api.lootSlotEnchantable(c.inv)
-			e:SetShown(can and true or false)
-			if can then
-				local cur = api.lootWornEnchant(c.inv)
-				local pick = api.enchantPick and api.enchantPick(PICK_SLOT[c.key] or c.key)
-				local po = pick and api.lootEnchantByPick(pick)
-				local co
-				if cur and d and d.enchants then for _, o in ipairs(d.enchants) do if o.e == cur then co = o; break end end end
-				local st = cur and d and d.enchantStats and d.enchantStats[cur]
-				e.curName = cur and (st and st[1] or co and co.n or "Enchanted") or nil
-				e.pickName = po and po.n or nil
-				e.onPick = po ~= nil and cur == po.e
-				e.icon:SetShown(cur ~= nil)
-				e.plus:SetShown(cur == nil)
-				if cur then e.icon:SetTexture(api.lootEnchantLook(co or { s = nil })) end
-				local picked = sheetPick and sheetPick.ench and sheetPick.cell == c
-				if picked then e.edge:SetColorTexture(1, 0.82, 0.25, 1)
-				elseif e.onPick then e.edge:SetColorTexture(0.37, 0.82, 0.41, 1)
-				else e.edge:SetColorTexture(0.28, 0.25, 0.20, 0.9) end
-			end
+-- the score over your character: the big number, "of N", what it counts, and the marks (total: nil: no marks)
+function G.drawScore(s, big, of, sub, have, total, fold)
+	local f = s.score
+	local w = fold and 200 or DOLL_GAP + 10
+	f:SetWidth(w)
+	f.big:SetText(big); f.of:SetText(of)
+	local bw = big ~= "" and G.fit(f.big, w) or 0
+	local ow = of ~= "" and G.fit(f.of, w) or 0
+	f.big:ClearAllPoints(); f.of:ClearAllPoints()
+	f.big:SetPoint("TOPLEFT", f, "TOP", -(bw + (ow > 0 and ow + 6 or 0)) / 2, 0)
+	f.of:SetPoint("BOTTOMLEFT", f.big, "BOTTOMRIGHT", 6, 3)
+	f.sub:SetText(sub)
+	f.sub:SetWidth(w)
+	f.sub:ClearAllPoints()
+	f.sub:SetPoint("TOP", f, "TOP", 0, big ~= "" and -40 or -10)
+	local n = not fold and total or 0
+	local bw2 = n > 0 and math.min(math.floor((w - (n - 1) * 2) / n), 10) or 0
+	local all = n * bw2 + (n - 1) * 2
+	for i = 1, math.max(n, #f.marks) do
+		local m = f.marks[i]
+		if not m then m = f:CreateTexture(nil, "ARTWORK"); f.marks[i] = m end
+		m:SetShown(i <= n)
+		if i <= n then
+			local on = i <= have
+			m:SetSize(bw2, 7)
+			m:ClearAllPoints()
+			m:SetPoint("TOPLEFT", f, "TOP", -all / 2 + (i - 1) * (bw2 + 2), -60)
+			if on then m:SetColorTexture(T.C.done[1], T.C.done[2], T.C.done[3], 1) else m:SetColorTexture(0.227, 0.188, 0.153, 1) end
 		end
 	end
-	local view = api.gearViewClass and api.gearViewClass()
-	local spec = view and api.gearViewSpec(view) or (api.ourBisSpec and select(2, api.ourBisSpec()))
-	s.scoring:SetText(spec and ("Lists for: |cffffd100%s%s|r"):format(spec, view and (" " .. api.lootClassName(view)) or "")
-		or "|cffff7060Pick a spec (top right): the lists are per spec|r")
-	-- 3.2.8 (user: "1" - BiS progress): how many slots have a best in slot item (yours only, not another class's view)
-	local have, total = 0, 0
-	if not view and not res.level and api.gearSheetBisOwned then have, total = api.gearSheetBisOwned() end
-	s.looking:SetText(res.waiting > 0 and ("Reading %d items ..."):format(res.waiting)
-		or res.level and ("The best gear you can get at level %d. Click a slot to see its list."):format(res.level)
-		or total > 0 and ("Click a slot to see its list.  |cff5fd068You have best in slot in %d of %d slots|r"):format(have, total)
-		or "Click a slot to see its list.")
-	-- 3.2.10 (user: "Move this line to after the Still to do & buy text."): in the footer, after the to do & buy text
-	sheetLine = s.looking:GetText() or ""
-	if win.footer and footerBase then
-		local base = footerBase
-		win.footer:SetText(base ~= "" and (base .. "    " .. sheetLine) or sheetLine)
-	end
-	-- 3.2.10: the picked slot's list, or the suggested dungeon
-	s.side:SetShown(sheetPick == nil)
-	s.listHead:SetShown(sheetPick ~= nil)
-	s.listHead.close:SetShown(sheetPick ~= nil)
-	if sheetPick and sheetPick.cell then
-		local c = sheetPick.cell
-		local sl = GEAR_SLOTS[sheetPick.sub]
-		local tex = c.icon:GetTexture() or "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Question"
-		if api.softIcon then api.softIcon(s.listHead.icon, tex) else s.listHead.icon:SetTexture(tex) end
-		if sheetPick.ench then
-			if api.softIcon then api.softIcon(s.listHead.icon, "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Wand") else s.listHead.icon:SetTexture("Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Wand") end
-			s.listHead.text:SetText("Enchants: " .. (c.slotName or ""))
-		else
-			s.listHead.text:SetText((c.slotName or "") .. ((sl and c.slotName ~= sl.name) and ("  |cffb8a888" .. sl.name .. "|r") or ""))
+end
+-- the slots' places. fold: a list is open, the sheet is a narrow strip of pictures
+function G.layout(s, dollW, mainH, fold)
+	local key = dollW .. "/" .. math.floor(mainH) .. "/" .. tostring(fold)
+	if s.ftpLay == key then return end
+	s.ftpLay = key
+	s.main:SetWidth(dollW)
+	local room = mainH - G.stripH
+	local top = fold and 78 or 10
+	local step = math.max(math.floor((room - top - 8) / 6), 40)
+	local h = math.min(step - 4, 60)
+	local size = math.min(fold and 42 or 52, h)
+	local colW = fold and size + 4 or math.max(180, math.floor((dollW - 28 - DOLL_GAP) / 2))
+	for i = 1, 6 do
+		for side = 1, 2 do
+			local c = s.cells[side == 1 and i or #SHEET_LEFT + i]
+			G.layCell(c, colW, h, size, fold)
+			c:ClearAllPoints()
+			local at = side == 1 and "TOPLEFT" or "TOPRIGHT"
+			c:SetPoint(at, s.main, at, side == 1 and 14 or -14, -(top + (i - 1) * step))
 		end
 	end
-	-- the side panel
+	-- the strip: the two trinkets, then the main hand (bigger), the off hand and the ranged slot
+	local strip = { { s.cells[#SHEET_LEFT + 7], 1.3 }, { s.cells[#SHEET_LEFT + 8], 1.3 }, { s.cells[7], 1.7 }, { s.cells[8], 1.25 }, { s.ranged, 1.3 } }
+	local gap, edge = fold and 6 or 10, fold and 10 or 14
+	local x, free = edge, dollW - 2 * edge - 4 * gap
+	s.split:SetShown(not fold)
+	for i, p in ipairs(strip) do
+		local main = i == 3
+		local psize = fold and (main and 44 or 34) or main and 54 or 42
+		local w = fold and math.floor((free - 44) / 4) or math.floor(free * p[2] / 6.85)
+		if fold and main then w = 44 end
+		G.layCell(p[1], w, G.stripH - 12, psize, fold)
+		p[1]:ClearAllPoints()
+		p[1]:SetPoint("LEFT", s.strip, "LEFT", x, 0)
+		x = x + w + gap
+		if i == 2 then
+			s.split:ClearAllPoints()
+			s.split:SetPoint("TOPLEFT", s.strip, "TOPLEFT", x - gap / 2 - 1, -8)
+			s.split:SetPoint("BOTTOMLEFT", s.strip, "BOTTOMLEFT", x - gap / 2 - 1, 8)
+		end
+	end
+	local mw = fold and dollW - 40 or DOLL_GAP + 40
+	if s.model then
+		s.model:ClearAllPoints()
+		s.model:SetPoint("TOP", s.main, "TOP", 0, fold and -76 or -80)
+		s.model:SetPoint("BOTTOM", s.main, "BOTTOM", 0, G.stripH + 6)
+		s.model:SetWidth(mw)
+	end
+	s.warm:SetSize(mw * 1.7, room * 1.05)
+	s.warm:ClearAllPoints()
+	s.warm:SetPoint("CENTER", s.main, "BOTTOM", 0, G.stripH + room * 0.5)
+	s.stand:SetSize(fold and 124 or 190, fold and 18 or 26)
+	s.stand:ClearAllPoints()
+	s.stand:SetPoint("BOTTOM", s.main, "BOTTOM", 0, G.stripH + 6)
+end
+-- the suggested dungeon (res: the sheet)
+function G.drawSide(s, res)
 	local sd = s.side
 	local n = #res.dungeons
 	sheetPage = math.max(math.min(sheetPage, n), 1)
 	local p = res.dungeons[sheetPage]
 	sd.tile:SetShown(p ~= nil)
-	sd.count:SetShown(p ~= nil)
-	sd.chance:SetShown(p ~= nil)
+	sd.tile.lvl:SetShown(p ~= nil)
 	sd.prev:SetShown(n > 1); sd.next:SetShown(n > 1); sd.page:SetShown(n > 1)
 	sd.empty:SetShown(p == nil)
 	sd.empty:SetText(res.waiting > 0 and "Reading items ..." or "No dungeon drops an item from our lists for you.")
+	local after = res.dungeons[sheetPage + 1]
+	sd.nextBest:SetShown(after ~= nil)
+	if after then
+		local nb = sd.nextBest
+		local ok = api.placeArt(nb.art, after.key, 88, 47)
+		nb.art:SetShown(ok); nb.shade:SetShown(ok)
+		local c = api.lootRunChance(after.list)
+		nb.count:SetText((after.count == 1 and "1 " or after.count .. " ") .. (res.level and "upgrade" or "list item") .. (after.count == 1 and "" or "s"))
+		nb.pct:SetText(c and c .. "%" or "?")
+		local right = math.max(tonumber((nb.count:GetStringWidth())) or 60, tonumber((nb.pct:GetStringWidth())) or 30)
+		nb.name:SetText(after.name)
+		G.fit(nb.name, math.max((sd:GetWidth() or 310) - 98 - right - 24, 60))
+	end
+	local sideH = sd:GetHeight() or 440
+	if sideH < 200 then sideH = 440 end
+	local rowW = (sd:GetWidth() or 310) - 16
+	if rowW < 150 then rowW = 294 end
+	local list = p and api.lootBossTrail(p.key, p.list) or {}
 	if p then
 		local inst = data().instances[p.key]
 		sd.tile.key = p.key
 		sd.tile.dname, sd.tile.firstItem = p.name, p.list[1] and p.list[1][3]
 		sd.tile.name:SetText(p.name)
-		sd.tile.lvl:SetText(inst and inst.lvl and ("%d-%d"):format(inst.lvl[2], inst.lvl[3]) or "")
-		paintArt(sd.tile, p.key)
-		sd.count:SetText(res.level and (p.count == 1 and "1 upgrade here" or ("%d upgrades here"):format(p.count)) or p.count == 1 and "1 list item here" or ("%d list items here"):format(p.count))
+		sd.tile.lvl:SetText(inst and inst.lvl and ("Level %d-%d"):format(inst.lvl[2], inst.lvl[3]) or "")
+		sd.tile.pic:SetSize(rowW + 14, 124)
+		sd.tile.pic:SetPlace(p.key)
 		local c = api.lootRunChance(p.list)
-		sd.chance:SetText(c and ("%d%% chance per run"):format(c) or "Drop chance not known")
+		sd.chance:SetText(c and c .. "%" or "?")
+		local what = res.level and (p.count == 1 and "1 upgrade" or ("%d upgrades"):format(p.count)) or p.count == 1 and "1 list item" or ("%d list items"):format(p.count)
+		sd.count:SetText(not c and ("drop chance not known\n%s here"):format(what)
+			or p.count == 1 and ("chance per run for\n%s"):format(what) or ("chance per run for one\nor more of %s"):format(what))
+		sd.count:SetWidth(math.max(rowW + 14 - 12 - math.ceil(tonumber((sd.chance:GetStringWidth())) or 70) - 10 - 8, 80))
 		sd.page:SetText(("%d of %d"):format(sheetPage, n))
-		if sd.prev.SetEnabled then sd.prev:SetEnabled(sheetPage > 1); sd.next:SetEnabled(sheetPage < n) end
-		sd.prev.arrow:SetDesaturated(sheetPage <= 1); sd.next.arrow:SetDesaturated(sheetPage >= n)
-	end
-	-- (rows that fit above the pager)
-	local room = (sd:GetHeight() or 400) - 30 - 102 - 46 - 40 - 8 - 14 - 22 - 6
-	local textW = math.max(math.floor((sd.tile:GetWidth() or 204) - 12), 60)
-	local used, full = 0, false
-	for i, r in ipairs(sd.rows) do
-		local x = p and p.list[i]
-		if x and not full then
-			local info = api.lootItemInfo(x[3])
-			local hex = info and Q[info.quality or 1] or "9d9d9d"
-			r.id = x[3]
-			r.l:SetWidth(textW)
-			local c = x[5]
-			r.pct:SetText(c and ("%s%%"):format(c >= 10 and math.floor(c + 0.5) or c) or "")
-			r.r:SetWidth(math.max(textW - (c and 40 or 0), 40))
-			r.l:SetText(info and ("|cff%s%s|r"):format(hex, info.name) or ("|cff9d9d9dItem %d|r"):format(x[3]))
-			local made = x[4] and api.lootItemInfo(x[4])
-			r.r:SetText(("|cffb8a888%s|r  %s"):format(tostring(x[1]), sheetTag({ tier = x[2] }))
-				.. (x[4] and ("  |cffb8a888needed for|r %s"):format(made and made.name or ("item " .. x[4])) or ""))
-			local h = math.ceil(3 + (tonumber((r.l:GetStringHeight())) or 12) + 1 + (tonumber((r.r:GetStringHeight())) or 11) + 4)
-			if used + h > room and i > 1 then
-				full = true
-				r:Hide()
-			else
-				r:SetHeight(h)
-				used = used + h + 1
-				r:Show()
-			end
-		else
-			r:Hide()
+		sd.prev:Mark(sheetPage > 1); sd.next:Mark(sheetPage < n)
+		-- (in the dungeon now: the bosses you killed are behind you)
+		if api.lootHere and api.lootHere() == p.key and api.dungeonRunKilled then
+			for _, b in ipairs(list) do b.dead = not b.other and api.dungeonRunKilled(b.name, b.npc) and true or false end
 		end
+	end
+	local bottom = sideH - (after and 50 or 4)
+	G.bossOffset = math.max(math.min(G.bossOffset, #list - 1), 0)
+	local y, shown = 150, 0
+	for i = 1 + G.bossOffset, #list do
+		local b = list[i]
+		local r = G.bossRow(sd, shown + 1)
+		local gap = shown == 0 and 0 or 4 + math.min(b.gap, 3) * 10
+		r.name:SetText(b.name)
+		local h = 5 + math.max(math.ceil(tonumber((r.name:GetStringHeight())) or 12), 12) + 2
+		for j, x in ipairs(b.items) do
+			local it = G.bossItem(r, j)
+			local info = api.lootItemInfo(x[3])
+			it.id, it.entry = x[3], x
+			local w = rowW - 56 - 8 - 44
+			it.l:SetWidth(w)
+			it.l:SetText(info and ("|cff%s%s|r"):format(Q[info.quality or 1] or "ffffff", info.name) or ("|cff9d9d9dItem %d|r"):format(x[3]))
+			local made = x[4] and api.lootItemInfo(x[4])
+			it.need:SetWidth(w)
+			it.need:SetText(x[4] and ("for " .. (made and made.name or ("item " .. x[4]))) or "")
+			it.pct:SetText(x[5] and G.pct(x[5]) or "?")
+			if x[5] then it.pct:SetTextColor(T.C.big[1], T.C.big[2], T.C.big[3]) else it.pct:SetTextColor(T.C.quiet[1], T.C.quiet[2], T.C.quiet[3]) end
+			local ih = math.max(math.ceil(tonumber((it.l:GetStringHeight())) or 13), 13) + (x[4] and math.ceil(tonumber((it.need:GetStringHeight())) or 11) + 1 or 0) + 2
+			it:ClearAllPoints()
+			it:SetPoint("TOPLEFT", r, "TOPLEFT", 56, -h)
+			it:SetPoint("TOPRIGHT", r, "TOPRIGHT", -8, -h)
+			it:SetHeight(ih)
+			it:Show()
+			h = h + ih
+		end
+		for j = #b.items + 1, #r.items do r.items[j]:Hide() end
+		h = math.max(h + 4, 44)
+		-- (room for "more" under it, unless it is the last)
+		if shown > 0 and y + gap + h > bottom - (i < #list and 18 or 0) then r:Hide() break end
+		y = y + gap
+		shown = shown + 1
+		r.entry = b
+		r:ClearAllPoints()
+		r:SetPoint("TOPLEFT", sd.tile, "TOPLEFT", 7, -(y - 1))
+		r:SetSize(rowW, h)
+		local prev = shown > 1 and sd.rows[shown - 1]
+		r.rail:SetShown(prev and true or false)
+		if prev then
+			r.rail:ClearAllPoints()
+			r.rail:SetPoint("TOP", prev.node, "BOTTOM", 0, 0)
+			r.rail:SetPoint("BOTTOM", r.node, "TOP", 0, 0)
+			local c = prev.entry.dead and T.C.done or T.C.line
+			r.rail:SetColorTexture(c[1], c[2], c[3], 1)
+		end
+		for k, dot in ipairs(r.dots) do
+			dot:SetShown(prev and k <= b.gap and true or false)
+			dot:ClearAllPoints()
+			dot:SetPoint("CENTER", r, "TOPLEFT", 27, gap - 2 - (k - 0.5) * 10)
+			dot:SetVertexColor(T.C.todo[1], T.C.todo[2], T.C.todo[3], 1)
+		end
+		r:Show()
+		-- (a redraw under the mouse keeps the boss lit)
+		local over = r.IsMouseOver and r:IsVisible() and r:IsMouseOver()
+		if over == true then G.overRow = r else r:Lit(false) end
+		y = y + h
+	end
+	if G.overRow then G.overRow:Lit(true); G.overRow = nil end
+	for i = shown + 1, #sd.rows do sd.rows[i]:Hide(); sd.rows[i].entry = false end
+	local left = #list - G.bossOffset - shown
+	G.bossMost = left > 0 and G.bossOffset + left or G.bossOffset
+	sd.more:SetShown(left > 0 or G.bossOffset > 0)
+	sd.more:SetText(left > 0 and ("+ %d more %s (mouse wheel)"):format(left, left == 1 and "boss" or "bosses") or "Mouse wheel: back up")
+	sd.more:ClearAllPoints()
+	sd.more:SetPoint("BOTTOMLEFT", sd, "BOTTOMLEFT", 63, (after and 50 or 4) + 2)
+end
+local function drawSheet()
+	local s = sheetFrame or makeSheet()
+	local res = gearSheet()
+	local mainH = s.main:GetHeight() or 460
+	if mainH < 200 then mainH = 460 end
+	-- 3.2.10: the sheet is 70% of the room, the right panel the rest; 3.3.4: with a list open it folds to its pictures, so
+	-- names, bosses and prices fit the list
+	local room = tonumber(s:GetWidth()) or 0
+	if room < 300 then room = (win and tonumber(win:GetWidth()) or W) - 22 end
+	local fold = sheetPick ~= nil
+	G.layout(s, fold and 250 or math.max(460, math.floor((room - 10) * DOLL_SHARE)), mainH, fold)
+	for i, slot in ipairs(SHEET_LEFT) do
+		local c = s.cells[i]
+		c.unused = res.unused and res.unused[slot[1]] or false
+		paintCell(c, slot, res.slots[slot[1]] and res.slots[slot[1]][1])
+	end
+	for i, slot in ipairs(SHEET_RIGHT) do
+		local c = s.cells[#SHEET_LEFT + i]
+		c.unused = res.unused and res.unused[slot[1]] or false
+		paintCell(c, slot, res.slots[slot[1]] and res.slots[slot[1]][slot[4] or 1])
+	end
+	paintCell(s.ranged, SHEET_RANGED, res.slots.ranged and res.slots.ranged[1])
+	local all = {}
+	for _, c in ipairs(s.cells) do all[#all + 1] = c end
+	all[#all + 1] = s.ranged
+	-- 3.3.3: after a level up: the slots with a newly opened better item glow (LevelPicks.lua)
+	if res.level and api.levelGlow and (not s.IsVisible or s:IsVisible()) then api.levelGlow(res, all) end
+	-- 3.2.10: the enchant buttons (your own gear only, not another class's view)
+	local d = data()
+	local view = api.gearViewClass and api.gearViewClass()
+	local PICK_SLOT = { mainhand = "weapon" }
+	for _, c in ipairs(all) do
+		local e = c.ench
+		local can = not view and c.inv and api.lootSlotEnchantable(c.inv)
+		e:SetShown(can and true or false)
+		if can then
+			local cur = api.lootWornEnchant(c.inv)
+			local pick = api.enchantPick and api.enchantPick(PICK_SLOT[c.key] or c.key)
+			local po = pick and api.lootEnchantByPick(pick)
+			local co
+			if cur and d and d.enchants then for _, o in ipairs(d.enchants) do if o.e == cur then co = o; break end end end
+			local st = cur and d and d.enchantStats and d.enchantStats[cur]
+			e.curName = cur and (st and st[1] or co and co.n or "Enchanted") or nil
+			e.pickName = po and po.n or nil
+			e.onPick = po ~= nil and cur == po.e
+			e.gem:Mark(cur == nil and "none" or e.onPick and "best" or "other")
+			e.sel:SetShown(sheetPick and sheetPick.ench and sheetPick.cell == c and true or false)
+		end
+	end
+	-- the score. 3.2.8 (user: "1" - BiS progress): how many places have a best in slot item (yours only, not another
+	-- class's view)
+	local spec = view and api.gearViewSpec(view) or (api.ourBisSpec and select(2, api.ourBisSpec()))
+	local have, total = 0, 0
+	if not view and not res.level and api.gearSheetBisOwned then have, total = api.gearSheetBisOwned() end
+	if view then G.drawScore(s, "", api.lootClassName(view), ("best in slot for\n%s"):format(tostring(spec or "this class")), 0, nil, fold)
+	elseif res.level then G.drawScore(s, tostring(res.level), "your level", "the best gear you can get now", 0, nil, fold)
+	elseif total > 0 then G.drawScore(s, tostring(have), "of " .. total, fold and "best in slot" or "best in slot items you have", have, total, fold)
+	else G.drawScore(s, "", "", spec and "" or "|cffff7060Pick a spec (top right): the lists are per spec|r", 0, nil, fold) end
+	-- 3.2.10 (user: "Move this line to after the Still to do & buy text."): in the footer. 3.3.4: the count is the score
+	sheetLine = res.waiting > 0 and ("Reading %d items ..."):format(res.waiting) or "Click a slot to see its list."
+	-- 3.2.10: the picked slot's list, or the suggested dungeon
+	s.side:SetShown(sheetPick == nil)
+	s.listHead:SetShown(sheetPick ~= nil)
+	if sheetPick and sheetPick.cell then
+		local c = sheetPick.cell
+		local sl = GEAR_SLOTS[sheetPick.sub]
+		s.listHead.text:SetText(sheetPick.ench and "Enchants: " .. (c.slotName or "") or (c.slotName or ""))
+		G.listSub = not sheetPick.ench and sl and c.slotName ~= sl.name and sl.name or ""
+		s.listHead.sub:SetText(G.listSub)
+	else
+		s.hero:Hide(); s.enchLine:Hide()
+		G.drawSide(s, res)
 	end
 end
 api.lootDrawSheet = drawSheet -- (tests)
@@ -3116,6 +4058,8 @@ local function drawCrumbs()
 	local room = (win:GetWidth() or 900) - 14 - 12 - 12
 	-- 3.2.10 (user: "Remove the two \"Gear Finder\" below the main header."): a path of one part (the sheet) is not shown
 	if #parts == 1 then parts = {} end
+	-- (whose lists sits right on this row)
+	if win.phase:IsShown() then room = room - G.barWidth() - 20 end
 	local SEP, MIN = 14, 50
 	local function fit(list)
 		local need, n = {}, math.min(#list, #win.crumbs)
@@ -3182,6 +4126,10 @@ end
 local function layout(home, inst)
 	-- 3.2.6: the Gear Finder tab's home page is the character sheet (drawSheet), not tiles
 	local sheet = home and sel.tab == "gear"
+	-- 3.3.4: "Find items by stats" uses the whole page: the stats are buttons over the items
+	local n = navEntry()
+	local stats = not home and n ~= nil and n.kind == "stats"
+	if G.chips then G.chips:SetShown(stats) end
 	win.grid:SetShown(home and not sheet)
 	-- (user: "Fix the deadspace above the tile"): the grid starts under the Dungeons and Raids headers only where they show
 	win.grid:ClearAllPoints()
@@ -3196,11 +4144,11 @@ local function layout(home, inst)
 	local heads = home and sel.tab == "instances"
 	win.heads[1]:SetShown(heads); win.heads[2]:SetShown(heads)
 	win.headLine:SetShown(heads)
-	win.nav:SetShown(not home)
-	win.sub:SetShown(not home and not inst)
+	win.nav:SetShown(not home and not stats)
+	win.sub:SetShown(not home and not inst and not stats)
 	win.abilCol:SetShown(not home and inst)
 	win.items:SetShown(not home)
-	for _, v in ipairs(win.vlines) do v:SetShown(not home) end
+	for _, v in ipairs(win.vlines) do v:SetShown(not home and not stats) end
 	if home then win.empty:Hide(); win.abilEmpty:Hide() end
 	if not inst then win.abilEmpty:Hide() end
 end
@@ -3212,10 +4160,11 @@ local function dockItems(on)
 	if on == itemsDocked then return end
 	itemsDocked = on
 	col:ClearAllPoints()
-	if on then
+	-- ("slot": G.dockPoints, "stats": G.drawStats give it its place)
+	if on == "slot" then
 		col:SetParent(sheetFrame.right)
-		col:SetPoint("TOPLEFT", sheetFrame.listHead, "BOTTOMLEFT", 0, -8)
-		col:SetPoint("BOTTOMRIGHT", sheetFrame.right, "BOTTOMRIGHT", -6, 6)
+	elseif on == "stats" then
+		col:SetParent(win.page)
 	else
 		col:SetParent(win.page)
 		local x = 10 + NAV_W + SUB_W + 20
@@ -3241,9 +4190,12 @@ refresh = function()
 		if pick then sel.nav, sel.sub = "gearfinder", pick.sub end
 		drawSheet()
 		sheetFrame:Show()
-		dockItems(pick and true or false)
+		dockItems(pick and "slot" or false)
 		win.items:SetShown(pick and true or false)
-		if pick then drawItems() end
+		if pick then G.drawSlot() end
+	elseif n and n.kind == "stats" then
+		dockItems("stats")
+		G.drawStats()
 	else
 		dockItems(false)
 		drawNav()
@@ -3291,7 +4243,7 @@ local function toggle(label, get, set, tip)
 		sw = kit.makeButton(holder, "", 40, function() set(not get()) end)
 	end
 	sw:SetPoint("RIGHT", holder, "RIGHT", 0, 0)
-	holder.label = makeText(holder, "GameFontNormalSmall", 12, kit.C.gold)
+	holder.label = makeText(holder, "GameFontHighlightSmall", 12, T.C.label)
 	holder.label:SetPoint("RIGHT", sw, "LEFT", -6, 0)
 	holder.label:SetText(label)
 	holder:SetWidth((holder.label:GetStringWidth() or 60) + 6 + (sw:GetWidth() or 34))
@@ -3312,6 +4264,68 @@ local function toggle(label, get, set, tip)
 		end
 	end
 	return holder
+end
+-- 3.3.4: a control's back: the settings window's (Config.lua), else our dark one
+function G.control(b)
+	if kit.controlBg then kit.controlBg(b) return end
+	kit.solid(b, "BACKGROUND", { 0.05, 0.04, 0.03 }, 1):SetAllPoints()
+	kit.border(b, kit.C.titleLine, 1, "BORDER")
+	local hl = b:CreateTexture(nil, "HIGHLIGHT")
+	hl:SetAllPoints()
+	hl:SetColorTexture(1, 0.9, 0.6, 0.08)
+end
+-- the guides side by side, the picked one gold (user: "add a dropdown in gearfinder to choose where you source BIS
+-- from"; 3.3.4: all in view); .redraw() after a change
+function G.segments(options, get, set)
+	local f = CreateFrame("Frame", nil, win)
+	f:SetHeight(22)
+	G.control(f)
+	f.list = {}
+	function f.redraw()
+		local x, now = 1, get()
+		local all = options()
+		for i, o in ipairs(all) do
+			local b = f.list[i]
+			if not b then
+				b = CreateFrame("Button", nil, f)
+				b:SetHeight(20)
+				b.fill = b:CreateTexture(nil, "BACKGROUND", nil, 2)
+				b.fill:SetAllPoints()
+				kit.gradient(b.fill, { 0.851, 0.714, 0.365 }, { 0.659, 0.518, 0.2 })
+				b.split = b:CreateTexture(nil, "BORDER")
+				b.split:SetWidth(1)
+				b.split:SetPoint("TOPLEFT"); b.split:SetPoint("BOTTOMLEFT")
+				b.split:SetColorTexture(0.353, 0.298, 0.227, 1)
+				b.hl = b:CreateTexture(nil, "HIGHLIGHT")
+				b.hl:SetAllPoints()
+				b.hl:SetColorTexture(1, 0.9, 0.6, 0.08)
+				b.text = makeText(b, "GameFontHighlightSmall", 12)
+				b.text:SetPoint("CENTER")
+				b:SetScript("OnClick", function(self) if self.value ~= get() then set(self.value) end end)
+				b:SetScript("OnEnter", function() local fn = f:GetScript("OnEnter"); if fn then fn(f) end end)
+				b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+				f.list[i] = b
+			end
+			b.value = o[1]
+			b.text:SetText(o[2])
+			local w = math.ceil(tonumber((b.text:GetStringWidth())) or 60) + 18
+			b:SetWidth(w)
+			b:ClearAllPoints()
+			b:SetPoint("LEFT", x, 0)
+			x = x + w
+			local on = o[1] == now
+			b.on = on
+			b.fill:SetShown(on)
+			b.split:SetShown(i > 1)
+			local c = on and { 0.102, 0.071, 0.035 } or T.C.label
+			b.text:SetTextColor(c[1], c[2], c[3])
+			if b.text.SetShadowOffset then b.text:SetShadowOffset(on and 0 or 1, on and 0 or -1) end
+			b:Show()
+		end
+		for i = #all + 1, #f.list do f.list[i]:Hide() end
+		f:SetWidth(x + 1)
+	end
+	return f
 end
 -- a dropdown in our style: options() = { { value, text } }; get() -> value; set(value)
 -- 3.2.6 (user: "Change the 3D Model red button to be a button in our Forever artstyle"): a dark button with a gold
@@ -3345,20 +4359,18 @@ local function dropdown(w, options, get, set, multi)
 	local C = kit.C
 	local b = CreateFrame("Button", nil, win)
 	b:SetSize(w, 22)
-	kit.solid(b, "BACKGROUND", { 0.05, 0.04, 0.03 }, 1):SetAllPoints()
-	kit.border(b, C.titleLine, 1, "BORDER")
-	local hl = b:CreateTexture(nil, "HIGHLIGHT")
-	hl:SetAllPoints()
-	hl:SetColorTexture(1, 0.9, 0.6, 0.08)
+	G.control(b)
 	b.text = makeText(b, "GameFontHighlightSmall", 12)
 	b.text:SetPoint("LEFT", 8, 0)
 	b.text:SetPoint("RIGHT", -20, 0)
 	b.text:SetJustifyH("LEFT")
 	b.arrow = b:CreateTexture(nil, "OVERLAY")
-	b.arrow:SetSize(16, 16)
-	b.arrow:SetPoint("RIGHT", -3, 0)
-	b.arrow:SetTexture("Interface\\Buttons\\UI-ScrollBar-ScrollDownButton-Up")
-	b.arrow:SetTexCoord(0.2, 0.8, 0.25, 0.75)
+	b.arrow:SetSize(12, 12)
+	b.arrow:SetPoint("RIGHT", -6, 0)
+	-- (the game's right arrow, turned down)
+	b.arrow:SetTexture("Interface\\ChatFrame\\ChatFrameExpandArrow")
+	b.arrow:SetTexCoord(0, 1, 1, 1, 0, 0, 1, 0)
+	b.arrow:SetVertexColor(0.784, 0.69, 0.478)
 	local menu
 	local function close() if menu then menu:Hide() end; if openMenu == menu then openMenu = nil end end
 	local function open()
@@ -3422,8 +4434,11 @@ local function dropdown(w, options, get, set, multi)
 		local v, found = get(), false
 		for _, o in ipairs(options()) do if o[1] == v then b.text:SetText(o[2]); found = true end end
 		if not found and multi and multi.label then b.text:SetText(multi.label(v)) end
+		-- (closed: b.closed(value) can say it shorter, or nil)
+		local short = b.closed and b.closed(v)
+		if short then b.text:SetText(short) end
 	end
-	b.open = open -- (tests)
+	b.open, b.closed = open, false -- (open: tests)
 	return b
 end
 local embedded = false -- 3.2.6: the window sits on its /qt page (embed, below)
@@ -3511,9 +4526,9 @@ local function build()
 		refresh()
 		if api.applyLayout and not (InCombatLockdown and InCombatLockdown()) then pcall(api.applyLayout) end
 	end
-	f.source = dropdown(150, function()
+	f.source = G.segments(function()
 		local out = {}
-		for _, k in ipairs(api.bisGuideOrder or {}) do out[#out + 1] = { k, "BIS: " .. api.bisGuideNames[k] .. (api.bisGuideMissing(k) and " <NYI>" or "") } end
+		for _, k in ipairs(api.bisGuideOrder or {}) do out[#out + 1] = { k, api.bisGuideNames[k] .. (api.bisGuideMissing(k) and " <NYI>" or "") } end
 		return out
 	end, function() return api.bisGuideSource and api.bisGuideSource() or "wowhead" end,
 	function(v)
@@ -3532,7 +4547,6 @@ local function build()
 		end
 		listChanged()
 	end)
-	f.phase:SetPoint("TOPRIGHT", f, "TOPRIGHT", -40, -10)
 	f.phase:HookScript("OnEnter", function(self)
 		self.ftpTip = true; api.lootTipOwner(self)
 		GameTooltip:SetText("Which list", 1, 0.82, 0)
@@ -3541,7 +4555,24 @@ local function build()
 		GameTooltip:Show()
 	end)
 	f.phase:HookScript("OnLeave", function() GameTooltip:Hide() end)
-	f.source:SetPoint("RIGHT", f.phase, "LEFT", -6, 0)
+	f.listsFrom = makeText(f, "GameFontHighlightSmall", 12, T.C.head)
+	f.listsFrom:SetText("Lists from")
+	-- what the gems on the sheet mean
+	f.legend = CreateFrame("Frame", nil, f)
+	f.legend:SetHeight(20)
+	do
+		local x = 0
+		for _, g in ipairs({ { "best", "best enchant" }, { "none", "no enchant" } }) do
+			local gem = G.gem(f.legend, 16)
+			gem:Mark(g[1])
+			gem:SetPoint("LEFT", x, 0)
+			local t = makeText(f.legend, "GameFontHighlightSmall", 12, T.C.label)
+			t:SetPoint("LEFT", x + 20, 0)
+			t:SetText(g[2])
+			x = x + 20 + math.ceil(tonumber((t:GetStringWidth())) or 70) + 14
+		end
+		f.legend:SetWidth(x - 14)
+	end
 	f.source:HookScript("OnEnter", function(self)
 		self.ftpTip = true; api.lootTipOwner(self)
 		GameTooltip:SetText("Best in slot lists from", 1, 0.82, 0)
@@ -3679,14 +4710,15 @@ local function build()
 	end
 	f.showPvp = toggle("PvP items", function() return not (ns.db and ns.db.gearHidePvp) end, hideSet("gearHidePvp"),
 		{ "PvP items", "Off: honor gear and battleground rewards leave the lists. A best in slot one that leaves is replaced by the next item, as best in slot. One you wear or have stays." })
-	f.showPvp:SetPoint("TOPLEFT", f, "TOPLEFT", 14, -42)
 	f.showRep = toggle("Reputation items", function() return not (ns.db and ns.db.gearHideRep) end, hideSet("gearHideRep"),
 		{ "Reputation items", "Off: items that need a reputation leave the lists. A best in slot one that leaves is replaced by the next item, as best in slot. One you wear or have stays." })
-	f.showRep:SetPoint("LEFT", f.showPvp, "RIGHT", 18, 0)
 	-- 3.2.10 (user: "Add an on/off to show 0.5 Dungeon Items as BIS, similar to our on/off for reputation/pvp gear.")
 	f.showT05 = toggle("Tier 0.5 items", function() return not (ns.db and ns.db.gearHideT05) end, hideSet("gearHideT05"),
 		{ "Tier 0.5 items", "Off: the Tier 0.5 dungeon set items leave the lists. A best in slot one that leaves is replaced by the next item, as best in slot. One you wear or have stays." })
-	f.showT05:SetPoint("LEFT", f.showRep, "RIGHT", 18, 0)
+	f.showT05:SetPoint("TOPRIGHT", f, "TOPRIGHT", -14, -42)
+	f.showRep:SetPoint("RIGHT", f.showT05, "LEFT", -14, 0)
+	f.showPvp:SetPoint("RIGHT", f.showRep, "LEFT", -14, 0)
+	f.legend:SetPoint("RIGHT", f.showPvp, "LEFT", -18, 0)
 	-- 3.2.8 (user: "I want the level dropdown to show Current Level or Level 60"): the Gear Finder's lists and "Find items
 	-- by stats" for your level, or for level 60 (db.lootLevel60; LootCore.lua api.gearWithView)
 	f.level = dropdown(110, function() return { { false, "Current level" }, { true, "Level 60" } } end,
@@ -3697,7 +4729,7 @@ local function build()
 			if api.gearSourcesForget then api.gearSourcesForget() end
 			refresh()
 		end)
-	f.level:SetPoint("RIGHT", f.source, "LEFT", -14, 0)
+	f.level.closed = function(v) return ("Level %d"):format(v and 60 or myLevel()) end
 	f.level:HookScript("OnEnter", function(self)
 		self.ftpTip = true; api.lootTipOwner(self)
 		GameTooltip:SetText("Lists for which level", 1, 0.82, 0)
@@ -3715,7 +4747,6 @@ local function build()
 			itemOffset = 0
 			refresh()
 		end)
-	f.slot:SetPoint("RIGHT", f.source, "LEFT", -14, 0)
 	f.sort = dropdown(110, function() return SORTS end,
 		function() return db().lootSort or "" end,
 		function(v)
@@ -3723,7 +4754,6 @@ local function build()
 			itemOffset = 0
 			refresh()
 		end)
-	f.sort:SetPoint("RIGHT", f.source, "LEFT", -14, 0)
 	-- 3.2.6 (user: "Add a dropdown in the gear finder tab for you to choose a spec."): the spec whose lists the Gear Finder
 	-- and "Loot you want" use (db.lootSpec; "From talents": your talent tree with the most points)
 	-- 3.2.8 (user: "you can select more than one at a time. Replace the "Feral Both" with this feature"): tick more
@@ -3738,11 +4768,11 @@ local function build()
 		local view = api.gearViewClass and api.gearViewClass()
 		if view then
 			local out = {}
-			for _, name in ipairs(api.ourBisSpecsOf(view)) do out[#out + 1] = { name, "Spec: " .. name } end
+			for _, name in ipairs(api.ourBisSpecsOf(view)) do out[#out + 1] = { name, name } end
 			return out
 		end
-		local out = { { "", "Spec: from talents" } }
-		for _, name in ipairs(api.ourBisSpecs and api.ourBisSpecs() or {}) do out[#out + 1] = { name, "Spec: " .. name } end
+		local out = { { "", "From talents" } }
+		for _, name in ipairs(api.ourBisSpecs and api.ourBisSpecs() or {}) do out[#out + 1] = { name, name } end
 		return out
 	end, specValue,
 	function(v) setSpec(v) end, {
@@ -3762,9 +4792,14 @@ local function build()
 		end,
 		label = function(v)
 			local parts = api.ourBisSpecParts(v) or {}
-			return ("Specs: %s"):format(table.concat(parts, " + "))
+			return table.concat(parts, " + ")
 		end,
 	})
+	-- (closed: the spec your talents give, by name)
+	f.spec.closed = function(v)
+		if v ~= "" then return nil end
+		return api.ourBisSpec and select(2, api.ourBisSpec()) or "Pick a spec"
+	end
 	setSpec = function(v)
 		local view = api.gearViewClass and api.gearViewClass()
 		if view then
@@ -3782,7 +4817,6 @@ local function build()
 		refresh()
 		if api.applyLayout and not (InCombatLockdown and InCombatLockdown()) then pcall(api.applyLayout) end
 	end
-	f.spec:SetPoint("RIGHT", f.source, "LEFT", -14, 0)
 	f.spec:HookScript("OnEnter", function(self)
 		self.ftpTip = true; api.lootTipOwner(self)
 		GameTooltip:SetText("Spec for the lists", 1, 0.82, 0)
@@ -3795,8 +4829,9 @@ local function build()
 	f.spec:HookScript("OnLeave", function() GameTooltip:Hide() end)
 	-- 3.2.8 (user: "Add a dropdown in the gear finder of other classes, to view their BIS list, and alternatives")
 	f.class = dropdown(130, function()
-		local out = { { "", "Class: yours" } }
-		for _, c in ipairs(api.lootClassOrder) do out[#out + 1] = { c, "Class: " .. api.lootClassName(c) } end
+		local _, own = UnitClass("player")
+		local out = { { "", ("%s (yours)"):format(own and api.lootClassName(own) or "Class") } }
+		for _, c in ipairs(api.lootClassOrder) do if c ~= own then out[#out + 1] = { c, api.lootClassName(c) } end end
 		return out
 	end, function() return api.gearViewClass and api.gearViewClass() or "" end,
 	function(v)
@@ -3804,7 +4839,6 @@ local function build()
 		api.lootGearForget()
 		refresh()
 	end)
-	f.class:SetPoint("RIGHT", f.source, "LEFT", -14, 0)
 	f.class:HookScript("OnEnter", function(self)
 		self.ftpTip = true; api.lootTipOwner(self)
 		GameTooltip:SetText("Class for the lists", 1, 0.82, 0)
@@ -3815,12 +4849,7 @@ local function build()
 	-- the reverse order button (3.2.6, user: "Top bar": a small arrow; down: list order, up: reversed)
 	local rv = CreateFrame("Button", nil, f)
 	rv:SetSize(22, 22)
-	rv:SetPoint("RIGHT", f.source, "LEFT", -14, 0)
-	kit.solid(rv, "BACKGROUND", { 0.05, 0.04, 0.03 }, 1):SetAllPoints()
-	kit.border(rv, C.titleLine, 1, "BORDER")
-	local rvHl = rv:CreateTexture(nil, "HIGHLIGHT")
-	rvHl:SetAllPoints()
-	rvHl:SetColorTexture(1, 0.9, 0.6, 0.08)
+	G.control(rv)
 	rv.arrow = rv:CreateTexture(nil, "OVERLAY")
 	rv.arrow:SetSize(16, 16)
 	rv.arrow:SetPoint("CENTER", 0, 0)

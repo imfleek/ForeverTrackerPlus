@@ -1,4 +1,4 @@
-local _, root = ...; local ns = root.objectives
+local ADDON, root = ...; local ns = root.objectives
 if not ns.rxp then return end
 
 local RXP = ns.rxp
@@ -11,7 +11,11 @@ local RXP_TEXTURES = "Interface\\AddOns\\RXPGuides\\Textures\\"
 local arrow = {
 	FONT_MIN = 8,
 	DISC = RXP_TEXTURES .. "white_circle",
-	WINDOW_BACK = { 0.09, 0.08, 0.06 },
+	RING = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\TrailRing",
+	GLOW = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\TrailGlow", -- drawn 1.5 times the ring's size
+	PIN_SCALE = 1.75, -- the round pin, in RestedXP's arrow sizes
+	REACH = 0.75, -- from its middle to the arrow's point, in pins
+	WINDOW_BACK = { 0.055, 0.059, 0.071 },
 	GOLD_TEXT = { 0.93, 0.78, 0.4 },
 	moons = { visible = 0, side = -1, centerX = 0, centerY = 0, ring = 0 },
 }
@@ -27,11 +31,25 @@ function arrow.points()
 	return af:IsShown() and af:GetAlpha() > 0 and not af.wrongContinent
 end
 
+-- the toolkit of the Trail look (Tracker/Trail.lua loads after this file): nil when the quest tracker is off
+function arrow.trail()
+	local api = root.tracker and root.tracker.api
+	return api and api.trail or nil
+end
+
+-- the pin is bigger than RestedXP's arrow: near the screen's edge it stays whole
 function arrow.geometry()
 	local x, y = af:GetCenter()
 	if not x then return end
 	local scale = ns.relativeScale(af)
-	return x * scale, y * scale, af:GetWidth() * scale
+	x, y = x * scale, y * scale
+	local size = af:GetWidth() * scale
+	local reach = size * arrow.PIN_SCALE * arrow.REACH
+	local width, height = UIParent:GetWidth(), UIParent:GetHeight()
+	if width > 2 * reach and height > 2 * reach then
+		x, y = Clamp(x, reach, width - reach), Clamp(y, reach, height - reach)
+	end
+	return x, y, size
 end
 
 function arrow.fontSize(size)
@@ -63,7 +81,7 @@ function arrow.showButton(button, strata, level, artLevel)
 	button:SetFrameLevel(level)
 	art:SetFrameStrata(strata)
 	art:SetFrameLevel(artLevel or level + 1)
-	art:SetAlpha(1)
+	art:SetAlpha(button.look or 1)
 	button:Show()
 	art:Show()
 	if art.wobble then

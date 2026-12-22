@@ -513,9 +513,9 @@ api.pageDeclarers[#api.pageDeclarers + 1] = function(k)
 	k.page("rewards", "quests", "Rewards")
 	k.pageByKey.rewards.cardTitle = "Picking a quest reward"
 	k.heading("Marks")
-	k.check("Arrow on upgrades (also in the loot journal)", function() return db.rewardArrow ~= false end,
+	k.check("Arrow on upgrades (also in the Gear Finder)", function() return db.rewardArrow ~= false end,
 		function(v) db.rewardArrow = v and true or false end)
-	k.help("a green arrow on a reward, and on a loot journal item, that is better than what you wear")
+	k.help("a green arrow on a reward, and on a Gear Finder item, that is better than what you wear")
 	k.choice("Stat to weigh", function()
 		return { { "auto", "Your class's" }, { "str", "Strength" }, { "agi", "Agility" }, { "int", "Intellect" },
 			{ "spi", "Spirit" }, { "sta", "Stamina" } }
@@ -526,7 +526,7 @@ api.pageDeclarers[#api.pageDeclarers + 1] = function(k)
 		return { { "auto", "Pawn if loaded, else my spec's weights" }, { "spec", "My spec's weights" },
 			{ "simple", "Simple (main stat, stamina)" }, { "pawn", "Pawn" }, { "weights", "My stat weights" } }
 	end, function() return db.upgradeScore or "auto" end, function(v) db.upgradeScore = v end, nil, 24)
-	k.help("for the green arrows, the auto pick, the loot journal's arrows and its Gear finder. Pawn uses your first scale that is on in Pawn. My spec's weights: the weights for your talent tree with the most points, at your level")
+	k.help("for the green arrows, the auto pick, and the Gear Finder. Pawn uses your first scale that is on in Pawn. My spec's weights: the weights for your talent tree with the most points, at your level")
 	-- 3.3.3 (user: "Add an option for the user to choose their stat weight source.")
 	k.choice("Stat weights from", function()
 		return { { "geared", "Geared Forever" }, { "wowsims", "WoWSims" } }

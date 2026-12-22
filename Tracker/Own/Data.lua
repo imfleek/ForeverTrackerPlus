@@ -4,13 +4,14 @@
 --   { groups = { { zone = "Elwynn Forest" or nil, folded = bool, quests = { quest, ... } }, ... }, count = n }
 --   quest = { id, title, level, r, g, b, complete, failed, superTracked, zone, campaign, marker, tagName,
 --             progress (0-1), objectives = { { text, done, have, need }, ... },
+--             nearest = true on the quest nearest to you (3.3.4: it gets the card; Extras.lua api.nearestQuest),
 --             timer = { ends = GetTime() when the time runs out, total } (3.2.6: a timed quest) }
 --
 -- Which quests: "Track all quests" (db.trackMode "all") is every quest in the log (no watch-list cap, so More quests
 -- is not needed here); the other modes are the watched quests. "Show quests in my zone" (db.zoneFilter) keeps only the
 -- quests of your zone (the super-tracked one stays). Order: with "by zone" (db.zoneSort) ZoneSort's order (zones by
 -- distance or A to Z, quests by distance, level or progress) in zone groups; "Expand current zone only" folds the other
--- zones. Without "by zone": the watch order (or the log order), one group with no header.
+-- zones; a click on a zone header folds or opens it (3.3.4, db.zoneFolds: only what differs from that). Without "by zone": the watch order (or the log order), one group with no header.
 --
 -- RULE: only C_QuestLog / C_SuperTrack / C_CampaignInfo reads and our own helpers; nothing on Blizzard's tracker.
 -- The watch list is never changed here (Track.lua and ZoneFilter.lua do that, as before).
@@ -66,7 +67,7 @@ local function questData(id, db)
 		if ok then q.marker, q.tagName = marker, tagName end
 	end
 	-- colour: complete green, failed red, else the level's difficulty colour (Core's, with "grey levels")
-	if q.complete then q.r, q.g, q.b = 0.2, 1, 0.2
+	if q.complete then q.r, q.g, q.b = 0.45, 0.95, 0.45
 	elseif q.failed then q.r, q.g, q.b = 1, 0.2, 0.2
 	elseif q.level and api.questDifficultyRGB then q.r, q.g, q.b = api.questDifficultyRGB(q.level)
 	end
@@ -98,6 +99,53 @@ local function questData(id, db)
 	return q
 end
 
+-- the zones you folded or opened yourself, against what "Expand current zone only" does; forgotten when that changes
+local function foldDefault(zone)
+	local db = ns.db or {}
+	return db.expandCurrentZone and api.isCurrentZoneName and not api.isCurrentZoneName(zone) or false
+end
+local function zoneFolds()
+	local db = ns.db or {}
+	local mode = db.expandCurrentZone and true or false
+	local t = db.zoneFolds
+	if type(t) == "table" and t.mode == mode and type(t.zones) == "table" then return t.zones end
+	return nil
+end
+local function isFolded(zone)
+	local own = zoneFolds()
+	if own and own[zone] ~= nil then return own[zone] end
+	return foldDefault(zone)
+end
+function api.ownToggleZone(zone)
+	local db = ns.db
+	if not db or type(zone) ~= "string" then return end
+	local want = not isFolded(zone)
+	if not zoneFolds() then db.zoneFolds = { mode = db.expandCurrentZone and true or false, zones = {} } end
+	if want == foldDefault(zone) then db.zoneFolds.zones[zone] = nil else db.zoneFolds.zones[zone] = want end
+	if api.ownMarkDirty then api.ownMarkDirty() end
+end
+
+-- the nearest quest of the open zones; with the list sorted by distance it leads its zone, else it keeps its place
+local function markNearest(out, db)
+	if not (api.nearestQuest and api.nearCardOn and api.nearCardOn()) then return end
+	local want = {}
+	for _, g in ipairs(out.groups) do
+		if not g.folded then for _, q in ipairs(g.quests) do want[q.id] = true end end
+	end
+	local ok, id = pcall(api.nearestQuest, want)
+	if not ok or not id then return end
+	local byDistance = db.zoneSort and db.zoneOrder ~= "alpha" and db.questOrder ~= "level" and db.questOrder ~= "progress"
+	for _, g in ipairs(out.groups) do
+		for i, q in ipairs(g.quests) do
+			if q.id == id then
+				q.nearest = true
+				if byDistance and i > 1 then table.remove(g.quests, i); table.insert(g.quests, 1, q) end
+				return
+			end
+		end
+	end
+end
+
 function api.ownBuild()
 	local db = ns.db or {}
 	local sup = superTracked()
@@ -118,20 +166,20 @@ function api.ownBuild()
 	local out = { groups = {}, count = #quests }
 	if not db.zoneSort then
 		out.groups[1] = { quests = quests }
+		markNearest(out, db)
 		return out
 	end
 	if api.orderQuests then
 		local ok, sorted = pcall(api.orderQuests, quests) -- reads q.id, q.zone, q.index; returns a new list
 		if ok and type(sorted) == "table" then quests = sorted end
 	end
-	local fold = db.expandCurrentZone and api.isCurrentZoneName
 	local byZone = {}
 	for _, q in ipairs(quests) do
 		local key = q.zone or ""
 		local g = byZone[key]
 		if not g then
 			g = { zone = q.zone, quests = {} }
-			g.folded = fold and q.zone and not api.isCurrentZoneName(q.zone) or false
+			g.folded = q.zone and isFolded(q.zone) or false
 			byZone[key] = g
 			out.groups[#out.groups + 1] = g
 		end
@@ -141,6 +189,7 @@ function api.ownBuild()
 	for _, g in ipairs(out.groups) do
 		for _, q in ipairs(g.quests) do if q.superTracked then g.folded = false end end
 	end
+	markNearest(out, db)
 	return out
 end
 api.ownQuestIDs = function() return questIDs(ns.db or {}) end

@@ -233,7 +233,126 @@ function api.partyQuestHolders(want)
 	return out
 end
 
+-- 3.3.4 (the Trail look, user picked the concept art): under the quest's tooltip a card of our own with each member's
+-- first letter, count and a bar. It hangs on the game's tooltip and goes away with it; nothing is put into it.
+local CARD_PAD, ROW_H = 12, 27
+local card
+-- the share done of all the counts, 0 to 1
+local function shareOf(counts)
+	local sum = 0
+	for _, count in ipairs(counts) do
+		local f, r = count:match("(%d+)/(%d+)")
+		f, r = tonumber(f), tonumber(r)
+		sum = sum + ((not r or r <= 0) and 1 or math.min(f / r, 1))
+	end
+	return #counts > 0 and sum / #counts or 1
+end
+api.partyShare = shareOf -- (tests)
+local function hideCard() if card then card:Hide() end end
+-- under the tooltip, or above it when the screen ends there (measured a frame later, once the tooltip stands)
+local function placeCard()
+	if not card or not card:IsShown() then return end
+	local bottom = GameTooltip:GetBottom()
+	local above = not isSecret(bottom) and type(bottom) == "number"
+		and bottom * GameTooltip:GetEffectiveScale() < (card:GetHeight() + 8) * card:GetEffectiveScale()
+	card:ClearAllPoints()
+	if above then
+		card:SetPoint("BOTTOMLEFT", GameTooltip, "TOPLEFT", 0, 4)
+		card:SetPoint("BOTTOMRIGHT", GameTooltip, "TOPRIGHT", 0, 4)
+	else
+		card:SetPoint("TOPLEFT", GameTooltip, "BOTTOMLEFT", 0, -4)
+		card:SetPoint("TOPRIGHT", GameTooltip, "BOTTOMRIGHT", 0, -4)
+	end
+end
+local function cardFont(parent, object, c)
+	local fs = parent:CreateFontString(nil, "OVERLAY", object)
+	fs:SetWordWrap(false)
+	fs:SetTextColor(c[1], c[2], c[3])
+	return fs
+end
+local function makeCard(T)
+	local C = T.C
+	card = CreateFrame("Frame", "ForeverTrackerPlusPartyCard", UIParent)
+	card:SetFrameStrata("TOOLTIP")
+	local fit = T.card(card)
+	card:SetScript("OnSizeChanged", function(_, w, h) if w and h and w > 0 and h > 0 then fit(w, h) end end)
+	card.title = cardFont(card, "GameFontNormal", C.gold)
+	card.title:SetPoint("TOPLEFT", CARD_PAD, -9)
+	card.title:SetText(PARTY or "Party")
+	card.quest = cardFont(card, "GameFontHighlightSmall", { 0.725, 0.737, 0.769 })
+	card.quest:SetPoint("TOPRIGHT", -CARD_PAD, -11)
+	card.quest:SetPoint("TOPLEFT", card.title, "TOPRIGHT", 12, -2)
+	card.quest:SetJustifyH("RIGHT")
+	card.rows = {}
+	card:Hide()
+	-- the tooltip is closed or taken by something else: the card goes too
+	GameTooltip:HookScript("OnHide", hideCard)
+	hooksecurefunc(GameTooltip, "SetOwner", hideCard)
+end
+local function cardRow(T, i)
+	local r = card.rows[i]
+	if r then return r end
+	local C = T.C
+	r = CreateFrame("Frame", nil, card)
+	r:SetHeight(ROW_H)
+	r:SetPoint("TOPLEFT", CARD_PAD, -30 - (i - 1) * ROW_H)
+	r:SetPoint("TOPRIGHT", -CARD_PAD, -30 - (i - 1) * ROW_H)
+	r.node = T.node(r, 21)
+	r.node:SetPoint("LEFT", 0, 1)
+	r.count = cardFont(r, "GameFontHighlightSmall", C.head)
+	r.count:SetPoint("TOPRIGHT", 0, -3)
+	r.name = cardFont(r, "GameFontHighlightSmall", C.head)
+	r.name:SetPoint("TOPLEFT", 28, -3)
+	r.name:SetPoint("TOPRIGHT", r.count, "TOPLEFT", -8, 0)
+	r.name:SetJustifyH("LEFT")
+	r.bar = T.bar(r, 4)
+	r.bar:SetPoint("BOTTOMLEFT", 28, 4)
+	r.bar:SetPoint("BOTTOMRIGHT", 0, 4)
+	card.rows[i] = r
+	return r
+end
+-- lines: { name, words, done, not on it, counts }
+local function showCard(lines, questID)
+	local T = api.trail
+	if not card then makeCard(T) end
+	local C = T.C
+	local title = C_QuestLog.GetTitleForQuestID and C_QuestLog.GetTitleForQuestID(questID)
+	card.quest:SetText(type(title) == "string" and not isSecret(title) and title or "")
+	for i, line in ipairs(lines) do
+		local r = cardRow(T, i)
+		local color = line[3] and C.good or line[5] and C.done or C.todo
+		-- (the first letter, also when it is not a plain one)
+		r.node:Set({ state = "todo", text = line[1]:match("^[%z\1-\127\194-\244][\128-\191]*") or "?", color = color })
+		r.node.text:SetTextColor(C.head[1], C.head[2], C.head[3])
+		r.name:SetText(line[1])
+		local counts = line[5]
+		local words = line[2]
+		if counts and #counts > 0 then
+			words = line[3] and "done" or table.concat(counts, "  ")
+			if #counts > 3 and not line[3] then -- too many to show side by side
+				local n = 0
+				for _, count in ipairs(counts) do if shareOf({ count }) >= 1 then n = n + 1 end end
+				words = n .. " of " .. #counts .. " goals"
+			end
+		end
+		if words == "on quest (no progress shared)" then words = "on quest, not shared" end
+		r.count:SetText(words)
+		local tc = line[3] and C.good or line[4] and { 0.725, 0.737, 0.769 } or C.head
+		r.count:SetTextColor(tc[1], tc[2], tc[3])
+		local nc = line[4] and { 0.725, 0.737, 0.769 } or C.head
+		r.name:SetTextColor(nc[1], nc[2], nc[3])
+		r.bar:Set(counts and shareOf(counts) or 0, color)
+		r:Show()
+	end
+	for i = #lines + 1, #card.rows do card.rows[i]:Hide() end
+	card:SetHeight(30 + #lines * ROW_H + 8)
+	card:Show()
+	placeCard()
+	if C_Timer and C_Timer.After then C_Timer.After(0, placeCard) end
+end
+
 function api.addPartyProgress(tip, questID)
+	hideCard()
 	if not IsInGroup() or IsInRaid() then return end
 	local lines = {}
 	for i = 1, (GetNumSubgroupMembers and GetNumSubgroupMembers() or 4) do
@@ -249,7 +368,7 @@ function api.addPartyProgress(tip, questID)
 				name = full
 				if data then
 					local text, done = describe(data)
-					lines[#lines + 1] = { name, text, done }
+					lines[#lines + 1] = { name, text, done, nil, data }
 				elseif mine then
 					lines[#lines + 1] = { name, "not on quest", nil, true }
 				else
@@ -265,6 +384,11 @@ function api.addPartyProgress(tip, questID)
 		end
 	end
 	if #lines == 0 then return end
+	-- the card only for our tooltip look (Tooltips > "Our tooltip look"); else lines in the tooltip, as before
+	if api.trail and tip == rawget(_G, "GameTooltip") and not (db and db.tooltipSkin == false) then
+		showCard(lines, questID)
+		return
+	end
 	tip:AddLine(" ")
 	tip:AddLine(PARTY or "Party", 1, 0.82, 0)
 	for _, line in ipairs(lines) do

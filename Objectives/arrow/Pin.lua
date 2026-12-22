@@ -1,3 +1,12 @@
+-- The waypoint arrow in the Trail look: a round pin with what the step uses in it, a ring that fills as you come closer,
+-- a gold point outside it that turns to where you must go, and beside it the yards, the time to go, what to do there and
+-- the steps before and after this one.
+--   far       the ring is nearly empty; it is full where you must be (from the furthest you were from this target)
+--   near      (NEAR yards) the ring glows
+--   arrived   (HERE yards) "Here", a check and the gold burst (Animations.lua "arrive")
+--   a timer   RestedXP's step timer: its time in the pin, a gold ring that runs down; "Wait" when there is no target
+-- PERFORMANCE: the tick runs on every frame. It turns the point, and compares RestedXP's whole yards with the ones drawn:
+-- a text is made only when they changed, and the step's words only after a step or target change.
 local ADDON, root = ...; local ns = root.objectives
 
 local arrow = ns.arrow
@@ -9,32 +18,33 @@ local moons = arrow.moons
 local GOLD_TEXT, WINDOW_BACK = arrow.GOLD_TEXT, arrow.WINDOW_BACK
 
 local TEXTURES = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\"
-local BODY, GOLD = TEXTURES .. "arrow_body.tga", TEXTURES .. "arrow_gold.tga"
-local BODY_PLAIN, GOLD_PLAIN = TEXTURES .. "arrow_body_plain.tga", TEXTURES .. "arrow_gold_plain.tga"
-local TIMER_RING = TEXTURES .. "arrow_timer.tga"
+local TIP, SHAPE, CHECK = TEXTURES .. "ArrowTip", TEXTURES .. "ArrowShape", TEXTURES .. "TrailCheck"
 local SOFT_DISC = "Interface\\AddOns\\RXPGuides\\Textures\\blur_mask"
 
-local PIN_SCALE = 1.1
-local PIN, WINDOW, SHADOW, HALO, MARK = 1.28, 0.64, 1.0, 1.35, 0.8
+-- sizes, as shares of the pin
+local TIP_SIZE, WINDOW, SHADOW, HALO, MARK, BADGE = 140 / 89.5, 0.84, 1.3, 1.6, 0.8, 0.4 -- (TIP_SIZE: tests/make_worldhelpers.py)
 local SHADOW_DROP = 0.03
-local SLATE, DARK_SLATE = {0.18, 0.21, 0.38}, {0.15, 0.15, 0.17}
 local HALO_COLOR = {1, 0.88, 0.54}
-local SHADOW_ALPHA, HALO_ALPHA, HIGHLIGHT_ALPHA, PIN_ALPHA = 0.45, 0.35, 0.35, 0.8
-local LOGO, LOGO_FILL = "rxp_logo-64", 1.14
-local COVER_INSET = (1 - 1 / PIN_SCALE) / 2
-local PIN_ART_LEVEL, CLOCK_LEVEL, CLOCK_RING_LEVEL = 5, 7, 8
+local EMPTY, FILLED, TIMED = {0.24, 0.25, 0.27}, {1, 0.616, 0.27}, {0.957, 0.776, 0.329}
+local SHADOW_ALPHA, HALO_ALPHA, HIGHLIGHT_ALPHA, PIN_ALPHA = 0.45, 0.35, 0.35, 0.96
+local LOGO, LOGO_FILL = "rxp_logo-64", 1.0
+local COVER_INSET = 0.04
+local PIN_ART_LEVEL, RING_LEVEL, CLOCK_LEVEL, CLOCK_RING_LEVEL, TOP_LEVEL = 5, 6, 7, 8, 9
 
-local TEXT_GAP, FLIP, BACK, DWELL, TEXT_CLEAR, TEXT_PAD = 0.4, 0.8, 0.5, 0.4, 2, 2
-local FADE_OUT, FADE_IN = 0.12, 0.18
-local FONT = 0.18
+local NEAR, HERE, LEFT_HERE = 25, 8, 12 -- yards; "Here" stays until LEFT_HERE
+local FAR = 100 -- yards: a ring never fills over less than this
+local SETTLE = 0.15 -- seconds: RestedXP's yards are still the last target's on the first frame of a new one
+local TEXT_SIDE, LINE_GAP, TRAIL_GAP, MOON_CLEAR = 0.27, 1, 6, 2
+local WHAT_WIDTH = 220 -- what to do: longer text goes on a second line
+local BIG = 0.42 -- the yards' letters, as a share of the pin
+local AROUND = 2 -- steps before and after this one on the trail
 
-local CLOCK_TEXT, CLOCK_FIT = 0.5, 0.92
+local CLOCK_TEXT, CLOCK_FIT = 0.4, 0.88
 local MINUTE, HOUR = 60, 3600
 
 local cover, coverTip
 local tag = {}
-local lastDark, lastLogoPath
-local lastR, lastG, lastB
+local look = {}
 
 -- CONSTRAINT: the tooltip owner cannot tell hover: a pin with no use and no timer has no owner.
 local function hovering()
@@ -48,45 +58,48 @@ local function refreshTip()
 	end
 end
 
-arrow.PIN_SCALE = PIN_SCALE
-
+-- with no target there is no point: only the round pin
+local function dressShape(plain)
+	local art, size = cover.art, cover.size or 1
+	art.tip:SetShown(not plain)
+	local texture = plain and arrow.RING or SHAPE
+	local width = plain and size or size * TIP_SIZE
+	for _, region in ipairs({art.highlight, cover.armGlow}) do
+		region:SetTexture(texture)
+		region:SetSize(width, width)
+	end
+end
 
 local function syncPin()
 	local art = cover.art
-	local theme = RXP.activeTheme
-	local dark = theme ~= nil and theme.name == "DarkMode"
-	-- Waypoint arrow > Arrow colour: the pin's body (and RestedXP's own chevron) in that colour; none = the theme's
+	-- Waypoint arrow > Arrow colour: the point (and RestedXP's own chevron) in that colour; none = gold
 	local custom = type(ns.db.arrowColor) == "table" and ns.db.arrowColor or nil
 	-- compared as numbers (no string built on every frame)
 	local r, g, b = custom and custom[1], custom and custom[2], custom and custom[3]
-	local mode = custom and "custom" or (dark and "dark" or "slate")
-	if mode ~= lastDark or r ~= lastR or g ~= lastG or b ~= lastB then
-		lastDark, lastR, lastG, lastB = mode, r, g, b
-		if custom then
-			art.body:SetVertexColor(custom[1], custom[2], custom[3])
-			if af.texture then af.texture:SetVertexColor(custom[1], custom[2], custom[3]) end
-		else
-			art.body:SetVertexColor(unpack(dark and DARK_SLATE or SLATE))
-			if af.texture then af.texture:SetVertexColor(1, 1, 1) end
-		end
+	if not look.ready or r ~= look.r or g ~= look.g or b ~= look.b then
+		look.ready, look.r, look.g, look.b = true, r, g, b
+		art.tip:SetDesaturated(custom ~= nil)
+		art.tip:SetVertexColor(r or 1, g or 1, b or 1)
+		if af.texture then af.texture:SetVertexColor(r or 1, g or 1, b or 1) end
 	end
 	-- and its opacity (the pin and RestedXP's arrow frame, text included)
 	local alpha = math.min(math.max(tonumber(ns.db.arrowAlpha) or 1, 0.1), 1)
-	if cover:GetAlpha() ~= alpha then cover:SetAlpha(alpha) end
+	if cover.look ~= alpha then
+		cover.look = alpha
+		cover:SetAlpha(alpha)
+		art:SetAlpha(alpha)
+	end
 	if af.GetAlpha and af:GetAlpha() ~= alpha then af:SetAlpha(alpha) end
+	local theme = RXP.activeTheme
 	local path = theme and theme.texturePath
-	if path ~= lastLogoPath then
-		lastLogoPath = path
+	if path ~= look.logoPath then
+		look.logoPath = path
 		art.logo:SetTexture(ns.texture(LOGO))
 	end
 	local plain = not arrow.points()
 	if plain ~= cover.plain then
 		cover.plain = plain
-		local texture = plain and BODY_PLAIN or BODY
-		art.body:SetTexture(texture)
-		art.gold:SetTexture(plain and GOLD_PLAIN or GOLD)
-		art.highlight:SetTexture(texture)
-		cover.armGlow:SetTexture(texture)
+		dressShape(plain)
 	end
 	local rotation = plain and 0 or af.orientation
 	if rotation ~= cover.rotation then
@@ -97,7 +110,7 @@ end
 
 -- the settings window changed the arrow's colour or opacity
 function ns.applyArrowLook()
-	lastDark = nil
+	look.ready = nil
 	if cover and cover.art then pcall(syncPin) end
 end
 
@@ -113,102 +126,224 @@ function arrow.shroud(dimmed)
 	alphaTo(af.text, alpha)
 end
 
-local function tagStart(below, pin, fontSize)
-	if moons.visible == 0 then return nil end
-	local gap = pin * TEXT_GAP
-	local low, high = gap, gap + fontSize + TEXT_PAD
-	if below then low, high = -high, -gap end
-	local start
+---------------------------------------------------------------------------------------------------------------------
+-- The ring
+---------------------------------------------------------------------------------------------------------------------
+-- The toolkit loads after this file: its parts are made the first time the pin is placed.
+local function buildTrail()
+	local art = cover.art
+	local T = not art.arc and arrow.trail()
+	if not T then return end
+	art.arc = T.arc(art, cover.size)
+	art.arc:SetPoint("CENTER")
+	art.empty:Hide() -- (the toolkit's ring has its own)
+	tag.row = T.row(tag.box)
+	tag.row:Hide()
+end
+
+local function syncRing()
+	local art = cover.art
+	local timed = art.clock:IsShown()
+	if art.arc then art.arc:Set(timed and 0 or tag.share or 0, FILLED) end
+	art.near:SetShown(not timed and tag.near == true)
+	-- what the button uses stays in sight: the check is small then
+	local here = not timed and tag.here == true
+	art.check:SetShown(here)
+	if here then
+		local small = cover.use ~= nil
+		local size = cover.size * (small and BADGE or WINDOW)
+		art.check:SetSize(size, size)
+		art.check:ClearAllPoints()
+		if small then art.check:SetPoint("BOTTOMRIGHT", art, "BOTTOMRIGHT", size * 0.2, -size * 0.1)
+		else art.check:SetPoint("CENTER", art, "CENTER") end
+	end
+end
+
+---------------------------------------------------------------------------------------------------------------------
+-- The text beside the pin
+---------------------------------------------------------------------------------------------------------------------
+local function setLine(line, text)
+	if line.shownText == text then return false end
+	line.shownText = text
+	line:SetText(text)
+	return true
+end
+
+-- the walk at your speed now, or at your running speed while you stand
+local function timeToGo(yards)
+	if type(GetUnitSpeed) ~= "function" then return "" end
+	local ok, now, run = pcall(GetUnitSpeed, "player")
+	if not ok or ns.isSecret(now) or ns.isSecret(run) then return "" end
+	local speed = type(now) == "number" and now > 0.5 and now or type(run) == "number" and run > 0.5 and run or 7
+	local seconds = math.floor(yards / speed + 0.5)
+	if seconds >= HOUR then
+		return string.format("%d:%02d:%02d to go", math.floor(seconds / HOUR), math.floor(seconds / MINUTE) % MINUTE, seconds % MINUTE)
+	end
+	return string.format("%d:%02d to go", math.floor(seconds / MINUTE), seconds % MINUTE)
+end
+
+-- RestedXP's own title of the target (above its yards), else what the step wants now
+local function whatToDo(element)
+	if type(element) ~= "table" then return "" end
+	if element.title then
+		local title = (af.text:GetText() or ""):match("^(.*)\n[^\n]*$")
+		if title and title ~= "" then return title end
+	end
+	if type(element.step) == "table" and ns.summarizeStep then
+		local ok, title = pcall(ns.summarizeStep, element.step)
+		if ok and type(title) == "string" then return title end
+	end
+	return ""
+end
+
+local function setTrail(step)
+	local row = tag.row
+	if not row then return end
+	local guide = RXP.currentGuide
+	local steps = type(guide) == "table" and guide.steps
+	local index = type(step) == "table" and step.index
+	local list, key = {}, ""
+	if type(steps) == "table" and type(index) == "number" and steps[index] == step then
+		for i = math.max(index - AROUND, 1), math.min(index + AROUND, #steps) do
+			local other = steps[i]
+			-- (a step before this one can still be open: RestedXP's sticky steps)
+			local open = i > index or (other.active and not other.completed)
+			local kind = i == index and "next" or open and "todo" or "done"
+			list[#list + 1] = {state = kind, text = tostring(i)}
+			key = key .. i .. kind
+		end
+	end
+	local size = Clamp(cover.size * 0.34, 18, 30)
+	key = key .. size
+	if key == row.shownKey then return end
+	row.shownKey = key
+	row:SetShown(#list > 1)
+	if #list < 2 then return end
+	local big = size * 1.35
+	row:Set(list, big + (#list - 1) * size * 1.6, {size = size, nextSize = big})
+	local font = GameFontNormal:GetFont()
+	for i, stop in ipairs(list) do
+		local width = stop.state == "next" and big or size
+		row.nodes[i].text:SetFont(font, math.max(math.floor(width * (#stop.text > 2 and 0.4 or 0.52)), 7), "")
+	end
+end
+
+local function syncFonts()
+	local font, sourceSize = af.text:GetFont()
+	font = font or GameFontNormal:GetFont()
+	local small = math.max(10, arrow.fontSize((sourceSize or 9) + 2))
+	local big = math.max(small * 2, arrow.fontSize(cover.size * BIG))
+	if font == tag.font and small == tag.small and big == tag.big then return end
+	tag.font, tag.small, tag.big = font, small, big
+	arrow.setFont(tag.yards, font, big)
+	arrow.setFont(tag.unit, font, big * 0.5)
+	arrow.setFont(tag.time, font, small)
+	arrow.setFont(tag.what, font, small)
+	tag.ready = nil
+end
+
+local function textHeight(line)
+	return line.shownText ~= "" and line.shownText ~= nil and (line:GetStringHeight() or 0) or 0
+end
+
+-- The block stands right of the pin, left of it where the screen ends, and clear of the small circles.
+local function layoutTag()
+	tag.ready = true
+	local box, size = tag.box, cover.size
+	tag.what:SetWidth(0)
+	if (tag.what:GetStringWidth() or 0) > WHAT_WIDTH then tag.what:SetWidth(WHAT_WIDTH) end
+	local width, height, last = 60, tag.big, tag.yards
+	tag.yards:ClearAllPoints()
+	tag.yards:SetPoint("TOPLEFT", box, "TOPLEFT", 0, 0)
+	for _, line in ipairs({tag.time, tag.what}) do
+		local tall = textHeight(line)
+		line:ClearAllPoints()
+		if tall > 0 then
+			line:SetPoint("TOPLEFT", box, "TOPLEFT", 0, -height - LINE_GAP)
+			height = height + LINE_GAP + tall
+			width = math.max(width, line:GetStringWidth() or 0)
+		end
+	end
+	if tag.row and tag.row:IsShown() then
+		tag.row:ClearAllPoints()
+		tag.row:SetPoint("TOPLEFT", box, "TOPLEFT", 0, -height - TRAIL_GAP)
+		height = height + TRAIL_GAP + tag.row:GetHeight()
+		width = math.max(width, tag.row:GetWidth())
+	end
+	box:SetSize(width, height)
+	local start = size * (0.5 + TEXT_SIDE)
+	local x, y = cover.placedX or 0, cover.placedY or 0
+	-- (at the top or bottom of the screen the block moves up or down to stay on it)
+	local top = UIParent:GetHeight()
+	local shift = top > height and Clamp(y, height / 2, top - height / 2) - y or 0
+	local side = x + start + width <= UIParent:GetWidth() and 1 or -1
 	for index = 1, moons.visible do
 		local moon = moons[index]
-		local offsetX, offsetY = moon.x - moons.centerX, moon.y - moons.centerY
-		if math.abs(offsetY - Clamp(offsetY, low, high)) < moons.ring then
-			if moons.side < 0 then
-				start = math.max(start or -math.huge, offsetX + moons.ring + TEXT_CLEAR)
-			else
-				start = math.min(start or math.huge, offsetX - moons.ring - TEXT_CLEAR)
-			end
+		local offsetX, offsetY = (moon.x - x) * side, moon.y - y
+		if offsetX > 0 and math.abs(offsetY) < height / 2 + moons.ring then
+			start = math.max(start, offsetX + moons.ring + MOON_CLEAR)
 		end
 	end
-	return start
+	box:ClearAllPoints()
+	box:SetPoint(side > 0 and "LEFT" or "RIGHT", cover.art, "CENTER", start * side, shift)
 end
 
-local function layoutTag(hasYards, below, pin, fontSize, start)
-	tag.shapeYards, tag.shapeBelow, tag.shapePin, tag.shapeStart, tag.ready = hasYards, below, pin, start, true
-	tag.yardsText = nil
-	local yards = tag.yards
-	local edge = start and (moons.side < 0 and "LEFT" or "RIGHT")
-	yards:SetJustifyH(edge or "CENTER")
-	yards:ClearAllPoints()
-	yards:SetHeight(fontSize + TEXT_PAD)
-	yards:SetShown(hasYards)
-	local gap = pin * TEXT_GAP
-	local anchor = (below and "TOP" or "BOTTOM") .. (edge or "")
-	yards:SetPoint(anchor, cover.art, "CENTER", start or 0, below and -gap or gap)
+function arrow.textChanged()
+	tag.stale = true
 end
 
-local function tagSide(now)
-	local up = math.cos(af.orientation)
-	if tag.textBelow == nil then tag.textBelow, tag.sideSince = true, now end
-	local want = tag.textBelow
-	if tag.textBelow and up < -FLIP then want = false elseif not tag.textBelow and up > -BACK then want = true end
-	if want ~= tag.textBelow and now - tag.sideSince >= DWELL then tag.textBelow, tag.sideSince = want, now end
-	return tag.textBelow
-end
-
--- CONSTRAINT: RestedXP's text has no hook and changes with its distance, so GetText is polled every frame; the yards
--- are its last line.
+-- CONSTRAINT: RestedXP's distance has no hook: it is compared on every frame, nothing else is done while it stands.
 local function syncTag()
-	local source = af.text
-	local font, sourceSize = source:GetFont()
-	local pin = cover.size
-	local fontSize = arrow.fontSize(sourceSize or pin * FONT)
-	if font and (font ~= tag.font or fontSize ~= tag.fontSize) then
-		tag.font, tag.fontSize = font, fontSize
-		arrow.setFont(tag.yards, font, fontSize - 1)
-		tag.ready = nil
-	end
-	local yards
-	if arrow.points() then
-		local text = source:GetText() or ""
-		if text ~= tag.sourceText then tag.sourceText, tag.sourceYards = text, text:match("[^\n]*$") end
-		yards = tag.sourceYards
-	end
+	syncFonts()
 	local now = GetTime()
-	local below, hasYards = tagSide(now), yards ~= nil
-	local start = hasYards and tagStart(below, pin, fontSize) or nil
-	if start then start = math.floor(start * 2 + 0.5) / 2 end
-	local changed = not tag.ready or tag.shapeYards ~= hasYards or tag.shapeBelow ~= below or tag.shapePin ~= pin
-		or tag.shapeStart ~= start
-	local alpha = tag.alpha or 1
-	if changed then
-		if not tag.ready then
-			layoutTag(hasYards, below, pin, fontSize, start)
-			alpha, tag.fade = 1, nil
-		elseif tag.fade ~= "out" then
-			tag.fade, tag.fadeSince = "out", now - (1 - alpha) * FADE_OUT
+	local element = af.element
+	if element ~= tag.element then
+		tag.element, tag.since, tag.from, tag.yardsDrawn = element, now, nil, nil
+		tag.here, tag.stale = nil, true
+	end
+	local settled = now - tag.since >= SETTLE
+	local timer = cover.art.clock.label
+	local yards = arrow.points() and tonumber(af.distance) or nil
+	if (yards ~= nil) ~= tag.hadYards then tag.hadYards, tag.stale = yards ~= nil, true end
+	if tag.stale and settled then
+		tag.stale = nil
+		setTrail(yards and element and element.step or nil)
+		tag.words = yards and whatToDo(element) or ""
+		tag.yardsDrawn, tag.ready = nil, nil
+	end
+	local drawn = yards or timer or false
+	if settled and drawn ~= tag.yardsDrawn then
+		tag.yardsDrawn = drawn
+		local arrived = false
+		if yards then
+			tag.from = math.max(tag.from or FAR, yards)
+			local here = yards <= (tag.here and LEFT_HERE or HERE)
+			arrived = here and tag.here == false -- (you walked there: a target that starts at your feet has no burst)
+			tag.here, tag.near = here, yards <= NEAR
+			tag.share = here and 1 or 1 - yards / tag.from
+			setLine(tag.yards, here and "Here" or tostring(yards))
+			setLine(tag.unit, here and "" or "yd")
+			if setLine(tag.time, here and "" or timeToGo(yards)) and here ~= tag.timeHidden then
+				tag.timeHidden, tag.ready = here, nil
+			end
+			if setLine(tag.what, tag.words or "") then tag.ready = nil end
+		else
+			tag.here, tag.near, tag.share, tag.timeHidden = nil, nil, nil, nil
+			setLine(tag.yards, timer and "Wait" or "")
+			setLine(tag.unit, "")
+			setLine(tag.time, "")
+			setLine(tag.what, timer or "")
+			if tag.row then tag.row:Hide(); tag.row.shownKey = nil end
+			tag.ready = nil
+		end
+		tag.box:SetShown(drawn ~= false)
+		syncRing()
+		if arrived then
+			local api = root.tracker and root.tracker.api
+			if api and api.animArrive then pcall(api.animArrive, cover.art, cover.art, cover.size * 0.6) end
 		end
 	end
-	if tag.fade == "out" then
-		alpha = 1 - (now - tag.fadeSince) / FADE_OUT
-		if alpha <= 0 then
-			alpha, tag.fade, tag.fadeSince = 0, "in", now
-			layoutTag(hasYards, below, pin, fontSize, start)
-		end
-	elseif tag.fade == "in" then
-		alpha = (now - tag.fadeSince) / FADE_IN
-		if alpha >= 1 then alpha, tag.fade = 1, nil end
-	end
-	if alpha ~= tag.alpha then
-		tag.alpha = alpha
-		tag.yards:SetAlpha(alpha)
-	end
-	if hasYards and tag.shapeYards and yards ~= tag.yardsText then
-		tag.yardsText = yards
-		tag.yards:SetText(yards)
-		tag.yards:SetWidth(0)
-		tag.yards:SetWidth(tag.yards:GetStringWidth() + TEXT_PAD)
-	end
+	if not tag.ready then layoutTag() end
 end
 
 local function clockText(seconds)
@@ -242,23 +377,24 @@ function arrow.syncTimer()
 			clock:Hide()
 			clock.ring:Clear()
 			clock.label, clock.start, clock.expires, clock.seconds, clock.time = nil, nil, nil, nil, nil
+			arrow.textChanged()
+			syncRing()
 			refreshTip()
 		end
 		return
 	end
-	if not clock:IsShown() then clock:Show() end
+	if not clock:IsShown() then
+		clock:Show()
+		syncRing()
+	end
 	if label ~= clock.label then
 		clock.label = label
+		arrow.textChanged()
 		refreshTip()
 	end
 	if start ~= clock.start or expires ~= clock.expires then
 		clock.start, clock.expires = start, expires
 		clock.ring:SetCooldown(start, expires - start)
-	end
-	local color = RXP.activeTheme.mapPins
-	if color[1] ~= clock.red or color[2] ~= clock.green or color[3] ~= clock.blue then
-		clock.red, clock.green, clock.blue = color[1], color[2], color[3]
-		clock.ring:SetSwipeColor(color[1], color[2], color[3], 1)
 	end
 	local seconds = math.ceil(expires - GetTime())
 	if seconds ~= clock.seconds then
@@ -292,7 +428,8 @@ local function buildClock(art)
 	-- CONSTRAINT: CooldownFrameTemplate anchors TOPLEFT and BOTTOMRIGHT to the parent, overriding SetSize.
 	clock.ring:ClearAllPoints()
 	clock.ring:SetPoint("CENTER")
-	clock.ring:SetSwipeTexture(TIMER_RING)
+	clock.ring:SetSwipeTexture(arrow.RING)
+	clock.ring:SetSwipeColor(TIMED[1], TIMED[2], TIMED[3], 1)
 	clock.ring:SetDrawEdge(false)
 	clock.ring:SetDrawBling(false)
 	clock.ring:SetHideCountdownNumbers(true)
@@ -335,13 +472,27 @@ local function coverLeave()
 end
 
 local function buildTag(art)
-	tag.yards = art:CreateFontString(nil, "OVERLAY")
-	tag.yards:SetFontObject("GameFontNormal")
-	tag.yards:SetWordWrap(false)
-	tag.yards:SetJustifyV("MIDDLE")
-	tag.yards:SetShadowOffset(1, -1)
-	tag.yards:SetShadowColor(0, 0, 0, 0.6)
-	tag.yards:SetTextColor(unpack(GOLD_TEXT))
+	local box = CreateFrame("Frame", nil, art)
+	box:EnableMouse(false)
+	box:SetSize(1, 1)
+	box:Hide()
+	tag.box = box
+	tag.since = 0
+	local function line(r, g, b)
+		local text = box:CreateFontString(nil, "OVERLAY")
+		text:SetFontObject("GameFontNormal")
+		text:SetJustifyH("LEFT")
+		text:SetShadowOffset(1, -1)
+		text:SetShadowColor(0, 0, 0, 0.6)
+		text:SetTextColor(r, g, b)
+		return text
+	end
+	tag.yards = line(TIMED[1], TIMED[2], TIMED[3])
+	tag.unit = line(TIMED[1], TIMED[2], TIMED[3])
+	tag.unit:SetPoint("BOTTOMLEFT", tag.yards, "BOTTOMRIGHT", 3, 2)
+	tag.time = line(0.949, 0.902, 0.784)
+	tag.what = line(0.8, 0.8, 0.8)
+	for _, text in ipairs({tag.yards, tag.unit, tag.time}) do text:SetWordWrap(false) end
 end
 
 local function centeredTexture(art, texture, layer, level)
@@ -352,7 +503,7 @@ local function centeredTexture(art, texture, layer, level)
 end
 
 local function buildCover()
-	cover = arrow.newButton(BODY)
+	cover = arrow.newButton(SHAPE)
 	local art = cover.art
 	art.shadow = art:CreateTexture(nil, "BACKGROUND")
 	art.shadow:SetTexture(SOFT_DISC)
@@ -363,19 +514,27 @@ local function buildCover()
 	art.halo:SetVertexColor(unpack(HALO_COLOR))
 	art.halo:SetAlpha(HALO_ALPHA)
 	art.halo:Hide()
-	art.body = centeredTexture(art, BODY, "BORDER")
-	art.body:SetVertexColor(unpack(SLATE))
-	art.body:SetAlpha(PIN_ALPHA)
+	art.near = centeredTexture(art, arrow.GLOW, "BACKGROUND", 2)
+	art.near:SetVertexColor(unpack(FILLED))
+	art.near:Hide()
+	art.tip = centeredTexture(art, TIP, "BORDER")
 	art.back = centeredTexture(art, arrow.DISC, "BORDER", 1)
 	art.back:SetVertexColor(unpack(WINDOW_BACK))
 	art.back:SetAlpha(PIN_ALPHA)
-	art.gold = centeredTexture(art, GOLD, "OVERLAY")
-	art.highlight = centeredTexture(art, BODY, "OVERLAY", 1)
+	art.empty = centeredTexture(art, arrow.RING, "OVERLAY")
+	art.empty:SetVertexColor(unpack(EMPTY))
+	art.highlight = centeredTexture(art, SHAPE, "OVERLAY", 1)
 	art.highlight:SetBlendMode("ADD")
 	art.highlight:SetAlpha(HIGHLIGHT_ALPHA)
 	art.highlight:Hide()
-	art.nose = {art.body, art.gold, art.highlight, cover.armGlow}
+	art.nose = {art.tip, art.highlight, cover.armGlow}
 	buildTag(art)
+	art.top = CreateFrame("Frame", nil, art) -- (above the ring)
+	art.top:EnableMouse(false)
+	art.top:SetAllPoints(art)
+	art.check = art.top:CreateTexture(nil, "OVERLAY")
+	art.check:SetTexture(CHECK)
+	art.check:Hide()
 	art.logo = art:CreateTexture(nil, "ARTWORK")
 	art.logo:SetMask(ns.roundMask)
 	art.logo:SetPoint("CENTER")
@@ -398,16 +557,21 @@ local function sizeCover(size)
 	art.shadow:SetPoint("CENTER", 0, -size * SHADOW_DROP)
 	art.shadow:SetSize(size * SHADOW, size * SHADOW)
 	art.halo:SetSize(size * HALO, size * HALO)
-	for _, texture in ipairs(art.nose) do texture:SetSize(size * PIN, size * PIN) end
+	art.near:SetSize(size * 1.5, size * 1.5)
+	art.tip:SetSize(size * TIP_SIZE, size * TIP_SIZE)
+	art.back:SetSize(size * 0.98, size * 0.98)
+	art.empty:SetSize(size, size)
+	if art.arc then art.arc:SetSize(size, size) end
+	dressShape(cover.plain)
 	local window = size * WINDOW
-	art.back:SetSize(window, window)
 	cover.icon:SetSize(window, window)
 	cover.cross:SetSize(window * MARK, window * MARK)
 	ns.sizeUnseenMark(cover, window)
 	art.logo:SetSize(window * LOGO_FILL, window * LOGO_FILL)
 	art.clock:SetSize(window, window)
-	art.clock.ring:SetSize(size * PIN, size * PIN)
+	art.clock.ring:SetSize(size, size)
 	art.clock.seconds, art.clock.time = nil, nil
+	arrow.textChanged()
 end
 
 -- CONSTRAINT: unsuffixed attributes answer every button and the right one is the lock's, so the cover keeps them as
@@ -424,6 +588,7 @@ function arrow.setCover(use)
 	arrow.setArt(cover, use)
 	local art = cover.art
 	art.logo:SetShown(use == nil)
+	syncRing()
 	if hovering() then
 		art.highlight:SetShown(use ~= nil)
 		art.halo:SetShown(use ~= nil)
@@ -437,10 +602,15 @@ function arrow.placeCover(x, y, size, strata, level)
 	cover:ClearAllPoints()
 	cover:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x, y)
 	sizeCover(size)
+	buildTrail()
+	cover.placedX, cover.placedY, tag.ready = x, y, nil
 	arrow.showButton(cover, strata, level, level + PIN_ART_LEVEL)
 	local clock = cover.art.clock
 	clock:SetFrameLevel(level + CLOCK_LEVEL)
 	clock.ring:SetFrameLevel(level + CLOCK_RING_LEVEL)
+	if cover.art.arc then cover.art.arc:SetFrameLevel(level + RING_LEVEL) end
+	tag.box:SetFrameLevel(level + RING_LEVEL)
+	cover.art.top:SetFrameLevel(level + TOP_LEVEL)
 end
 
 buildCover()

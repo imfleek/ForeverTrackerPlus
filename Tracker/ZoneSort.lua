@@ -638,7 +638,7 @@ function api.zoneDebug(say)
 	for i, q in ipairs(orderQuests(watched(), place2)) do
 		if i > 12 then break end
 		local d = questDistance(q.id, q.zone, place2)
-		local yards = d >= FAR and "far" or ("%d yd"):format(math.floor(math.sqrt(d)))
+		local yards = d >= FAR and "far" or ("%d yds"):format(math.floor(math.sqrt(d)))
 		say(("  %d. %s [%s] %s (%s)"):format(i, tostring(C_QuestLog.GetTitleForQuestID and C_QuestLog.GetTitleForQuestID(q.id) or q.id),
 			q.zone ~= "" and q.zone or "?", yards, tostring(lastSource[q.id])))
 	end

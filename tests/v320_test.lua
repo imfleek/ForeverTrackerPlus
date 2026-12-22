@@ -598,21 +598,19 @@ do
 end
 
 ---------------------------------------------------------------------------------------------------------------------
--- Setup.lua: the "New in 3.2" steps fit the window (6 rows at most)
+-- Setup.lua: who did the setup of 3.0 gets only the newer steps, and they fit the window (6 rows at most).
+-- The whole setup: settings_look_test.lua
 ---------------------------------------------------------------------------------------------------------------------
 do
-	local setup = read("Tracker/Setup.lua")
-	local fn = setup:match("local function newSteps.-\nend\r?\n")
-	check("setup: newSteps found", fn ~= nil)
-	local env = setmetatable({ api = {}, call = function() end, questieLoaded = function() return true end }, { __index = _G })
-	local src = "local function row(label, helpText, get, set, only) if only == false then return nil end return { label = label } end\n"
-		.. "local function list(...) local out = {} for i = 1, select('#', ...) do local r = select(i, ...); if r then out[#out + 1] = r end end return out end\n"
-		.. fn .. "\nreturn newSteps"
-	local newSteps = assert((loadstring or _G.load)(src, "steps", "t", env))()
+	local env = setmetatable({}, { __index = _G })
+	local ns = { api = { questieLoaded = function() return true end }, db = {}, call = function() end, onLogin = {} }
+	local root = { tracker = ns, objectives = {} }
+	local loaded, err = pcall(assert(loadfile(dir .. "/Tracker/Setup.lua", "t", env)), "x", root)
+	check("setup: newer steps found" .. (loaded and "" or ": " .. tostring(err)), loaded and type(ns.api.setupSteps) == "function")
 	local out = {}
-	newSteps({}, out)
+	for _, s in ipairs(ns.api.setupSteps(true)) do if #(s.rows or {}) > 0 then out[#out + 1] = s end end
 	local okRows = #out == 4
-	for _, s in ipairs(out) do okRows = okRows and #(s.rows or {}) <= 6 end
+	for _, s in ipairs(out) do okRows = okRows and #s.rows <= 6 end
 	check("setup: four new steps, each with at most 6 switches", okRows)
 end
 

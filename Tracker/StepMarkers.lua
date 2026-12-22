@@ -11,12 +11,14 @@
 --   loses it (aim). The tilt is then the last one known, so a marker can be too high or too low until the main one is
 --   on the screen again.
 --   The height of the ground is not known: each place counts as level with you.
+-- 3.3.4 the Trail look: each marker has its step's number in it, and small dots join the ones on the screen in the
+-- steps' order; the minimap shows the same places as diamonds with a line (MinimapPins.lua, owner "steps").
 -- Nothing is super-tracked and no waypoint is set. db.stepMarkers (on);
 -- db.stepMarkersAll (on): every mob of such a step is marked, off: one;
 -- db.stepMarkersMain (on): the mobs of the main step get diamonds too.
 -- db.dungeonMarks (on): in a dungeon or raid, the mobs of your quests (see questPlates); no guide needed.
 local ftpTimed = (type((select(2, ...))) == "table" and (select(2, ...)).timedFn) or function(_, f) return f end -- (Bootstrap.lua: slow handlers written down)
-local _, root = ...; local ns = root.tracker
+local ADDON, root = ...; local ns = root.tracker
 if ns.disabled then return end
 local api = ns.api
 local db
@@ -27,6 +29,7 @@ local MOST, RANGE, HERE = 4, 400, 2 -- markers; yards: the furthest, and "you ar
 -- left to do changes; at most one step is looked up per look; each frame only reads what moves with the camera.
 local EVERY, TEXT_KEEP, EMPTY_KEEP = 0.5, 5, 15 -- seconds: between looks; a step's text is kept; "no place" is kept
 local TAKEN = 1.5 -- seconds: a small marker seen this long ago can still grow into the main one
+local GAP, DOT_EVERY, DOTS = 30, 22, 8 -- pixels: a marker's room at a trail's end, between two dots; dots at most
 local HEAD = 2 -- yards from the feet up to the point the camera turns about
 local FOV_RULE = 0.6 -- the view's height angle is this share of the cameraFov setting (54 for 90)
 local SIZE, LEAST = 0.88, 0.72 -- of the main marker's; far away it gets no smaller than this
@@ -199,6 +202,17 @@ local lookedAt, measuredAt = 0, -1 -- looks so far; the look the screen was last
 local active = false -- a guide with steps is followed, out in the world
 local placeDirty = false -- the super-tracked spot changed: read it again before the next draw
 local clock
+
+-- how far a marker's text reaches to its right (its own units; read again for a new title only)
+local function textWidth(slot)
+	if not slot.wide then
+		local title = slot.frame.title
+		slot.wide = math.max(num(try(title.GetStringWidth, title)) or 0, 40)
+	end
+	return slot.wide * (slot.own or 1)
+end
+-- two markers at the same height, their texts right of them: do they run into each other
+local function meet(x, wide, x2, wide2) return x - 20 < x2 + 20 + wide2 and x2 - 20 < x + 20 + wide end
 
 local function setText(slot, key, text)
 	if slot[key] ~= text then slot[key] = text; slot.frame[key]:SetText(text) end
@@ -387,9 +401,113 @@ local function mainStep(guide, steps, quest)
 	return main
 end
 
+function api.stepMarkerMain(quest)
+	local guide = root.objectives
+	local steps = guide and guide.rxp and type(guide.rxp.RXPFrame) == "table" and guide.rxp.RXPFrame.activeSteps
+	return type(steps) == "table" and mainStep(guide, steps, quest) or nil
+end
+
+---------------------------------------------------------------------------------------------------------------------
+-- The trail: the markers in their steps' order, joined by dots on the screen and by a line on the minimap
+---------------------------------------------------------------------------------------------------------------------
+local chain, chainN, mainLink = {}, 0, { main = true } -- the markers by step number: slots, and one for the main marker
+local function link(entry, step)
+	local n = type(step) == "table" and num(step.index)
+	if not n then return end
+	entry.number = n
+	local at = chainN + 1
+	while at > 1 and chain[at - 1].number > n do chain[at] = chain[at - 1]; at = at - 1 end
+	chain[at] = entry
+	chainN = chainN + 1
+end
+
+local dotFrame
+local pieces = {} -- one per pair of markers: { its dots, shown = how many, ax, ay, bx, by }
+local function hidePiece(p)
+	if p.shown == 0 then return end
+	for i = 1, p.shown do p[i]:Hide() end
+	p.shown, p.ax = 0, nil
+end
+local function drawPiece(p, ax, ay, bx, by)
+	if p.ax and abs(p.ax - ax) + abs(p.ay - ay) + abs(p.bx - bx) + abs(p.by - by) < 1 then return end
+	p.ax, p.ay, p.bx, p.by = ax, ay, bx, by
+	local dx, dy = bx - ax, by - ay
+	local far = sqrt(dx * dx + dy * dy)
+	local n = math.max(math.min(math.floor((far - 2 * GAP) / DOT_EVERY), DOTS), 0)
+	local s = dotFrame.scale
+	for i = 1, n do
+		local d = p[i]
+		if not d then
+			d = dotFrame:CreateTexture(nil, "BACKGROUND")
+			d:SetTexture("Interface\\AddOns\\" .. ADDON .. "\\Textures\\CircleHD")
+			d:SetVertexColor(0.914, 0.867, 0.761, 0.85)
+			d:SetSize(5, 5)
+			p[i] = d
+		end
+		local t = GAP / far + (1 - 2 * GAP / far) * (n > 1 and (i - 1) / (n - 1) or 0.5)
+		d:SetPoint("CENTER", UIParent, "BOTTOMLEFT", (ax + dx * t) / s, (ay + dy * t - far * 0.24 * t * (1 - t)) / s)
+		if i > p.shown then d:Show() end
+	end
+	for i = n + 1, p.shown do p[i]:Hide() end
+	p.shown = n
+end
+-- mx, my: the main marker on the screen (nil: not there)
+local function drawTrail(mx, my)
+	if chainN > 1 and not dotFrame then
+		dotFrame = CreateFrame("Frame", nil, UIParent)
+		dotFrame:SetFrameStrata("BACKGROUND")
+		dotFrame:SetFrameLevel(0)
+	end
+	if dotFrame then dotFrame.scale = num(try(UIParent.GetEffectiveScale, UIParent)) or 1 end
+	for i = 1, math.max(chainN - 1, #pieces) do
+		local p = pieces[i]
+		if not p then p = { shown = 0 }; pieces[i] = p end
+		local a, b = i < chainN and chain[i], i < chainN and chain[i + 1]
+		local ax, ay, bx, by
+		if a then
+			if a.main then ax, ay = mx, my else ax, ay = a.sx, a.sy end
+			if b.main then bx, by = mx, my else bx, by = b.sx, b.sy end
+		end
+		if ax and bx then drawPiece(p, ax, ay, bx, by) else hidePiece(p) end
+	end
+end
+api.stepMarkerTrail = function() return pieces end -- (tests)
+
+local mapKey = ""
+local PIN = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\MarkerDiamond"
+local PIN_GLOW = { 1, 0.8, 0.38, 0.6 }
+local function syncMinimap()
+	if not api.minimapPinsSet then return end
+	local key = ""
+	for i = 1, chainN do
+		local e = chain[i]
+		local c, x, y
+		if e.main then c, x, y = mainC, mainX, mainY elseif e.spot then c, x, y = e.spot[1], e.spot[2], e.spot[3] end
+		e.c, e.x, e.y = c, x, y
+		if c then key = key .. ("%d:%d:%.0f:%.0f:%s;"):format(e.number, c, x, y, e.main and "main" or e.title or "") end
+	end
+	if key == mapKey then return end
+	mapKey = key
+	local pins, lines, last = {}, {}, nil
+	for i = 1, chainN do
+		local e = chain[i]
+		if e.c then
+			local words = not e.main and e.title and e.title:gsub("\n", " ")
+			pins[#pins + 1] = { c = e.c, x = e.x, y = e.y, tex = PIN, size = e.main and 18 or 12, float = true,
+				glow = e.main and PIN_GLOW or nil, tip = "Step " .. e.number .. (words and (": " .. words) or "") }
+			if last and last.c == e.c then
+				lines[#lines + 1] = { c = e.c, x1 = last.x, y1 = last.y, x2 = e.x, y2 = e.y, soft = true }
+			end
+			last = e
+		end
+	end
+	api.minimapPinsSet("steps", pins)
+	if api.minimapLinesSet then api.minimapLinesSet(lines, "steps") end
+end
+
 local pending = false -- a step was left for the next look
 local function look()
-	count = 0
+	count, chainN = 0, 0
 	pending = false
 	local more = {}
 	active = false
@@ -404,6 +522,7 @@ local function look()
 		local quest
 		quest, mainC, mainX, mainY = mainPlace()
 		local main = mainStep(guide, steps, quest)
+		if mainC then link(mainLink, main) end
 		local c, x, y = me()
 		local used, now, asked = {}, GetTime(), false
 		local plates = C_NamePlate and try(C_NamePlate.GetNamePlates) or {}
@@ -447,7 +566,10 @@ local function look()
 					if not slot.frame then slot.frame = api.newStepMarker() end
 					if slot.step ~= step then hide(slot) end -- (another step: it pops in again)
 					slot.step, slot.spot, slot.plate, slot.unit = step, spot, plate, unit
+					if slot.title ~= title then slot.wide = nil end
 					setText(slot, "title", title)
+					if slot.frame.SetNumber then slot.frame:SetNumber(num(step.index)) end
+					link(slot, step)
 					if slot.shown and slot.bare then remember(slot) end
 				end
 			end
@@ -472,7 +594,10 @@ local function look()
 	end
 	for i = count + 1, #slots do hide(slots[i]); slots[i].step, slots[i].plate, slots[i].spot = nil, nil, nil end
 	markPlates(more)
+	for i = chainN + 1, #chain do chain[i] = nil end
+	syncMinimap()
 	clock:SetShown(count > 0)
+	if count == 0 then drawTrail() end
 end
 
 -- the screen's middle, the focal length, and the world's width and height on the screen: read at each look only
@@ -568,16 +693,19 @@ local function draw(_, elapsed)
 			if sx and abs(sx - cx) < w / 2 - 20 and abs(sy - cy) < h / 2 - 20 then
 				-- clear of the main marker and the ones before it: a step up, taken softly
 				local lift = 0
-				if nx and abs(sx - nx) < 100 and abs(sy - ny) < 62 then lift = ny + 62 - sy end
+				-- (its text is under it, 90 pixels to each side)
+				local wide = textWidth(slot)
+				if nx and sx - 20 < nx + 90 and nx - 90 < sx + 20 + wide and sy - ny < 62 and ny - sy < 80 then lift = ny + 62 - sy end
 				for j = 1, i - 1 do
 					local o = slots[j]
-					if o.sx and abs(sx - o.sx) < 100 and abs(sy + lift - o.sy) < 56 then lift = o.sy + 56 - sy end
+					if o.sx and meet(sx, wide, o.sx, textWidth(o)) and abs(sy + lift - o.sy) < 56 then lift = o.sy + 56 - sy end
 				end
 				slot.lift = slot.shown and slot.lift and slot.lift + (lift - slot.lift) * math.min(1, (elapsed or 1) * 8) or lift
 				slot.sx, slot.sy = sx, sy + lift
 				local scale = math.max(LEAST, SIZE * api.worldMarkerScale(yards))
 				if not slot.scale or abs(slot.scale - scale) > 0.01 then slot.scale = scale; f:SetScale(scale); slot.on = nil end
 				local own = num(try(f.GetEffectiveScale, f)) or 1
+				slot.own = own
 				local px, py = sx / own, (sy + slot.lift) / own
 				if slot.on ~= "screen" or abs(px - slot.px) > 0.2 or abs(py - slot.py) > 0.2 then
 					if slot.on ~= "screen" then f:ClearAllPoints() end
@@ -595,6 +723,8 @@ local function draw(_, elapsed)
 			hide(slot)
 		end
 	end
+	if api.worldMarkerPlate and api.worldMarkerPlate() then nx = nil end -- (it stands over a nameplate, not on its spot)
+	drawTrail(nx, ny)
 end
 -- The main marker has a new target (WorldMarker.lua): where the small marker of that step was a moment ago (screen
 -- x, y and its size), or nil when it had none. The small one goes away.
@@ -663,6 +793,9 @@ local function guarded(fn)
 		clock:Hide()
 		for _, slot in ipairs(slots) do hide(slot) end
 		for _, m in pairs(marks) do hide(m) end
+		for _, p in ipairs(pieces) do hidePiece(p) end
+		if api.minimapPinsSet then api.minimapPinsSet("steps", nil) end
+		if api.minimapLinesSet then api.minimapLinesSet(nil, "steps") end
 		geterrorhandler()(err)
 	end
 end

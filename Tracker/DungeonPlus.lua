@@ -30,7 +30,8 @@ end
 ---------------------------------------------------------------------------------------------------------------------
 -- The run and its splits
 ---------------------------------------------------------------------------------------------------------------------
-local run -- { key, name, start, left, kills = { { boss, t } }, wall, money, npcs = { [npcID] = t } }
+-- a kill: { boss, seconds from the start, your best for that boss before this kill (nil: none) }
+local run -- { key, name, start, left, kills = { { boss, t, best } }, wall, money, npcs = { [npcID] = t } }
 local RESUME = 30 * 60
 -- 3.2.6 (our own dungeon card, no DungeonJournal): the run is kept in db.dungeonRunSave, so a /reload or a logout
 -- inside keeps its time, kills and gold. GetTime() starts again with the game, so the start is also kept as a clock
@@ -126,6 +127,7 @@ local function groupOf(key) return GROUP_OF[key] end
 api.dungeonRunGroup = groupOf
 local function isBrs(key) return GROUP_OF[key] == "brs" end
 api.dungeonIsBrs = isBrs
+function api.dungeonWingOf(side) return RUN_WING[side] end
 function api.dungeonRunWing() return run and RUN_WING[run.side] or nil end
 -- the boss names a side leaves off the card (for the fade)
 local function leftOff(side)
@@ -292,6 +294,16 @@ local function killed(name, npc)
 	return killedNow(name, npc) or (run ~= nil and type(name) == "string" and savedDead[run.key .. "|" .. name] == true)
 end
 api.dungeonRunKilled = killed
+-- dead in your raid lock from before this run (the card's lock badge)
+function api.dungeonRunSaved(name, npc) return killed(name, npc) and not killedNow(name, npc) end
+-- how you stand against your best: seconds at your last kill that had one (under 0: ahead), or nil
+function api.dungeonPace()
+	for i = run and #run.kills or 0, 1, -1 do
+		local k = run.kills[i]
+		if tonumber(k[3]) then return k[2] - k[3] end
+	end
+	return nil
+end
 function api.dungeonSavedRefresh()
 	savedDead = {}
 	local kind, name, id = inside()
@@ -420,11 +432,12 @@ local function onEncounterEnd(encID, bossName, _, _, success, npc)
 	if success ~= 1 and success ~= true then return end
 	if killedNow(bossName, npc) then return end
 	local t = GetTime() - run.start
-	run.kills[#run.kills + 1] = { bossName, t }
-	if type(npc) == "number" then run.npcs = run.npcs or {}; run.npcs[npc] = math.floor(t + 0.5) end
-	saveRun()
 	local book = splitBook(run.name)
 	local best = tonumber(book[bossName])
+	-- (3.3.4: the best is kept with the kill, for the pace on the card and the run summary: the book has the new one soon)
+	run.kills[#run.kills + 1] = { bossName, t, best }
+	if type(npc) == "number" then run.npcs = run.npcs or {}; run.npcs[npc] = math.floor(t + 0.5) end
+	saveRun()
 	-- 3.2 (user): faster than your best: "NEW BEST" on the card (Dungeon.lua, Animations.lua animNewBest)
 	if best and t < best and api.dungeonCardNewBest then
 		pcall(api.dungeonCardNewBest, ("NEW BEST  -%s"):format(clock(best - t)))
@@ -779,6 +792,38 @@ function api.dungeonQuestHolders(name)
 	local ok, out = pcall(api.partyQuestHolders, forDungeon(name))
 	return ok and out or {}
 end
+-- 3.3.4 (the user picked the picture with "Party quests"): the quests here and who has them, most players first:
+-- { { id, title, who = { names } } }, how many are yours
+function api.dungeonPartyQuests(name)
+	local out, mine = {}, 0
+	for id, who in pairs(api.dungeonQuestHolders(name)) do
+		out[#out + 1] = { id = id, title = questTitle(id), who = who }
+		for _, w in ipairs(who) do if w == "You" then mine = mine + 1 end end
+	end
+	table.sort(out, function(a, b)
+		if #a.who ~= #b.who then return #a.who > #b.who end
+		if a.title ~= b.title then return a.title < b.title end
+		return a.id < b.id
+	end)
+	return out, mine
+end
+-- a quest of yours that needs this boss: an open objective whose text names it (so never a guess); id and title or nil
+function api.dungeonBossQuest(boss)
+	if type(boss) ~= "string" or boss == "" or not (C_QuestLog.GetQuestObjectives and C_QuestLog.GetInfo) then return nil end
+	for i = 1, (C_QuestLog.GetNumQuestLogEntries and C_QuestLog.GetNumQuestLogEntries() or 0) do
+		local info = C_QuestLog.GetInfo(i)
+		if info and not info.isHeader and info.questID then
+			local ok, list = pcall(C_QuestLog.GetQuestObjectives, info.questID)
+			for _, o in ipairs(ok and type(list) == "table" and list or {}) do
+				if type(o) == "table" and not isSecret(o.text) and not isSecret(o.finished) and not o.finished
+					and type(o.text) == "string" and o.text:find(boss, 1, true) then
+					return info.questID, questTitle(info.questID)
+				end
+			end
+		end
+	end
+	return nil
+end
 
 -- sharing: one quest each 0.6 s; your selected quest put back afterwards
 local function pushable(id)
@@ -993,7 +1038,7 @@ local function entries(name)
 			for _, w in ipairs(who) do if w == "You" then mine = mine + 1 end end
 		end
 		if IsInGroup() and mine > 0 then
-			out[#out + 1] = { text = ("|cff66ccffShare %d quest%s|r"):format(mine, mine == 1 and "" or "s"),
+			out[#out + 1] = { share = true, text = ("|cff66ccffShare %d quest%s|r"):format(mine, mine == 1 and "" or "s"),
 				onClick = function() api.shareDungeonQuests(name) end,
 				tip = function() return { "Share your quests for this dungeon with the party", { "Click: share", 0.6, 0.85, 1 } } end }
 		end
@@ -1028,13 +1073,24 @@ end
 api.dungeonExtraEntries = entries -- (tests)
 
 function api.hideDungeonExtras() for _, b in ipairs(lines) do b:Hide() end end
-function api.layoutDungeonExtras(body, x, y, width, lSize, name)
-	parentBody = body
+-- the Trail look: the lines that stay lines (its Next panel and its party quests show the others); the foot entry set
+function api.dungeonTrailEntries(name)
 	local list = entries(name)
-	-- 3.3.4: the "Next:" line is the card's foot now (DungeonBosses.lua), so not here too while the bosses show
 	api.dungeonFootEntry = nil
+	for i = #list, 1, -1 do
+		if list[i].next then api.dungeonFootEntry = table.remove(list, i)
+		elseif list[i].share then table.remove(list, i) end
+	end
+	return list
+end
+-- given: the lines to show (api.dungeonTrailEntries); nil: all of them
+function api.layoutDungeonExtras(body, x, y, width, lSize, name, given)
+	parentBody = body
+	local list = given or entries(name)
+	-- 3.3.4: the "Next:" line is the card's foot now (DungeonBosses.lua), so not here too while the bosses show
+	if not given then api.dungeonFootEntry = nil end
 	-- (in the original look it stays here)
-	if db and db.dungeonBossesHidden ~= true and not (api.cardClassic and api.cardClassic()) and (api.lootHere and select(2, api.lootHere())) then
+	if not given and db and db.dungeonBossesHidden ~= true and not (api.cardClassic and api.cardClassic()) and (api.lootHere and select(2, api.lootHere())) then
 		for i = #list, 1, -1 do
 			if list[i].next then api.dungeonFootEntry = table.remove(list, i) end
 		end
@@ -1064,6 +1120,153 @@ function api.layoutDungeonExtras(body, x, y, width, lSize, name)
 	end
 	for i = #list + 1, #lines do lines[i]:Hide() end
 	return #list * lh
+end
+
+-- 3.3.4 (the user picked the picture): "Party quests" on the card: a Share button, then each quest with a figure for each
+-- party member (orange: has it). At most QUESTS_MAX, the rest is counted. In a raid only the number.
+local QUESTS_MAX = 5
+local pq
+local function partyParts(parent)
+	if pq then return pq end
+	local C = api.trail.C
+	pq = CreateFrame("Frame", nil, parent)
+	pq.rows = {}
+	local function fs(owner, c, justify)
+		local t = owner:CreateFontString(nil, "OVERLAY")
+		t:SetTextColor(c[1], c[2], c[3])
+		t:SetShadowOffset(1, -1)
+		t:SetShadowColor(0, 0, 0, 1)
+		t:SetJustifyH(justify or "LEFT")
+		t:SetWordWrap(false)
+		return t
+	end
+	pq.fs = fs
+	pq.head = fs(pq, C.gold)
+	pq.head:SetText("Party quests")
+	pq.more = fs(pq, C.quiet)
+	local b = CreateFrame("Button", nil, pq)
+	b.edge = api.dungeonPill(b, "BACKGROUND", 1)
+	b.fill = api.dungeonPill(b, "BORDER", 1)
+	b.text = fs(b, C.gold, "CENTER")
+	b.text:SetPoint("CENTER")
+	b:SetScript("OnClick", function(self) api.shareDungeonQuests(self.place) end)
+	b:SetScript("OnEnter", function(self)
+		b.fill:Color(0.42, 0.32, 0.12, 1)
+		self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+		GameTooltip:SetText("Share your quests for this dungeon with the party", 1, 1, 1)
+		GameTooltip:AddLine("Click: share", 0.6, 0.85, 1)
+		GameTooltip:Show()
+	end)
+	b:SetScript("OnLeave", function() b.fill:Color(0.2, 0.15, 0.06, 1); GameTooltip:Hide() end)
+	pq.share = b
+	return pq
+end
+local function questRow(i)
+	local r = pq.rows[i]
+	if r then return r end
+	local C = api.trail.C
+	r = CreateFrame("Frame", nil, pq)
+	r.text, r.count, r.men = pq.fs(r, C.label), pq.fs(r, C.quiet, "RIGHT"), {}
+	r.text:SetPoint("LEFT")
+	r.count:SetPoint("RIGHT")
+	r:EnableMouse(true)
+	r:SetScript("OnEnter", function(self)
+		self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+		GameTooltip:SetText(self.q.title, 1, 0.82, 0)
+		GameTooltip:AddLine("Has it: " .. table.concat(self.q.who, ", "), 0.85, 0.85, 0.85, true)
+		GameTooltip:Show()
+	end)
+	r:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	-- (a click here is a click on the card)
+	r:SetScript("OnMouseUp", function(_, mouse)
+		local body = pq:GetParent() and pq:GetParent():GetParent()
+		local fn = body and body.GetScript and body:GetScript("OnMouseUp")
+		if fn then fn(body, mouse) end
+	end)
+	pq.rows[i] = r
+	return r
+end
+function api.hidePartyQuests() if pq then pq:Hide() end end
+-- o: { file, size, flags, head, headFlags, name, raid } (DungeonBosses.lua); returns the height (0: nothing to show)
+function api.layoutPartyQuests(parent, x, y, width, o)
+	if not (db and db.dungeonShare ~= false and api.trail and IsInGroup and IsInGroup()) then api.hidePartyQuests() return 0 end
+	local list, mine = api.dungeonPartyQuests(o.name)
+	if #list == 0 then api.hidePartyQuests() return 0 end
+	partyParts(parent)
+	pq:SetFrameLevel((parent:GetFrameLevel() or 1) + 2)
+	pq:ClearAllPoints()
+	pq:SetPoint("TOPLEFT", parent, "TOPLEFT", x, -y)
+	local small = math.max(o.size - 1, 8)
+	local headH = o.size + 8
+	pq.head:SetFont(o.head, o.size + 1, o.headFlags)
+	pq.head:ClearAllPoints()
+	pq.head:SetPoint("LEFT", pq, "TOPLEFT", 0, -headH / 2)
+	local b = pq.share
+	b.place = o.name
+	b:SetShown(mine > 0)
+	if mine > 0 then
+		b.text:SetFont(o.file, small, o.flags)
+		b.text:SetText(("Share %d quest%s"):format(mine, mine == 1 and "" or "s"))
+		if (tonumber((b.text:GetStringWidth())) or 60) + 24 + (tonumber((pq.head:GetStringWidth())) or 70) > width then
+			b.text:SetText("Share") -- (a narrow tracker)
+		end
+		local w = (tonumber((b.text:GetStringWidth())) or 60) + 18
+		b:SetSize(w, headH - 1)
+		b:ClearAllPoints()
+		b:SetPoint("RIGHT", pq, "TOPRIGHT", 0, -headH / 2)
+		b.edge:Set(0, 0, w, headH - 1); b.edge:Color(0.55, 0.44, 0.2, 1)
+		b.fill:Set(1, 1, w - 2, headH - 3); b.fill:Color(0.2, 0.15, 0.06, 1)
+	end
+	local h, rowH = headH + 2, o.size + 5
+	local people = math.max((GetNumGroupMembers and GetNumGroupMembers()) or 0, 1)
+	local fig = o.size - 2
+	for i = 1, math.max(math.min(#list, QUESTS_MAX), #pq.rows) do
+		local q = i <= QUESTS_MAX and list[i] or nil
+		local r = q and questRow(i) or pq.rows[i]
+		if q then
+			r.q = q
+			r:ClearAllPoints()
+			r:SetPoint("TOPLEFT", 0, -h)
+			r:SetSize(width, rowH)
+			r.count:SetFont(o.file, small, o.flags)
+			r.count:SetText(("%d of %d"):format(#q.who, math.max(people, #q.who)))
+			local right = (tonumber((r.count:GetStringWidth())) or 34) + 7
+			local men = not o.raid and people <= 5 and people or 0
+			if width - right - men * (fig + 2) < o.size * 6 then men = 0 end -- (the title needs the room)
+			for k = 1, math.max(men, #r.men) do
+				local t = r.men[k]
+				if k <= men then
+					if not t then
+						t = r:CreateTexture(nil, "ARTWORK")
+						t:SetTexture("Interface\\AddOns\\" .. ADDON .. "\\Textures\\TrailPlayers")
+						r.men[k] = t
+					end
+					local c = k <= #q.who and api.trail.C.done or api.trail.C.todo
+					t:SetVertexColor(c[1], c[2], c[3])
+					t:SetSize(fig, fig)
+					t:ClearAllPoints()
+					t:SetPoint("RIGHT", r, "RIGHT", -right - (men - k) * (fig + 2), 0)
+					t:Show()
+				elseif t then t:Hide() end
+			end
+			r.text:SetFont(o.file, o.size, o.flags)
+			r.text:SetText(q.title)
+			r.text:SetWidth(math.max(width - right - men * (fig + 2) - 4, 40))
+			r:Show()
+			h = h + rowH
+		elseif r then r:Hide() end
+	end
+	pq.more:SetShown(#list > QUESTS_MAX)
+	if #list > QUESTS_MAX then
+		pq.more:SetFont(o.file, small, o.flags)
+		pq.more:SetText(("and %d more"):format(#list - QUESTS_MAX))
+		pq.more:ClearAllPoints()
+		pq.more:SetPoint("TOPLEFT", 0, -h)
+		h = h + rowH
+	end
+	pq:SetSize(width, h)
+	pq:Show()
+	return h
 end
 
 ---------------------------------------------------------------------------------------------------------------------
@@ -1171,8 +1374,8 @@ api.pageDeclarers[#api.pageDeclarers + 1] = function(k)
 	k.pageByKey.dungeonextras.cardTitle = "More on the dungeon card"
 	k.note("These lines show on the dungeon card at the top of the tracker (Quest titles > Dungeon card at the top).")
 	sw("Splits", "dungeonSplits", "a chat line on each boss kill: its time from the run's start, with your best")
-	sw("Share button", "dungeonShare", "share your quests for this dungeon in one click (/ftp share: all quests)")
-	sw("Next boss's abilities", "dungeonAbilities", "hover the line to see the next boss's abilities from the Encounter Journal")
+	sw("Party quests and the share button", "dungeonShare", "in a group: who has which quest for this dungeon, and a button that shares yours (/ftp share: all quests)")
+	sw("Next boss's abilities", "dungeonAbilities", "the next boss, what to do and its abilities (hover for more)")
 	sw("Loot you want", "dungeonLoot", "items here that are your favourites in the Gear Finder, or on the best in slot or alternative lists of your spec (pick it in the Gear Finder)")
 	sw("Dungeon quest warnings", "dungeonWarnings", "DungeonJournal's warnings for your quests here, for example \"Complete this quest before killing the last boss.\" (needs DungeonJournal)")
 	-- 3.2.6 (user: "Add an option in /qt settings to swap to 2d boss frames."; "the 2d boss portrait option should be in the dungeon card

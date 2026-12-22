@@ -273,6 +273,78 @@ check("/ftp passes the rest of the line", core:find('match("^%s*(%S*)%s*(.-)%s*$
 local src = io.open(dir .. "/Tracker/Database.lua"):read("a")
 check("/db passes its text", src:find("SlashCmdList.FTPDATABASE = function(msg) api.openDatabase(msg) end", 1, true) ~= nil)
 
+-- 3.3.4 (the picture "Database and map tab"): one colour for each kind, the second line, all kinds in one list, the bar
+DB.Npc[2].rank = 4
+check("level text", api.dbLevelText(1) == "Level 10-11" and api.dbLevelText(2) == "Rare, level 20" and api.dbLevelText(3) == nil)
+check("second lines", api.dbSubText("units", 1) == "Level 10-11, Elwynn Forest" and api.dbSubText("units", 3) == "Elwynn Forest"
+	and api.dbSubText("objects", 10) == "Elwynn Forest" and api.dbSubText("quests", 100) == "Starts: Marshal Dughan"
+	and api.dbSubText("quests", 101) == "" and api.dbSubText("items", 200) == "")
+env.C_Item.GetItemInfoInstant = function(id) return id, "Armor", "Leather", id == 200 and "INVTYPE_CHEST" or "" end
+env.INVTYPE_CHEST = "Chest"
+check("an item: slot and type; no slot: the type", api.dbSubText("items", 200) == "Chest, Leather" and api.dbSubText("items", 201) == "Leather")
+local T = api.dbTint
+check("ring colours", select(3, api.dbLook("units", 1)) == T.units and select(3, api.dbLook("units", 2)) == T.rare
+	and select(3, api.dbLook("objects", 11)) == T.objects and select(3, api.dbLook("quests", 100)) == T.quests)
+local v = api.dbPointsFor("items", 200)
+local ring = {}
+for _, d in ipairs(v) do ring[d[4]] = api.dbPinColour(d) end
+check("the pins have the same colours, vendors green", ring.unit == T.units and ring.object == T.objects and ring.vendor == T.vendor
+	and api.dbPinColour(api.dbPointsFor("units", 2)[1]) == T.rare)
+local lines = api.dbItemLines(200)
+check("where an item comes from", lines[1][2] == "Looted from" and lines[1][3] == "Defias Bandit" and lines[2][2] == "In"
+	and lines[2][3] == "Elwynn Forest" and lines[3][2] == "Found in" and lines[4][2] == "Sold by")
+check("more than one source", api.dbItemLines(201)[1][3] == "Defias Bandit and 1 more")
+check("no source known: it says so", api.dbItemLines(203) and api.dbItemLines(12938)[1][2] == "Where to get it is not known")
+
+api.openDatabase("defias"); win.search()
+check("the window opens on All: a heading, then its rows", win.tab == "all" and win.rows[1].head == "units" and win.rows[2].key == "units"
+	and win.rows[2].id == 1 and win.rows[4].head == "objects" and win.rows[4].all.text == "Show all 1")
+win.tab = "items"; win.paint()
+check("one kind: no headings", win.rows[1].key == "items" and not win.rows[1].head and not win.rows[3].shown)
+win.box:SetText("dughan"); win.search()
+check("nothing in this tab: all kinds", win.tab == "all" and win.rows[2].id == 3)
+api.dbToggleFavourite("units", 3); api.dbToggleFavourite("quests", 100)
+win.box:SetText(""); win.search()
+check("no text: the favourites of all kinds", win.rows[2].id == 3 and win.rows[3].head == "quests" and win.rows[4].id == 100)
+api.dbToggleFavourite("units", 3); api.dbToggleFavourite("quests", 100)
+win:Hide()
+
+-- the bar with what is on the map (MapTab.lua)
+do
+	local function frame()
+		local f = mock()
+		for k, val in pairs({ entry = false, names = false, ftpHover = false, ftpOnClick = false }) do rawset(f, k, val) end
+		rawset(f, "GetStringWidth", function(s) return #s.text * 6 end)
+		rawset(f, "CreateFontString", function() return frame() end)
+		return f
+	end
+	api.mapFrameUnder = frame
+	env.CreateFrame = frame
+	assert(loadfile(dir .. "/Tracker/MapTab.lua", "t", env))("ForeverTrackerPlus", { tracker = ns })
+	wm.ScrollContainer = { Child = mock(), GetWidth = function() return 720 end }
+	api.dbCleanMap()
+	check("nothing on the map: no bar", api.dbBar() == nil)
+	api.dbShowOnMap("units", 1); api.dbShowOnMap("quests", 100)
+	local bar, chips = api.dbBar()
+	check("two things: the newest first, with their spots", bar.shown and chips[1].name.text == "The Defias Brotherhood"
+		and chips[1].sub.text == "Quest start" and chips[2].name.text == "Defias Bandit" and chips[2].sub.text == "2 spots" and not bar.more.shown)
+	check("a rare says so", api.dbSpotsText({ key = "units", points = api.dbPointsFor("units", 2) }) == "Rare, 1 spot")
+	check("one source of an item", api.dbSpotsText({ key = "items:npc", points = { {}, {} } }) == "Looted from, 2 spots")
+	local e = chips[1].entry
+	chips[1].x.ftpClick(chips[1].x, "RightButton")
+	check("only a left click", #api.dbTracked() == 2)
+	chips[1].x.ftpClick(chips[1].x, "LeftButton")
+	check("the x takes it off, the other stays", #api.dbTracked() == 1 and not chips[2].shown and chips[1].entry ~= e
+		and chips[1].name.text == "Defias Bandit")
+	api.dbShowOnMap("units", 2); api.dbShowOnMap("units", 3); api.dbShowOnMap("units", 4); api.dbShowOnMap("quests", 100)
+	local n = 0
+	for _, c in ipairs(chips) do if c.shown then n = n + 1 end end
+	check("no room for all: the rest is counted and named", bar.more.shown and bar.more.text.text == ("+%d more"):format(5 - n)
+		and bar.more.names:find("Defias Bandit", 1, true) ~= nil and n >= 2)
+	bar.clean.ftpClick(bar.clean, "LeftButton")
+	check("Clean Map: the bar goes", #api.dbTracked() == 0 and not bar.shown)
+end
+
 api.questieOn = function() return false end
 api.dbForget()
 check("no Questie: no index", api.dbBuildIndex(nil, true) == false and api.dbSearch("units", "defias").mode == "wait")

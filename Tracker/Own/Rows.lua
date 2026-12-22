@@ -67,7 +67,24 @@ local function onClick(self, button)
 end
 api.ownRowClick = onClick -- for tests
 
+-- 3.3.4: a soft gold band behind the quest under the mouse, title and lines (b.top, b.bottom: api.ownBlockDone)
+local band
+local function showBand(b)
+	if not (b and b.top and b.bottom) then if band then band:Hide() end return end
+	local parent = b:GetParent()
+	if not band then
+		band = parent:CreateTexture(nil, "BACKGROUND", nil, -4)
+		band:SetColorTexture(1, 1, 1, 1)
+		if not (band.SetGradient and CreateColor and pcall(band.SetGradient, band, "HORIZONTAL",
+			CreateColor(1, 0.82, 0, 0.17), CreateColor(1, 0.82, 0, 0))) then band:SetColorTexture(1, 0.82, 0, 0.07) end
+	end
+	band:ClearAllPoints()
+	band:SetPoint("TOPLEFT", b.top, "TOPLEFT", -22, 3)
+	band:SetPoint("BOTTOMRIGHT", b.bottom, "BOTTOMRIGHT", 0, -3)
+	band:Show()
+end
 local function onEnter(self)
+	showBand(self)
 	if self.fs and not self.objective and api.animHover then api.animHover(self, self.fs, true) end
 	if not (api.showQuestTooltip and api.showQuestTooltip(self, self.questID, self.title)) then
 		self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_LEFT")
@@ -79,6 +96,7 @@ local function onEnter(self)
 	if self.objective and api.npcLineHover then pcall(api.npcLineHover, self, self.questID, self.objective) end
 end
 local function onLeave(self)
+	showBand(nil)
 	if self.fs and api.animHover then api.animHover(self, self.fs, false) end
 	if GameTooltip:GetOwner() == self then GameTooltip:Hide() end
 	if api.hideNpcPanel then pcall(api.hideNpcPanel, self) end
@@ -102,6 +120,7 @@ function api.ownClicker(parent, fs, questID, title, objective)
 		clickers[clickUsed] = b
 	end
 	b.questID, b.title, b.objective, b.fs = questID, title or fs:GetText(), objective, fs
+	b.top, b.bottom = nil, nil
 	if b.qtsHover then b.qtsHover:SetAlpha(0) end
 	b:ClearAllPoints()
 	b:SetPoint("TOPLEFT", fs, "TOPLEFT")
@@ -109,8 +128,64 @@ function api.ownClicker(parent, fs, questID, title, objective)
 	b:Show()
 	return b
 end
-function api.ownClickersReset() clickUsed = 0 end
-function api.ownClickersDone() for i = clickUsed + 1, #clickers do clickers[i]:Hide() end end
+local blockFrom = 0
+-- Frame.lua: the buttons made since the last call are one quest's, from its title to its last line (nil: the card)
+function api.ownBlockDone(top, bottom)
+	for i = blockFrom + 1, clickUsed do clickers[i].top, clickers[i].bottom = top, bottom end
+	blockFrom = clickUsed
+end
+
+-- 3.3.4: a button over a zone header: a click folds the zone or opens it (Data.lua api.ownToggleZone); a folded zone
+-- shows a round "+" at the right end
+local zoneButtons, zoneUsed = {}, 0
+function api.ownZoneClicker(parent, fs, zone, folded)
+	zoneUsed = zoneUsed + 1
+	local b = zoneButtons[zoneUsed]
+	if not b then
+		b = CreateFrame("Button", nil, parent)
+		b:RegisterForClicks("LeftButtonUp")
+		b:SetScript("OnClick", function(self)
+			if GameTooltip:GetOwner() == self then GameTooltip:Hide() end
+			if api.ownToggleZone then api.ownToggleZone(self.zone) end
+		end)
+		b:SetScript("OnEnter", function(self)
+			self.fs:SetAlpha(0.8)
+			if ns.db and ns.db.tooltips == false then return end
+			self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+			GameTooltip:SetText(self.zone, 1, 0.82, 0)
+			GameTooltip:AddLine(self.folded and "Click: open this zone." or "Click: fold this zone.", 0.6, 0.6, 0.6)
+			GameTooltip:Show()
+		end)
+		b:SetScript("OnLeave", function(self)
+			self.fs:SetAlpha(1)
+			if GameTooltip:GetOwner() == self then GameTooltip:Hide() end
+		end)
+		b.sign = CreateFrame("Frame", nil, b)
+		b.sign:SetSize(14, 14)
+		b.art = api.ownRoundButton and api.ownRoundButton(b.sign, 14)
+		if b.art then b.art:Look(true) end
+		zoneButtons[zoneUsed] = b
+	end
+	b.zone, b.folded, b.fs = zone, folded, fs
+	b:ClearAllPoints()
+	b:SetPoint("TOPLEFT", fs, "TOPLEFT", 0, 2)
+	b:SetPoint("BOTTOMRIGHT", fs, "BOTTOMRIGHT", folded and 20 or 0, -2)
+	b.sign:ClearAllPoints()
+	b.sign:SetPoint("RIGHT", b, "RIGHT", -2, 0)
+	b.sign:SetShown(folded and true or false)
+	b:Show()
+	return b
+end
+api.ownZoneButtonsForTests = function() return zoneButtons, zoneUsed end
+
+function api.ownClickersReset()
+	clickUsed, blockFrom, zoneUsed = 0, 0, 0
+	if band then band:Hide() end
+end
+function api.ownClickersDone()
+	for i = clickUsed + 1, #clickers do clickers[i]:Hide() end
+	for i = zoneUsed + 1, #zoneButtons do zoneButtons[i]:Hide() end
+end
 api.ownClickersForTests = function() return clickers, clickUsed end
 
 ---------------------------------------------------------------------------------------------------------------------

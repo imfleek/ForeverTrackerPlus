@@ -4,6 +4,8 @@
 -- bullets. Not on a fresh install (no db.setupDone yet: the setup shows everything). It waits for the setup window.
 --   Ok                          : seen; it opens again on the next update
 --   Do not show me changes ...  : db.whatsNewOff (also Settings > Basics), seen
+-- 3.3.4 (user picked the concept art): a version with an entry in PAGES gets a news page: its biggest change drawn large,
+-- two small pictures, then the other notes. Every other version keeps the plain list.
 -- /qt news opens it by hand. db.whatsNewSeen and db.whatsNewOff are not in profiles.
 local ftpTimed = (type((select(2, ...))) == "table" and (select(2, ...)).timedFn) or function(_, f) return f end -- (Bootstrap.lua: slow handlers written down)
 local ADDON, root = ...; local ns = root.tracker
@@ -13,17 +15,18 @@ local db
 ns.onLogin[#ns.onLogin + 1] = function() db = ns.db end
 
 local ICON = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\"
--- a version's notes: { "h", icon, heading } a heading, { "b", text } a bullet, { "p", text } a line of text
+-- a version's notes: { "h", icon, heading } a heading, { "b", text } a bullet, { "p", text } a line of text.
+-- On a news page: drawn = true: a picture shows it; icon = file: a line with that picture before it
 local NOTES = {
 	["3.3.4"] = {
 		{ "p", "A new dungeon card and gold card, more raid loot and newer gear lists." },
-		{ "b", "New look: the dungeon card shows the bosses on a trail, and the Gold per Hour card has a graph." },
+		{ "b", "New look: the dungeon card shows the bosses on a trail, and the Gold per Hour card has a graph.", drawn = true },
 		{ "b", "New icons of our own, with no black squares behind them." },
 		{ "b", "The loot bag on the tracker stays in dungeons, and the dungeon card asks if you want to track gold per hour, also in a group." },
-		{ "b", "Umbrinoth, the hidden boss of The Barrow Deeps, shows 17 more items." },
-		{ "b", "Newer best in slot lists from Wowhead, wowtbc.gg and WoWSims, with raid lists for all three Rogue specs." },
-		{ "b", "Battlegrounds: a bar shows when the spirit healer raises the dead next." },
-		{ "b", "A new secret on the Secrets page: Quel'Shalla, the Perfect Darkness." },
+		{ "b", "Umbrinoth, the hidden boss of The Barrow Deeps, shows 17 more items.", icon = "Skull" },
+		{ "b", "Newer best in slot lists from Wowhead, wowtbc.gg and WoWSims, with raid lists for all three Rogue specs.", icon = "Icons\\Armor" },
+		{ "b", "Battlegrounds: a bar shows when the spirit healer raises the dead next.", drawn = true },
+		{ "b", "A new secret on the Secrets page: Quel'Shalla, the Perfect Darkness.", icon = "Icons\\Shard" },
 	},
 	["3.3.3"] = {
 		{ "p", "The Gear Finder while you level, and small fixes." },
@@ -331,9 +334,87 @@ local function notesFor(v)
 end
 api.whatsNewNotes = notesFor -- (tests)
 
+---------------------------------------------------------------------------------------------------------------------
+-- The news pages: pictures drawn from the toolkit (Trail.lua), at 1x text size; the canvases are scaled
+---------------------------------------------------------------------------------------------------------------------
+local function lettering(parent, str, size, c)
+	local fs = parent:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	local file = api.fontPath and api.fontPath() or GameFontNormal and GameFontNormal:GetFont() or STANDARD_TEXT_FONT
+	if file then fs:SetFont(file, size, "") end
+	fs:SetWordWrap(false)
+	fs:SetShadowColor(0, 0, 0, 1)
+	fs:SetShadowOffset(1, -1)
+	fs:SetTextColor(c[1], c[2], c[3])
+	fs:SetText(str)
+	return fs
+end
+local WHITE, GOLD, QUIET = { 1, 1, 1 }, { 0.94, 0.75, 0.38 }, { 0.66, 0.62, 0.55 }
+local PAGES = {
+	["3.3.4"] = {
+		place = "MountHyjal",
+		title = "The bosses stand on a trail", text = "It turns orange as you kill them. The next boss glows.",
+		-- the dungeon card, 420 x 116
+		hero = function(c, T)
+			local name = lettering(c, "Hyjal Summit", 18, WHITE)
+			name:SetPoint("TOPLEFT", 14, -12)
+			local count = lettering(c, "9 of 13", 18, GOLD)
+			count:SetPoint("TOPRIGHT", -14, -12)
+			local row, list = T.row(c), {}
+			for i = 1, 13 do list[i] = { state = i < 10 and "done" or i == 10 and "next" or "todo", icon = i > 9 and ICON .. "Skull" or nil } end
+			row:Set(list, 396, { size = 22, nextSize = 40, thick = 3 })
+			row:SetPoint("CENTER", 0, -2)
+			local after = lettering(c, "|cfff0c060Next:|r Tracker Stillwind", 13, WHITE)
+			after:SetPoint("BOTTOMLEFT", 14, 10)
+		end,
+		cards = {
+			{ title = "Gold per Hour", text = "A big number, and a graph of your farm.", draw = function(c)
+				local bag = c:CreateTexture(nil, "ARTWORK")
+				bag:SetTexture(ICON .. "LootBag")
+				bag:SetSize(24, 24)
+				bag:SetPoint("TOPLEFT", 12, -12)
+				local n = lettering(c, "38g 20s", 24, GOLD)
+				n:SetPoint("LEFT", bag, "RIGHT", 8, 0)
+				local per = lettering(c, "/ hour", 11, QUIET)
+				per:SetPoint("BOTTOMLEFT", n, "BOTTOMRIGHT", 6, 2)
+				-- the graph: thin strips under a line, as the card draws its own
+				local last
+				for i, h in ipairs({ 8, 10, 13, 12, 10, 14, 20, 25, 23, 21, 26, 33, 36, 32, 29, 33, 38, 41, 40, 38, 42, 46 }) do
+					local t = c:CreateTexture(nil, "BORDER")
+					t:SetColorTexture(0.94, 0.75, 0.38, 0.24)
+					t:SetPoint("BOTTOMLEFT", 12 + (i - 1) * 8, 8)
+					t:SetSize(8, h)
+					local top = c:CreateTexture(nil, "ARTWORK")
+					top:SetColorTexture(0.96, 0.78, 0.33, 1)
+					top:SetPoint("BOTTOMLEFT", 12 + (i - 1) * 8, 8 + math.min(h, last or h))
+					top:SetSize(8, math.max(math.abs(h - (last or h)), 2))
+					last = h
+				end
+			end },
+			{ title = "Up again in 0:12", text = "When the spirit healer raises the dead next.", place = "ShapersTerrace", draw = function(c)
+				local back = c:CreateTexture(nil, "BORDER")
+				back:SetColorTexture(0, 0, 0, 0.8)
+				back:SetSize(176, 34)
+				back:SetPoint("CENTER")
+				local fill = c:CreateTexture(nil, "ARTWORK")
+				fill:SetTexture(ICON .. "BarFillGreen")
+				fill:SetTexCoord(0, 0.38, 0, 1)
+				fill:SetSize(66, 32)
+				fill:SetPoint("LEFT", back, "LEFT", 1, 0)
+				local cross = c:CreateTexture(nil, "OVERLAY")
+				cross:SetTexture(ICON .. "Icons\\Heal")
+				cross:SetSize(22, 22)
+				cross:SetPoint("LEFT", back, "LEFT", 8, 0)
+				lettering(c, "Resurrection", 13, WHITE):SetPoint("LEFT", cross, "RIGHT", 8, 0)
+				lettering(c, "0:12", 13, WHITE):SetPoint("RIGHT", back, "RIGHT", -8, 0)
+			end },
+		},
+	},
+}
+api.whatsNewPage = function(v) return PAGES[v or ""] end -- (tests)
+
 local frame
 local function build()
-	local kit = api.themeKit
+	local kit, T = api.themeKit, api.trail
 	if not kit then return nil end
 	local C = kit.C
 	local f = CreateFrame("Frame", "ForeverTrackerPlusWhatsNew", UIParent)
@@ -376,11 +457,115 @@ local function build()
 		self:SetVerticalScroll(math.min(math.max((self:GetVerticalScroll() or 0) - delta * 40, 0), max))
 	end)
 	f.scroll, f.child, f.parts = scroll, child, {}
+	local barLine = kit.solid(bar, "BORDER", C.titleLine or C.edge)
+	barLine:SetPoint("BOTTOMLEFT"); barLine:SetPoint("BOTTOMRIGHT"); barLine:SetHeight(1)
+
+	-- the pictures of a news page, made once a version; returns their height
+	local pages = {}
+	local function canvas(parent, w, h, draw)
+		local c = CreateFrame("Frame", nil, parent)
+		c:SetSize(w, h)
+		c:SetFrameLevel((parent:GetFrameLevel() or 1) + 3)
+		draw(c, T)
+		return c
+	end
+	local function newsPage(v, page, k, width)
+		local g = pages[v]
+		if not g then
+			g = CreateFrame("Frame", nil, child)
+			g:SetPoint("TOPLEFT")
+			pages[v] = g
+			g.picture = T.picture(g)
+			g.picture:SetPoint("TOPLEFT")
+			g.card = CreateFrame("Frame", nil, g)
+			g.card.edge = T.card(g.card) -- (sizes the rounded card)
+			g.card:SetFrameLevel((g:GetFrameLevel() or 1) + 3)
+			g.hero = canvas(g.card, 420, 116, page.hero)
+			g.hero:SetPoint("CENTER")
+			g.words = CreateFrame("Frame", nil, g) -- (above the picture's own frame)
+			g.words:SetAllPoints()
+			g.words:SetFrameLevel((g:GetFrameLevel() or 1) + 4)
+			g.title = kit.text(g.words, "GameFontHighlightLarge", 1.5, C.gold)
+			g.title:SetText(page.title)
+			g.text = kit.text(g.words, "GameFontHighlight", 1.05, C.label)
+			g.text:SetText(page.text)
+			for _, fs in ipairs({ g.title, g.text }) do fs:SetJustifyH("LEFT"); fs:SetWordWrap(true) end
+			g.line = kit.solid(g.words, "ARTWORK", C.edge)
+			g.line:SetHeight(1)
+			g.cards = {}
+			for i, info in ipairs(page.cards) do
+				local card = CreateFrame("Frame", nil, g)
+				card.edge = T.card(card)
+				if info.place then
+					card.picture = T.picture(card)
+					card.picture:SetPoint("TOPLEFT", 2, -2)
+					card.picture:SetPoint("BOTTOMRIGHT", -2, 2)
+				end
+				card.info = info
+				card.canvas = canvas(card, 200, 104, info.draw)
+				card.canvas:SetPoint("CENTER")
+				card.title = kit.text(g.words, "GameFontHighlightLarge", 1.1, C.headText or C.gold)
+				card.title:SetText(info.title)
+				card.sub = kit.text(g.words, "GameFontHighlight", 0.95, C.label)
+				card.sub:SetText(info.text)
+				for _, fs in ipairs({ card.title, card.sub }) do fs:SetJustifyH("LEFT"); fs:SetWordWrap(true) end
+				g.cards[i] = card
+			end
+			if kit.refreshFonts then kit.refreshFonts() end
+		end
+		local pad = math.floor(24 * k)
+		local inside = width - 2 * pad
+		local top = math.floor(18 * k)
+		local scale = inside / 420
+		g.card:SetSize(inside, 116 * scale)
+		g.card.edge(inside, 116 * scale)
+		g.card:ClearAllPoints()
+		g.card:SetPoint("TOPLEFT", pad, -top)
+		g.hero:SetScale(scale)
+		local y = top + 116 * scale + 34 * k
+		local function words(fs, x, w)
+			fs:SetWidth(w)
+			fs:SetHeight(0)
+			fs:ClearAllPoints()
+			fs:SetPoint("TOPLEFT", x, -y)
+			return tonumber(fs:GetStringHeight()) or 14
+		end
+		y = y + words(g.title, pad, inside) + 4 * k
+		y = y + words(g.text, pad, inside) + 12 * k
+		g.picture:SetSize(width, y)
+		g.picture:SetPlace(page.place)
+		g.line:ClearAllPoints()
+		g.line:SetPoint("TOPLEFT", 0, -y)
+		g.line:SetWidth(width)
+		y = y + 14 * k
+		local gap = math.floor(18 * k)
+		local cw = math.floor((inside - gap * (#g.cards - 1)) / #g.cards)
+		local cy, lowest = y, y
+		for i, card in ipairs(g.cards) do
+			local x = pad + (i - 1) * (cw + gap)
+			local ch = 104 * cw / 200
+			y = cy
+			card:SetSize(cw, ch)
+			card.edge(cw, ch)
+			card:ClearAllPoints()
+			card:SetPoint("TOPLEFT", x, -y)
+			if card.picture then card.picture:SetPlace(card.info.place) end
+			card.canvas:SetScale(cw / 200)
+			y = y + ch + 8 * k
+			y = y + words(card.title, x, cw) + 2 * k
+			y = y + words(card.sub, x, cw)
+			lowest = math.max(lowest, y)
+		end
+		g:SetSize(width, lowest)
+		g:Show()
+		return lowest
+	end
 
 	f.ok = kit.makeButton(f, "Ok", 110, function()
 		if db then db.whatsNewSeen = version() end
 		f:Hide()
 	end)
+	if f.ok.setGold then f.ok.setGold(true) end
 	f.ok:SetPoint("BOTTOMRIGHT", -20, 16)
 	f.never = kit.makeButton(f, "Do not show me changes in future", 260, function()
 		if db then db.whatsNewOff = true; db.whatsNewSeen = version() end
@@ -392,10 +577,33 @@ local function build()
 	f:SetScript("OnHide", function() if db then db.whatsNewSeen = version() end end)
 
 	function f.fill(v, notes)
-		f.title:SetText("|cffffd100Forever|r|cfff0cf86TrackerPlus|r  |cffb0a99cWhat's new in " .. tostring(v or "") .. "|r")
+		f.title:SetText("|cffffd100Forever|r|cfff0cf86TrackerPlus|r  |cffb0a99cWhat's new in|r |cfff0c060" .. tostring(v or "") .. "|r")
 		for _, p in ipairs(f.parts) do p:Hide() end
-		local used, y, width = 0, 0, 476
-		local function part(kind)
+		for _, g in pairs(pages) do g:Hide() end
+		local k = kit.ts and kit.ts() or 1
+		-- a version with pictures: a taller window, its pictures from edge to edge
+		local page = T and PAGES[v or ""] or nil
+		local winW, winH, inset = 520, 460, 22
+		if page then winW, winH, inset = 470 * k, 690 * k, 2 end
+		f:SetSize(winW, winH)
+		f:SetScale(math.min(1, math.max(((UIParent:GetHeight() or 768) - 20) / winH, 0.5)))
+		scroll:ClearAllPoints()
+		scroll:SetPoint("TOPLEFT", inset, page and -35 or -46)
+		scroll:SetPoint("BOTTOMRIGHT", -inset, 58)
+		local used, y, width, left = 0, 0, winW - 2 * inset, 0
+		child:SetWidth(width)
+		if page then
+			local ok, height = pcall(newsPage, v, page, k, width)
+			if ok then
+				y, left = height + 16 * k, math.floor(24 * k)
+			else -- the pictures failed: the plain list, whole
+				geterrorhandler()(height)
+				if pages[v] then pages[v]:Hide() end
+				page, y, left = nil, 12, 20
+			end
+			width = width - 2 * left
+		end
+		local function part()
 			used = used + 1
 			local p = f.parts[used]
 			if not p then
@@ -410,9 +618,27 @@ local function build()
 			p:Show()
 			return p
 		end
-		for _, n in ipairs(notes or {}) do
-			local p = part(n[1])
+		local list = {}
+		if page then -- the lines with a picture first, then the others; what is drawn above is not said twice
+			for _, n in ipairs(notes or {}) do if n.icon then list[#list + 1] = n end end
+			for _, n in ipairs(notes or {}) do if not (n.icon or n.drawn or n[1] == "p") then list[#list + 1] = n end end
+		else list = notes or {} end
+		-- new lines get the player's font and text size before they are measured
+		if #f.parts < #list then
+			for _ = 1, #list do part() end
+			for _, p in ipairs(f.parts) do p:Hide() end
+			used = 0
+			if kit.refreshFonts then kit.refreshFonts() end
+		end
+		for _, n in ipairs(list) do
+			local p = part()
 			p.icon:Hide()
+			if not p.line then
+				p.line = kit.solid(p, "BORDER", C.panelEdge)
+				p.line:SetPoint("TOPLEFT"); p.line:SetPoint("TOPRIGHT"); p.line:SetHeight(1)
+			end
+			p.line:SetShown(page ~= nil and n.icon ~= nil)
+			local least = 0
 			p.text:ClearAllPoints()
 			if n[1] == "h" then
 				y = y + (y > 0 and 14 or 0)
@@ -425,6 +651,17 @@ local function build()
 				p.text:SetPoint("TOPLEFT", 30, -3)
 				p.text:SetWidth(width - 30)
 				p.text:SetText("|cfff0c060" .. n[3] .. "|r") -- 3.2.6: theme gold
+			elseif page and n.icon then
+				least = 40 * k
+				p.icon:SetTexture(ICON .. n.icon)
+				p.icon:SetTexCoord(0, 1, 0, 1)
+				p.icon:SetSize(26 * k, 26 * k)
+				p.icon:ClearAllPoints()
+				p.icon:SetPoint("LEFT", 0, 0)
+				p.icon:Show()
+				p.text:SetPoint("LEFT", 40 * k, 0)
+				p.text:SetWidth(width - 40 * k)
+				p.text:SetText(n[2])
 			elseif n[1] == "b" then
 				p.text:SetPoint("TOPLEFT", 14, 0)
 				p.text:SetWidth(width - 14)
@@ -436,8 +673,9 @@ local function build()
 			end
 			p.text:SetHeight(0)
 			local h = math.max(n[1] == "h" and 24 or 0, math.ceil(tonumber(p.text:GetStringHeight()) or 14) + (n[1] == "h" and 3 or 0))
+			if least > 0 then h = math.max(h + 14 * k, least) end
 			p:ClearAllPoints()
-			p:SetPoint("TOPLEFT", child, "TOPLEFT", 0, -y)
+			p:SetPoint("TOPLEFT", child, "TOPLEFT", left, -y)
 			p:SetSize(width, h)
 			y = y + h + 6
 		end

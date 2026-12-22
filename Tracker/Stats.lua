@@ -796,7 +796,7 @@ function api.statsCompareOptions()
 		local r = db.statsRuns[k]
 		local top = 0
 		for l in pairs(type(r) == "table" and type(r.reached) == "table" and r.reached or {}) do top = math.max(top, tonumber(l) or 0) end
-		out[#out + 1] = { k, top > 0 and ("%s (level %d)"):format(k, top) or k }
+		out[#out + 1] = { k, top > 0 and ("%s (level %d)"):format(keyName(k), top) or keyName(k) }
 	end
 	return out
 end
@@ -808,6 +808,7 @@ end
 api.statsCompareRun = compareRun
 
 -- seconds a level took: from /played when both ends are known, else the recorded clock; now: still on it
+-- 3.3.4: also another record's last level: its run stopped there, so it is no finished level (it was counted as one)
 function api.statsLevelTime(r, level)
 	if not r then return nil end
 	local a, b = tonumber(r.reached[level]), tonumber(r.reached[level + 1])
@@ -819,7 +820,10 @@ function api.statsLevelTime(r, level)
 	if type(rec) == "table" then
 		local sum = 0
 		for _, v in pairs(type(rec.t) == "table" and rec.t or {}) do sum = sum + (tonumber(v) or 0) end
-		if sum > 0 then return sum, level == (UnitLevel("player") or 0) and r == run end
+		if sum > 0 then
+			if r == run then return sum, level == (UnitLevel("player") or 0) end
+			return sum, level == topLevel(r)
+		end
 	end
 	return nil
 end
@@ -1003,20 +1007,25 @@ function api.statsDiscordText()
 		end
 	end
 	lines[#lines + 1] = "```"
+	-- 3.3.4: the levels are the viewed character's (they were always yours); with "All characters" the times above are
+	-- everyone's, so the list says whose levels it has
+	r = viewed()
 	local other = compareRun()
+	if allOf("run") then lines[#lines + 1] = ("Levels of %s"):format(keyName(viewKey())) end
 	lines[#lines + 1] = "```"
-	local top = UnitLevel("player") or 1
+	local top = isMe() and UnitLevel("player") or math.max(topLevel(r), 1)
 	for level = top, 1, -1 do
 		local took, now = api.statsLevelTime(r, level)
 		if took then
 			local cmp = ""
-			local o = other and api.statsLevelTime(other, level)
-			if o and not now then
+			local o, oNow
+			if other then o, oNow = api.statsLevelTime(other, level) end
+			if o and not now and not oNow then
 				local d = took - o
 				cmp = ("  %s%s"):format(d >= 0 and "+" or "-", clock(math.abs(d)))
 			end
 			local rec = r.levels[level]
-			lines[#lines + 1] = ("Lv %-3d %9s%s%s  %s"):format(level, clock(took), now and " now" or "", cmp,
+			lines[#lines + 1] = ("Lv %-3d %9s%s%s  %s"):format(level, clock(took), now and (isMe() and " now" or " so far") or "", cmp,
 				type(rec) == "table" and topStates(rec.t, 3) or "")
 		end
 	end
@@ -1133,7 +1142,8 @@ end
 ---------------------------------------------------------------------------------------------------------------------
 local ICONS = {
 	-- 3.1.2: experience from quests has a light icon (the coin is for the gold tiles now)
-	check = "Interface\\RaidFrame\\ReadyCheck-Ready", star = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Star",
+	-- 3.3.4: completed quests have the scroll of the new pages (StatsPages.lua)
+	check = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Scroll", star = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Star",
 	clock = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Watch", rate = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Scroll",
 	session = "Interface\\GossipFrame\\ActiveQuestIcon", trash = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Skull",
 	deaths = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Tombstone", xp = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\XPOrb",
@@ -1441,13 +1451,24 @@ api.statsLines = lines -- 3.2: Statistics > Dungeon runs (DungeonRuns.lua)
 ---------------------------------------------------------------------------------------------------------------------
 local GREEN, RED = { 0.35, 0.85, 0.45 }, { 1, 0.42, 0.32 }
 
+-- 3.3.4: is the character on the page at the level cap (it was the played one's level)? All characters: only when each is
+local function shownAtMax(page)
+	local function done(r)
+		if r == run then return atMaxLevel() end
+		return topLevel(r) >= maxLevel()
+	end
+	if not allOf(page) then return done(viewed()) end
+	for _, r in ipairs(records(true)) do if not done(r) then return false end end
+	return true
+end
+
 -- 3.2: the numbers of the period picked on the page ("< This session >"); before, all-time and two session tiles
 local function overviewTiles()
 	local _, total, q = api.statsPeriodTotals(periodOf("overview"), allOf("overview"))
 	if not q then return {} end
 	local avg = q.timed > 0 and clock(q.timeSum / q.timed) or "-"
 	-- 3.1.2: no "Fastest quest"; at the level cap no experience tiles
-	local maxed = atMaxLevel()
+	local maxed = shownAtMax("overview")
 	local out = { { ICONS.check, short(q.questsDone), "Completed quests" } }
 	if not maxed then out[#out + 1] = { ICONS.star, short(q.questXPDone), "Experience from quests" } end
 	out[#out + 1] = { ICONS.clock, avg, "Avg. quest time" }
@@ -1472,6 +1493,14 @@ local function goldTiles()
 		tile(earned(g), "Gold in total"),
 		tile(g.goldSpent, "Gold spent"),
 	}
+end
+
+-- 3.3.4: the same money as parts of one bar: { { id, name, copper }, ... }, all of it, spent
+local function goldParts()
+	local _, _, g = api.statsPeriodTotals(periodOf("overview"), allOf("overview"))
+	if not g then return {}, 0, 0 end
+	return { { "quests", "Quests", g.goldQuests }, { "mobs", "Mobs", g.goldLoot }, { "ah", "Auction house", g.goldAH },
+		{ "mail", "Mail", g.goldMail }, { "vendors", "Vendors", g.goldVendor }, { "trades", "Trades", g.goldTrade } }, earned(g), g.goldSpent
 end
 
 local function levelBar()
@@ -1592,13 +1621,13 @@ local function timeBars()
 	local out = {}
 	for _, g in ipairs(groups) do
 		local gid = g[1]
-		local row = { g[2], pctText(g[3], total), total > 0 and g[3] / total or 0, key = "g:" .. gid, open = true, kids = {} }
+		local row = { g[2], pctText(g[3], total), total > 0 and g[3] / total or 0, key = "g:" .. gid, open = true, kids = {}, id = gid, secs = g[3] }
 		row.move = function(dir) moveId("timeGroupOrder", allGroups, shownGroups, gid, dir) end
 		local shownKinds = {}
 		for _, m in ipairs(g[4]) do shownKinds[#shownKinds + 1] = m[1] end
 		for _, m in ipairs(g[4]) do
 			local k, v = m[1], m[2]
-			local d = { KIND_NAMES[k], pctText(v, total), total > 0 and v / total or 0 }
+			local d = { KIND_NAMES[k], pctText(v, total), total > 0 and v / total or 0, id = k, secs = v }
 			d.move = function(dir) moveId("timeKindOrder", kinds, shownKinds, k, dir) end
 			-- NPCs: a dropdown by window; the percent and bar are of the NPC time
 			if k == "npc" then
@@ -1631,7 +1660,7 @@ local function timeBars()
 	if #out == 0 then out[1] = { periodOf("run") == "all" and "Nothing recorded yet" or "Nothing recorded in this period yet", "", 0 } end
 	return out
 end
-api.statsTimeBars = timeBars -- (tests)
+api.statsTimeBars = timeBars -- (tests, StatsPages.lua: a row's id and secs)
 
 local function worthALook()
 	local r = viewed()
@@ -1672,7 +1701,7 @@ local function levelLines()
 		local took, now = api.statsLevelTime(r, level)
 		if took then
 			local rec = r.levels[level]
-			out[#out + 1] = { ("Lv %d"):format(level), clock(took) .. (now and "  now" or ""),
+			out[#out + 1] = { ("Lv %d"):format(level), clock(took) .. (now and (isMe() and "  now" or "  so far") or ""),
 				type(rec) == "table" and topStates(rec.t, 3) or "" }
 		end
 	end
@@ -1695,20 +1724,22 @@ local function splitData()
 	local both, otherBoth = 0, 0
 	for level = 1, top do
 		local took, now = api.statsLevelTime(r, level)
-		local o = other and api.statsLevelTime(other, level)
+		local o, oNow
+		if other then o, oNow = api.statsLevelTime(other, level) end
 		if took or o then
-			local d = took and o and not now and took - o or nil
-			table.insert(rows, 1, { level = level, took = took, now = now, other = o, diff = d })
+			-- (the compared run's last level is not finished: no race on it)
+			local d = took and o and not now and not oNow and took - o or nil
+			table.insert(rows, 1, { level = level, took = took, now = now, other = o, otherNow = oNow or nil, diff = d })
 			maxT = math.max(maxT, took or 0, o or 0)
 			if took and not now then
 				done, sum = done + 1, sum + took
 				if not fast or took < fast[2] then fast = { level, took } end
 				if not slow or took > slow[2] then slow = { level, took } end
-				if o then both, otherBoth = both + took, otherBoth + o end
+				if o and not oNow then both, otherBoth = both + took, otherBoth + o end
 			end
 		end
 	end
-	return { rows = rows, maxT = maxT, done = done, sum = sum, fast = fast, slow = slow, other = other,
+	return { rows = rows, top = top, run = r, maxT = maxT, done = done, sum = sum, fast = fast, slow = slow, other = other,
 		ahead = otherBoth > 0 and both - otherBoth or nil, played = tonumber(r.played) }
 end
 
@@ -1736,7 +1767,7 @@ local function splitRows()
 		if d.diff then value = value .. "  " .. hex(d.diff > 0 and RED or GREEN) .. signed(d.diff) .. "|r"
 		elseif d.other and not d.took then value = value .. "  |cff999999(" .. clock(d.other) .. ")|r" end
 		local colour = d.diff and (d.diff > 0 and RED or GREEN) or nil
-		out[#out + 1] = { ("Level %d"):format(d.level) .. (d.now and "  |cff999999now|r" or ""), value,
+		out[#out + 1] = { ("Level %d"):format(d.level) .. (d.now and (isMe() and "  |cff999999now|r" or "  |cff999999so far|r") or ""), value,
 			s.maxT > 0 and (d.took or 0) / s.maxT or 0, s.other and s.maxT > 0 and (d.other or 0) / s.maxT or nil, colour, d.now }
 	end
 	return out
@@ -1772,6 +1803,8 @@ local function splitBars(emptyText)
 			if #list > made and kit.refreshFonts then kit.refreshFonts() end
 			empty:SetShown(#data == 0)
 			if #data == 0 then
+				-- (3.3.4: the rows of the character shown before go)
+				for _, r in ipairs(list) do for _, o in pairs(r) do o:Hide() end end
 				empty:ClearAllPoints()
 				empty:SetPoint("TOPLEFT", holder, "TOPLEFT", 0, 0)
 				empty:SetWidth(math.max(width, 40))
@@ -1872,7 +1905,23 @@ end
 api.statsOverviewTiles, api.statsGoldTiles, api.statsLevelBar, api.statsRunTiles, api.statsTimeBars, api.statsLevelLines =
 	overviewTiles, goldTiles, levelBar, runTiles, timeBars, levelLines -- (tests)
 api.statsSplitTiles, api.statsSplitRows = splitTiles, splitRows -- (tests)
+-- 3.3.4: what the drawn pages (StatsPages.lua) take from here
+local statsKit = { lines = lines, periodSwitch = periodSwitch, worthALook = worthALook, zoneBars = zoneBars,
+	goldParts = goldParts, splitData = splitData, isMe = isMe, keyName = keyName, topLevel = topLevel, maxLevel = maxLevel,
+	allOf = allOf, topStates = topStates, clock = clock, money = money, short = short, refresh = function() end,
+	setView = function(v) db.statsView = v end, setCompare = function(v) db.statsCompare = v end,
+	setAll = function(page, v) db[ALL_FIELD[page]] = v and true or false end,
+	reordering = function() return db.timeReorder == true end,
+	setReorder = function(v) db.timeReorder = v and true or false end,
+	resetOrder = function() db.timeGroupOrder, db.timeKindOrder = nil, nil end }
+api.statsKit = statsKit
+
 function api.declareStatsPages(k)
+	statsKit.refresh = k.refresh
+	-- 3.3.4: the three pages are drawn by StatsPages.lua (api.pageDrawers); their rows here stay for the search and as the
+	-- plain page when that cannot draw. drawn: the picture shows this row too, so Config.lua leaves it out under it
+	local function markDrawn(from) for i = from, #k.declared do k.declared[i].drawn = true end end
+	local first = #k.declared + 1
 	local function refreshAfter(fn) return function(...) fn(...); k.refresh() end end
 	local function compareChoice()
 		k.choice("Compare with", function() return api.statsCompareOptions() end,
@@ -1908,6 +1957,8 @@ function api.declareStatsPages(k)
 		return out
 	end, "Hand in a quest in this period and its zone shows here.", 6), true)
 
+	markDrawn(first)
+
 	k.page("statsoptions", "stats", "Options")
 	k.check("Record statistics", function() return db.statsOn ~= false end,
 		function(v) db.statsOn = v and true or false end)
@@ -1936,6 +1987,7 @@ function api.declareStatsPages(k)
 	})
 	k.pageByKey.statsoptions.reset = k.reset
 
+	first = #k.declared + 1
 	k.page("statsrun", "stats", "Run analysis")
 	k.pageByKey.statsrun.cardTitle = "What the run's time was spent on"
 	k.custom("Period this session last session this week this month all-time", periodSwitch("run", k.refresh), true)
@@ -1973,4 +2025,5 @@ function api.declareStatsPages(k)
 	k.custom("Played average level fastest slowest ahead behind", tiles(splitTiles, 5), true)
 	k.heading("Each level")
 	k.custom("Level splits", splitBars("Level up once and the first split shows here."), true)
+	markDrawn(first)
 end

@@ -123,6 +123,29 @@ local heads, best = {}, 0
 for _, r in ipairs(rows) do if r.kind == "head" then heads[r.text] = true elseif r.rank then best = best + 1 end end
 check("a slot's list: quest rewards, and auction house and vendors", heads["Quest rewards"] and heads["Auction house and vendors"])
 check("one item is the best now", best == 1)
+-- 3.3.4: the same as one trail: now (the best first), then what opens later, level by level
+do
+	local tr = api.levelTrail(5, function() return true end)
+	local okNow, okLater, nowN, laterN, bestN, last = true, true, 0, 0, 0, nil
+	local score = {}
+	for _, x in ipairs(api.levelGearFor(5)) do score[x.id] = x.score end
+	for i, x in ipairs(tr) do
+		if x.best then bestN = bestN + 1; if i ~= 1 then okNow = false end end
+		if x.now then
+			nowN = nowN + 1
+			if x.lv > level or laterN > 0 or (last and score[x.id] > last) then okNow = false end
+			last = score[x.id]
+		else
+			laterN = laterN + 1
+			if x.lv <= level or (tr[i - 1] and not tr[i - 1].now and tr[i - 1].lv > x.lv) then okLater = false end
+		end
+	end
+	check("the trail: what you can get now first, the best on top, one \"Best now\"", nowN > 0 and okNow and bestN == 1)
+	check("the trail: later items by the level that opens them, 8 at most", okLater and laterN > 0 and laterN <= 8)
+	check("the trail: the search counts", #api.levelTrail(5, function() return false end) == 0)
+	local line, pct = api.levelLine({ kind = "i", id = 1, boss = "Boss", lv = level + 2 })
+	check("the sheet's line: a later item says its level", line:find("Level " .. (level + 2), 1, true) and line:find("Boss", 1, true) and pct == nil)
+end
 -- random greens: the suffix your spec wants
 level = 20; spec = "Fire"
 local sfx

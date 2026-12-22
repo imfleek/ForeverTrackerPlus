@@ -85,6 +85,7 @@ local function run(withCore, stockHidden)
 		return { ids = DATA[key], mode = "name" }
 	end
 	api.dbRowText = function(key, id) return key .. "#" .. id end
+	api.dbItemLines = function() return { { "pic", "Looted from", "Boss" } } end
 	local shownOn, opened
 	api.dbShowOnMap = function(key, id) shownOn = { key, id } end
 	api.openDatabase = function(t) opened = t end
@@ -110,12 +111,20 @@ do
 		panel.shown and not t.quests.shown and tab.checked == true and t.qmf.QuestsTab.checked == false)
 	check("click: the tab glows once", t.glows() == 1)
 	local box = api.mapTabBox()
+	panel.GetWidth = function() return 400 end
 	box.text = "wolf"; api.mapTabPaint()
-	local rows = api.mapTabRows()
-	check("matches and the last row (all results)", rows[1].shown and rows[1].key == "units" and rows[3].all)
+	local rows, all, heads, details = api.mapTabRows()
+	check("matches in groups, and the last row (all results)", rows[1].shown and rows[1].key == "units" and rows[2].key == "items"
+		and not rows[3] and all.all and all.shown and heads[1].name.text == "Units" and heads[2].name.text == "Items" and not heads[3])
+	check("the number found, and a count on each tab", box.ftpFound.text == "2 found"
+		and api.mapTabKinds()[1].text.text == "All" and api.mapTabKinds()[2].text.text:find("Units.* 1") ~= nil)
+	check("all shown: no \"Show all\"", heads[1].all.text == "")
 	rows[2].scripts.OnClick(rows[2])
 	check("a match: shown on the map", t.shownOn() and t.shownOn()[1] == "items" and t.shownOn()[2] == 200)
-	rows[3].scripts.OnClick(rows[3])
+	check("the item opens: where it comes from", details[1].shown and details[1].label.text == "Looted from" and details[1].name.text == "Boss")
+	rows[1].scripts.OnClick(rows[1])
+	check("another row: the item closes", not details[1].shown and rows[1].shown and rows[2].shown)
+	all.scripts.OnClick(all)
 	check("the last row: the database window with the text", t.opened() == "wolf")
 	t.callbacks["QuestLog.SetDisplayMode"]()
 	check("the game switches the quest log: back to it", not panel.shown and t.quests.shown and not t.legend.shown
@@ -124,9 +133,12 @@ do
 	t.qmf.QuestsTab.hooks.OnMouseUp()
 	check("a click on the Quests tab: back to the quest log", not panel.shown and t.quests.shown)
 	box.text = "wo"; api.mapTabPaint()
-	check("two letters: type more", rows[1].shown and rows[1].name.text == "Type 3 letters or more" and not rows[2].shown)
+	check("two letters: type more", rows[1].shown and rows[1].name.text == "Type 3 letters or more" and not rows[2].shown
+		and not heads[1].shown and not all.shown and box.ftpFound.text == "")
+	box.text = ""; api.mapTabPaint()
+	check("nothing typed: no rows, no button", not rows[1].shown and not all.shown)
 	local _, look, tint = api.mapTabMark("units", 1)
-	check("a unit row: a red dot, as its pins", look == "dot" and tint[1] > tint[3])
+	check("a unit row: an orange dot, as its pins", look == "dot" and tint[1] > tint[3])
 	check("a quest row: the ! icon", select(2, api.mapTabMark("quests", 5)) == "plain")
 	local many = {}
 	for i = 1, 30 do many[i] = i end
@@ -134,6 +146,21 @@ do
 	local found = api.mapTabMatches("defias")
 	check("matches: one of each kind in turn, at most 18", found[1][1] == "units" and found[2][1] == "objects"
 		and found[3][1] == "items" and found[4][1] == "quests" and #found == 18)
+	-- 3.3.4: groups, "Show all", the tabs, the scroll
+	box.text = "defias"; api.mapTabPaint()
+	local kinds = {}
+	for i, h in ipairs(heads) do kinds[i] = h.name.text end
+	check("groups: units, items, quests, objects", table.concat(kinds, ",") == "Units,Items,Quests,Objects" and heads[1].all.text == "Show all 30")
+	local function shownRows() local n = 0 for _, r in ipairs(rows) do if r.shown then n = n + 1 end end return n end
+	check("only as many rows as fit (400 high: 4 headings, 8 rows)", shownRows() == 8)
+	heads[2].scripts.OnClick(heads[2])
+	check("Show all: only that kind, no headings", rows[1].key == "items" and rows[1].id == 1 and not heads[1].shown and shownRows() == 10)
+	panel.scripts.OnMouseWheel(panel, -1)
+	check("the wheel scrolls it", rows[1].id == 3)
+	for _ = 1, 30 do panel.scripts.OnMouseWheel(panel, -1) end
+	check("to its end, not over it", rows[1].id == 21 and rows[10].id == 30)
+	api.mapTabKinds()[1].scripts.OnClick()
+	check("All: the groups again", heads[1].shown and rows[1].key == "units")
 	-- 3.2.3 (user: "Add the same animation when selecting the quests tab")
 	local qt = t.qmf.QuestsTab
 	qt.IsMouseOver = function() return true end

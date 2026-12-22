@@ -81,7 +81,7 @@ end
 -- the game's own item and spell pictures have a dark frame: cut it off; our see-through pictures are shown whole
 local function isGameIcon(file)
 	if type(file) == "number" then return true end
-	return type(file) == "string" and file:lower():find("interface\\icons\\", 1, true) ~= nil
+	return type(file) == "string" and file:lower():gsub("/", "\\"):find("^interface\\" .. "icons\\") ~= nil
 end
 T.isGameIcon = isGameIcon
 
@@ -295,6 +295,8 @@ function T.arc(parent, size)
 		if share <= 0 then self.cd:Hide() return end
 		self.cd:Show()
 		-- (a full swipe would end at once: a hair less than full)
+		-- (paused first, then set: the order the game's own "show as percent" helper uses; again after, to be sure)
+		if self.cd.Pause then self.cd:Pause() end
 		self.cd:SetCooldown(GetTime() - math.min(share, 0.999) * 1000, 1000)
 		if self.cd.Pause then self.cd:Pause() end
 	end

@@ -2,6 +2,7 @@
 -- One button (Basics > Main, or /ftp bug) puts all a bug report needs into a box to copy: the addon's version, the
 -- game's build, the addons that work with ours (loaded or not), our last errors from BugGrabber (only the ones that
 -- name this addon) and the settings that are not the default. Nothing is sent anywhere: you paste it yourself.
+-- 3.3.4 (the Trail look): three stops show where you are: all selected, Ctrl+C, paste it in your report.
 local ADDON, root = ...; local ns = root.tracker
 if not ns or ns.disabled then return end
 local api = ns.api
@@ -122,51 +123,88 @@ end
 
 -- the box --------------------------------------------------------------------------------------------------------
 local box
+local STEPS = 340 -- the trail's length
+-- the stop you are at: 1 select the text, 2 copy it, 3 paste it
+local function setStep(n)
+	local f = box
+	if not (f and f.trail) or f.step == n then return end
+	f.step = n
+	local list = {}
+	for i = 1, 3 do list[i] = { state = i < n and "done" or i == n and "next" or "todo", text = tostring(i) } end
+	for i = 1, n - 1 do list[i].text = nil end -- (a done stop is the check)
+	f.trail:Set(list, STEPS, { size = 22, nextSize = 28 })
+	f.pick.label:SetText(n == 1 and "|cff8fc0f0Select all|r" or "All selected")
+	f.pick:EnableMouse(n == 1)
+end
+local function selectAll()
+	box.edit:SetFocus()
+	box.edit:HighlightText()
+	setStep(2)
+end
 local function build()
-	local kit = api.themeKit
-	if not kit then return nil end
-	local C = kit.C
-	local f = CreateFrame("Frame", "ForeverTrackerPlusBugReport", UIParent)
-	f:SetSize(560, 420)
+	local tools = api.tools
+	if not tools then return nil end
+	local quiet = { 0.86, 0.83, 0.77 }
+	local f = tools.window("ForeverTrackerPlusBugReport", 560, 450, "Bug report", "Icons\\Letter", true)
 	f:SetPoint("CENTER", 0, 30)
-	f:SetFrameStrata("DIALOG")
-	f:SetToplevel(true)
-	f:EnableMouse(true)
-	f:SetMovable(true)
-	f:RegisterForDrag("LeftButton")
-	f:SetScript("OnDragStart", f.StartMoving)
-	f:SetScript("OnDragStop", f.StopMovingOrSizing)
-	if type(UISpecialFrames) == "table" then tinsert(UISpecialFrames, "ForeverTrackerPlusBugReport") end
-	kit.solid(f, "BACKGROUND", C.window, 0.98):SetAllPoints()
-	kit.border(f, C.edge, 2, "BORDER")
-	local bar = CreateFrame("Frame", nil, f)
-	bar:SetPoint("TOPLEFT", 2, -2)
-	bar:SetPoint("TOPRIGHT", -2, -2)
-	bar:SetHeight(30)
-	local barBg = bar:CreateTexture(nil, "BACKGROUND")
-	barBg:SetAllPoints()
-	kit.gradient(barBg, C.titleTop, C.titleBottom)
-	local title = bar:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	title:SetPoint("CENTER")
-	title:SetText("Bug report: Ctrl+A, then Ctrl+C to copy")
-	local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
-	close:SetPoint("TOPRIGHT", -3, -3)
-	local scroll = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
-	scroll:SetPoint("TOPLEFT", 18, -42)
-	scroll:SetPoint("BOTTOMRIGHT", -36, 52)
+	local top = f.top
+	local T = api.trail
+	if T and T.row then
+		f.trail = T.row(f)
+		f.trail:SetPoint("TOP", 0, -top)
+		-- under each stop: what to do there
+		local function under(w, i) w:SetPoint("TOP", f, "TOP", (i - 2) * (STEPS - 28) / 2, -top - 34) end
+		f.pick = CreateFrame("Button", nil, f)
+		f.pick:SetSize(130, 20)
+		f.pick.label = tools.text(f.pick, 1, quiet)
+		f.pick.label:SetPoint("CENTER")
+		f.pick:SetScript("OnClick", selectAll)
+		under(f.pick, 1)
+		local keys = CreateFrame("Frame", nil, f)
+		local ctrl, c = tools.key(keys, "Ctrl"), tools.key(keys, "C")
+		local w1, w2 = ctrl:GetWidth(), c:GetWidth()
+		keys:SetSize((type(w1) == "number" and w1 or 30) + (type(w2) == "number" and w2 or 20) + 4, 20)
+		ctrl:SetPoint("LEFT")
+		c:SetPoint("RIGHT")
+		under(keys, 2)
+		local paste = CreateFrame("Frame", nil, f)
+		paste:SetSize(130, 20)
+		paste.label = tools.text(paste, 1, quiet)
+		paste.label:SetPoint("CENTER")
+		paste.label:SetText("Paste in your report")
+		under(paste, 3)
+		top = top + 64
+	else
+		f.title:SetText("Bug report: Ctrl+A, then Ctrl+C to copy")
+	end
+	local field = CreateFrame("Frame", nil, f)
+	field:SetPoint("TOPLEFT", 14, -top)
+	field:SetPoint("BOTTOMRIGHT", -14, 50)
+	tools.field(field)
+	local scroll = CreateFrame("ScrollFrame", nil, field, "UIPanelScrollFrameTemplate")
+	scroll:SetPoint("TOPLEFT", 10, -8)
+	scroll:SetPoint("BOTTOMRIGHT", -28, 8)
 	local edit = CreateFrame("EditBox", nil, scroll)
 	edit:SetMultiLine(true)
 	edit:SetAutoFocus(false)
 	edit:SetFontObject(ChatFontNormal or GameFontHighlight)
-	edit:SetWidth(500)
+	edit:SetWidth(490)
 	edit:SetScript("OnEscapePressed", function() f:Hide() end)
+	-- the stops follow what you do: a click or typing drops the selection, Ctrl+A brings it back, Ctrl+C copies it
+	edit:SetScript("OnMouseUp", function() setStep(1) end)
+	edit:SetScript("OnTextChanged", function(_, user) if user then setStep(1) end end)
+	edit:SetScript("OnKeyDown", function(_, key)
+		if not (IsControlKeyDown and IsControlKeyDown()) then return end
+		if key == "A" then setStep(2) elseif key == "C" and f.step == 2 then setStep(3) end
+	end)
 	scroll:SetScrollChild(edit)
 	f.edit = edit
-	local again = kit.makeButton(f, "Make it again", 140, function() edit:SetText(api.bugReportText()); edit:HighlightText() end)
-	again:SetPoint("BOTTOMLEFT", 18, 14)
-	local ok = kit.makeButton(f, "Close", 110, function() f:Hide() end)
-	ok:SetPoint("BOTTOMRIGHT", -18, 14)
-	f:Hide()
+	local ok = tools.button(f, "Close", 100, function() f:Hide() end)
+	ok:SetPoint("BOTTOMLEFT", 14, 12)
+	ok:Fit()
+	local again = tools.button(f, "Make it again", 130, function() edit:SetText(api.bugReportText()); selectAll() end)
+	again:SetPoint("BOTTOMRIGHT", -14, 12)
+	again:Fit()
 	box = f
 	return f
 end
@@ -175,8 +213,7 @@ function api.showBugReport()
 	if not box and not build() then return end
 	box.edit:SetText(api.bugReportText())
 	box:Show()
-	box.edit:SetFocus()
-	box.edit:HighlightText()
+	selectAll()
 end
 
 if api.addSlash then

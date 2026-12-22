@@ -446,31 +446,34 @@ end
 api.lootOriginsReset = function() origins = nil end -- (tests)
 
 local MAX_LINES = 3
+-- 3.3.4: where an item drops for the best in slot card (GearSources.lua): the bosses of our loot data that are in the
+-- game, best chance first: { { s = source, chance = } }; and what it costs, or nil
+function api.lootSourceRows(id)
+	local shown, cost = {}, nil
+	if not ns.db or ns.db.lootTooltip == false or type(id) ~= "number" then return shown end
+	if ns.pvpCosts and ns.pvpCosts[id] and api.vendorCostShort then
+		local c = api.vendorCostShort(id)
+		if c and c ~= "" then cost = c end
+	end
+	for _, s in ipairs(api.lootSources(id) or {}) do
+		-- 3.2.6: not a drop of an instance that is not in WoW Forever yet (Phases.lua)
+		if not (s.key and api.contentLive and not api.contentLive(s.key)) then
+			shown[#shown + 1] = { s = s, chance = s.npc and api.lootDropChance(s.npc, id) or 0 }
+		end
+	end
+	table.sort(shown, function(a, b) return a.chance > b.chance end)
+	return shown, cost
+end
 -- 3.2.6 (user: "Put the Drops from line at the very bottom of the tooltip, with a divider above it."): a thin grey
 -- line above the first source line (divider: true)
 local DIVIDER = "|TInterface\\Buttons\\WHITE8X8:1:220:0:0:8:8:0:8:0:8:90:90:90|t"
 local function addSourceLines(tip, id, divider)
-	local db = ns.db
-	if not db or db.lootTooltip == false or type(id) ~= "number" then return end
 	-- 3.2.6 (user: "Move the Costs: line to where the Drops from: is"): what the honor gear costs (VendorCosts.lua),
 	-- in the same part, under the same divider
-	local cost
-	if ns.pvpCosts and ns.pvpCosts[id] and api.vendorCostShort then
-		local c = api.vendorCostShort(id)
-		if c and c ~= "" then cost = "|cfff0c060Costs:|r " .. c end
-	end
-	local list = api.lootSources(id) or {}
-	local shown = {}
-	for _, s in ipairs(list) do
-		-- 3.2.6: not a drop of an instance that is not in WoW Forever yet (Phases.lua)
-		if not (s.key and api.contentLive and not api.contentLive(s.key)) then
-			local chance = s.npc and api.lootDropChance(s.npc, id)
-			shown[#shown + 1] = { s = s, chance = chance or 0 }
-		end
-	end
+	local shown, cost = api.lootSourceRows(id)
+	cost = cost and "|cfff0c060Costs:|r " .. cost
 	if #shown == 0 and not cost then return end
 	if divider then tip:AddLine(DIVIDER, 0.5, 0.5, 0.5) end
-	table.sort(shown, function(a, b) return a.chance > b.chance end)
 	for i = 1, math.min(#shown, MAX_LINES) do
 		local s, chance = shown[i].s, shown[i].chance
 		local text
@@ -494,6 +497,11 @@ local function onItemTooltip(tip, tipData)
 		id = ok and idOf(link) or nil
 	end
 	if id then
+		-- 3.3.4: our own card docked at the tooltip; the lines in the tooltip only when the card cannot show
+		if api.gearCardShow and api.gearCardShow(tip, id) then
+			if api.faireTipLines then pcall(api.faireTipLines, tip, id); if tip.Show then tip:Show() end end
+			return
+		end
 		-- 3.2.6: the best in slot (or better drops) for the item's slot, as on the character pane (GearSources.lua)
 		if api.gearItemTipLines then pcall(api.gearItemTipLines, tip, id) end
 		if api.faireTipLines then pcall(api.faireTipLines, tip, id) end -- 3.3.3: Darkmoon Faire turn-ins (Faire.lua)

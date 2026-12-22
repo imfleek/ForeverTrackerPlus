@@ -99,7 +99,7 @@ api.animKinds = {
 	{ key = "favdrop", label = "Favourite drop banner", sub = "when an item you starred drops, its picture and name burst in at the top of the screen (after the fight)" },
 	-- 3.3.3 (user: "What about if BIS drops that you don't have?", "only if you win the item")
 	{ key = "biswon", label = "Best in slot won banner", sub = "when you win a best in slot item you did not have, its picture and name burst in at the top of the screen (after the fight)" },
-	{ key = "loottab", label = "Loot journal page change", sub = "a gold light runs down the loot journal tab you pick, and the new page fades in" },
+	{ key = "loottab", label = "Gear Finder page change", sub = "a gold light runs down the Gear Finder tab you pick, and the new page fades in" },
 	{ key = "sheetslide", label = "Suggested dungeon slides", sub = "on the Gear Finder page, the next or last dungeon slides in from the side you click" },
 	-- 3.2.10 (user picked: a slide-in when a slot's list opens)
 	{ key = "sheetlist", label = "Slot list slides in", sub = "on the Gear Finder page, a slot's list slides in beside the sheet when you click the slot" },
@@ -1880,7 +1880,7 @@ function api.animMapTab(tab)
 		finish = function() t:Hide() end })
 end
 
--- 3.2.6 (user: "The animation when you change tabs"): the loot journal: the world map tab's gold light runs down the
+-- 3.2.6 (user: "The animation when you change tabs"): the Gear Finder: the world map tab's gold light runs down the
 -- tab you pick (tab may be nil: a tile or the path bar), and the new page fades in
 function api.animLootTab(tab, page)
 	if not on("loottab") then return end

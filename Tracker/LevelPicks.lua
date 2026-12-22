@@ -271,6 +271,14 @@ function api.levelTag(x)
 	return "|cff5fd068" .. (api.levelKindNames[x.kind] or "Upgrade") .. "|r"
 end
 
+-- 3.3.4: the line under an item on the sheet: the boss and his drop chance, or the quest, vendor or craft
+function api.levelLine(x)
+	local line = x.kind == "i" and tostring(x.boss or x.instName or "Dungeon") or tostring(x.where or "")
+	local pct = x.kind == "i" and x.npc and api.lootDropChance and api.lootDropChance(x.npc, x.id) or nil
+	if x.lv and x.lv > myLevel() then line = ("|cffff9060Level %d|r  %s"):format(x.lv, line) end
+	return line, type(pct) == "number" and pct or nil
+end
+
 -- the Gear Finder's sheet: the best item you can get for each slot (better than what you wear), and the dungeons that
 -- drop something better. Same shape as LootWindow.lua's gearSheet.
 function api.levelSheet(slots)
@@ -339,7 +347,7 @@ function api.levelSheet(slots)
 					perInst[x.key] = p
 					p.count, p.score = p.count + 1, p.score + (x.score - over)
 					local b = bossOf(x)
-					p.list[#p.list + 1] = { sl[3], "level", x.id, nil, b and b.npc and api.lootDropChance and api.lootDropChance(b.npc, x.id) or nil }
+					p.list[#p.list + 1] = { sl[3], "level", x.id, nil, b and b.npc and api.lootDropChance and api.lootDropChance(b.npc, x.id) or nil, sk, b and b.boss }
 				end
 			end
 		end
@@ -407,6 +415,28 @@ function api.levelRows(inv, matches)
 	end
 	if best then best.rank = "|cffe8c860Best now|r" end
 	return rows, waiting
+end
+-- 3.3.4: the same items as one trail (LootWindow.lua G.drawSlot): what you can get now, the best first (8 of a kind at
+-- most: quests, dungeons, auction house and vendors), then what opens later, by level (8 at most, the best of them).
+-- { { kind = "item", id, npc, sfx, lv, now, src = its kind's letter, place, word, best = the first } }, items not read yet
+local KIND_GROUP = { q = "q", i = "i", c = "b", w = "b", v = "b" }
+function api.levelTrail(inv, matches)
+	local now, later, n, waiting = {}, {}, {}, 0
+	for _, x in ipairs(api.levelGearFor(inv)) do
+		local g = x.soon and "later" or KIND_GROUP[x.kind]
+		if (n[g] or 0) < 8 and matches(x.id) and not (api.lootItemMissing and not api.lootItemInfo(x.id) and api.lootItemMissing(x.id)) then
+			n[g] = (n[g] or 0) + 1
+			if not api.lootItemInfo(x.id) then waiting = waiting + 1 end
+			local b = bossOf(x)
+			local list = x.soon and later or now
+			list[#list + 1] = { kind = "item", id = x.id, npc = b and b.npc, sfx = x.sfx, lv = x.lv, now = not x.soon, src = x.kind, at = #list,
+				place = b and ("%s, %s"):format(tostring(b.boss), tostring(b.inst)) or api.levelWhere(x), word = x.kind == "q" and "Quest" or nil }
+		end
+	end
+	if now[1] then now[1].best = true end
+	table.sort(later, function(a, b) if a.lv ~= b.lv then return a.lv < b.lv end return a.at < b.at end)
+	for _, x in ipairs(later) do now[#now + 1] = x end
+	return now, waiting
 end
 
 do

@@ -3,7 +3,8 @@ local dir = arg[1]
 local pass = true
 local function check(l, c) print((c and "ok   " or "FAIL ") .. l); pass = pass and c end
 
-local function frame(name)
+local frame
+function frame(name)
 	local f = { name = name, shown = false, scripts = {}, points = {}, attrs = {}, alpha = 1 }
 	local methods = {
 		Show = function(self) self.shown = true end, Hide = function(self) self.shown = false end,
@@ -16,12 +17,19 @@ local function frame(name)
 		SetAttribute = function(self, k, v) self.attrs[k] = v end,
 		SetAlpha = function(self, a) self.alpha = a end, GetAlpha = function(self) return self.alpha end,
 		SetText = function(self, t) self.text = t end, SetTexture = function(self, t) self.texture = t end,
+		SetShown = function(self, v) self.shown = v and true or false end,
+		GetWidth = function(self) return self.w or 56 end, GetFrameLevel = function() return 3 end,
+		SetCooldown = function(self, a, d) self.start, self.dur, self.sets = a, d, (self.sets or 0) + 1 end,
+		GetStringWidth = function(self) return 6 * #(self.text or "") end,
+		SetSize = function(self, w) self.w = w end,
+		CreateMaskTexture = function() return frame("mask") end,
 		StartMoving = function(self) self.moved = true end,
 	}
-	return setmetatable(f, { __index = function(_, k) return methods[k] or function() end end })
+	-- (a field that was never set is nil, not a method)
+	return setmetatable(f, { __index = function(_, k) return methods[k] or (k:find("^%u") and function() end or nil) end })
 end
 
-local made = {}
+local made, all = {}, {}
 local api = {}
 local ns = { api = api, onLogin = {}, db = {} }
 local combat, taxi, dist = false, false, {}
@@ -31,12 +39,17 @@ api.ownQuestIDs = function() return quests end
 api.questItemFor = function(id) return items[id] end
 api.playerWorldPos = function() return { continent = 1, x = 0, y = 0 } end
 api.questDirection = function(id) return dist[id] end
-local ticker, binding
+local ticker
+local now, cd, key = 100, { 0, 0, 1 }, nil
+local SECRET = {}
 local env = setmetatable({
-	CreateFrame = function(kind, name) local f = frame(name); if name then made[name] = f end; return f end,
+	CreateFrame = function(kind, name) local f = frame(name); all[#all + 1] = f; if name then made[name] = f end; return f end,
 	C_Timer = { After = function() end, NewTicker = function(_, fn) ticker = fn end },
 	C_QuestLog = { IsComplete = function() return false end, GetTitleForQuestID = function(id) return "Quest " .. id end },
 	C_Item = { GetItemCount = function() return 1 end },
+	C_Container = { GetItemCooldown = function() return cd[1], cd[2], cd[3] end },
+	GetTime = function() return now end, issecretvalue = function(v) return v == SECRET end,
+	GetBindingKey = function() return key end, GetBindingText = function(k) return k end,
 	InCombatLockdown = function() return combat end,
 	UnitOnTaxi = function() return taxi end,
 	IsControlKeyDown = function() return true end,
@@ -44,6 +57,7 @@ local env = setmetatable({
 	GameTooltip = frame("tip"),
 }, { __index = _G })
 env._G = env
+assert(loadfile(dir .. "/Tracker/Trail.lua", "t", env))("ForeverTrackerPlus", { tracker = ns })
 assert(loadfile(dir .. "/Tracker/QuestAction.lua", "t", env))("ForeverTrackerPlus", { tracker = ns })
 ns.onLogin[1]()
 local name = "ForeverTrackerPlusQuestAction"
@@ -62,11 +76,34 @@ check("near: the button shows", b and b.shown)
 check("with the closest quest's item", b and b.attrs.item == "item:600" and b.attrs.type == "item")
 check("Ctrl+right-click does not use the item", b and b.attrs["ctrl-type2"] == "rxpftnone")
 check("bottom middle by default", b and b.points[1][1] == "BOTTOM" and b.points[1][3] == "BOTTOM")
-check("count top-left", b and b.count.text == "1")
+check("the count", b and b.count.text == "1")
+check("round, with a gold ring, bigger than before", b.face and b.face.ring.shown and b.w >= 56 and not b.arc.shown)
+check("no key bound: no key shown", not b.key.shown and not b.keyBack.shown)
 -- the closer quest wins
 dist[11] = 30
 ticker()
 check("a closer quest's item takes over", b.attrs.item == "item:500" and b.icon.texture == "icon500")
+-- its name, its key
+items[11].link = "|cffffffff|Hitem:500::|h[Crystal Phial]|h|r"
+api.questActionDirty(); ticker()
+check("its name under it", b.name.text == "Crystal Phial", b.name.text)
+local ev
+for _, f in ipairs(all) do if f.scripts.OnEvent then ev = f end end
+key = "CTRL-SHIFT-F"; ev.scripts.OnEvent(ev, "UPDATE_BINDINGS")
+check("its key, short", b.key.shown and b.key.text == "csF")
+-- cooldown: the blue ring, the seconds, also in combat; the button itself is never touched
+cd = { 100, 30, 1 }; ev.scripts.OnEvent(ev, "BAG_UPDATE_COOLDOWN")
+check("on cooldown: the ring fills, the picture is dim, 30 seconds", b.arc.shown and not b.face.ring.shown and b.icon.alpha < 1 and b.left.text == "30")
+local sets = b.arc.cd.sets
+combat, now = true, 122; ticker()
+check("in combat the seconds go on, the ring is not started again", b.left.text == "8" and b.arc.cd.sets == sets)
+cd = { SECRET, SECRET, 1 }; ev.scripts.OnEvent(ev, "BAG_UPDATE_COOLDOWN")
+check("a secret cooldown: what is shown stays", b.arc.shown and b.left.text == "8")
+now = 131; ticker()
+check("over: gold again", not b.arc.shown and b.face.ring.shown and b.icon.alpha == 1 and b.left.text == "")
+cd = { 131, 1.5, 1 }; combat = false; ev.scripts.OnEvent(ev, "BAG_UPDATE_COOLDOWN")
+check("the short wait after a spell is not shown", not b.arc.shown)
+cd = { 0, 0, 1 }
 -- range setting
 ns.db.questActionRange = 30
 dist[11] = 35

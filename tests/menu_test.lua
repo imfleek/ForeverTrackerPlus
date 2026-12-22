@@ -74,6 +74,32 @@ owner.shown = true
 check("nothing to show: no menu", api.contextMenu(owner, function() end) == false and not frame.shown)
 check("a bad build: no error, no menu", api.contextMenu(owner, function() error("x") end) == false)
 
+-- 3.3.4: signs, a note and a second title line
+api.contextMenu(owner, function(_, root)
+	root:CreateTitle("Quest", "Level 17")
+	root:CreateButton("Find a group", function() end, { icon = "group", note = "Ctrl+click" })
+	root:CreateButton("Plain", function() end)
+end)
+check("title: its second line", rows[1].sub.text == "Level 17")
+check("a line: its note", rows[2].note.text == "Ctrl+click" and rows[3].note.text == "")
+
+-- the click tip: a card with a line for each click; the game's tooltip when "Our tooltip look" is off
+local tools = api.tools
+env.GameTooltip = mock()
+tools.tip(owner, "Settings", "Tracker is locked", { { "left", "Click", "open the settings" }, { "right", "Right-click", "unlock the tracker" } }, { "Also: /qt" })
+local tip = tools.tipFrame()
+check("click tip: title, state and each click", tip.shown and tip.title.text == "Settings" and tip.status.text == "Tracker is locked"
+	and tip.rows[1].head.text == "Click" and tip.rows[2].text.text == "unlock the tracker" and tip.feet[1].text == "Also: /qt")
+tools.hideTip(mock())
+check("another frame's leave does not close it", tip.shown)
+tools.hideTip(owner)
+check("leaving the button closes it", not tip.shown)
+local plain
+api.plainTip = function(_, title) plain = title end
+ns.db.tooltipSkin = false
+tools.tip(owner, "Settings", nil, {})
+check("our look off: the game's tooltip", plain == "Settings" and not tip.shown)
+
 -- the three menus use it, not Blizzard's
 for _, f in ipairs({ "Tracker/QuestClicks.lua", "Tracker/Own/Legacy.lua", "Tracker/Own/Recipes.lua" }) do
 	local src = io.open(dir .. "/" .. f):read("a")
