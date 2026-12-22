@@ -66,7 +66,7 @@ api.corpseHealerText = healerText -- (tests)
 
 local function runText(yards, speed)
 	speed = (type(speed) == "number" and speed > 0) and speed or GHOST_SPEED
-	return ("Your corpse: |cffffffff%d yd|r  (about %d s)"):format(math.floor(yards + 0.5), math.ceil(yards / speed))
+	return ("Your corpse: |cffffffff%d yds|r  (about %d s)"):format(math.floor(yards + 0.5), math.ceil(yards / speed))
 end
 api.corpseRunText = runText -- (tests)
 
@@ -126,7 +126,7 @@ local function build()
 			self.arrow:Show()
 			local speed = GetUnitSpeed and GetUnitSpeed("player")
 			speed = (type(speed) == "number" and not isSecret(speed) and speed > 0) and speed or GHOST_SPEED
-			changed = put(self.yards, ("%d yd"):format(math.floor(yards + 0.5)))
+			changed = put(self.yards, ("%d yds"):format(math.floor(yards + 0.5)))
 			changed = put(self.eta, ("about %d s"):format(math.ceil(yards / speed))) or changed
 			if yards > farthest then farthest = yards end
 		else

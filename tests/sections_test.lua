@@ -144,7 +144,7 @@ do
 		and a.lines[3].step.name == "Other Zone" and a.lines[4].step.name == "No Place")
 	local pool = clicks[1].parent.pool
 	check("legacy: steps done as a number, the yards of each place", h > 40 and has(pool, "1") and has(pool, " / 5")
-		and has(pool, "100 yd") and has(pool, "700 yd"))
+		and has(pool, "100 yds") and has(pool, "700 yds"))
 	local row = pool.kinds.trail[1]
 	check("legacy: a stop for each step: done, next, to do", row.nodes[1].ftpState == "done" and row.nodes[2].ftpState == "next"
 		and row.nodes[5].ftpState == "todo" and not row.nodes[6])
@@ -152,13 +152,13 @@ do
 	me = { continent = 0, x = 350, y = 300 }
 	laid = 0
 	api.legacyYardTick()
-	check("legacy: you walk: the yards follow, no new layout", has(pool, "50 yd") and laid == 0)
+	check("legacy: you walk: the yards follow, no new layout", has(pool, "50 yds") and laid == 0)
 	me = { continent = 0, x = 900, y = 300 }
 	api.legacyYardTick()
 	check("legacy: another place is nearer now: drawn again", laid == 1)
 	api.playerWorldPos = function() return nil end
 	check("legacy: no position (a dungeon): no yards, no error", draw() and has(pool, "in this zone") and has(pool, "Westfall")
-		and not has(pool, " yd") and pcall(api.legacyYardTick))
+		and not has(pool, " yds") and pcall(api.legacyYardTick))
 	names = {}
 	for i = 1, 26 do names[i] = "Step " .. i end
 	draw()

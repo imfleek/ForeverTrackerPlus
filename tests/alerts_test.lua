@@ -45,7 +45,7 @@ local shots = {}
 local s = env.CreateFrame("Frame")
 s:SetPoint("TOP", 0, -20)
 api.alertStrip(s, { width = 340, trail = true })
-api.alertPut(s.title, "A short one"); api.alertPut(s.big, "10 yd"); s:Fit(340)
+api.alertPut(s.title, "A short one"); api.alertPut(s.big, "10 yds"); s:Fit(340)
 check("a strip: 340 wide at least, 64 high", s:GetWidth() == 340 and s:GetHeight() == 64)
 api.alertPut(s.title, ("Long words "):rep(8)); s:Fit(340)
 check("longer texts: a wider strip", s:GetWidth() > 440)
@@ -91,7 +91,7 @@ ghost = true
 api.updateCorpseRun()
 local c = env.ForeverTrackerPlusCorpseRun
 c.scripts.OnUpdate(c, 1)
-check("corpse run: the wait, the yards, the healer", c.shown and c.title.text == "You can come back in 14 s" and c.big.text == "200 yd" and c.sub.text:find("Spirit healer: 10 min", 1, true) ~= nil)
+check("corpse run: the wait, the yards, the healer", c.shown and c.title.text == "You can come back in 14 s" and c.big.text == "200 yds" and c.sub.text:find("Spirit healer: 10 min", 1, true) ~= nil)
 clean("corpse run: nothing cut or covered", ui.cut(c))
 shots.corpse = c
 
@@ -101,7 +101,7 @@ api.playerWorldPos = function() return {} end
 api.questieAvailableNear = function() return { id = 5, title = "Naga at the Zoram Strand", level = 19, giver = "Marukai", d = 48.2, map = 1, x = 0.1, y = 0.2 } end
 api.nearbyQuestTick()
 local n = env.ForeverTrackerPlusNearbyQuest
-check("a quest close by: quest, yards, giver, the clicks", n and n.shown and n.title.text == "Naga at the Zoram Strand (19)" and n.big.text == "48 yd"
+check("a quest close by: quest, yards, giver, the clicks", n and n.shown and n.title.text == "Naga at the Zoram Strand (19)" and n.big.text == "48 yds"
 	and n.mid.text == "Quest nearby: Marukai" and n.sub.text:find("waypoint", 1, true) ~= nil)
 clean("quest close by: nothing cut or covered", ui.cut(n))
 n.scripts.OnClick(n, "LeftButton")

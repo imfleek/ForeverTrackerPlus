@@ -99,7 +99,7 @@ look(0, -0.2)
 tick()
 local f = slots[1].frame
 local eu, ev = api.stepMarkerProject(300 - px, 200 - py, 0, -0.2, 15)
-check("step 23: one small marker, named and with its yards", count == 1 and f.shown and f.title.text == "Loot the Gloom Weed" and f.dist.text == "250 yd", f.dist.text)
+check("step 23: one small marker, named and with its yards", count == 1 and f.shown and f.title.text == "Loot the Gloom Weed" and f.dist.text == "250 yds", f.dist.text)
 local function dots() local n = 0; for _, p in ipairs(api.stepMarkerTrail()) do for _, d in ipairs(p) do if d.shown then n = n + 1 end end end return n end
 check("its step's number is in it", f.number == 23, f.number)
 check("the minimap has both steps' places, the main one with a light, and the way between them", #pins == 2 and pins[1].x == 300 and pins[1].y == 200
@@ -133,7 +133,7 @@ inside = false; weed.elements[1].completed = true; tick()
 check("the step is done: hidden", not f.shown and count == 0)
 weed.elements[1].completed = nil; points = { { 7, 90, 90 } }; weed.elements[3] = { zone = 1, x = 15, y = 5, textOnly = true }
 weed.elements[4] = { textOnly = true, skip = true }; tick()
-check("the guide's own place comes first", f.shown and f.dist.text == "50 yd", f.dist.text)
+check("the guide's own place comes first", f.shown and f.dist.text == "50 yds", f.dist.text)
 weed.elements[3] = nil; weed.elements[4] = nil; weed.elements[2].skip = true; tick()
 check("more than 400 yards away: hidden", not f.shown)
 -- its step becomes the main one: the main marker asks where the small one was
@@ -210,7 +210,7 @@ events.OnEvent(); clock.OnUpdate(clock, 1)
 check("a new waypoint: no wrong place in between", f.shown and math.abs(f.point[4] * f.scale - shownX) < 1)
 local said = {}
 api.stepMarkerReport(function(t) said[#said + 1] = t end)
-check("/ftp marker tells about each step", said[2]:find("step 23: 1 places, the nearest 250 yd, shown", 1, true) and said[3]:find("the main marker", 1, true) and true, table.concat(said, " | "))
+check("/ftp marker tells about each step", said[2]:find("step 23: 1 places, the nearest 250 yds, shown", 1, true) and said[3]:find("the main marker", 1, true) and true, table.concat(said, " | "))
 -- every mob of the step
 local function marked() local n = 0; for _, m in pairs(api.stepMarkerMarks()) do if m.frame.shown then n = n + 1 end end return n end
 local function mob(i, name) plates["nameplate" .. i] = { np = frame({ namePlateUnitToken = "nameplate" .. i }), name = name } end

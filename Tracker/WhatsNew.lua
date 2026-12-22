@@ -19,8 +19,8 @@ local ICON = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\"
 -- On a news page: drawn = true: a picture shows it; icon = file: a line with that picture before it
 local NOTES = {
 	["3.3.4"] = {
-		{ "p", "A new dungeon card and gold card, more raid loot and newer gear lists." },
-		{ "b", "New look: the dungeon card shows the bosses on a trail, and the Gold per Hour card has a graph.", drawn = true },
+		{ "p", "A new look for the whole addon, more raid loot and newer gear lists." },
+		{ "b", "New look for the whole addon: the tracker, guide steps, Gear Finder, statistics and settings. The dungeon card shows the bosses on a trail.", drawn = true },
 		{ "b", "New icons of our own, with no black squares behind them." },
 		{ "b", "The loot bag on the tracker stays in dungeons, and the dungeon card asks if you want to track gold per hour, also in a group." },
 		{ "b", "Umbrinoth, the hidden boss of The Barrow Deeps, shows 17 more items.", icon = "Skull" },

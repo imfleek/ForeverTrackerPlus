@@ -322,7 +322,7 @@ local function syncTag()
 			tag.here, tag.near = here, yards <= NEAR
 			tag.share = here and 1 or 1 - yards / tag.from
 			setLine(tag.yards, here and "Here" or tostring(yards))
-			setLine(tag.unit, here and "" or "yd")
+			setLine(tag.unit, here and "" or "yds")
 			if setLine(tag.time, here and "" or timeToGo(yards)) and here ~= tag.timeHidden then
 				tag.timeHidden, tag.ready = here, nil
 			end

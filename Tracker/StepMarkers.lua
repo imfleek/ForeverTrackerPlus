@@ -714,7 +714,7 @@ local function draw(_, elapsed)
 				end
 				setBare(slot, false)
 				remember(slot, sx, sy + slot.lift)
-				setText(slot, "dist", math.floor(yards + 0.5) .. " yd")
+				setText(slot, "dist", math.floor(yards + 0.5) .. " yds")
 				show(slot)
 			else
 				hide(slot)
@@ -772,7 +772,7 @@ function api.stepMarkerReport(say)
 			elseif not record.spot then text = "no place known"
 			else
 				local far = math.floor(sqrt((record.spot[2] - x) ^ 2 + (record.spot[3] - y) ^ 2) + 0.5)
-				text = ("%d places, the nearest %d yd"):format(#record.places, far)
+				text = ("%d places, the nearest %d yds"):format(#record.places, far)
 				if far > RANGE then text = text .. " (too far)" end
 				for i = 1, count do
 					if slots[i].step == step then text = text .. (slots[i].shown and ", shown" or ", not on the screen") end

@@ -9,6 +9,19 @@ All notable changes to ForeverTrackerPlus (called RXP ForeverTracker before 3.1.
 - **A new secret: Quel'Shalla, the Perfect Darkness.** The Secrets page shows how to turn Sonya's Darkened Glaive into this sword, step by step, and how to wake Umbrinoth. The Dawn Waker secret now says that Quel'Shalla works in place of Quel'Serrar.
 
 ### Changed
+- **The whole addon has the new "trail" look.** Things with an order or a goal stand on one line: orange behind you, the next stop bigger with a glow, grey ahead.
+  - **Quest tracker:** the nearest quest has a card with a bar for each goal (switch: "Card for the nearest quest"). Each distance stands inside its gold arrow. Finished quests have an orange check and say who takes them in. Zone headers have a dot for each quest; click a header to fold the zone.
+  - **RestedXP guide:** the steps are one trail, with "74 of 132" and a progress line. The step circles stand in the step's card. "Why did guide skip?" shows each passed step with its reason.
+  - **Arrow, world marker and item button:** the arrow's ring fills as you come closer, next to big yards. The next steps are numbered gems, also on the minimap. The quest item button is round, with its name, key and cooldown.
+  - **Battleground, reputation, professions and Legacy sections:** the time to win in big numbers, bases as rings with their timers, standings and challenges as trails.
+  - **Dungeon card:** a picture of the place, the pace against your best, a panel for the next boss, party quests and a small folded form.
+  - **Run summary and run log:** new runs save when each boss died, so the summary shows your run against your best. The run log and loot history are one window with two tabs.
+  - **Alerts and tooltips:** one style for all banners and strips. The best in slot card and the boss card stand next to the tooltip.
+  - **Gear Finder:** "7 of 16" with marks, round slots, the bosses of the suggested dungeon in their order, and a large card for the best item. The ranged slot is in the bottom strip now.
+  - **Gold per Hour card and Gold Journal:** a graph with your best here, a goal trail, and one page for each farm with drops that add up.
+  - **Statistics, talents, guides, Prerequisite Journal and Database:** new pages. Guides has "Carry on", and the Database searches units, objects, items and quests at once.
+  - **Settings, setup and What's New:** one group open at a time, a live preview, and search results with their own switch.
+  - **Small windows and the quest menu:** one frame for all, with a sign for each mouse click. The layer button shows ready, waiting or blocked.
 - **A new look for the dungeon card and the Gold per Hour card.** The bosses are round pictures on a trail. The trail turns orange as you kill them, the next boss is bigger and glows, and a line below names it. The gold card has a big number, a small graph of your gold per hour over the farm, and your goal under it.
 - **Do you like the old cards more?** Right-click the dungeon card or the Gold per Hour card and pick "Original card look". It changes both cards at once. "New card look" in the same menu changes them back.
 - **The dungeon card knows your raid lock.** Go back into a saved raid, and the bosses you killed before have their check. They count in "9 of 13".
@@ -25,6 +38,12 @@ All notable changes to ForeverTrackerPlus (called RXP ForeverTracker before 3.1.
 - **Rare spawn spots:** many rares have more places on the map where they can appear.
 
 ### Fixed
+- **Library rewards count level 60 books too.** The last reward was out of reach before.
+- **The battleground result shows once**, not again after a loading screen.
+- **Statistics:** "Copy for Discord" and the experience numbers follow the character you look at.
+- **Gold Journal:** "Best for you now" no longer changes when you sort the list.
+- **Run log:** only your fastest run has "Best time". The Discord line of a run shows the gold you looted.
+- **Setup:** the "3D model on hover" switch shows. **Tooltips:** a line like "Alterac Mountains" is no longer blue.
 - **No more "Font not set" errors from a folded dungeon card.** When you logged in or reloaded in a dungeon with the card folded, an old hidden text without a font gave an error every 30 seconds.
 - **Felwood plants are in the right places.** The Database showed many Whipper Roots, Songflowers, Night Dragons and Windblossoms in the wrong place, some on top of each other. Now each one has its own pin: all 6 Corrupted Whipper Roots show.
 - **The Gold per Hour card shows all its rows again.** A text without a font stopped the card while it was made, so the time, graph, buttons and items were missing, with a "line2" error.

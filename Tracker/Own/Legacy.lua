@@ -246,7 +246,7 @@ local view, lastPos
 local shownSteps, shownMap = {}, nil -- the steps with a distance on screen; the map they were drawn on
 local yardTicker
 local function yardText(s)
-	if s.yards then return ("%d yd"):format(math.floor(s.yards + 0.5)) end
+	if s.yards then return ("%d yds"):format(math.floor(s.yards + 0.5)) end
 	if s.near then return "in this zone" end
 	local ok, info = try(C_Map and C_Map.GetMapInfo, s.spot.map)
 	local name = ok and type(info) == "table" and info.name

@@ -190,7 +190,7 @@ load("CorpseRun.lua")
 check("spirit healer below 11: no sickness", api.corpseHealerText(9):find("no sickness", 1, true))
 check("spirit healer at 15: 5 min", api.corpseHealerText(15):find("5 min", 1, true))
 check("spirit healer at 60: 10 min", api.corpseHealerText(60):find("10 min", 1, true))
-check("run text: yards and seconds", api.corpseRunText(140, 7):find("140 yd", 1, true) and api.corpseRunText(140, 7):find("20 s", 1, true))
+check("run text: yards and seconds", api.corpseRunText(140, 7):find("140 yds", 1, true) and api.corpseRunText(140, 7):find("20 s", 1, true))
 -- (user: Warsong Gulch) measured on your map with its size in yards
 env.C_Map = { GetBestMapForUnit = function() return 1460 end, GetPlayerMapPosition = function() return { x = 0.5, y = 0.5 } end,
 	GetMapWorldSize = function() return 1000, 1000 end }

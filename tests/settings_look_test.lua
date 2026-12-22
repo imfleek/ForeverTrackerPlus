@@ -406,7 +406,7 @@ do
 	p2.hero = function() error("broken") end
 	ns2.api.showWhatsNew(true)
 	t = ui2.texts(ui2.env.ForeverTrackerPlusWhatsNew)
-	check("news: a picture that fails gives the whole plain list", #ui2.errors > 0 and t:find("New look: the dungeon card", 1, true) ~= nil)
+	check("news: a picture that fails gives the whole plain list", #ui2.errors > 0 and t:find("New look for the whole addon", 1, true) ~= nil)
 	page.hero = hero
 end
 

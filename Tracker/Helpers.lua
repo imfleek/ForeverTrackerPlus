@@ -609,7 +609,7 @@ local function nearbyTick()
 	if not card then return end
 	cardQuest = found
 	api.alertPut(card.title, ("%s%s"):format(found.title or "?", found.level and (" (" .. found.level .. ")") or ""))
-	api.alertPut(card.big, ("%d yd"):format(math.floor(found.d + 0.5)))
+	api.alertPut(card.big, ("%d yds"):format(math.floor(found.d + 0.5)))
 	api.alertPut(card.mid, "Quest nearby: " .. (found.giver or "quest giver"))
 	card:Fit(340, 460)
 	card:Show()

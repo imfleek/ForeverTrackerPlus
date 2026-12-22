@@ -58,13 +58,13 @@ for _, fn in ipairs(ns.onLogin) do fn() end
 
 check("a ghost outside a battleground: the window shows", made and made.shown)
 made.scripts.OnUpdate(made, 1)
-check("the yards large, the time apart", made.yards.text == "100 yd" and made.eta.text:find("15 s", 1, true) ~= nil)
+check("the yards large, the time apart", made.yards.text == "100 yds" and made.eta.text:find("15 s", 1, true) ~= nil)
 check("far: run to your corpse", made.line2.text:find("Run to your corpse", 1, true) ~= nil)
 check("the spirit healer line", made.line3.text:find("Spirit healer", 1, true) ~= nil)
 check("the trail starts empty: the farthest you were", made.trail.share == 0)
 env.C_DeathInfo.GetCorpseMapPosition = function() return { x = 0.5, y = 0.425 } end
 made.scripts.OnUpdate(made, 1)
-check("a quarter of the way: the trail follows", math.abs(made.trail.share - 0.25) < 0.001 and made.yards.text == "75 yd")
+check("a quarter of the way: the trail follows", math.abs(made.trail.share - 0.25) < 0.001 and made.yards.text == "75 yds")
 check("as wide as its texts need, not under 340", made.w >= 340 and made.w >= 72 + #made.line3.text * 6 + #made.eta.text * 6)
 delay = 20; made.scripts.OnUpdate(made, 1)
 check("waiting: the countdown in orange, the gold bar shows", made.line2.text:find("20 s", 1, true) and made.line2.color[1] == 1

@@ -486,7 +486,7 @@ local function update(self, elapsed)
 	if marker:GetAlpha() ~= 1 then marker:SetAlpha(1) end
 	gameParts(true)
 	local eta = yards and api.distanceEta and api.distanceEta(yards) -- 3.2 time to arrive
-	setText(marker.dist, "dist", yards and (math.floor(yards + 0.5) .. " yd" .. (eta and ("  \194\183  " .. eta) or "")) or "")
+	setText(marker.dist, "dist", yards and (math.floor(yards + 0.5) .. " yds" .. (eta and ("  \194\183  " .. eta) or "")) or "")
 	local scale = scaleFor(yards)
 	if not marker.scale or math.abs(marker.scale - scale) > 0.01 then marker.scale = scale; marker:SetScale(scale) end
 	local beam = yards and yards < 12 and 0.35 or 1 -- you are there: the beam dims
