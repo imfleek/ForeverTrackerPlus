@@ -577,7 +577,7 @@ ns.onLogin[#ns.onLogin + 1] = function()
 		if C_Timer and C_Timer.After then C_Timer.After(0.1, wake) end
 	end))
 	wake()
-	if C_Timer.NewTicker then C_Timer.NewTicker(3, function() pcall(autoPick) end) end
+	if C_Timer.NewTicker then C_Timer.NewTicker(3, ftpTimed("Tracker/WorldMarker timer", function() pcall(autoPick) end)) end
 end
 
 -- 3.2.2 (user: "I still see the same waypoint in the ground"): /ftp marker says what the marker sees for the quest

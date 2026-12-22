@@ -86,6 +86,18 @@ if not t.disabled and t.api.toggleConfig then
 		print("page keys (titles)", okK, table.concat(names, ","), "guide keys", okK and next(gk) ~= nil)
 		print("db intact after", t.db.scale ~= nil and getmetatable(t.db) ~= nil)
 	end
+	-- 3.3.4: a page's Defaults resets the settings with no entry in DEFAULTS too, and leaves collected data alone
+	if t.api.resetPage and mode == "fakeguide" then
+		local real = t.db
+		local keys = t.api.pageKeys("helpers")
+		print(keys.bagMarks and "ok   Defaults: the page knows its unlisted settings" or "FAIL Defaults: page keys")
+		t.db.bagMarks, t.db.lootHistory = false, { 1 }
+		-- (Core.lua's own settings table is not set up here: its part is in fixes334_test.lua)
+		t.api.isUnlisted = function(k) return k == "bagMarks" end
+		t.api.resetDefaults = function(k) if k.bagMarks then real.bagMarks = nil end return true end
+		local okR, e = pcall(t.api.resetPage, "helpers", "Helpers")
+		print(okR and rawget(real, "bagMarks") ~= false and type(rawget(real, "lootHistory")) == "table" and "ok   Defaults: reset" or "FAIL Defaults: reset " .. tostring(e) .. tostring(rawget(real, "bagMarks")))
+	end
 print("auctionator removed", t.api.auctionatorLoaded == nil)
 	if t.api._ahValue then
 		t.api._setDb({ ahValue = true })

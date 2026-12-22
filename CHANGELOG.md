@@ -30,6 +30,23 @@ All notable changes to ForeverTrackerPlus (called RXP ForeverTracker before 3.1.
 - **The Gold per Hour card shows all its rows again.** A text without a font stopped the card while it was made, so the time, graph, buttons and items were missing, with a "line2" error.
 - **"Instances this hour" no longer counts too many.** Mobs in the same dungeon could count as new instances. Now only a reset or another dungeon counts.
 - **The dungeon card starts a new run after a reset.** Before, when you left, reset the dungeon and went back in within 30 minutes, the card kept the old time, gold and killed bosses.
+- **Loading a profile no longer loses your history.** Loot history, gold logs, favourites and other collected data stay out of profiles now. Data that only an old profile still has is merged back at login. An imported profile gets its own name when the name is taken.
+- **Reward picks know what you can use.** A weapon your class cannot use is never "best", and a two-hand weapon is compared with both of your weapons.
+- **Auto accept respects your switches** for grey and repeatable quests when an NPC opens the quest at once.
+- **Talent presets are safer.** The question lists every point that will be learned, also your own, and points that cannot be taken back in a fight are taken back after it.
+- **"Stop tracking" works with "Track all quests".** The quest stays off the tracker. Track it in the quest log to bring it back.
+- **The < and > buttons.** A quick < and > no longer goes back too far or to another guide, and you can go back to a step you marked as done.
+- **Dungeon runs.** A dungeon counts as cleared without "Trash" and optional bosses. An old run, or another character's run, no longer comes back. /reload no longer adds a run twice. The boss count is right, and gold from a trade is not loot.
+- **The unspent talent points line shows again**, and the profession quests page knows your professions.
+- **Grey quests** use the game's own level range, and a quest with an item reward is no longer called a dead end.
+- **The farm clock stops** while the Gold per Hour card is hidden and while you are away (AFK).
+- **Crafts with a material of unknown price** come last and are never "Most profitable craft". The Disenchant column fills in by itself.
+- **The Gear Finder below level 60** no longer counts off hands for a dungeon when it picks a two-hand weapon, and scores your worn gear for the spec you picked.
+- **The Gear Finder no longer sends you into the other side's city.** Below level 60, Horde does not get The Stockade or Hall of Thanes, and Alliance does not get Ragefire Chasm.
+- **Clicks in a fight:** sharing a quest and setting a waypoint wait for the end of the fight, and the quest log says that it cannot open.
+- **The Defaults button resets every setting of its page.** About 95 were left out.
+- **The setup window** no longer comes back at each login when you close it with Escape, and it shows its seventh row.
+- **Fewer stutters and less memory:** the addon reads its data in small steps and not in a fight, the Gold Journal lets old lists go, and the tracker is not drawn again so often while you travel.
 
 ## 3.3.3
 

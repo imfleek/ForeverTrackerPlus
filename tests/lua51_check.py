@@ -1,7 +1,8 @@
 # Finds Lua 5.2+ syntax that the game's Lua 5.1 cannot load (our tests run Lua 5.4, which accepts it).
 # Checks: // (floor division), & | ~ << >> (bit operators), goto and ::labels::. Strings and comments are skipped.
+# Also: a function may use at most 60 upvalues (local names of an outer function) in Lua 5.1, 255 in ours. Counted by luac.
 # Usage (from tests/): python -I lua51_check.py ..
-import os, re, sys
+import os, re, shutil, subprocess, sys
 
 root = sys.argv[1] if len(sys.argv) > 1 else '..'
 BAD = [(re.compile(r'//'), '// (use math.floor(a / b))'),
@@ -40,7 +41,23 @@ def code_only(src):
             out.append(c); i += 1
     return ''.join(out)
 
+LUAC = next((p for p in map(shutil.which, ('texluac', 'luac5.4', 'luac')) if p), None)
+MAX_UPVALUES = 60
+def many_upvalues(path):
+    """[(line, count)] of the functions over the limit (_ENV, which 5.1 does not have, is not counted)"""
+    r = subprocess.run([LUAC, '-l', '-l', '-p', path], capture_output=True, text=True, encoding='utf-8', errors='replace')
+    if r.returncode: return [(0, r.stderr.strip())]
+    out, line = [], 0
+    for block in re.split(r'^(?=(?:main|function) <)', r.stdout, flags=re.M):
+        head = re.match(r'(?:main|function) <.*:(\d+),\d+>', block)
+        count = re.search(r'(\d+) upvalues?\b', block)
+        if head and count:
+            n = int(count.group(1)) - (1 if re.search(r'^\t\d+\t_ENV\t', block, re.M) else 0)
+            if n > MAX_UPVALUES: out.append((int(head.group(1)), '%d upvalues (the game allows %d)' % (n, MAX_UPVALUES)))
+    return out
+
 bad = 0
+if not LUAC: print('note: no luac found, the upvalue limit is not checked')
 for dirpath, dirs, files in os.walk(root):
     dirs[:] = [d for d in dirs if d not in ('tests', '.git', '.github', 'Libs', 'libs')]
     for f in files:
@@ -51,5 +68,7 @@ for dirpath, dirs, files in os.walk(root):
             for rx, what in BAD:
                 if rx.search(line):
                     print('%s:%d: %s' % (os.path.relpath(p, root), ln, what)); bad += 1
+        for ln, what in many_upvalues(p) if LUAC else []:
+            print('%s:%d: %s' % (os.path.relpath(p, root), ln, what)); bad += 1
 print('lua 5.1 check: clean' if bad == 0 else 'lua 5.1 check: %d problem(s)' % bad)
 sys.exit(1 if bad else 0)

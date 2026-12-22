@@ -416,11 +416,11 @@ ns.onLogin[#ns.onLogin + 1] = function()
 	hookTooltip()
 	hookMap()
 	if C_Timer and C_Timer.NewTicker then
-		C_Timer.NewTicker(0.5, function()
+		C_Timer.NewTicker(0.5, ftpTimed("Tracker/Journal timer", function()
 			sinceScan = sinceScan + 0.5
 			if flag(UnitAffectingCombat, "player") then scan(); trimFought() end
 			if sinceScan >= 3 then sinceScan = 0; record() end
-		end)
+		end))
 	end
 end
 

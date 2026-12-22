@@ -1260,6 +1260,45 @@ end
 api.goldJournalView().tab = "craft"
 api.goldJournalRefresh()
 check("journal draws", true)
+-- 3.3.4: the clock, crafts with a material of no price, the kept lists
+do
+	api.goldCardToggle(true); api.goldReset()
+	clock = clock + 100
+	api.goldCardToggle(false); clock = clock + 5000
+	check("clock: a hidden card pauses the farm", api.goldElapsed() == 100)
+	api.goldCardToggle(true); clock = clock + 10
+	check("clock: shown again, it goes on", api.goldElapsed() == 110)
+	api.goldPause(); api.goldCardToggle(false); api.goldCardToggle(true)
+	check("clock: your own pause stays", api.goldSession().paused ~= nil)
+	api.goldPause()
+	local e = api.goldElapsed()
+	api.goldClockTick(); env.UnitIsAFK = function() return true end
+	clock = clock + 60; api.goldClockTick()
+	check("clock: time away (AFK) does not count", api.goldElapsed() == e)
+	env.UnitIsAFK = nil
+	clock = clock + 5; api.goldClockTick()
+	check("clock: back again, it counts", api.goldElapsed() == e + 5)
+	local keep = ns.db.goldRecipes["Me-Realm"]
+	ns.db.goldRecipes["Me-Realm"] = { [197] = { name = "Tailoring", list = { [1] = { n = "Bolt", o = 2996, q = 1, r = { 2589, 2 }, d = 0 },
+		[2] = { n = "Unknown mats", o = 9001, q = 1, r = { 987654, 5 }, d = 0 } } } }
+	local oldPrice = prices[9001]
+	prices[9001], prices[2996], prices[2589] = 90000, prices[2996] or 400, prices[2589] or 50
+	api.goldForgetQuality()
+	local rows = api.goldCraftRows({})
+	prices[9001] = oldPrice
+	check("craft: a material with no price: last, though it looks better", #rows == 2 and rows[1].id == 2996 and rows[2].missing
+		and rows[2].profit > rows[1].profit)
+	ns.db.goldRecipes["Me-Realm"] = keep
+	api.goldForgetFarm()
+	api.goldFarmRows({})
+	local was = env.UnitLevel
+	env.UnitLevel = function() return 33 end
+	api.goldFarmRows({})
+	local n = 0
+	for _ in pairs(api.goldFarmCache()) do n = n + 1 end
+	check("lists of another level are let go", n == 1)
+	env.UnitLevel = was
+end
 
 print(pass and "ALL OK" or "SOME FAILED")
 if not pass then os.exit(1) end

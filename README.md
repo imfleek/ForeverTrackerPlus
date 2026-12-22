@@ -33,13 +33,13 @@
 
 3. Log in. A short **first-time setup** walks you through every feature, with an on/off switch for each.
 
-## ✨ What's new in 3.2.8
+## ✨ What's new in 3.3.3
 
-- 📚 **Wowhead, wowtbc.gg or WoWSims** lists in the Gear Finder, with their rank words ("Offensive BiS", "Great") and enchants.
-- 👥 **Other classes and more specs**: look at another class's best in slot, or tick two specs to use their lists together.
-- ✅ **A smarter gear sheet**: best in slot progress, "BiS Collected" checks, random suffixes, rings and trinkets you have, and a red X on unused slots.
-- 💰 **Prices**: TSM or Auctionator, craft costs, and a "Still to do & buy" line.
-- 🔎 **Search by stat**: type "stamina, hit" in the search bar.
+- 🎒 **Gear Finder while you level** – below level 60 it shows the best gear for your level: quest rewards, dungeon drops, vendors and the auction house
+- 📊 **WoWSims** – a new best in slot source, with talent presets, stat weights and an "Export to WoWSims" link
+- 🗂️ **Every gear set of the guides** – "True BiS", "Alternative BiS", raid lists and more; no gear of the other faction
+- 🎯 **Better markers** – quest mobs in dungeons get a gold diamond, and the rare arrow follows the rare itself
+- 🎉 **Darkmoon Faire on item tooltips** – how many it takes, for how many tickets, and when it is open
 
 See the [changelog](CHANGELOG.md) for everything.
 
