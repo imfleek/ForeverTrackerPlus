@@ -179,5 +179,30 @@ do
 	end
 	check("no off hands in the dungeon counts with a two-hand weapon (" .. seen .. " sheets)", seen > 0 and bad == 0)
 end
+-- 3.3.4: the dungeons inside the other side's capital are never offered; your own side's are
+do
+	local HOME = { TheStockade = "Alliance", TheHallOfThanes = "Alliance", Ragefire = "Horde" }
+	local bad, own = 0, {}
+	local was = side
+	for _, s in ipairs({ "Horde", "Alliance" }) do
+		side = s
+		for _, cls in ipairs({ "WARRIOR", "MAGE", "ROGUE", "SHAMAN", "PALADIN", "HUNTER" }) do
+			for l = 9, 30, 3 do
+				class, level = cls, l
+				for _, p in ipairs(sheet().dungeons) do
+					if HOME[p.key] == s then own[p.key] = true elseif HOME[p.key] then bad = bad + 1 end
+				end
+				for slot = 1, 18 do
+					for _, x in ipairs(api.levelGearFor(slot)) do
+						if x.kind == "i" and HOME[x.key] and HOME[x.key] ~= s then bad = bad + 1 end
+					end
+				end
+			end
+		end
+	end
+	side = was
+	check("no dungeon in the other side's capital", bad == 0)
+	check("your own side's capital dungeons still show", own.TheStockade and own.TheHallOfThanes and own.Ragefire)
+end
 print(pass and "ALL OK" or "SOME FAILED")
 if not pass then os.exit(1) end

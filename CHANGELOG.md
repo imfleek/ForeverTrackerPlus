@@ -42,6 +42,7 @@ All notable changes to ForeverTrackerPlus (called RXP ForeverTracker before 3.1.
 - **The farm clock stops** while the Gold per Hour card is hidden and while you are away (AFK).
 - **Crafts with a material of unknown price** come last and are never "Most profitable craft". The Disenchant column fills in by itself.
 - **The Gear Finder below level 60** no longer counts off hands for a dungeon when it picks a two-hand weapon, and scores your worn gear for the spec you picked.
+- **The Gear Finder no longer sends you into the other side's city.** Below level 60, Horde does not get The Stockade or Hall of Thanes, and Alliance does not get Ragefire Chasm.
 - **Clicks in a fight:** sharing a quest and setting a waypoint wait for the end of the fight, and the quest log says that it cannot open.
 - **The Defaults button resets every setting of its page.** About 95 were left out.
 - **The setup window** no longer comes back at each login when you close it with Escape, and it shows its seventh row.

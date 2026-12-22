@@ -108,6 +108,9 @@ local function parseSources(text)
 	return out
 end
 local SIDE_WORD = { a = "Alliance", h = "Horde" }
+-- 3.3.4 (user: Horde offered The Stockade and Hall of Thanes: "it's wrong, fix"): dungeons inside one side's capital
+-- (Stormwind, Ironforge, Orgrimmar) are never a pick for the other side
+local CAPITAL = { TheStockade = "a", TheHallOfThanes = "a", Ragefire = "h" }
 local function sourceOf(r, who)
 	if not r.srcs then r.srcs, r.srcText = parseSources(r.srcText), nil end
 	-- 3.3.3 (user: "a horde player shouldn't see anything that is alliance only"): gear only the other side can get
@@ -117,6 +120,7 @@ local function sourceOf(r, who)
 	local best
 	for _, x in ipairs(r.srcs) do
 		local ok = x.lv <= who.level + (x.kind == "i" and SOON_DUNGEON or SOON) and (x.side == "b" or not who.side or x.side == who.side)
+			and not (x.kind == "i" and who.side and CAPITAL[x.key] and CAPITAL[x.key] ~= who.side)
 		if ok and x.kind == "q" then
 			ok = (x.race == 0 or not who.race or hasBit(x.race, math.min(who.race, 9)))
 				and (x.classes == 0 or who.class == 0 or hasBit(x.classes, who.class)) and not questDone(x.key)
