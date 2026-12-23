@@ -7,6 +7,7 @@ All notable changes to ForeverTrackerPlus (called RXP ForeverTracker before 3.1.
 ### Added
 - **A resurrection timer in battlegrounds.** The Battleground section has a "Resurrection" bar. It counts down to the moment the spirit healer raises the dead next, and flashes green when it happens (Animations > "Resurrection flash"). Turn the bar off with "Resurrection" on the Battleground settings page.
 - **A new secret: Quel'Shalla, the Perfect Darkness.** The Secrets page shows how to turn Sonya's Darkened Glaive into this sword, step by step, and how to wake Umbrinoth. The Dawn Waker secret now says that Quel'Shalla works in place of Quel'Serrar.
+- **Five more secrets**, with every step and a map spot: Strahnbrad Mystery, Silver of the Waves (Alliance), Whispering Horror Residue (Horde), Malignant Root (Alliance) and the Musical Gustjumper pet.
 
 ### Changed
 - **The whole addon has the new "trail" look.** Things with an order or a goal stand on one line: orange behind you, the next stop bigger with a glow, grey ahead.
@@ -30,12 +31,14 @@ All notable changes to ForeverTrackerPlus (called RXP ForeverTracker before 3.1.
 - **One gold counter on the dungeon card.** The small gold amount next to the time is gone. Gold per hour on the same card shows your gold now.
 - **The loot bag on the tracker stays in dungeons.** Click it there to show or hide gold per hour on the dungeon card. Right-click still opens the Gold Journal.
 - **The dungeon card asks "Track gold per hour in this dungeon?"**, also in a group. Before, it asked only when you were alone. Turn the question off with "Ask to track gold per hour" in the dungeon card's settings.
-- **More raid loot.** Umbrinoth, the hidden boss of The Barrow Deeps, shows 17 more items. Sonya Darkhallow, The Wild King and Nythus the Dreambound show one more each. 16 drops of The Barrow Deeps that had no known boss are now under their boss; only one is left. Onyxia also shows the rewards for her head.
-- **Newer best in slot lists** from Wowhead, wowtbc.gg and WoWSims (21 December). On Wowhead, all three Rogue specs have a raid list now, Protection Paladin has three raid sets, Feral Tank has two, and many other specs have newer gear, such as Restoration Druid, mages, warlocks and hunters. Beast Mastery, Retribution and Elemental are newer too. The wowtbc.gg lists changed for almost every spec. WoWSims has new raid sets for Balance Druid, Enhancement Shaman, Shadow Priest and Protection Warrior, and newer ones for mages. wowtbc.gg also has newer lists for Discipline, Holy Priest, Holy Paladin and Restoration Shaman, and WoWSims has newer Hunter weights and Protection Warrior talents.
-- **Newer gold farm data.** The Gold Journal knows 29 more mobs, and its drop chances are newer.
+- **More raid loot.** Umbrinoth, the hidden boss of The Barrow Deeps, shows 19 more items. Sonya Darkhallow shows 9 more, The Wild King shows two more (one is a mount), and Nythus the Dreambound shows two more. Most drops of The Barrow Deeps that had no known boss are now under their boss; four have none yet. Every known drop of Hyjal Summit has its boss now. The Trash lists of both raids show more recipes. Onyxia also shows the rewards for her head.
+- **Newer best in slot lists** from Wowhead, wowtbc.gg and WoWSims (22 December). On Wowhead, all three Rogue specs have a raid list now, Protection Paladin has three raid sets, Feral Tank has two, and many other specs have newer gear, such as Restoration Druid, mages, warlocks and hunters. Beast Mastery, Retribution, Elemental, Holy Paladin and Restoration Shaman are newer too, and so are all three Warlock specs. The wowtbc.gg lists changed for almost every spec. WoWSims has new raid sets for Balance Druid, Enhancement Shaman, Shadow Priest and Protection Warrior, newer ones for mages, and a raid set and a pre-raid set for each of four Warlock builds. wowtbc.gg also has newer lists for Discipline, Holy Priest, Holy Paladin and Restoration Shaman, and WoWSims has newer Hunter weights and Protection Warrior talents.
+- **Newer gold farm data.** The Gold Journal knows 51 more mobs, and its drop chances are newer.
+- **More gear while you level.** The Gear Finder knows 116 more items below level 60, most of them world drops from the auction house.
 - **Dungeon quests:** Dire Maul East has one more quest, The Prison's Bindings. Scholomance has a new chain of 11 quests, and Dire Maul lists two more quests.
-- **Boss notes:** more abilities and better tips for Onyxia, Scarlet Commander Mograine, Lord Cobrahn, Theka the Martyr, Edwin VanCleef and more.
+- **Boss notes:** Umbrinoth, and Ravus and Darlissa, have notes now. There are more abilities and better tips for Onyxia, Scarlet Commander Mograine, Lord Cobrahn, Theka the Martyr, Edwin VanCleef and more.
 - **Rare spawn spots:** many rares have more places on the map where they can appear.
+- **Merchant's Favor:** the page lists 10 more recipes.
 
 ### Fixed
 - **Library rewards count level 60 books too.** The last reward was out of reach before.

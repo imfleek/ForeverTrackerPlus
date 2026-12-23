@@ -75,7 +75,7 @@ local FOREVER_RAID_FIGHTS = {
 	[3337] = { "Bandalar", npc = 249790 }, [3338] = { "Old Gloomlurker", npc = 250070 },
 	[3341] = { "Anara Chillwind", npc = 249787 }, [3343] = { "Tracker Stillwind", npc = 250074 },
 	[3344] = { "Ancient of Decay", npc = 250076 }, [3346] = { "Kathris the Haunted", npc = 250077 },
-	[3349] = { "The Wild King" }, [3488] = { "Umbrinoth (Bonus Boss)", npc = 259913 },
+	[3349] = { "The Wild King" }, [3488] = { "Umbrinoth", npc = 259913 },
 	-- 3.2.10: the other known fights (boss fights with no single NPC have only the name)
 	[3483] = { "Well of Sorrow" }, [3485] = { "Ravus and Darlissa" },
 	[3339] = { "Time-Lost Battalion" }, [3340] = { "Sylvestris Dusksong", npc = 257638 },
@@ -104,7 +104,8 @@ local FOREVER_RAID_DROPS = {
 	BarrowDeepsRaid = {
 		-- Ancient Verdict, Unsullied Owl Statuette, then the recipes
 		["Trash"] = { 278991, 275985, 279295, 279297, 279298, 279300, 279301, 279302, 279303, 279304, 279305, 279307, 279308,
-			279309, 279310, 279311, 279314, 279316, 279317, 279318, 279319, 279321, 279322 },
+			279309, 279310, 279311, 279314, 279316, 279317, 279318, 279319, 279321, 279322,
+			279296, 279299, 279306, 279312, 279313, 279315, 279320 },
 	},
 	MountHyjal = {
 		["Elder Minderel"] = { 278544, 278321, 278322, 278323 },
@@ -112,8 +113,9 @@ local FOREVER_RAID_DROPS = {
 		["Council of Thorns"] = { 278407, 278408, 278409, 278447, 278454, 278457,
 			278259, 278269 }, -- (these two: also listed for the Time-Lost Battalion)
 		["Nythus the Dreambound"] = { 278441 }, -- (also listed for Gharalis the Abyssal)
-		["The Wild King"] = { 278481, 278427, 278487, 291869 },
-		["Trash"] = { 279297, 279300, 279305, 279306, 279315, 279316, 279317, 279318 },
+		["The Wild King"] = { 278481, 278427, 278487, 291869, 280603 },
+		["Trash"] = { 279297, 279300, 279305, 279306, 279315, 279316, 279317, 279318,
+			279295, 279296, 279298, 279299, 279301, 279302, 279304, 279307, 279308, 279309, 279312, 279313, 279319, 279320, 279321, 279322 },
 	},
 }
 do

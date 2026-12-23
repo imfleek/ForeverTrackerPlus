@@ -23,10 +23,10 @@ local NOTES = {
 		{ "b", "New look for the whole addon: the tracker, guide steps, Gear Finder, statistics and settings. The dungeon card shows the bosses on a trail.", drawn = true },
 		{ "b", "New icons of our own, with no black squares behind them." },
 		{ "b", "The loot bag on the tracker stays in dungeons, and the dungeon card asks if you want to track gold per hour, also in a group." },
-		{ "b", "Umbrinoth, the hidden boss of The Barrow Deeps, shows 17 more items.", icon = "Skull" },
+		{ "b", "Umbrinoth, the hidden boss of The Barrow Deeps, shows 19 more items.", icon = "Skull" },
 		{ "b", "Newer best in slot lists from Wowhead, wowtbc.gg and WoWSims, with raid lists for all three Rogue specs.", icon = "Icons\\Armor" },
 		{ "b", "Battlegrounds: a bar shows when the spirit healer raises the dead next.", drawn = true },
-		{ "b", "A new secret on the Secrets page: Quel'Shalla, the Perfect Darkness.", icon = "Icons\\Shard" },
+		{ "b", "Six new secrets on the Secrets page, such as Quel'Shalla, the Perfect Darkness, and a frog pet.", icon = "Icons\\Shard" },
 		{ "b", "Many bug fixes: loading a profile keeps your history, \"Stop tracking\" works, and dungeons count as cleared.", icon = "TrailCheck" },
 	},
 	["3.3.3"] = {
