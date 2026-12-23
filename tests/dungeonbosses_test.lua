@@ -1,5 +1,5 @@
 -- 3.2.6 (user: "No DJ, own loot window"): the dungeon card's own bosses (DungeonBosses.lua), in place of DungeonJournal's
--- run window: 5 a row, a rare with a silver star (faded until killed), a check and a veil once killed, the time/gold/kills
+-- run window: on a trail (3.3.4), a rare with a silver star (faded until killed), a check and a veil once killed, the time/gold/kills
 -- line, protected target buttons made and moved out of combat only, shift-clicks for the model and the loot.
 local dir = arg[1]
 local pass = true
@@ -92,18 +92,41 @@ assert(loadfile(dir .. "/Tracker/DungeonBosses.lua", "t", env))("ForeverTrackerP
 
 local body = frame("Frame", "body")
 local h = api.dungeonBossesLayout(body, 30, 240, "font", 12, "")
--- (12 + 8) + 2 rows * (38 + 6) - 6 + 4 = 106
-check("the bosses take room under the name line (" .. tostring(h) .. ")", h == 106)
+-- (12 + 10) + 2 rows * (38 + 8 + 6) + the foot line 16 + 4 = 146
+check("the bosses take room under the name line (" .. tostring(h) .. ")", h == 146)
 local portraits = {}
 for _, f in ipairs(all) do
-	if f.kind == "Frame" and f.w == 38 and f.h == 38 then portraits[#portraits + 1] = f end
+	if f.kind == "Frame" and rawget(f, "veil") then portraits[#portraits + 1] = f end
 end
 check("one portrait for each boss, rares in the data's order (6)", #portraits == 6)
 local function x(p) return p.points[1][4] end
 local function y(p) return p.points[1][5] end
-check("5 a row, 44 px apart, the row centred in the card", x(portraits[1]) == 13 and x(portraits[2]) == 57
-	and x(portraits[5]) == 189 and y(portraits[1]) == -20 and y(portraits[5]) == -20)
-check("the 6th boss on the next row", x(portraits[6]) == 13 and y(portraits[6]) == -64)
+check("6 at 240 px: two even rows of 3, 60 px apart, the middle one in the card's middle", x(portraits[1]) == 60
+	and x(portraits[2]) == 120 and x(portraits[4]) == 60 and y(portraits[1]) == -45 and y(portraits[4]) == -97)
+check("the next boss bigger with the glow", portraits[1].w == 46 and portraits[1].glow.shown and portraits[2].w == 38
+	and not portraits[2].glow.shown)
+do
+	local rows, per, cell, size = api.dungeonTrailGrid(6, 260)
+	check("6 at 260 px: one row", rows == 1 and per == 6 and cell == 40 and size == 33)
+	rows, per = api.dungeonTrailGrid(11, 260)
+	check("11: two rows of 6 and 5", rows == 2 and per == 6)
+	rows, per = api.dungeonTrailGrid(0, 260)
+	check("no bosses: no error", rows == 1 and per == 1)
+	local nextI, done, total = api.dungeonTrailProgress(entry.bosses)
+	check("the count leaves the rare out (0 of 5, the first is next)", nextI == 1 and done == 0 and total == 5)
+	local foot, count
+	for _, f in ipairs(all) do
+		if f.kind == "text" and f.text == "Next: |cffffffffRhahk'Zor|r" then foot = f end
+		if f.kind == "text" and f.text == "0 of 5" then count = f end
+	end
+	check("the foot line: the next boss and the count", foot ~= nil and count ~= nil)
+	killed["Rhahk'Zor"] = true
+	api.dungeonBossesKill("Rhahk'Zor")
+	check("a kill: the next boss grows at once, the rare is left out", portraits[1].w == 38 and not portraits[1].glow.shown
+		and portraits[3].w == 46 and foot.text == "Next: |cffffffffSneed|r" and count.text == "1 of 5")
+	killed["Rhahk'Zor"] = nil
+	api.dungeonBossesLayout(body, 30, 240, "font", 12, "")
+end
 check("a 3D portrait from the data's look, zoomed to the face", portraits[1].model.display == 6011)
 -- (user: "It doesn't show the 3d models on them")
 check("no look in the data, an NPC ID: the creature in 3D", portraits[3].model.shown == true
@@ -129,54 +152,21 @@ check("alive: no veil, no check", portraits[1].veil.shown == false and portraits
 local stat
 for _, f in ipairs(all) do if f.kind == "text" and type(f.text) == "string" and f.text:find("12:34", 1, true) then stat = f end end
 check("3.2.6: no clock icon on the line (the red dot takes its place)", stat and not stat.text:find("PocketWatch", 1, true))
--- 3.2.6 (user): no kill count; the g, s and c in the coins' colours
-local function plain(t) return (t:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
-local _, gold, coinTex = api.dungeonStatParts()
-check("the line: the time, then the gold in its own text, no kill count", stat and gold and stat.text == "12:34"
-	and plain(gold.text):find("1g 23s 45c", 1, true) and not gold.text:find("%d+/%d+"))
-check("3.2.6: the g, s and c coloured", gold and gold.text:find("|cffffd100g|r", 1, true)
-	and gold.text:find("|cffc7c7cfs|r", 1, true) and gold.text:find("|cffeda55fc|r", 1, true))
-check("3.2.6: loot value: a gold coin picture left of the gold", coinTex and tostring(coinTex.texture):find("INV_Misc_Coin_02", 1, true) ~= nil
-	and coinTex.points[#coinTex.points][2] == stat and gold.points[#gold.points][2] == stat)
--- 3.2.6 (user): click the gold: loot value <-> vendor value (gold + the items' vendor value)
-api.dungeonCoinToggle()
-check("3.2.6: vendor value: a money bag picture", ns.db.dungeonCoinMode == "vendor" and tostring(coinTex.texture):find("INV_Misc_Bag_10", 1, true) ~= nil)
-check("click: vendor value (gold + items)", ns.db.dungeonCoinMode == "vendor" and plain(gold.text):find("1g 30s 0c", 1, true) ~= nil)
-api.dungeonCoinToggle()
-check("click again: loot value", ns.db.dungeonCoinMode == "loot" and plain(gold.text):find("1g 23s 45c", 1, true) ~= nil
-	and tostring(coinTex.texture):find("INV_Misc_Coin_02", 1, true) ~= nil)
+-- 3.3.4 (user: "Remove this gold tracker from dungeon card."): the time only, no kill count and no gold
+check("the line: the time only", stat and stat.text == "12:34" and select("#", api.dungeonStatParts()) == 1)
 -- 3.2.6 (user: "When you hover the timer it should show only splits, when you hover the currency it should show only
 -- the gold looted info, when you hover the death counter it should show only the death counter info.")
 api.dungeonSplitsTip = function() return { { "Splits: The Deadmines", 1, 0.82, 0 }, "Rhahk'Zor  1:02" } end
-local timeHit, goldHit
+local timeHit
 for _, f in ipairs(all) do
 	local p = f.points and f.points[1]
 	if p and f.scripts and f.scripts.OnEnter then
-		if p[2] == stat then timeHit = f elseif p[2] == coinTex then goldHit = f end
+		if p[2] == stat then timeHit = f end
 	end
 end
 timeHit.scripts.OnEnter(timeHit)
 local tt = table.concat(tipLines, "\n")
 check("hover the timer: only the splits", tt:find("Splits", 1, true) and not tt:find("Gold looted", 1, true) ~= nil)
-goldHit.scripts.OnEnter(goldHit)
-tt = table.concat(tipLines, "\n")
-check("hover the gold: only the gold", tt:find("Gold looted", 1, true) and not tt:find("Splits", 1, true) ~= nil)
--- 3.2.6 (user: "The currency counter should show notable drops of value in tooltip")
-api.dungeonNotableDrops = function() local o = {}
-	for i = 1, 7 do o[i] = { id = 100 + i, count = i == 1 and 2 or 1, link = "[item " .. (100 + i) .. "]", value = 90000 - i, ah = i == 1 or nil } end
-	return o end
-goldHit.scripts.OnEnter(goldHit)
-tt = table.concat(tipLines, "\n")
-check("hover the gold: notable drops, most valuable first, 6 at most", tt:find("Notable drops", 1, true)
-	and tt:find("[item 101] x2", 1, true) and tt:find("[item 106]", 1, true) and not tt:find("[item 107]", 1, true)
-	and tt:find("and 1 more", 1, true) ~= nil)
-api.dungeonNotableDrops = function() return {} end
-goldHit.scripts.OnEnter(goldHit)
-check("no notable drops: no heading", not table.concat(tipLines, "\n"):find("Notable drops", 1, true))
-api.dungeonNotableDrops = nil
-goldHit.scripts.OnMouseUp(goldHit, "LeftButton")
-check("click the gold: the other value", ns.db.dungeonCoinMode == "vendor")
-api.dungeonCoinToggle()
 -- 3.2.6 (user): the 2D boss portraits option
 local flatSet
 env.SetPortraitTextureFromCreatureDisplayID = function(tex, d) flatSet = d; tex.texture = "portrait" .. d end
@@ -204,7 +194,10 @@ killed["Rhahk'Zor"] = true
 api.dungeonBossesKill("Rhahk'Zor")
 check("killed: the veil and the check", portraits[1].veil.shown == true and portraits[1].check.shown == true)
 api.dungeonBossesTick()
-check("a kill: still no kill count on the line", not gold.text:find("%d+/%d+") and stat.text:find("/") == nil)
+check("a kill: still no kill count on the line", stat.text:find("/") == nil)
+
+-- 3.3.4 (user: "Trash shouldnt be connected to the last boss.")
+check("no trail line to Trash", io.open(dir .. "/Tracker/DungeonBosses.lua", "rb"):read("a"):find("not isTrash(list[i + 1])", 1, true) ~= nil)
 
 -- the protected target buttons
 local b1 = named.ForeverTrackerPlusBossTarget1
@@ -212,7 +205,7 @@ check("a protected target button for each boss, on UIParent", b1 and b1.template
 	and b1.parent == env.UIParent and named.ForeverTrackerPlusBossTarget6 ~= nil)
 check("left click targets the boss (/targetexact)", b1.attrs.type1 == "macro" and b1.attrs.macrotext1 == "/targetexact Rhahk'Zor")
 check("other clicks are no action", b1.attrs.type2 == "ftpnone" and b1.attrs["shift-type1"] == "ftpnone")
-check("the button over its portrait", b1.shown and b1.points[1][2] == env.UIParent and b1.w == 38)
+check("the button over its portrait", b1.shown and b1.points[1][2] == env.UIParent and b1.w == portraits[1].w)
 -- 3.2.6: a click targets and marks with the skull
 target = "Rhahk'Zor"
 b1.hooks.OnClick(b1, "LeftButton", false)
@@ -358,11 +351,28 @@ check("right-click a one-unit boss: nothing changes", next(ns.db.bossUnitPick) =
 api.npcPanelBossClick = oldPanel
 local bag
 for _, f in ipairs(all) do
-	if f.kind == "Frame" and f.w == 38 and f.skull and f.skull.shown and tostring(f.skull.texture):find("INV_Misc_Bag_10", 1, true) then bag = f end
+	if f.kind == "Frame" and f.w == 38 and f.skull and f.skull.shown and tostring(f.skull.texture):find("LootBag", 1, true) then bag = f end
 end
 check("Trash: a loot bag, not the skull", bag ~= nil)
 local b7 = named.ForeverTrackerPlusBossTarget7
 check("Trash: a click targets nothing", b7 and b7.attrs.macrotext1 == "")
 local toc = io.open(dir .. "/ForeverTrackerPlus.toc"):read("a")
 check("in the toc after the card", toc:find("Tracker/Dungeon.lua", 1, true) < (toc:find("Tracker/DungeonBosses.lua", 1, true) or 0))
+-- (user: "add an option to change the theme of the cards back to the original artstyle we had.")
+do
+	local classic = true
+	api.cardClassic = function() return classic end
+	local hNew
+	local hOld = api.dungeonBossesLayout(body, 30, 240, "font", 12, "")
+	local p1, p2, p6 = portraits[1], portraits[2], portraits[6]
+	check("original look: 5 square portraits a row, 44 px apart, all one size", x(p2) - x(p1) == 44 and p1.w == 38 and p2.w == 38
+		and x(p6) == x(p1) and y(p6) == y(p1) - 44)
+	check("original look: a gold edge, no ring, glow or round corners", p1.edges[1].shown and not p1.ring.shown
+		and not p1.glow.shown and not p1.cover.shown)
+	check("original look: its height", hOld == 12 + 8 + 2 * 44 - 6 + 4)
+	classic = false
+	hNew = api.dungeonBossesLayout(body, 30, 240, "font", 12, "")
+	check("back to the new look", not p1.edges[1].shown and p1.ring.shown and p1.cover.shown and hNew > hOld)
+	api.cardClassic = nil
+end
 print(pass and "PASS" or "FAILED")

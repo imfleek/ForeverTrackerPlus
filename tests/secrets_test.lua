@@ -31,11 +31,11 @@ local function rows() return api.guideSecretRows() end
 local function find(text) for i, r in ipairs(rows()) do if r[2] and r[2]:find(text, 1, true) then return r, i end end end
 
 local head = rows()[1]
-check("header: the counter, Chicken Egg left out for the Horde", head.header and head[3] == "0 of 10 found")
+check("header: the counter, Chicken Egg left out for the Horde", head.header and head[3] == "0 of 15 found")
 local egg = find("Chicken Egg")
 check("Chicken Egg: Alliance only, grey, no steps", egg and egg[3] == "Alliance only" and not find("CLUCK!"))
 faction = "Alliance"
-check("Alliance: 9 secrets", rows()[1][3] == "0 of 9 found")
+check("Alliance: 15 secrets", rows()[1][3] == "0 of 15 found")
 check("Alliance: the egg's steps show", find("CLUCK!") ~= nil)
 check("3.2.1: Excitable Slime: Horde only, grey for the Alliance", find("Excitable Slime")[3] == "Horde only" and not find("WRIGGLE."))
 check("3.2.1: Bloody Map: Horde only, grey for the Alliance", find("Bloody Map")[3] == "Horde only" and not find("Dragonmaw Rumors"))
@@ -53,7 +53,7 @@ bags[279450] = 5
 check("5 insignia: not done", find("Collect 6 Fractured Insignia")[3] ~= "done")
 toys[279471] = true
 check("the toy known: found, one green line", find("Alcaz Operative Insignia")[3] == "found" and not find("Free Mason Connery"))
-check("counter counts it", rows()[1][3] == "1 of 9 found")
+check("counter counts it", rows()[1][3] == "1 of 15 found")
 local foundRow = find("Alcaz Operative Insignia")
 check("found: it keeps its own icon and its gold name (user)", not tostring(foundRow[1]):find("ReadyCheck", 1, true)
 	and type(foundRow[4]) == "table" and foundRow[4][1] == 1 and foundRow[4][2] == 0.82)
@@ -73,7 +73,7 @@ check("Dawn Waker: solved now, earlier steps ticked by a later one", not dawn[3]
 	and find("Ancient Heirloom ring")[3] == "done" and find("Forge Eluvi'tor at Altairus")[3] ~= "done")
 for _, id in ipairs({ 282404, 282548, 282547, 282431, 282699, 282707, 283387 }) do bags[id] = 1 end
 check("every step before the forge done: not found yet", find("Dawn Waker")[3] ~= "found"
-	and find("Quel'Serrar in your group")[3] ~= "done")
+	and find("Quel'Serrar or Quel'Shalla in your group")[3] ~= "done")
 bags[284042] = 1
 check("Eluvi'tor held: Dawn Waker found", find("Dawn Waker")[3] == "found")
 bags[284042] = nil
@@ -86,7 +86,7 @@ env.C_PetJournal = wisp
 
 -- the other two secrets count
 done[79976] = true; done[82208] = true
-check("sleeping bag and library in the counter", rows()[1][3] == "4 of 9 found")
+check("sleeping bag and library in the counter", rows()[1][3] == "4 of 15 found")
 
 -- several spots: each click the next
 local guard = find("Find the slain Night Watch Guard")

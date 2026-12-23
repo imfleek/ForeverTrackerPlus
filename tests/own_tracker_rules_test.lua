@@ -862,6 +862,12 @@ do
 	local api2 = load({ trackMode = "all" }, true, withHelpers({
 		layoutTrackedReputation = function(anchor) return anchor and 20 or 0 end,
 	}))
+	local cardErr
+	load({ trackMode = "all" }, true, withHelpers({
+		layoutDungeonCard = function() error("boom", 0) end,
+		dungeonCardError = function(e, what) cardErr = e .. "/" .. tostring(what) end,
+	}))
+	check("top slot: a dungeon card error is told, not swallowed", cardErr == "boom/be drawn")
 	check("top slot: works without a dungeon card file (no stop at a missing layout)", api2.ownCardHost().h == 20)
 	-- user: a "Reputation" header over the tracked reputation bar, which folds it away
 	api.trackedReputationShown = function() return true end
@@ -1064,7 +1070,7 @@ do
 	local src = read("Tracker/Own/Battleground.lua")
 	check("bg: icons for start, time left, flag, enter, the winner, queues", src:find('startBar("flag", "Flag respawns", "none", respawn, { poi = FLAG_POI, icon = ICON.flag })', 1, true)
 		and src:find("{ fill = fill, icon = ICON[side] }", 1, true) and src:find("b.icon = queueIcon(map)", 1, true)
-		and api.bgIcons.start == 618859 and api.bgIcons.Alliance == 132486 and api.bgIcons.Horde == 132485)
+		and api.bgIcons.start:find("Swords", 1, true) and api.bgIcons.Alliance:find("BannerBlue", 1, true) and api.bgIcons.Horde:find("BannerRed", 1, true))
 	api.bgSystemMessage("CHAT_MSG_BG_SYSTEM_NEUTRAL", "The battle for Arathi Basin will begin in 30 seconds.")
 	e = api.ownBattleground()[1]
 	check("bg: the start countdown from the battleground message, soonest first", #e.lines == 2 and e.lines[1].text == "Battle begins"
@@ -1332,6 +1338,70 @@ do
 	check("bg: \"claims the\": a bar too", dsLine("Camp") ~= nil and dsLine("Camp").bar.side == "Alliance")
 	api.bgSystemMessage("CHAT_MSG_BG_SYSTEM_ALLIANCE", "The Alliance has taken the Camp!")
 	check("bg: a taken base: its bar goes", dsLine("Camp") == nil)
+	-- 3.3.4 (user: "Add the resurrection timer")
+	do
+		local state, healer, dead, members = 2, 0, {}, 10
+		env.C_PvP = { GetActiveMatchState = function() return state end }
+		env.GetAreaSpiritHealerTime = function() return healer end
+		env.UnitIsDeadOrGhost = function(u) return dead[u] or false end
+		env.GetNumGroupMembers = function() return members end
+		local function rezLeft()
+			local l = dsLine("Resurrection")
+			return l and l.bar.dur - (t - l.bar.start) or nil
+		end
+		local function near(x) local l = rezLeft(); return l and math.abs(l - x) < 0.01 end
+		check("bg rez: no bar before the gates open", rezLeft() == nil)
+		api.bgRezEvent("PVP_MATCH_STATE_CHANGED")
+		check("bg rez: still none while waiting", rezLeft() == nil)
+		state = 3; api.bgRezEvent("PVP_MATCH_STATE_CHANGED")
+		check("bg rez: the gates open: the first wave in 33 s", near(33))
+		check("bg rez: no flash at the gates", dsLine("Resurrection").bar.waveAt == nil)
+		t = t + 33.5; api.bgTickForTests()
+		check("bg rez: the wave comes: one flash", dsLine("Resurrection").bar.waveAt == t)
+		t = t + 0.5
+		check("bg rez: it starts again by itself, on the beat", near(30.5))
+		t = t + 31.5 * 3 + 2; api.bgTickForTests()
+		check("bg rez: after a long loading screen: the wave of now", near(28.5))
+		check("bg rez: and no late flash", t - dsLine("Resurrection").bar.waveAt > 60)
+		healer = 12; api.bgRezEvent("AREA_SPIRIT_HEALER_IN_RANGE")
+		check("bg rez: the spirit healer's own time sets it right", near(12.5))
+		healer = 13; api.bgRezEvent("AREA_SPIRIT_HEALER_IN_RANGE")
+		check("bg rez: up to 1 s off: left alone", near(12.5))
+		api.bgRezEvent("AREA_SPIRIT_HEALER_OUT_OF_RANGE"); api.bgRezEvent("PLAYER_UNGHOST")
+		check("bg rez: back at your own corpse: not a wave", near(12.5))
+		api.bgRezEvent("AREA_SPIRIT_HEALER_IN_RANGE"); api.bgRezEvent("PLAYER_UNGHOST")
+		check("bg rez: raised at the healer: a wave", near(31.5) and dsLine("Resurrection").bar.waveAt == t)
+		t = t + 10
+		dead.raid2, dead.raid3 = true, true; api.bgRezTeam()
+		dead.raid2 = nil; api.bgRezTeam()
+		check("bg rez: one player back: not a wave", near(21.5))
+		t = t + 1; dead.raid3 = nil; api.bgRezTeam()
+		check("bg rez: two back within 1.5 s: a wave, from the first one", near(30.5))
+		t = t + 10; members = 40
+		dead.raid2, dead.raid3 = true, true; api.bgRezTeam()
+		dead.raid2, dead.raid3 = nil, nil; api.bgRezTeam()
+		check("bg rez: a 40 player battleground needs four", near(20.5))
+		dead.raid2, dead.raid3, dead.raid4, dead.raid5 = true, true, true, true; api.bgRezTeam()
+		api.bgRezEvent("GROUP_ROSTER_UPDATE")
+		for k in pairs(dead) do dead[k] = nil end
+		api.bgRezTeam()
+		check("bg rez: the raid list moved: nobody counted", near(20.5))
+		local secret = {}
+		env.issecretvalue = function(v) return v == secret end
+		env.GetAreaSpiritHealerTime = function() return secret end
+		check("bg rez: secret values: no error", pcall(api.bgRezEvent, "AREA_SPIRIT_HEALER_IN_RANGE") and near(20.5))
+		env.issecretvalue = nil
+		db.bgRez = false
+		check("bg rez: turned off in the settings", rezLeft() == nil)
+		db.bgRez = nil
+		env.GetBattlefieldWinner = function() return 1 end
+		api.bgResultTick()
+		check("bg rez: the battleground ended: no bar", rezLeft() == nil)
+		state = 3; api.bgRezEvent("PVP_MATCH_STATE_CHANGED")
+		check("bg rez: and none after it", rezLeft() == nil)
+		env.C_PvP, env.GetAreaSpiritHealerTime, env.UnitIsDeadOrGhost = nil, nil, nil
+		env.GetNumGroupMembers, env.GetBattlefieldWinner = nil, nil
+	end
 	env.DEFAULT_CHAT_FRAME, env.UnitFactionGroup = nil, nil
 	env.GetTime, env.GetInstanceInfo, env.C_Map, env.C_AreaPoiInfo = nil, nil, nil, nil
 end

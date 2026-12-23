@@ -35,12 +35,19 @@ local RESUME = 30 * 60
 -- 3.2.6 (our own dungeon card, no DungeonJournal): the run is kept in db.dungeonRunSave, so a /reload or a logout
 -- inside keeps its time, kills and gold. GetTime() starts again with the game, so the start is also kept as a clock
 -- time (wall); a run read back gets its GetTime() start from it.
-local function saveRun() if db then db.dungeonRunSave = run end end
+-- 3.3.4: whose run it is (char) and when you were last in it (seen, also each second, DungeonRuns.lua): after a logout
+-- inside, the run came back days later, or on another character
+local function whoAmI() return api.playerKey and api.playerKey() or nil end
+local function saveRun()
+	if run then run.char, run.seen = run.char or whoAmI(), time and time() or nil end
+	if db then db.dungeonRunSave = run end
+end
 local function restore(key)
 	local s = db and type(db.dungeonRunSave) == "table" and db.dungeonRunSave
 	if not (s and s.key == key and type(s.wall) == "number" and time) then return nil end
 	local now = time()
-	if s.leftWall and now - s.leftWall >= RESUME then return nil end
+	if s.leftWall and s.wasReset or now - (s.leftWall or tonumber(s.seen) or s.wall) >= RESUME then return nil end
+	if s.char and s.char ~= whoAmI() then return nil end
 	s.start = GetTime() - (now - s.wall)
 	if s.leftWall then
 		local away = math.max(now - s.leftWall, 0)
@@ -67,20 +74,36 @@ local function onEnter()
 		return
 	end
 	local key = tostring(id or name or "?")
-	if run and run.key == key and (not run.left or GetTime() - run.left < RESUME) then
+	if run and run.key == key and (not run.left or (not run.wasReset and GetTime() - run.left < RESUME)) then
 		if run.left then
 			local away = math.max(GetTime() - run.left, 0)
 			if run.leftDead then run.corpse = (run.corpse or 0) + away else run.outside = (run.outside or 0) + away end
 		end
+		local wasOut = run.left ~= nil
 		run.left, run.leftWall, run.leftDead = nil, nil, nil
 		saveRun()
+		if wasOut and api.dungeonRunBack then pcall(api.dungeonRunBack, run) end
 		return
 	end
 	local back = not run and restore(key)
-	if back then run = back; saveRun(); return end
+	if back then
+		run = back; saveRun()
+		if api.dungeonRunBack then pcall(api.dungeonRunBack, run) end
+		return
+	end
 	run = { key = key, name = name or "?", start = GetTime(), kills = {}, wall = time and time() or nil, money = 0, npcs = {} }
 	saveRun()
 	if api.dungeonRunStarted then pcall(api.dungeonRunStarted, run) end
+end
+-- 3.3.4 (user: "When I exit dungeon and reset instances, the dungeon card did not reset when re-entering"): the game said
+-- this dungeon was reset (InstanceCap.lua): the next time you go in is a new run. A reset while you are inside counts
+-- only once you leave. With no run in memory (a /reload outside) the saved one is marked.
+local function plainName(s) return type(s) == "string" and (s:lower():gsub("^the%s+", "")) or nil end
+function api.dungeonRunWasReset(name)
+	local r = run or (db and type(db.dungeonRunSave) == "table" and db.dungeonRunSave) or nil
+	if not (r and name and plainName(r.name) == plainName(name)) then return false end
+	r.wasReset = true
+	return true
 end
 -- 3.2.6: the Stratholme question: when you go in (once a run); the card's name asks again on a click
 local STRAT_SIDE, MARA_SIDE
@@ -256,7 +279,8 @@ local function splitBook(name)
 end
 local struck -- 3.2: { name, at } the boss just killed (struck through on the card)
 -- 3.2.6: killed this run, by its name (the encounter's) or its NPC ID (the combat log)
-local function killed(name, npc)
+local savedDead = {} -- 3.3.4: dead in your raid lock from before this run (InstanceCap.lua), by our names
+local function killedNow(name, npc)
 	if not run then return false end
 	if type(npc) == "number" and run.npcs and run.npcs[npc] then return true end
 	if type(name) == "string" then
@@ -264,7 +288,18 @@ local function killed(name, npc)
 	end
 	return false
 end
+local function killed(name, npc)
+	return killedNow(name, npc) or (run ~= nil and type(name) == "string" and savedDead[run.key .. "|" .. name] == true)
+end
 api.dungeonRunKilled = killed
+function api.dungeonSavedRefresh()
+	savedDead = {}
+	local kind, name, id = inside()
+	if not (kind and run and api.savedBossKills) then return end
+	for boss in pairs(api.savedBossKills(name, id, api.dungeonBossList and api.dungeonBossList())) do
+		savedDead[run.key .. "|" .. boss] = true
+	end
+end
 -- the bosses of this instance (our loot data; else the Encounter Journal): { name, npc, rare }
 -- 3.2.6: an entry marked notBoss (Henry Stern: kept for its items in the loot window) is left out; Trash goes last
 -- (user: "Trash should be the last \"boss\" on the dungeon card")
@@ -339,14 +374,26 @@ local function bossList()
 	return out
 end
 api.dungeonBossList = bossList
+local function countsForClear(b)
+	if isTrash(b) then return false end
+	if api.bossCounts then return api.bossCounts(b) end
+	return not b.rare
+end
+-- how many bosses a clear needs (DungeonRuns.lua: "8 of 10")
+function api.dungeonBossTotal()
+	local n = 0
+	for _, b in ipairs(bossList()) do if countsForClear(b) then n = n + 1 end end
+	return n
+end
 -- every boss (not the rares) killed
-local function allKilled()
+local function allKilled(isDead)
 	local list, any = bossList(), false
 	for _, b in ipairs(list) do
 		-- 3.2.6: summoned and event bosses do not count either (BossNotes.lua)
-		if (api.bossCounts and api.bossCounts(b) or (not api.bossCounts and not b.rare)) then
+		-- 3.3.4: nor does the Trash entry: it never dies, so almost no dungeon was ever cleared
+		if countsForClear(b) then
 			any = true
-			if not killed(b.name, b.npc) then return false end
+			if not (isDead or killed)(b.name, b.npc) then return false end
 		end
 	end
 	return any
@@ -365,13 +412,13 @@ local function onEncounterEnd(encID, bossName, _, _, success, npc)
 		bossName, npc = enc[1], npc or enc.npc
 		if run and (success == 1 or success == true) then
 			for _, other in ipairs(enc.also or {}) do
-				if not killed(other) then run.kills[#run.kills + 1] = { other, GetTime() - run.start } end
+				if not killedNow(other) then run.kills[#run.kills + 1] = { other, GetTime() - run.start } end
 			end
 		end
 	end
 	if not run or isSecret(bossName) or type(bossName) ~= "string" then return end
 	if success ~= 1 and success ~= true then return end
-	if killed(bossName, npc) then return end
+	if killedNow(bossName, npc) then return end
 	local t = GetTime() - run.start
 	run.kills[#run.kills + 1] = { bossName, t }
 	if type(npc) == "number" then run.npcs = run.npcs or {}; run.npcs[npc] = math.floor(t + 0.5) end
@@ -391,7 +438,8 @@ local function onEncounterEnd(encID, bossName, _, _, success, npc)
 	-- 3.2 (user): the killed boss's portrait turns over with a check; the last boss: the card says CLEARED (Dungeon.lua)
 	if api.dungeonCardKill then
 		local cleared = allKilled()
-		if cleared then run.cleared = true end
+		-- (a raid you went on with is not a full run: no best time from it)
+		if cleared and allKilled(killedNow) then run.cleared = true end
 		pcall(api.dungeonCardKill, bossName, cleared and true or false)
 	end
 	-- 3.2 (user): the "Next:" line keeps the killed boss for a moment while a red line strikes it through
@@ -633,38 +681,6 @@ function api.dungeonAuctionValue(r)
 	end
 	return total, src
 end
--- 3.2.6 (user: "The currency counter should show notable drops of value in tooltip"): the items looted this run worth
--- noting: blue or better, or worth 1 gold or more each (the auction price when there is one, else the vendor price);
--- most valuable first. { id, count, link, icon, quality, each, value, ah = true when the auction price is used }
-local NOTABLE_COPPER = 10000
-function api.dungeonNotableDrops(r)
-	r = r or run
-	local out = {}
-	if type(r) ~= "table" or type(r.items) ~= "table" then return out end
-	local fn = (C_Item and C_Item.GetItemInfo) or rawget(_G, "GetItemInfo")
-	for id, n in pairs(r.items) do
-		id, n = tonumber(id), tonumber(n) or 1
-		if id and fn then
-			local ok, name, link, quality, _, _, _, _, _, _, icon, sell = pcall(fn, id)
-			if ok and name and not isSecret(name) then
-				quality = type(quality) == "number" and not isSecret(quality) and quality or 0
-				sell = type(sell) == "number" and not isSecret(sell) and sell or 0
-				local ah = api.auctionPrice(id)
-				local each = math.max(ah or 0, sell)
-				if quality >= 3 or each >= NOTABLE_COPPER then
-					out[#out + 1] = { id = id, count = n, link = link, icon = icon, quality = quality, each = each,
-						value = each * n, ah = ah and ah >= sell or nil }
-				end
-			end
-		end
-	end
-	table.sort(out, function(a, b)
-		if a.value ~= b.value then return a.value > b.value end
-		if a.quality ~= b.quality then return a.quality > b.quality end
-		return a.id < b.id
-	end)
-	return out
-end
 local function sellPrice(link)
 	local fn = (C_Item and C_Item.GetItemInfo) or rawget(_G, "GetItemInfo")
 	if not fn then return 0 end
@@ -716,6 +732,7 @@ local function onMoney()
 	local gain = lastMoney and now - lastMoney or 0
 	lastMoney = now
 	if gain <= 0 or not run or run.left then return end
+	if api.statsTradeMoney and api.statsTradeMoney() then return end -- 3.3.4: it can come just after the window closed
 	for _, name in ipairs({ "MerchantFrame", "MailFrame", "TradeFrame", "AuctionFrame", "AuctionHouseFrame" }) do
 		local fr = rawget(_G, name)
 		if fr and fr.IsShown and fr:IsShown() then return end
@@ -815,6 +832,7 @@ local function myQuests(want)
 	end
 	return out
 end
+api.shareQuestList = shareList -- (QuestClicks.lua: one quest)
 api.shareAllQuests = function() shareList(myQuests()) end
 api.shareDungeonQuests = function(name) shareList(myQuests(forDungeon(name))) end
 
@@ -888,7 +906,7 @@ api.dungeonEncounters = encounters
 local function nextBoss()
 	local done = {}
 	for _, k in ipairs(run and run.kills or {}) do done[k[1]] = true end
-	for _, e in ipairs(encounters()) do if not done[e.name] then return e end end
+	for _, e in ipairs(encounters()) do if not done[e.name] and not killed(e.name) then return e end end
 	-- 3.2.6: no Encounter Journal here: the next boss of our loot data (its name only, no abilities)
 	if #encounters() == 0 then
 		for _, b in ipairs(api.dungeonBossList and api.dungeonBossList() or {}) do
@@ -991,11 +1009,11 @@ local function entries(name)
 		if ok and e then out[#out + 1] = e end
 	end
 	if struck and db.dungeonAbilities ~= false then
-		out[#out + 1] = { text = ("Next: |cffffffff%s|r"):format(struck.name), strike = struck }
+		out[#out + 1] = { text = ("Next: |cffffffff%s|r"):format(struck.name), strike = struck, next = true }
 	elseif db.dungeonAbilities ~= false then
 		local boss = nextBoss()
 		if boss and #boss.abilities > 0 then
-			out[#out + 1] = { text = ("Next: |cffffffff%s|r  (hover)"):format(boss.name), tip = function()
+			out[#out + 1] = { text = ("Next: |cffffffff%s|r  (hover)"):format(boss.name), next = true, tip = function()
 				local tip = { { boss.name, 1, 0.82, 0 } }
 				for _, a in ipairs(boss.abilities) do
 					tip[#tip + 1] = { a[1], 1, 1, 1 }
@@ -1013,6 +1031,14 @@ function api.hideDungeonExtras() for _, b in ipairs(lines) do b:Hide() end end
 function api.layoutDungeonExtras(body, x, y, width, lSize, name)
 	parentBody = body
 	local list = entries(name)
+	-- 3.3.4: the "Next:" line is the card's foot now (DungeonBosses.lua), so not here too while the bosses show
+	api.dungeonFootEntry = nil
+	-- (in the original look it stays here)
+	if db and db.dungeonBossesHidden ~= true and not (api.cardClassic and api.cardClassic()) and (api.lootHere and select(2, api.lootHere())) then
+		for i = #list, 1, -1 do
+			if list[i].next then api.dungeonFootEntry = table.remove(list, i) end
+		end
+	end
 	local file, _, flags = fontOf()
 	local lh = math.ceil((lSize or 12) + 4)
 	for i, d in ipairs(list) do
@@ -1055,6 +1081,7 @@ events:SetScript("OnEvent", ftpTimed("Tracker/DungeonPlus", function(_, event, .
 	elseif event == "PLAYER_MONEY" then onMoney()
 	elseif event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA" then
 		onEnter()
+		api.dungeonSavedRefresh()
 		if C_Timer and C_Timer.After then C_Timer.After(2, function() pcall(maybeAskStrat) end) else pcall(maybeAskStrat) end
 		-- deaths and the mobs we see only while inside a dungeon or raid (never the combat log: forbidden on Forever)
 		local on = inside()
@@ -1093,6 +1120,7 @@ ns.onLogin[#ns.onLogin + 1] = function()
 	end
 	lastMoney = GetMoney and GetMoney() or nil
 	onEnter()
+	api.dungeonSavedRefresh()
 end
 if api.addSlash then
 	api.addSlash("share", "share every quest you can with your party", function() api.shareAllQuests() end)

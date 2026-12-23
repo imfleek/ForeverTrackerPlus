@@ -699,7 +699,7 @@ local function onMirror(event, name, value, _, scale, paused)
 	if event == "MIRROR_TIMER_START" then
 		timers[name] = { value = (tonumber(value) or 0) / 1000, scale = tonumber(scale) or -1, at = GetTime(),
 			paused = (tonumber(paused) or 0) > 0 }
-		if not breathTicker and C_Timer.NewTicker then breathTicker = C_Timer.NewTicker(0.25, breathCheck) end
+		if not breathTicker and C_Timer.NewTicker then breathTicker = C_Timer.NewTicker(0.25, ftpTimed("Tracker/Helpers timer", breathCheck)) end
 	elseif event == "MIRROR_TIMER_PAUSE" then
 		local t = timers[name]
 		if t then t.value, t.at, t.paused = timeLeft(t), GetTime(), (tonumber(value) or 0) > 0 end
@@ -1420,7 +1420,7 @@ ns.onLogin[#ns.onLogin + 1] = function()
 			hooksecurefunc("TaxiNodeOnButtonEnter", function(b) pcall(onNodeEnter, b) end)
 		end
 	end
-	if C_Timer.NewTicker then C_Timer.NewTicker(3, function() pcall(nearbyTick) end) end
+	if C_Timer.NewTicker then C_Timer.NewTicker(3, ftpTimed("Tracker/Helpers timer", function() pcall(nearbyTick) end)) end
 end
 
 ---------------------------------------------------------------------------------------------------------------------

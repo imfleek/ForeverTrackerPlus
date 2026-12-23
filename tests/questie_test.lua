@@ -109,3 +109,19 @@ data.Item[11] = { name = "Keg", objectDrops = { 7 } }; data.Object[7] = { name =
 check("an item's places: its object and mobs, none in a dungeon", pts(api.questieItemPoints(11)) == "440:4,4" and pts(api.questieItemPoints(5)) == "33:5,5")
 check("an item nobody has: nil", api.questieItemPoints(10) == nil)
 print(pass and "ALL OK" or "SOME FAILED")
+-- 3.3.4: Felwood's plants: Questie's wrong places are replaced, so the six Corrupted Whipper Roots are six places
+do
+	local wrong = { [164888] = { 45.19, 21.6 }, [173284] = { 50.59, 18.26 }, [174605] = { 49.42, 12.17 }, [174606] = { 40.56, 20.35 },
+		[174607] = { 50.61, 18.24 }, [174686] = { 49.58, 12.09 } }
+	local list, apart = {}, true
+	for id, p in pairs(wrong) do
+		data.Object[id] = { name = "Corrupted Whipper Root", spawns = { [361] = { p } } }
+		local q = api.questieGet("Object", id, "spawns")[361][1]
+		for _, o in ipairs(list) do if math.abs(o[1] - q[1]) + math.abs(o[2] - q[2]) < 2 then apart = false end end
+		list[#list + 1] = q
+	end
+	local r = api.questieGet("Object", 174607, "spawns")[361][1]
+	print((#list == 6 and apart and r[1] == 43 and r[2] == 47) and "ok   Felwood plants: six whipper roots, six places"
+		or "FAIL Felwood plants: six whipper roots, six places")
+	print(api.questieGet("Object", 174607, "name") == "Corrupted Whipper Root" and "ok   the plant's name stays Questie's" or "FAIL plant name")
+end

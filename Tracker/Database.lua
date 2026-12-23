@@ -116,14 +116,14 @@ local function buildIndex(onDone, now)
 		return true
 	end
 	local ticker
-	ticker = C_Timer.NewTicker(0, function()
+	ticker = C_Timer.NewTicker(0, ftpTimed("Tracker/Database timer", function()
 		local ok, over = pcall(step)
 		if not ok or over then
 			ticker:Cancel()
 			finished()
 		end
 		if api.dbRefresh then pcall(api.dbRefresh) end
-	end)
+	end))
 	return false
 end
 api.dbBuildIndex = buildIndex
@@ -285,15 +285,15 @@ for _, n in ipairs({ "Peacebloom", "Silverleaf", "Earthroot", "Mageroyal", "Bria
 	HERBS[n:lower()] = true
 end
 local KIND_ICON = {
-	herb = "Interface\\Icons\\INV_Misc_Flower_02",
-	ore = "Interface\\Icons\\INV_Ore_Copper_01",
-	treasure = "Interface\\Icons\\INV_Box_02",
+	herb = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Flower",
+	ore = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Ore",
+	treasure = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Chest",
 	-- 3.2.1 (user: "fishing pools, mailboxes, forges and anvils, books and tomes, barrels and crates")
-	fish = "Interface\\Icons\\INV_Misc_Fish_02",
-	mail = "Interface\\Icons\\INV_Letter_15",
-	forge = "Interface\\Icons\\Trade_BlackSmithing",
-	book = "Interface\\Icons\\INV_Misc_Book_09",
-	crate = "Interface\\Icons\\INV_Box_01",
+	fish = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Fish",
+	mail = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Letter",
+	forge = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Anvil",
+	book = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Book",
+	crate = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Crate",
 }
 -- a whole word in a lower-case name
 local function word(low, w) return low:find("%f[%a]" .. w .. "%f[%A]") ~= nil end
@@ -906,6 +906,7 @@ local function openMapTo(mapID)
 		if type(ToggleWorldMap) == "function" then pcall(ToggleWorldMap)
 		elseif type(ShowUIPanel) == "function" then pcall(ShowUIPanel, wm) end
 	end
+	if InCombatLockdown and InCombatLockdown() then return end -- (3.3.4: nor is an open map turned to another zone)
 	if mapID and wm.SetMapID then pcall(wm.SetMapID, wm, mapID) end
 end
 -- adds the row to what is on the map (a row that is there already: only the map opens on it)

@@ -337,42 +337,42 @@ local function groupOrder()
 	return out
 end
 local SECTIONS = {
-	{ key = "basics", group = "general", title = "Basics", sub = "Lock, minimap, setup", icon = "Interface\\Icons\\Trade_Engineering" },
-	{ key = "look", group = "general", title = "Look", sub = "Text, size, background", icon = "Interface\\Icons\\INV_Misc_Gem_Pearl_04" },
+	{ key = "basics", group = "general", title = "Basics", sub = "Lock, minimap, setup", icon = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Gear" },
+	{ key = "look", group = "general", title = "Look", sub = "Text, size, background", icon = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Palette" },
 	-- 3.2 (user): every animation, each with its own switch
-	{ key = "animations", group = "general", title = "Animations", sub = "Every effect, on or off", icon = "Interface\\Icons\\Spell_Arcane_Blink" },
+	{ key = "animations", group = "general", title = "Animations", sub = "Every effect, on or off", icon = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Sparkle" },
 	-- 3.2.8 (user: "Add a new tooltips section under "Animations" in /qt, and put all tooltip settings in that section";
 	-- "Tooltip settings that get added going forward should also be put in this section"): new ones are added with
 	-- api.tooltipRows (tab "general" or "items"; quest tooltips: the Quests tab below)
-	{ key = "tooltips", group = "general", title = "Tooltips", sub = "Every tooltip setting", icon = "Interface\\Icons\\INV_Misc_Note_05" },
-	{ key = "questlist", group = "quests", title = "Quest list", sub = "Scroll, count, headers", icon = "Interface\\Icons\\INV_Misc_Note_01" },
-	{ key = "questlines", group = "quests", title = "Quest lines", sub = "Distance, rewards, icons", icon = "Interface\\Icons\\INV_Scroll_03" },
-	{ key = "tracking", group = "quests", title = "Tracking", sub = "What shows, and in which order", icon = "Interface\\Icons\\INV_Misc_Map_01" },
-	{ key = "helpers", group = "quests", title = "Helpers", sub = "Bags, items, NPCs, flights", icon = "Interface\\Icons\\INV_Misc_Bag_08" },
+	{ key = "tooltips", group = "general", title = "Tooltips", sub = "Every tooltip setting", icon = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Note" },
+	{ key = "questlist", group = "quests", title = "Quest list", sub = "Scroll, count, headers", icon = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Note" },
+	{ key = "questlines", group = "quests", title = "Quest lines", sub = "Distance, rewards, icons", icon = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Scroll" },
+	{ key = "tracking", group = "quests", title = "Tracking", sub = "What shows, and in which order", icon = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Map" },
+	{ key = "helpers", group = "quests", title = "Helpers", sub = "Bags, items, NPCs, flights", icon = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Bag" },
 	-- 3.2 (user): the old Guides section is the COLLECTIONS group: challenges, and quest chains with their lists
 	-- 3.2.6 (user: "Move the gear finder into /qt under COLLECTIONS, above the Challenges section."; LootWindow.lua)
-	{ key = "gearfinder", group = "collections", title = "Gear Finder", sub = "Upgrades for your spec", icon = "Interface\\Icons\\INV_Chest_Chain_15" },
-	{ key = "challenges", group = "collections", title = "Challenges", sub = "Legacy Challenges", icon = "Interface\\Icons\\INV_Misc_Book_07" },
-	{ key = "chains", group = "collections", title = "Quest chains", sub = "Attunements, class, 0.5, dungeons, books, writs, secrets", icon = "Interface\\Icons\\INV_Misc_Note_02" },
+	{ key = "gearfinder", group = "collections", title = "Gear Finder", sub = "Upgrades for your spec", icon = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Armor" },
+	{ key = "challenges", group = "collections", title = "Challenges", sub = "Legacy Challenges", icon = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Book" },
+	{ key = "chains", group = "collections", title = "Quest chains", sub = "Attunements, class, 0.5, dungeons, books, writs, secrets", icon = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Note" },
 	-- 3.2 (user): INSTANCES: dungeons (out of Helpers) and the Battleground section of our own tracker
-	{ key = "dungeons", group = "instances", title = "Dungeons", sub = "Cards, bosses, loot", icon = "Interface\\Icons\\INV_Misc_Key_03" },
-	{ key = "battleground", group = "instances", title = "Battleground", sub = "Timers, queues, flags", icon = "Interface\\Icons\\INV_BannerPVP_02" },
+	{ key = "dungeons", group = "instances", title = "Dungeons", sub = "Cards, bosses, loot", icon = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Key" },
+	{ key = "battleground", group = "instances", title = "Battleground", sub = "Timers, queues, flags", icon = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\BannerBlue" },
 	-- 3.1.2: Tracker has RestedXP's logo (the book while RestedXP is not loaded), Orphaned quests is a section of its
 	-- own with the book, and the arrow is drawn as RestedXP's arrow (our slate body and gold edge, Objectives/arrow)
-	{ key = "guidesteps", group = "guide", title = "Tracker", sub = "RestedXP steps", icon = "Interface\\Icons\\INV_Misc_Book_09",
+	{ key = "guidesteps", group = "guide", title = "Tracker", sub = "RestedXP steps", icon = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Book",
 		rxpIcon = "Interface\\AddOns\\RXPGuides\\Textures\\rxp_logo-64" },
 	-- 3.2 (user): the arrow is RestedXP's purple and blue arrow (Textures/RxpArrow, tests/make_rxparrow.py); Orphaned
 	-- quests comes after it, with the Prerequisite Journal's book (Forever's Adventure Guide button; the icon without it)
 	{ key = "arrow", group = "guide", title = "Arrow", sub = "Waypoint arrow", icon = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\RxpArrow",
 		whole = true },
-	{ key = "orphans", group = "guide", title = "Orphaned quests", sub = "Quests the guide left behind", icon = "Interface\\Icons\\INV_Misc_Book_09",
+	{ key = "orphans", group = "guide", title = "Orphaned quests", sub = "Quests the guide left behind", icon = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Book",
 		atlas = "UI-HUD-MicroMenu-AdventureGuide-Up" },
-	{ key = "overview", group = "stats", title = "Overview", sub = "Your quests in numbers", icon = "Interface\\Icons\\INV_Misc_Coin_02" },
-	{ key = "run", group = "stats", title = "Run analysis", sub = "Where the time went", icon = "Interface\\Icons\\INV_Misc_PocketWatch_01" },
-	{ key = "splits", group = "stats", title = "Level splits", sub = "Time per level", icon = "Interface\\Icons\\Spell_Holy_BorrowedTime" },
+	{ key = "overview", group = "stats", title = "Overview", sub = "Your quests in numbers", icon = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\CoinGold" },
+	{ key = "run", group = "stats", title = "Run analysis", sub = "Where the time went", icon = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Watch" },
+	{ key = "splits", group = "stats", title = "Level splits", sub = "Time per level", icon = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Hourglass" },
 	-- 3.2 (user): run history (DungeonRuns.lua)
-	{ key = "dungeonruns", group = "stats", title = "Dungeon runs", sub = "Best times, last runs", icon = "Interface\\Icons\\INV_Misc_Head_Dragon_01" },
-	{ key = "profiles", group = "addon", title = "Profiles", sub = "Save, share, import", icon = "Interface\\Icons\\INV_Misc_Book_11" },
+	{ key = "dungeonruns", group = "stats", title = "Dungeon runs", sub = "Best times, last runs", icon = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Gate" },
+	{ key = "profiles", group = "addon", title = "Profiles", sub = "Save, share, import", icon = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Book" },
 }
 local sectionByKey = {}
 for _, s in ipairs(SECTIONS) do sectionByKey[s.key] = s end
@@ -1551,7 +1551,7 @@ end
 -- abandoning cannot be undone.
 local CONFIRM_SECONDS = 4
 -- A quest's difficulty colour for you (grey, green, yellow, orange, red): the game's own GetQuestDifficultyColor, else
--- the same rule worked out from the level difference (green down to GetQuestGreenRange levels below you)
+-- the same rule worked out from the level difference (green down to api.greyRange levels below you)
 local DIFFICULTY = { red = { 1, 0.1, 0.1 }, orange = { 1, 0.5, 0.25 }, yellow = { 1, 1, 0 }, green = { 0.25, 0.75, 0.25 },
 	grey = { 0.5, 0.5, 0.5 } }
 local function questDifficultyColor(level)
@@ -1568,8 +1568,7 @@ local function questDifficultyColor(level)
 	if diff >= 5 then return DIFFICULTY.red end
 	if diff >= 3 then return DIFFICULTY.orange end
 	if diff >= -2 then return DIFFICULTY.yellow end
-	local okRange, range = pcall(function() return GetQuestGreenRange and GetQuestGreenRange() end)
-	if -diff <= ((okRange and tonumber(range)) or 8) then return DIFFICULTY.green end
+	if -diff <= (api.greyRange and api.greyRange() or 8) then return DIFFICULTY.green end
 	return DIFFICULTY.grey
 end
 local function buildOrphans(item, parent)
@@ -2106,6 +2105,38 @@ local function pageKeys(key)
 	return questKeys, guideKeys
 end
 api.pageKeys = pageKeys
+-- 3.3.4: a page's Defaults: the settings without an entry in DEFAULTS too (Core.lua isUnlisted). Those have nothing that
+-- applies them all, so each row whose value changed is set once to its default, as if you had clicked it.
+function api.resetPage(key, title)
+	local questKeys, guideKeys = pageKeys(key)
+	local guide = root.objectives and root.objectives.settings
+	local rows = {}
+	for _, item in ipairs(declared) do
+		if item.page == key and type(item.get) == "function" and type(item.set) == "function"
+			and (item.kind == "check" or item.kind == "slider" or item.kind == "choice") then
+			for k in pairs((recordReads(questDb, function() pcall(item.get) end))) do
+				if api.isUnlisted and api.isUnlisted(k) then
+					local ok, value = pcall(item.get)
+					if ok then rows[#rows + 1] = { item, value } end
+					break
+				end
+			end
+		end
+	end
+	if next(guideKeys) and guide and guide.reset then guide.reset(guideKeys) end
+	if next(questKeys) then
+		if not api.resetDefaults(questKeys, '"' .. tostring(title or key) .. '"') then return end -- (in a fight)
+		for _, r in ipairs(rows) do
+			local ok, value = pcall(r[1].get)
+			if ok and value ~= nil and value ~= r[2] then
+				local okS, err = pcall(r[1].set, value)
+				if not okS then geterrorhandler()(err) end
+			end
+		end
+	elseif next(guideKeys) then
+		DEFAULT_CHAT_FRAME:AddMessage("|cff33ff99ForeverTrackerPlus|r \"" .. tostring(title or key) .. "\" settings reset to defaults")
+	end
+end
 
 local function declareItems(db)
 	questDb = db
@@ -2393,10 +2424,10 @@ local function declareItems(db)
 		function() return db.dungeonCard ~= false end, 16,
 		"the \"Dungeon\" or \"Raid\" header with its line and collapse button; off: hidden, and the card stays open")
 	-- 3.2.10 (user): gold per hour on the dungeon card (GoldFarm.lua)
-	check("Ask about gold farming when alone", function() return db.dungeonGoldAsk ~= false end,
+	check("Ask to track gold per hour", function() return db.dungeonGoldAsk ~= false end,
 		function(v) db.dungeonGoldAsk = v and true or false; api.applyLayout() end,
 		function() return db.dungeonCard ~= false end, 16,
-		"alone in a dungeon, the dungeon card asks if you farm gold; yes: your gold per hour shows on the card")
+		"in a dungeon, the dungeon card asks if you want to track gold per hour; yes: it shows on the card")
 	-- R106-100: the card's instance line (InstanceCap.lua)
 	check("Instances this hour and saved lockout", function() return db.instanceCap ~= false end,
 		function(v) db.instanceCap = v and true or false; api.applyLayout() end,
@@ -2534,6 +2565,7 @@ local function declareItems(db)
 	check("Battle begins", bgGet("bgStart"), bgSet("bgStart"), bgShown, 24, "the countdown before the gates open")
 	check("Node captures", bgGet("bgNodes"), bgSet("bgNodes"), bgShown, 24, "a base, graveyard or tower being taken, until it is captured")
 	check("Flag respawns", bgGet("bgFlag"), bgSet("bgFlag"), bgShown, 24, "in Warsong Gulch, Eye of the Storm and Darkspear Islands")
+	check("Resurrection", bgGet("bgRez"), bgSet("bgRez"), bgShown, 24, "when the spirit healer raises the dead next")
 	check("Who wins", bgGet("bgScore"), bgSet("bgScore"), bgShown, 24, "the final score and when it is reached, based on the bases held")
 	check("Time left", bgGet("bgTime"), bgSet("bgTime"), bgShown, 24, "when the game shows a match timer")
 	check("Queues", bgGet("bgQueues"), bgSet("bgQueues"), bgShown, 24, "time waited, and the time left to enter after an invite")
@@ -3673,11 +3705,7 @@ local function build()
 		-- only the settings this page shows
 		local p = pageByKey[activePage]
 		if p and p.reset then
-			local questKeys, guideKeys = pageKeys(activePage)
-			local guide = root.objectives and root.objectives.settings
-			if next(guideKeys) and guide and guide.reset then guide.reset(guideKeys) end
-			if next(questKeys) then api.resetDefaults(questKeys, '"' .. tostring(p.title or activePage) .. '"')
-			elseif next(guideKeys) then DEFAULT_CHAT_FRAME:AddMessage("|cff33ff99ForeverTrackerPlus|r \"" .. tostring(p.title or activePage) .. "\" settings reset to defaults") end
+			api.resetPage(activePage, p.title)
 		end
 		sweepReset = true
 		api.refreshConfig()

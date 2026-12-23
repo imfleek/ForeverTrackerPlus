@@ -173,13 +173,14 @@ local function play(b)
 end
 
 -- 3.2 (user): the battleground ended. result: "won", "lost" or "draw"; sub: the line under it; side: the winner
-local RED, ICONS = { 1, 0.3, 0.22 }, { Alliance = 132486, Horde = 132485 }
+local RED, ICONS = { 1, 0.3, 0.22 }, { Alliance = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\BannerBlue",
+	Horde = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\BannerRed" }
 function api.showResultBanner(result, sub, side)
 	local b = build()
 	tint(b, result == "lost" and RED or result == "draw" and CREAM or GOLD)
 	look(b, 38)
 	b.level:SetText("")
-	b.icon:SetTexture(ICONS[side] or 132485)
+	if api.softIcon then api.softIcon(b.icon, (ICONS[side] or ICONS.Horde)) else b.icon:SetTexture((ICONS[side] or ICONS.Horde)) end
 	b.icon:SetShown(ICONS[side] ~= nil)
 	b.title:SetText(result == "won" and "VICTORY" or result == "lost" and "DEFEAT" or "DRAW")
 	b.sub:SetText(sub or "")
@@ -225,7 +226,8 @@ local function showDrop(link, sub)
 	tint(b, QUALITY[quality] or GOLD)
 	look(b, 28, true)
 	b.level:SetText("")
-	b.icon:SetTexture(icon or 134400)
+	icon = icon or "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Question"
+	if api.softIcon then api.softIcon(b.icon, icon) else b.icon:SetTexture(icon) end
 	b.icon:SetShown(true)
 	b.title:SetText(name)
 	b.sub:SetText(sub)

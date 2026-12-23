@@ -1,3 +1,4 @@
+# 3.3.4: the card and the banner are no longer written (tests/make_trail.py has the new look); only the eyes are.
 # Run from the repo root: python tests/make_delve.py [preview.png] (dev-only; tests/ is not shipped).
 # The dungeon card's art, in the look of Blizzard's Delves card in the objective tracker (user's reference: a dark
 # brown rounded card with a thin bronze edge, and a dark banner with a gold edge and a notched bottom at its top right):
@@ -75,9 +76,7 @@ def banner(x, y):
     return mix(MAROON_TOP, MAROON, min(y / BH, 1.0)) + (1.0,)
 
 cardpx = render(CW, CW, card)
-tga("Textures/DelveCard.tga", CW, CW, cardpx)
 bannerpx = render(BW, BH, banner)
-tga("Textures/DelveBanner.tga", BW, BH, bannerpx)
 
 # --- the eye (R106-89): 32x32, open (DungeonJournal's part of the card shown) and closed (hidden); light gold lines
 # with a dark outline, as the card's other small icons
@@ -150,4 +149,4 @@ if len(sys.argv) > 1:  # preview: the card stretched to 260x96 in nine slices, t
             row.append((int(r * 255), int(g * 255), int(b * 255), int(a * 255)))
         rows.append(row)
     png.write(sys.argv[1], W * 2, H * 2, rows, bg=40)
-print("wrote Textures/DelveCard.tga, DelveBanner.tga, EyeOpen.tga, EyeClosed.tga")
+print("wrote Textures/EyeOpen.tga, EyeClosed.tga")

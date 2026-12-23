@@ -31,7 +31,7 @@ local function questIDs(db)
 	local ids, seen = {}, {}
 	local function add(id)
 		id = clean(id)
-		if type(id) == "number" and id > 0 and not seen[id] then seen[id] = true; ids[#ids + 1] = id end
+		if type(id) == "number" and id > 0 and not seen[id] and not (api.questHidden and api.questHidden(id)) then seen[id] = true; ids[#ids + 1] = id end
 	end
 	if not C_QuestLog then return ids end
 	if db.trackMode == "all" and C_QuestLog.GetNumQuestLogEntries then

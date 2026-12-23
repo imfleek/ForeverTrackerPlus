@@ -22,6 +22,7 @@ local env = setmetatable({
 	UnitExists = function(u) return units[u] ~= nil end, UnitGUID = function(u) return units[u] end,
 	strsplit = function(sep, s) local out = {} for p in (s .. sep):gmatch("(.-)%" .. sep) do out[#out + 1] = p end return table.unpack(out) end,
 	INSTANCE_RESET_SUCCESS = "%s has been reset.",
+	INSTANCE_RESET_FAILED = "Cannot reset %s.  There are players still inside the instance.",
 	GetNumSavedInstances = function() return #saved end,
 	GetSavedInstanceInfo = function(i) local s = saved[i] return s[1], 1, s[2], 1, true, false, false, false, 5, "Normal", s[3], s[4] end,
 }, { __index = _G })
@@ -43,13 +44,13 @@ leave(); clock = clock + 60; enter("The Deadmines", 36)
 check("back into the same copy: still 1", api.instanceCap() == 1)
 units.target = "Creature-0-1-36-777-639-0002"
 fire("PLAYER_TARGET_CHANGED")
-check("a new copy's creature (other zone id): 2", api.instanceCap() == 2)
+check("another creature with another zone id (random on Forever): still 1", api.instanceCap() == 1)
 leave()
 fire("CHAT_MSG_SYSTEM", "The Deadmines has been reset.")
 clock = clock + 60; enter("The Deadmines", 36)
-check("after the reset message: a new run, 3", api.instanceCap() == 3)
+check("after the reset message: a new run, 2", api.instanceCap() == 2)
 leave()
-for i = 1, 2 do clock = clock + 30; enter("Dungeon " .. i, 100 + i); leave() end
+for i = 1, 3 do clock = clock + 30; enter("Dungeon " .. i, 100 + i); leave() end
 local count, limit, wait = api.instanceCap()
 check("5 of 5: at the limit, a wait given", count == 5 and limit == 5 and type(wait) == "number" and wait > 0)
 local text = api.instanceCapText("The Deadmines")
@@ -72,4 +73,38 @@ ns.db.instanceCap = false
 check("option off", api.instanceCapOn() == false)
 local src2 = io.open(dir .. "/ForeverTrackerPlus.toc"):read("a")
 check("in the toc", src2:find("Tracker/InstanceCap.lua", 1, true) ~= nil)
+-- 3.3.4: players still inside: a reset for who is outside; offline: no reset. The card's run is told
+do
+	local told
+	api.dungeonRunWasReset = function(n) told = n end
+	ns.db.instanceRuns = {}
+	enter("Blackrock Spire", 229)
+	fire("CHAT_MSG_SYSTEM", "Cannot reset Blackrock Spire.  There are players offline in your party.")
+	check("offline: nothing was reset", told == nil)
+	fire("CHAT_MSG_SYSTEM", "Cannot reset Blackrock Spire.  There are players still inside the instance.")
+	check("players still inside: the card is told", told == "Blackrock Spire")
+	fire("ZONE_CHANGED_NEW_AREA")
+	check("you are inside: still your copy", #ns.db.instanceRuns == 1)
+	leave(); enter("Blackrock Spire", 229)
+	check("out and in: a new copy", #ns.db.instanceRuns == 2)
+end
+do -- 3.3.4 (user, image: Hyjal's lock with dead bosses, the card said 0 of 13)
+	local lock = { { "Bandalar, Summit Guardian", true }, { "Old Gloomlurker", true }, { "Unknown Words", true },
+		{ "Sylvestris and Stormwraith", true }, { "Priestess of the Eclipse", true }, { "The Restoration of Ala'ro", true },
+		{ "Tracker Stillwind", false } }
+	saved[1] = { "Hyjal Summit", 100000, 7, 6 }
+	env.GetSavedInstanceEncounterInfo = function(_, j) return lock[j][1], 1, lock[j][2] end
+	ns.lootData = { encounters = { [3339] = { "Time-Lost Battalion" }, [3345] = { "Gharalis the Abyssal" }, [3343] = { "Tracker Stillwind" } } }
+	local list = {}
+	for _, n in ipairs({ "Bandalar", "Old Gloomlurker", "Time-Lost Battalion", "Sylvestris Dusksong", "Anara Chillwind",
+		"Elder Minderel", "Tracker Stillwind", "Gharalis the Abyssal", "Trash" }) do list[#list + 1] = { name = n } end
+	local d = api.savedBossKills("Hyjal Summit", 2981, list)
+	check("the lock's dead bosses, by our names; an unknown name by its place", d["Bandalar"] and d["Old Gloomlurker"] and d["Time-Lost Battalion"]
+		and d["Sylvestris Dusksong"] and d["Anara Chillwind"] and d["Elder Minderel"] and true or false)
+	check("alive ones stay alive", not d["Tracker Stillwind"] and not d["Gharalis the Abyssal"] and not d["Trash"])
+	env.C_RaidLocks = { IsEncounterComplete = function(map, id) return map == 2981 and id == 3345 end }
+	check("a fight asked by its ID", api.savedBossKills("Hyjal Summit", 2981, list)["Gharalis the Abyssal"] == true)
+	check("another instance: none", next(api.savedBossKills("Onyxia's Lair", 249, list)) == nil)
+end
+
 print(pass and "PASSED" or "FAILED")

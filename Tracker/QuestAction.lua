@@ -239,7 +239,7 @@ local function apply(c)
 	build()
 	if button.itemID ~= c.item.itemID then
 		button:SetAttribute("item", "item:" .. c.item.itemID)
-		button.icon:SetTexture(c.item.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+		button.icon:SetTexture(c.item.icon or "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Question")
 		button.itemID = c.item.itemID
 	end
 	button.link, button.title, button.questID = c.item.link, c.title, c.id
@@ -266,7 +266,7 @@ function api.questActionPreview()
 	preview = true
 	button:SetAttribute("item", nil)
 	button.itemID, button.link, button.title = nil, nil, "Ctrl+right-drag to move it"
-	button.icon:SetTexture("Interface\\Icons\\INV_Misc_Bag_10")
+	button.icon:SetTexture("Interface\\AddOns\\ForeverTrackerPlus\\Textures\\LootBag")
 	button.count:SetText("")
 	button:SetAlpha(1)
 	button:Show()
@@ -297,7 +297,7 @@ ns.onLogin[#ns.onLogin + 1] = function()
 		pcall(events.RegisterEvent, events, e)
 	end
 	if C_Timer and C_Timer.NewTicker then
-		C_Timer.NewTicker(0.5, function()
+		C_Timer.NewTicker(0.5, ftpTimed("Tracker/QuestAction timer", function()
 			if not on() then
 				if button and button:IsShown() and not preview then apply(nil) end
 				return
@@ -305,7 +305,7 @@ ns.onLogin[#ns.onLogin + 1] = function()
 			if not dirty and #candidates == 0 and not (button and button:IsShown()) then return end
 			local ok, err = pcall(refresh)
 			if not ok and geterrorhandler then geterrorhandler()(err) end
-		end)
+		end))
 	end
 end
 

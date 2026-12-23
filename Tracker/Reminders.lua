@@ -156,6 +156,11 @@ end
 -- Talents
 ---------------------------------------------------------------------------------------------------------------------
 function api.unspentTalents()
+	-- 3.3.4: Forever has neither of the old functions below, so this line never showed: its talents are a trait tree
+	if api.talentUnspent then
+		local free = tonumber(api.talentUnspent())
+		if free then return free end
+	end
 	local n = call(rawget(_G, "GetUnspentTalentPoints"))
 	if type(n) ~= "number" then n = call(rawget(_G, "UnitCharacterPoints"), "player") end
 	n = tonumber(n)
@@ -163,7 +168,8 @@ function api.unspentTalents()
 end
 local function openTalents()
 	if InCombatLockdown and InCombatLockdown() then return end
-	if type(rawget(_G, "ToggleTalentFrame")) == "function" then pcall(ToggleTalentFrame)
+	if type(rawget(_G, "TogglePlayerSpellsFrame")) == "function" then pcall(TogglePlayerSpellsFrame)
+	elseif type(rawget(_G, "ToggleTalentFrame")) == "function" then pcall(ToggleTalentFrame)
 	elseif type(rawget(_G, "PlayerTalentFrame_Toggle")) == "function" then pcall(PlayerTalentFrame_Toggle) end
 end
 
@@ -424,7 +430,8 @@ ns.onLogin[#ns.onLogin + 1] = function()
 	db = ns.db
 	if type(db.trainerLog) == "table" then for _, book in pairs(db.trainerLog) do healBook(book) end end
 	for _, e in ipairs({ "TRAINER_SHOW", "TRAINER_UPDATE", "BAG_UPDATE_DELAYED", "PLAYER_LEVEL_UP",
-		"CHARACTER_POINTS_CHANGED", "PLAYER_TALENT_UPDATE", "LEARNED_SPELL_IN_TAB", "SPELLS_CHANGED" }) do
+		"CHARACTER_POINTS_CHANGED", "PLAYER_TALENT_UPDATE", "LEARNED_SPELL_IN_TAB", "SPELLS_CHANGED",
+		"TRAIT_CONFIG_UPDATED", "TRAIT_TREE_CURRENCY_INFO_UPDATED" }) do
 		pcall(events.RegisterEvent, events, e)
 	end
 	C_Timer.After(10, function() scanBags(true) end)

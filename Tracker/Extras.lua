@@ -820,7 +820,7 @@ end
 -- (user). GetQuestLogItemLink reads the quest selected in the log, so the quest is selected for the read. The box opens
 -- if it is closed; with it open the links go in at the cursor.
 local function rewardLinks(id)
-	local links = {}
+	local links, missing = {}, false -- missing: there is an item whose link is not loaded yet
 	local linkFn = _G.GetQuestLogItemLink
 	if type(linkFn) ~= "function" or type(id) ~= "number" then return links end
 	withSelected(id, function()
@@ -831,11 +831,11 @@ local function rewardLinks(id)
 			n = ok and type(n) == "number" and not isSecret(n) and n or 0
 			for i = 1, n do
 				local okL, link = pcall(linkFn, kind[2], i)
-				if okL and type(link) == "string" and not isSecret(link) then links[#links + 1] = link end
+				if okL and type(link) == "string" and not isSecret(link) then links[#links + 1] = link else missing = true end
 			end
 		end
 	end)
-	return links
+	return links, missing
 end
 api.questRewardLinks = rewardLinks
 
@@ -1247,7 +1247,8 @@ local function refreshDistances(spot, dt)
 				-- found or lost since the title was laid out: its room changes (our frame draws it again)
 				if (yards ~= nil) ~= (fs.qtsReserve ~= nil) and GetTime() - lastRelayout > 2 then
 					lastRelayout = GetTime()
-					if api.refreshQuests then api.refreshQuests() end
+					-- (3.3.4: one layout next frame; refreshQuests drew the whole tracker again, every 2 s while you travel)
+					if api.ownMarkDirty then api.ownMarkDirty() elseif api.refreshQuests then api.refreshQuests() end
 				end
 			end
 			if not spot and fs.qtsYards and fs.qtsShownYards and fs.qtsShownYards ~= fs.qtsYards and api.animTicker

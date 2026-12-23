@@ -439,17 +439,18 @@ do
 		and drops("BarrowDeepsRaid", "Well of Sorrow", 277178) and drops("BarrowDeepsRaid", "Amethrax", 277179))
 	-- 3.3.3: raid drops that AtlasLoot does not have or lists with no boss
 	check("raid recipes on the raids' trash", drops("BarrowDeepsRaid", "Trash", 279314) and drops("MountHyjal", "Trash", 279315))
-	check("Wild God's Blessing on The Wild King", drops("MountHyjal", "The Wild King", 291869))
+	check("Wild God's Blessing on The Wild King", drops("MountHyjal", "The Wild King", 291869) and drops("MountHyjal", "The Wild King", 280603))
 	check("a drop with a boss now is not under \"Boss not known yet\"", drops("MountHyjal", "Elder Minderel", 278544)
-		and not drops("MountHyjal", "Boss not known yet", 278544) and drops("MountHyjal", "Boss not known yet", 278452))
+		and not drops("MountHyjal", "Boss not known yet", 278544) and drops("BarrowDeepsRaid", "Boss not known yet", 278915)
+		and drops("MountHyjal", "Nythus the Dreambound", 278452))
 	do
 		local twice
 		for _, key in ipairs({ "MountHyjal", "BarrowDeepsRaid" }) do
 			for _, b in ipairs(ns.lootData.instances[key].bosses) do
 				local seen = {}
 				for _, id in ipairs(b.items or {}) do if seen[id] then twice = id end seen[id] = true end
-				-- (17 Dec, AtlasLoot 1.7.2: Hyjal has 1 drop with no known boss, The Barrow Deeps 17)
-				if b.name == "Boss not known yet" then check(key .. ": drops with no known boss", #b.items == (key == "MountHyjal" and 1 or 17)) end
+				-- (22 Dec: The Barrow Deeps has 4 drops with no known boss, Hyjal has none)
+				if b.name == "Boss not known yet" then check(key .. ": drops with no known boss", #b.items == (key == "BarrowDeepsRaid" and 4 or 0)) end
 			end
 		end
 		check("no raid drop twice on one boss", not twice)
@@ -1213,7 +1214,7 @@ do
 	-- (user: "Instead of just "BIS", can you write "Offensive BIS"..."; "fix the bis enchants too"; "Add the classifying text")
 	local he = api.bisGuideEnchants("head")
 	check("Wowhead words and enchants: Ironfoe BiS, a Defensive head enchant first, an Offensive one next",
-		api.ourBisRank(11684) == "BiS" and api.ourBisRank(13952) == "Great" and he and he[1][2] == "Defensive" and he[2][2] == "Offensive")
+		api.ourBisRank(11684) == "BiS" and api.ourBisRank(13952) == "Good" and he and he[1][2] == "Defensive" and he[2][2] == "Offensive")
 	-- 3.2.9 (user: "a mystic medium armor kit is NOT the best enchant" / "Arcanum of Focus would be best ... Were you
 	-- looking at the level 60 list or leveling list"): Wowhead's Level 60 tab for Balance
 	do
@@ -1229,7 +1230,7 @@ do
 	bis, from = api.ourBisFor(1)
 	check("WoWSims: its first set when none is picked", from == "WoWSims list" and bis and #bis == 1
 		and api.bisGuideListName() == api.bisGuideLists("wowsims")[1][2] and not api.bisGuideMissing("wowsims"))
-	check("WoWSims: two sets for a Protection Warrior, no list of all", #api.bisGuideLists("wowsims") == 2)
+	check("WoWSims: four sets for a Protection Warrior, no list of all", #api.bisGuideLists("wowsims") == 4)
 	local wrank = api.ourBisRank(bis[1])
 	check("WoWSims: an item has the set's name", wrank == api.bisGuideListName())
 	local went = api.bisGuideEnchants("head")
@@ -1655,7 +1656,7 @@ do
 	-- 3.2.10 (user: "Yes, update them"): Wowhead's raid sets of 12 December come first; an older "BiS" is "Pre-Raid BiS"
 	local W, R = guides.wowhead, ns.bisGuideRanks.wowhead
 	check("Wowhead raid sets: Arcane head, Feral Tank head (a gear planner set), Balance neck", W.MAGE.Arcane.head[1] == -280455
-		and W.DRUID["Feral Tank"].head[1] == -226801 and W.DRUID.Balance.neck[1] == -278495) -- (Feral Tank, 15 Dec: its "Raid BIS 5pc (Experimental)" set)
+		and W.DRUID["Feral Tank"].head[1] == -278488 and W.DRUID.Balance.neck[1] == -278495) -- (Feral Tank, 19 Dec: its head table has raid gear now)
 	local oldBis = math.abs(guides.wowhead_pre.MAGE.Arcane.head[1])
 	check("Wowhead: the pre-raid pick stays as Pre-Raid BiS, not best in slot now", R.MAGE.Arcane[oldBis] == "Pre-Raid BiS"
 		and api.bisGuideBisWord("Pre-Raid BiS") == false and api.bisGuideBisWord("BiS") == true)
@@ -1680,11 +1681,11 @@ do
 	local D = ns.lootData.instances
 	local function boss(key, name) for _, b in ipairs(D[key].bosses) do if b.name == name then return b end end end
 	local function drops(b, id) for _, x in ipairs(b and b.items or {}) do if x == id then return true end end return false end
-	local u = boss("MountHyjal", "Boss not known yet")
+	local u = boss("BarrowDeepsRaid", "Boss not known yet") -- (22 Dec: every Hyjal drop has its boss)
 	check("unplaced raid drops: a plain name, no boss", u ~= nil and #u.items > 0 and api.lootNotBoss(u)
-		and boss("MountHyjal", "UNCONFIRMED WICH BOSS DROPS THIS") == nil)
+		and boss("BarrowDeepsRaid", "UNCONFIRMED WICH BOSS DROPS THIS") == nil)
 	local twice = false
-	for _, b in ipairs(D.MountHyjal.bosses) do
+	for _, b in ipairs(D.BarrowDeepsRaid.bosses) do
 		if b ~= u then for _, id in ipairs(b.items or {}) do if type(id) == "number" and drops(u, id) then twice = true end end end
 	end
 	check("unplaced raid drops: none that a boss already has", not twice)

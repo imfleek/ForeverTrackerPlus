@@ -108,6 +108,9 @@ local function parseSources(text)
 	return out
 end
 local SIDE_WORD = { a = "Alliance", h = "Horde" }
+-- 3.3.4 (user: Horde offered The Stockade and Hall of Thanes: "it's wrong, fix"): dungeons inside one side's capital
+-- (Stormwind, Ironforge, Orgrimmar) are never a pick for the other side
+local CAPITAL = { TheStockade = "a", TheHallOfThanes = "a", Ragefire = "h" }
 local function sourceOf(r, who)
 	if not r.srcs then r.srcs, r.srcText = parseSources(r.srcText), nil end
 	-- 3.3.3 (user: "a horde player shouldn't see anything that is alliance only"): gear only the other side can get
@@ -117,6 +120,7 @@ local function sourceOf(r, who)
 	local best
 	for _, x in ipairs(r.srcs) do
 		local ok = x.lv <= who.level + (x.kind == "i" and SOON_DUNGEON or SOON) and (x.side == "b" or not who.side or x.side == who.side)
+			and not (x.kind == "i" and who.side and CAPITAL[x.key] and CAPITAL[x.key] ~= who.side)
 		if ok and x.kind == "q" then
 			ok = (x.race == 0 or not who.race or hasBit(x.race, math.min(who.race, 9)))
 				and (x.classes == 0 or who.class == 0 or hasBit(x.classes, who.class)) and not questDone(x.key)
@@ -230,7 +234,7 @@ function api.levelWornScore(slot)
 			if link:find(":" .. x[2] .. "%f[%D]") then return (scoreOf(r, W, slot, x[2])), two end
 		end
 	end
-	local ok, v = pcall(api.specScore or function() end, link)
+	local ok, v = pcall(api.specScore or function() end, link, W) -- (W: the picked spec, as the lists)
 	return ok and tonumber(v) or 0, two
 end
 
@@ -330,11 +334,14 @@ function api.levelSheet(slots)
 			-- the dungeons: each one's best item for the slot
 			local seen = {}
 			for _, x in ipairs(list) do
-				if x.kind == "i" and not seen[x.key] and x.score > worn * 1.02 + 0.01 and free(x) and insts[x.key] then
+				-- 3.3.4: an off hand counts only when the sheet uses one, a two-hand weapon must beat both of your weapons
+				local over = sk == "mainhand" and x.two and not wornTwo and worn + (api.levelWornScore(17)) or worn
+				if x.kind == "i" and not seen[x.key] and not (sk == "offhand" and res.unused) and x.score > over * 1.02 + 0.01
+					and free(x) and insts[x.key] then
 					seen[x.key] = true
 					local p = perInst[x.key] or { key = x.key, name = insts[x.key].name, count = 0, score = 0, list = {} }
 					perInst[x.key] = p
-					p.count, p.score = p.count + 1, p.score + (x.score - worn)
+					p.count, p.score = p.count + 1, p.score + (x.score - over)
 					local b = bossOf(x)
 					p.list[#p.list + 1] = { sl[3], "level", x.id, nil, b and b.npc and api.lootDropChance and api.lootDropChance(b.npc, x.id) or nil }
 				end

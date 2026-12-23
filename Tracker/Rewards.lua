@@ -61,8 +61,11 @@ local function mainStat()
 	return CLASS_STAT[myClass()] or "str"
 end
 api.rewardMainStat = mainStat
-local function canWear(info)
+-- 3.3.4: a weapon ("id" known) also asks LootExtras.lua, which knows the weapons each class can use: an axe is no
+-- upgrade for a mage
+local function canWear(info, id)
 	if not info then return false end
+	if info.classID == 2 and id and api.lootUsable and not api.lootUsable(id) then return false end
 	if info.classID == 4 then -- armor
 		local sub = info.subclassID
 		if sub == 6 then return SHIELD_CLASSES[myClass()] == true end
@@ -217,8 +220,8 @@ function api.specWeightsFor(class, spec, level)
 	end
 	return curveAt(c.leveling, level)
 end
-local function specScore(link)
-	local G, W = ns.gearWeights, api.specWeights()
+local function specScore(link, weights) -- weights: another spec's; nil: yours
+	local G, W = ns.gearWeights, weights or api.specWeights()
 	if not (G and W) then return simpleScore(link) end
 	local info = itemInfo(link)
 	local loc = info and info.equipLoc or ""
@@ -309,7 +312,29 @@ local function score(link)
 	return simpleScore(link)
 end
 api.rewardScore = score
-local function equippedScore(slots)
+local function wornLoc(slot)
+	local ok, link = pcall(GetInventoryItemLink, "player", slot)
+	local info = ok and type(link) == "string" and itemInfo(link)
+	return info and info.equipLoc or nil
+end
+-- what the item would take the place of. 3.3.4: a one-hand weapon counts for the off hand only when you can wear one
+-- there, and with a two-hand weapon on, a weapon for one hand has to beat that weapon (the empty off hand counted as
+-- 0, so every one-hander was an upgrade); a two-hander has to beat both hands
+local MAIN, BOTH = { 16 }, { 16, 17, sum = true }
+local function slotsFor(info)
+	local loc = info and info.equipLoc or ""
+	local slots = SLOTS[loc]
+	if not slots then return nil end
+	if loc == "INVTYPE_2HWEAPON" then return BOTH end
+	if slots[1] == 16 or slots[1] == 17 then
+		if wornLoc(16) == "INVTYPE_2HWEAPON" then return MAIN end
+		if loc == "INVTYPE_WEAPON" and not (api.lootDualWield and api.lootDualWield()) then return MAIN end
+	end
+	return slots
+end
+local equippedScore
+function equippedScore(slots)
+	if slots.sum then return equippedScore({ slots[1] }) + equippedScore({ slots[2] }) end
 	local worst
 	for _, slot in ipairs(slots) do
 		local ok, link = pcall(GetInventoryItemLink, "player", slot)
@@ -344,8 +369,8 @@ api.rewardDisenchantText = disenchantText
 function api.itemUpgradeGain(link)
 	local info = itemInfo(link)
 	if not info then return nil, true end
-	local slots = SLOTS[info.equipLoc or ""]
-	if not slots or not canWear(info) then return nil end
+	local slots = slotsFor(info)
+	if not slots or not canWear(info, tonumber(tostring(link):match("item:(%d+)"))) then return nil end
 	-- (3.2.6 gear finder sheet: the third value is what you wear's score, for the gain in percent)
 	local base = equippedScore(slots)
 	return score(link) - base, nil, base
@@ -373,8 +398,8 @@ function api.rewardChoices()
 		local ah = id and api.auctionPrice and api.auctionPrice(id)
 		if ah and ah > price then price = ah end
 		local r = { index = i, link = link, info = info, value = info and price * math.max(count, 1) or 0, auction = ah }
-		local slots = info and SLOTS[info.equipLoc or ""]
-		if slots and canWear(info) then
+		local slots = info and slotsFor(info)
+		if slots and canWear(info, id) then
 			r.gain = score(link) - equippedScore(slots)
 			r.upgrade = r.gain > 0.5
 		end
@@ -428,7 +453,7 @@ local function markFor(button)
 	m.arrow:SetSize(16, 16)
 	m.arrow:SetPoint("BOTTOMLEFT", m, "BOTTOMLEFT", 22, 0)
 	m.de = m:CreateTexture(nil, "OVERLAY")
-	m.de:SetTexture("Interface\\Icons\\INV_Enchant_Disenchant")
+	m.de:SetTexture("Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Shard")
 	m.de:SetSize(13, 13)
 	m.de:SetPoint("TOPLEFT", m, "TOPLEFT", 1, -1)
 	if button.HookScript then

@@ -4,6 +4,54 @@ All notable changes to ForeverTrackerPlus (called RXP ForeverTracker before 3.1.
 
 ## 3.3.4
 
+### Added
+- **A resurrection timer in battlegrounds.** The Battleground section has a "Resurrection" bar. It counts down to the moment the spirit healer raises the dead next, and flashes green when it happens (Animations > "Resurrection flash"). Turn the bar off with "Resurrection" on the Battleground settings page.
+- **A new secret: Quel'Shalla, the Perfect Darkness.** The Secrets page shows how to turn Sonya's Darkened Glaive into this sword, step by step, and how to wake Umbrinoth. The Dawn Waker secret now says that Quel'Shalla works in place of Quel'Serrar.
+- **Five more secrets**, with every step and a map spot: Strahnbrad Mystery, Silver of the Waves (Alliance), Whispering Horror Residue (Horde), Malignant Root (Alliance) and the Musical Gustjumper pet.
+- **An unsolved secret: Ancient Wisdom.** The Shen'dorei Wisp pet reacts at old night elf places. The page lists the zones known so far. The Dawn Waker secret also has a new tip.
+
+### Changed
+- **A new look for the dungeon card and the Gold per Hour card.** The bosses are round pictures on a trail. The trail turns orange as you kill them, the next boss is bigger and glows, and a line below names it. The gold card has a big number, a small graph of your gold per hour over the farm, and your goal under it.
+- **Do you like the old cards more?** Right-click the dungeon card or the Gold per Hour card and pick "Original card look". It changes both cards at once. "New card look" in the same menu changes them back.
+- **The dungeon card knows your raid lock.** Go back into a saved raid, and the bosses you killed before have their check. They count in "9 of 13".
+- **Hyjal Summit on the dungeon card:** Time-Lost Battalion has its picture, and all 13 fights count when you win them. The trail no longer runs on to Trash.
+- **No more black squares behind icons.** The addon has its own small pictures now, with a clear background: coins, bags, keys, maps and more. Item pictures in our lists and on our cards lose their black square too.
+- **One gold counter on the dungeon card.** The small gold amount next to the time is gone. Gold per hour on the same card shows your gold now.
+- **The loot bag on the tracker stays in dungeons.** Click it there to show or hide gold per hour on the dungeon card. Right-click still opens the Gold Journal.
+- **The dungeon card asks "Track gold per hour in this dungeon?"**, also in a group. Before, it asked only when you were alone. Turn the question off with "Ask to track gold per hour" in the dungeon card's settings.
+- **More raid loot.** Umbrinoth, the hidden boss of The Barrow Deeps, shows 19 more items. Sonya Darkhallow shows 9 more, The Wild King shows two more (one is a mount), and Nythus the Dreambound shows two more. Most drops of The Barrow Deeps that had no known boss are now under their boss; four have none yet. Every known drop of Hyjal Summit has its boss now. The Trash lists of both raids show more recipes. Onyxia also shows the rewards for her head.
+- **Newer best in slot lists** from Wowhead, wowtbc.gg and WoWSims (23 December). On Wowhead, all three Rogue specs have a raid list now, Protection Paladin has three raid sets, Feral Tank has two, and many other specs have newer gear, such as Restoration Druid, mages, warlocks and hunters. Beast Mastery, Retribution, Elemental, Holy Paladin and Restoration Shaman are newer too, and so are Marksmanship and all three Warlock specs. The wowtbc.gg lists changed for every spec. WoWSims has new raid sets for Balance Druid, Enhancement Shaman, Shadow Priest, Shockadin and Protection Warrior, a newer one for Retribution, newer ones for mages, and a raid set and a pre-raid set for each of four Warlock builds. wowtbc.gg also has newer lists for Discipline, Holy Priest, Holy Paladin and Restoration Shaman, and WoWSims has newer weights for Hunters, Retribution and Shockadin, and newer Protection Warrior and Holy Shock talents.
+- **Newer gold farm data.** The Gold Journal knows 57 more mobs, and its drop chances are newer.
+- **More gear while you level.** The Gear Finder knows 116 more items below level 60, most of them world drops from the auction house.
+- **Dungeon quests:** Dire Maul East has one more quest, The Prison's Bindings. Scholomance has a new chain of 11 quests, and Dire Maul lists two more quests. The hidden quest Ever After in Blackrock Depths says how to reach its quest giver before he leaves.
+- **Boss notes:** Umbrinoth, and Ravus and Darlissa, have notes now. There are more abilities and better tips for Onyxia, Scarlet Commander Mograine, Lord Cobrahn, Theka the Martyr, Edwin VanCleef and more.
+- **Rare spawn spots:** many rares have more places on the map where they can appear.
+- **Merchant's Favor:** the page lists 10 more recipes.
+
+### Fixed
+- **No more "Font not set" errors from a folded dungeon card.** When you logged in or reloaded in a dungeon with the card folded, an old hidden text without a font gave an error every 30 seconds.
+- **Felwood plants are in the right places.** The Database showed many Whipper Roots, Songflowers, Night Dragons and Windblossoms in the wrong place, some on top of each other. Now each one has its own pin: all 6 Corrupted Whipper Roots show.
+- **The Gold per Hour card shows all its rows again.** A text without a font stopped the card while it was made, so the time, graph, buttons and items were missing, with a "line2" error.
+- **"Instances this hour" no longer counts too many.** Mobs in the same dungeon could count as new instances. Now only a reset or another dungeon counts.
+- **The dungeon card starts a new run after a reset.** Before, when you left, reset the dungeon and went back in within 30 minutes, the card kept the old time, gold and killed bosses.
+- **Loading a profile no longer loses your history.** Loot history, gold logs, favourites and other collected data stay out of profiles now. Data that only an old profile still has is merged back at login. An imported profile gets its own name when the name is taken.
+- **Reward picks know what you can use.** A weapon your class cannot use is never "best", and a two-hand weapon is compared with both of your weapons.
+- **Auto accept respects your switches** for grey and repeatable quests when an NPC opens the quest at once.
+- **Talent presets are safer.** The question lists every point that will be learned, also your own, and points that cannot be taken back in a fight are taken back after it.
+- **"Stop tracking" works with "Track all quests".** The quest stays off the tracker. Track it in the quest log to bring it back.
+- **The < and > buttons.** A quick < and > no longer goes back too far or to another guide, and you can go back to a step you marked as done.
+- **Dungeon runs.** A dungeon counts as cleared without "Trash" and optional bosses. An old run, or another character's run, no longer comes back. /reload no longer adds a run twice. The boss count is right, and gold from a trade is not loot.
+- **The unspent talent points line shows again**, and the profession quests page knows your professions.
+- **Grey quests** use the game's own level range, and a quest with an item reward is no longer called a dead end.
+- **The farm clock stops** while the Gold per Hour card is hidden and while you are away (AFK).
+- **Crafts with a material of unknown price** come last and are never "Most profitable craft". The Disenchant column fills in by itself.
+- **The Gear Finder below level 60** no longer counts off hands for a dungeon when it picks a two-hand weapon, and scores your worn gear for the spec you picked.
+- **The Gear Finder no longer sends you into the other side's city.** Below level 60, Horde does not get The Stockade or Hall of Thanes, and Alliance does not get Ragefire Chasm.
+- **Clicks in a fight:** sharing a quest and setting a waypoint wait for the end of the fight, and the quest log says that it cannot open.
+- **The Defaults button resets every setting of its page.** About 95 were left out.
+- **The setup window** no longer comes back at each login when you close it with Escape, and it shows its seventh row.
+- **Fewer stutters and less memory:** the addon reads its data in small steps and not in a fight, the Gold Journal lets old lists go, and the tracker is not drawn again so often while you travel.
+
 ## 3.3.3
 
 ### Added

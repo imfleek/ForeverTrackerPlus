@@ -259,10 +259,7 @@ local function buildTag()
 		local first = self.list and self.list[1]
 		local r = first and first.r
 		if not (r and r.x and r.map and C_Map.SetUserWaypoint and UiMapPoint) then return end
-		pcall(C_Map.SetUserWaypoint, UiMapPoint.CreateFromCoordinates(r.map, r.x, r.y))
-		if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then
-			pcall(C_SuperTrack.SetSuperTrackedUserWaypoint, true)
-		end
+		pcall(root.setPin, r.map, r.x, r.y) -- (3.3.4: in a fight the game blocks it: it waits for the end)
 	end)
 	tag:Hide()
 	return tag
@@ -524,7 +521,7 @@ local function refresh()
 		ticker:Cancel()
 		ticker = nil
 	elseif not ticker and next(spotted) ~= nil and C_Timer and C_Timer.NewTicker then
-		ticker = C_Timer.NewTicker(1, refresh)
+		ticker = C_Timer.NewTicker(1, ftpTimed("Tracker/Rares timer", refresh))
 	end
 end
 api.refreshRares = refresh

@@ -357,27 +357,40 @@ end
 -- the yards to the nearest place where the quest's item is still needed (Questie.lua api.questieActionPoints: open
 -- objectives only, no dungeon places). Only exact map positions: no "middle of the parent map" fallback (that put a
 -- dungeon's spawns in the middle of the zone outside). nil when none is known; without Questie: questDirection.
+-- 3.3.4: the places as world points are kept with their list (Questie.lua makes a new one every few seconds): this runs
+-- twice a second for each quest with an item, and asked the game for up to 80 places each time
+local worldPoints = setmetatable({}, { __mode = "k" }) -- [points] = { { continent, x, y }, ... }
 function api.questActionDistance(id, me)
 	if not me then return nil end
 	local points = api.questieActionPoints and api.questieActionPoints(id)
 	if not points then return (api.questDirection(id, me)) end
-	local best
-	local maps = {}
-	for _, p in ipairs(points) do
-		local area = p[1]
-		if maps[area] == nil then maps[area] = api.questieUiMap and api.questieUiMap(area) or false end
-		local map = maps[area]
-		if map then
-			local ok, continent, pos = pcall(C_Map.GetWorldPosFromMapPos, map, CreateVector2D(p[2] / 100, p[3] / 100))
-			if ok and continent == me.continent and pos then
-				local px, py = pos.x, pos.y
-				if pos.GetXY then px, py = pos:GetXY() end
-				if type(px) == "number" and type(py) == "number" and not isSecret(px) then
-					local dx, dy = px - me.x, py - me.y
-					local d = dx * dx + dy * dy
-					if not best or d < best then best = d end
+	local world = worldPoints[points]
+	if not world then
+		world = {}
+		local maps = {}
+		for _, p in ipairs(points) do
+			local area = p[1]
+			if maps[area] == nil then maps[area] = api.questieUiMap and api.questieUiMap(area) or false end
+			local map = maps[area]
+			if map then
+				local ok, continent, pos = pcall(C_Map.GetWorldPosFromMapPos, map, CreateVector2D(p[2] / 100, p[3] / 100))
+				if ok and continent and pos then
+					local px, py = pos.x, pos.y
+					if pos.GetXY then px, py = pos:GetXY() end
+					if type(px) == "number" and type(py) == "number" and not isSecret(px) and not isSecret(continent) then
+						world[#world + 1] = { continent, px, py }
+					end
 				end
 			end
+		end
+		worldPoints[points] = world
+	end
+	local best
+	for _, w in ipairs(world) do
+		if w[1] == me.continent then
+			local dx, dy = w[2] - me.x, w[3] - me.y
+			local d = dx * dx + dy * dy
+			if not best or d < best then best = d end
 		end
 	end
 	return best and math.sqrt(best) or nil
@@ -512,7 +525,7 @@ local function candidates(list)
 		local id = info and not info.isHeader and info.questID
 		-- not hidden, world or bonus tasks, or hidden by the zone filter
 		if id and not isSecret(id) and not seen[id] and not info.isHidden and not info.isTask and not info.isBounty
-			and not (db.zoneHidden and db.zoneHidden[id]) then
+			and not (db.zoneHidden and db.zoneHidden[id]) and not (api.questHidden and api.questHidden(id)) then
 			seen[id] = true
 			all[#all + 1] = { id = id, zone = headerTitle(id) or "", index = #list + i }
 		end
@@ -659,7 +672,7 @@ ns.onLogin[#ns.onLogin + 1] = function()
 	-- the latest), so standing still costs nothing; a new zone and quest events re-sort on their own (above).
 	local MOVE_CHECK = 15
 	local lastPlace, idle = nil, 0
-	if C_Timer and C_Timer.NewTicker then C_Timer.NewTicker(MOVE_CHECK, function()
+	if C_Timer and C_Timer.NewTicker then C_Timer.NewTicker(MOVE_CHECK, ftpTimed("Tracker/ZoneSort timer", function()
 		if not (db and db.zoneSort and db.enabled) or InCombatLockdown() then return end
 		local here = playerPlace()
 		idle = idle + 1
@@ -669,5 +682,5 @@ ns.onLogin[#ns.onLogin + 1] = function()
 		end
 		lastPlace, idle = here, 0
 		schedule(0, true)
-	end) end
+	end)) end
 end

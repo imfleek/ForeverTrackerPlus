@@ -56,4 +56,28 @@ check("logout keeps the active profile up to date", tracker.profiles.Default.tra
 local value = { a = 1.25, b = "x|y:z{}", c = true, d = { 1, 2, { e = false } } }
 local back = codec.deserialise(codec.decode64(codec.encode64(codec.serialise(value))))
 check("codec round trip", back.a == 1.25 and back.b == "x|y:z{}" and back.c == true and back.d[3].e == false)
+-- 3.3.4: collected data is no setting: a profile load leaves it alone, an old profile gives its copy back
+do
+	tracker.lootHistory = { { at = 5, id = 1 }, { at = 9, id = 2 } }
+	tracker.lootFavourites = { [7] = true }
+	tracker.profiles.Raid.tracker.lootHistory = { { at = 5, id = 1 }, { at = 7, id = 3 } }
+	tracker.profiles.Raid.tracker.lootFavourites = { [8] = true }
+	tracker.profiles.Raid.tracker.goldLog = { { t = 3 } }
+	tracker.profiles.Default.tracker.lootFavourites = { [99] = true }
+	local kept = tracker.lootHistory
+	for _, fn in ipairs(ns.onLogin) do fn() end
+	local h = tracker.lootHistory
+	check("history of a profile you left: merged by time, no doubles", h == kept and #h == 3 and h[1].id == 1 and h[2].id == 3 and h[3].id == 2)
+	check("favourites too, the active profile's copy only goes", tracker.lootFavourites[7] and tracker.lootFavourites[8] and not tracker.lootFavourites[99])
+	check("a list only it had is back", tracker.goldLog and #tracker.goldLog == 1)
+	check("no copies left in the profiles", tracker.profiles.Raid.tracker.lootHistory == nil and tracker.profiles.Default.tracker.lootFavourites == nil)
+	api.loadProfile("Raid")
+	check("loading a profile keeps history and favourites", tracker.lootHistory == kept and tracker.lootFavourites[7])
+	check("not in the export", not codec.decode64(api.exportProfile("Raid"):sub(8)):find("lootHistory", 1, true))
+	local _, _, as = api.importProfile(api.exportProfile("Raid"), "")
+	check("an import never goes over the active profile: " .. tostring(as), as == "Raid 2" and tracker.profiles["Raid 2"] ~= nil)
+	local bad = "RXPFT1:" .. codec.encode64(codec.serialise({ name = "BadPos", tracker = { pos = { "CENTER", "x", {} } } }))
+	api.importProfile(bad, "")
+	check("a place with the wrong kinds of values is dropped", tracker.profiles.BadPos.tracker.pos == nil)
+end
 print(pass and "PASS" or "FAILED")

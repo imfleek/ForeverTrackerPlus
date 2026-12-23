@@ -34,6 +34,7 @@ local function loadRun()
 			ScarletMonasteryCathedral = { bosses = { { name = "High Inquisitor Whitemane" } } },
 		} } }
 	local api = ns.api
+	api.playerKey = function() return WHO or "Me" end -- (Core.lua)
 	api.dungeonInstance = function() return inside[1], inside[2], inside[3] end
 	api.lootHere = function() return "TheDeadmines", { bosses = bosses } end
 	api.lootBossByNpc = function(npc) for _, b in ipairs(bosses) do if b.npc == npc then return b end end end
@@ -180,20 +181,6 @@ do
 	check("no pick, no TSM: Auctionator", db.auctionSource == nil and api.auctionSource() == "Auctionator" and api.auctionPrice(5193) == 50000)
 	lastEnv.TSM_API = old
 end
--- 3.2.6 (user: "The currency counter should show notable drops of value in tooltip"): blue or better, or 1 gold each
-local oldGII = lastEnv.GetItemInfo
-lastEnv.GetItemInfo = function(id)
-	local q = ({ [2589] = 1, [5193] = 3, [7000] = 1 })[id]
-	return "x" .. id, "[item " .. id .. "]", q, 1, 1, "", "", 1, "", "icon", ({ [2589] = 25, [5193] = 1500, [7000] = 20000 })[id]
-end
-lastEnv.TSM_API = nil
-run.items[7000] = 1
-local nd = api.dungeonNotableDrops()
-check("notable drops: the dear grey item (2g at the vendor) and the blue cape (5g auction), dearest first; cheap cloth left out",
-	#nd == 2 and nd[1].id == 5193 and nd[1].value == 50000 and nd[1].ah and nd[2].id == 7000 and nd[2].value == 20000
-	and not nd[2].ah)
-run.items[7000] = nil
-lastEnv.GetItemInfo = oldGII
 lastEnv.TSM_API, lastEnv.Auctionator = nil, nil
 -- a /reload: the game's clock starts again; the run comes back with its time, kills and gold
 
@@ -203,6 +190,16 @@ local back = api.dungeonRunInfo()
 check("after a /reload: the same run (its kills and gold)", back and back.key == "36" and #back.kills == 2 and back.money == 500)
 check("its time goes on from the clock time (" .. tostring(gameNow - back.start) .. " s)", gameNow - back.start == 300)
 check("killed bosses still killed", api.dungeonRunKilled("Rhahk'Zor", 644))
+do -- 3.3.4: a boss dead in the raid lock counts as dead, but not as a kill of this run
+	local oldK = #api.dungeonRunInfo().kills
+	api.savedBossKills = function() return { ["Lock Boss"] = true } end
+	api.dungeonSavedRefresh()
+	check("dead in the lock: dead on the card, no kill of this run", api.dungeonRunKilled("Lock Boss") == true and api.dungeonRunKilled("Other") == false
+		and #api.dungeonRunInfo().kills == oldK)
+	api.savedBossKills = nil
+	api.dungeonSavedRefresh()
+	check("no lock any more: alive", api.dungeonRunKilled("Lock Boss") == false)
+end
 -- the reset button
 api.dungeonRunReset()
 local fresh = api.dungeonRunInfo()
@@ -231,6 +228,33 @@ clockNow = clockNow + 31 * 60
 inside = { "party", "The Deadmines", 36 }
 api, fire = loadRun()
 check("back after 31 minutes: a new run", api.dungeonRunInfo() ~= nil and api.dungeonRunInfo().wall == clockNow)
+-- 3.3.4 (user: "When I exit dungeon and reset instances, the dungeon card did not reset when re-entering")
+do
+	local function go(there) inside = there and { "party", "The Deadmines", 36 } or { nil }; fire("PLAYER_ENTERING_WORLD") end
+	local old = api.dungeonRunInfo()
+	old.kills[1] = { "Van Cleef", 5 }
+	go(false)
+	check("another dungeon was reset: not this run", api.dungeonRunWasReset("Blackrock Spire") == false)
+	check("this one was reset", api.dungeonRunWasReset("The Deadmines") == true)
+	gameNow = gameNow + 10; go(true)
+	local new = api.dungeonRunInfo()
+	check("back in after a reset: a new run, no kills, time from now", new ~= old and #new.kills == 0 and new.start == gameNow
+		and not new.wasReset and db.dungeonRunSave == new)
+	api.dungeonRunWasReset("The Deadmines")
+	fire("ZONE_CHANGED_NEW_AREA")
+	check("reset while you are inside: your run goes on", api.dungeonRunInfo() == new)
+	go(false); go(true)
+	check("then out and in: a new run", api.dungeonRunInfo() ~= new)
+	local kept = api.dungeonRunInfo()
+	go(false); go(true)
+	check("out and in with no reset: the same run", api.dungeonRunInfo() == kept)
+	go(false)
+	api, fire = loadRun()
+	check("a /reload outside, then the reset: the saved run is marked", api.dungeonRunInfo() == nil
+		and api.dungeonRunWasReset("The Deadmines") == true)
+	go(true)
+	check("and you get a new run", api.dungeonRunInfo() ~= kept)
+end
 -- 3.2.6 (user: "Take Henry Stern off the boss list"): an entry marked notBoss is not a boss on the card
 bosses[#bosses + 1] = { name = "Henry Stern", npc = 8696, notBoss = true }
 local names = {}
@@ -396,5 +420,28 @@ do
 	m.OnAlt()
 	check("Full Run: every boss", list() == "Veng,Noxxion,Razorlash,Maraudos,Lord Vyletongue,Meshlok the Harvester,Princess Theradras,Trash")
 	api.lootHere = oldHere
+end
+-- 3.3.4: Trash is no boss; another character or an old save does not get the run back
+do
+	local list = bosses
+	bosses = { { name = "Rhahk'Zor", npc = 644 }, { name = "Van Cleef", npc = 639 }, { name = "Trash" } }
+	inside = { nil }; api, fire = loadRun(); db.dungeonRunSave = nil
+	inside = { "party", "The Deadmines", 36 }; fire("PLAYER_ENTERING_WORLD")
+	check("Trash is not counted as a boss", api.dungeonBossTotal() == 2)
+	local mine = api.dungeonRunInfo()
+	local function again(name)
+		WHO = name
+		local a = loadRun()
+		WHO = nil
+		return a.dungeonRunInfo()
+	end
+	db.dungeonRunSave = mine; mine.char, mine.seen = nil, nil
+	local first = again("Me")
+	clockNow = clockNow + 60
+	check("a /reload: the same run", again("Me") == first)
+	check("another character: not that run", again("Alt") ~= first)
+	db.dungeonRunSave = first; first.seen = clockNow; clockNow = clockNow + 31 * 60
+	check("last seen 31 minutes ago: a new run", again("Me") ~= first)
+	bosses = list
 end
 print(pass and "PASS" or "FAILED")

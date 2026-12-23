@@ -84,15 +84,15 @@ local s = sumsOf("session")
 check("the session has the gold too", s.goldMail == 500 and s.goldAH == 250 and s.goldVendor == 300 and s.goldTrade == 200 and s.goldSpent == 200 and s.goldQuests == 1000)
 
 -- tiles and coin icons
-check("coin icon: copper, silver, gold by the largest coin", api.statsCoinIcon(55):find("Coin_05", 1, true)
-	and api.statsCoinIcon(250):find("Coin_03", 1, true) and api.statsCoinIcon(10000):find("Coin_01", 1, true) and true or false)
+check("coin icon: copper, silver, gold by the largest coin", api.statsCoinIcon(55):find("CoinCopper", 1, true)
+	and api.statsCoinIcon(250):find("CoinSilver", 1, true) and api.statsCoinIcon(10000):find("CoinGold", 1, true) and true or false)
 local gold = api.statsGoldTiles()
 local byLabel = {}
 for _, t in ipairs(gold) do byLabel[t[3]] = t end
 check("gold tiles have the new sources", byLabel["Gold from AH"] and byLabel["Gold from mail"] and not byLabel["Gold from mail/AH"] and byLabel["Gold from vendors"] and byLabel["Gold from trades"]
 	and byLabel["Gold spent"] and byLabel["Gold from mobs"] and not byLabel["Gold off mobs"] and true or false)
-check("a tile's icon follows its amount", byLabel["Gold from mail"][1]:find("Coin_03", 1, true) -- 5s
-	and byLabel["Gold from mobs"][1]:find("Coin_05", 1, true) and true or false) -- 0c
+check("a tile's icon follows its amount", byLabel["Gold from mail"][1]:find("CoinSilver", 1, true) -- 5s
+	and byLabel["Gold from mobs"][1]:find("CoinCopper", 1, true) and true or false) -- 0c
 check("gold in total: every source", byLabel["Gold in total"][2] == api.statsMoney(2250))
 
 -- the switcher

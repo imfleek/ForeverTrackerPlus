@@ -19,13 +19,54 @@ local function maxWatches()
 	return (Constants and Constants.QuestWatchConsts and Constants.QuestWatchConsts.MAX_QUEST_WATCHES) or 25
 end
 
+-- 3.3.4: "stop tracking" with "Track all quests". The quest came straight back (that mode adds every quest again), so
+-- what you took off is kept per character (db.questHidden[key][quest ID]). Tracking it again in the quest log, or
+-- taking the quest anew, brings it back.
+local function hiddenList(create)
+	if not db then return nil end
+	if type(db.questHidden) ~= "table" then
+		if not create then return nil end
+		db.questHidden = {}
+	end
+	local key = api.playerKey and api.playerKey(db.questHidden) or "?"
+	if create and type(db.questHidden[key]) ~= "table" then db.questHidden[key] = {} end
+	return db.questHidden[key]
+end
+function api.questHidden(id)
+	if not db or db.trackMode ~= "all" then return false end
+	local list = hiddenList()
+	return type(list) == "table" and list[id] == true
+end
+local function unhide(id)
+	local list = hiddenList()
+	if type(list) ~= "table" or not list[id] then return end
+	list[id] = nil
+	if api.ownMarkDirty then api.ownMarkDirty() end
+end
+function api.untrackQuest(id)
+	if db and db.trackMode == "all" then
+		hiddenList(true)[id] = true
+		if type(db.zoneHidden) == "table" then db.zoneHidden[id] = nil end -- (ZoneFilter.lua would track it again)
+		local title = C_QuestLog.GetTitleForQuestID and C_QuestLog.GetTitleForQuestID(id)
+		if type(title) ~= "string" or (issecretvalue and issecretvalue(title)) then title = "The quest" end
+		DEFAULT_CHAT_FRAME:AddMessage(("|cff33ff99ForeverTrackerPlus|r %s is off the tracker. Track it in the quest log to bring it back."):format(title))
+	end
+	if C_QuestLog.RemoveQuestWatch then pcall(C_QuestLog.RemoveQuestWatch, id) end
+	if api.ownMarkDirty then api.ownMarkDirty() end
+end
+-- "Expand current zone only" (ZoneSort.lua) watches your zone's quests only: adding the others here undid it each time
+local function otherZone(id)
+	return db.zoneSort and db.expandCurrentZone and api.inCurrentZone and not api.inCurrentZone(id)
+end
+
 local function trackAll()
 	if InCombatLockdown() then return end
 	local limit = maxWatches()
 	if C_QuestLog.GetNumQuestWatches() >= limit then return end -- the list is full: nothing to add (most updates)
 	for i = 1, C_QuestLog.GetNumQuestLogEntries() do
 		local info = C_QuestLog.GetInfo(i)
-		if info and not info.isHeader and info.questID and not (db.zoneHidden and db.zoneHidden[info.questID]) then
+		if info and not info.isHeader and info.questID and not (db.zoneHidden and db.zoneHidden[info.questID])
+			and not api.questHidden(info.questID) and not otherZone(info.questID) then
 			if C_QuestLog.GetQuestWatchType(info.questID) == nil then
 				if C_QuestLog.GetNumQuestWatches() >= limit then return end
 				C_QuestLog.AddQuestWatch(info.questID)
@@ -42,7 +83,14 @@ local function schedule(fn, delay)
 end
 
 local lastAccepted
-local function onEvent(event, questID)
+local function onEvent(event, questID, added)
+	if event == "QUEST_WATCH_LIST_CHANGED" then
+		if questID and added == true then unhide(questID) end -- (we never add a hidden one: you did)
+		return
+	elseif event == "QUEST_ACCEPTED" or event == "QUEST_REMOVED" then
+		if questID then unhide(questID) end
+		if event == "QUEST_REMOVED" then return end
+	end
 	if db.trackMode == "all" then
 		schedule(trackAll)
 	elseif db.trackMode == "manual" and event == "QUEST_ACCEPTED" and getCVar() == nil and questID then
@@ -107,7 +155,8 @@ end
 ns.onLogin[#ns.onLogin + 1] = function()
 	db = ns.db
 	local frame = CreateFrame("Frame")
-	for _, e in ipairs({ "QUEST_ACCEPTED", "QUEST_LOG_UPDATE", "PLAYER_ENTERING_WORLD" }) do pcall(frame.RegisterEvent, frame, e) end
-	frame:SetScript("OnEvent", ftpTimed("Tracker/Track", function(_, event, questID) onEvent(event, questID) end))
+	for _, e in ipairs({ "QUEST_ACCEPTED", "QUEST_LOG_UPDATE", "PLAYER_ENTERING_WORLD", "QUEST_WATCH_LIST_CHANGED",
+		"QUEST_REMOVED" }) do pcall(frame.RegisterEvent, frame, e) end
+	frame:SetScript("OnEvent", ftpTimed("Tracker/Track", function(_, event, questID, added) onEvent(event, questID, added) end))
 	if db.trackMode == "all" or db.trackMode == "manual" then C_Timer.After(3, applyMode) else applyMode() end
 end

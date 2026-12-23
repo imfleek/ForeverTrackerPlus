@@ -34,8 +34,8 @@ local LEGACY_FLAG = 0x8000000
 local ICON_DONE = "Interface\\RaidFrame\\ReadyCheck-Ready"
 local ICON_OPEN = "Interface\\GossipFrame\\AvailableQuestIcon"
 local ICON_LOG = "Interface\\GossipFrame\\ActiveQuestIcon"
-local ICON_BAG = "Interface\\Icons\\INV_Misc_Bag_08"
-local ICON_UNKNOWN = "Interface\\Icons\\INV_Misc_QuestionMark"
+local ICON_BAG = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Bag"
+local ICON_UNKNOWN = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Question"
 local ICON_NO = "Interface\\RaidFrame\\ReadyCheck-NotReady"
 local GOLD = { 1, 0.82, 0.25 }
 local GREEN = { 0.45, 0.9, 0.45 }
@@ -851,7 +851,7 @@ end
 local SECRETS = {
 	-- 3.2 (user: "Add steps to complete Cozy Sleeping Bag under it, like other secrets"): the chain as a secret. Quest IDs,
 	-- places and how each step goes: facts used with permission, in our own words.
-	{ id = "bedroll", name = "Cozy Sleeping Bag", kind = "Quest chain", quest = 79976, item = 211527, icon = "Interface\\Icons\\INV_Misc_Bag_08",
+	{ id = "bedroll", name = "Cozy Sleeping Bag", kind = "Quest chain", quest = 79976, item = 211527, icon = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Bag",
 		about = "A quest chain from level 14, both factions. Its reward is the Cozy Sleeping Bag.",
 		steps = {
 			{ "... and that note you found", quests = { 79007, 79008 },
@@ -929,7 +929,7 @@ local SECRETS = {
 			{ "Ancient Heirloom ring", item = 264908, tip = "Top floor, Zephras Isle (Ailee Farheart, Skyborne only). Wear it for the later steps.",
 				spots = { { 2521, 0.417, 0.234, "The ring" }, { 2521, 0.4283, 0.2345, "Ailee Farheart" } } },
 			{ "Night Watchman's Torch", quest = 98372, item = 280612, tip = "See the Night Watchman's Torch secret." },
-			{ "The Ancient Hilt", quest = 93161, tip = "Ruins of Ban'aethal.", spots = { { 2521, 0.5813, 0.2406, "Ruins of Ban'aethal" } } },
+			{ "The Ancient Hilt", quest = 93161, tip = "Ruins of Ban'aethal. Wait until Altairus is asleep before you go in.", spots = { { 2521, 0.5813, 0.2406, "Ruins of Ban'aethal" } } },
 			{ "Eluvi'ana", quest = 97029, item = 276188, tip = "The Ancient Skyborne Blade can be at five places. Then see Ealaane Nimbuswalker.",
 				spots = { { 2521, 0.4894, 0.7268, "Blade spot 1" }, { 2521, 0.5040, 0.4430, "Blade spot 2" },
 					{ 2521, 0.6625, 0.4315, "Blade spot 3" }, { 2521, 0.5990, 0.8220, "Blade spot 4" },
@@ -957,9 +957,29 @@ local SECRETS = {
 			{ "Speak to Lorekeeper Lydros", tip = "He points you to the Libram of Binding." },
 			{ "Arcanum of Binding", item = 282707, tip = "First do Elven Legends (level 54+) to open the librams. The Dire Maul North library needs the Crescent Key from Pusillin (Dire Maul East). Bring the Libram of Binding, a Pristine Black Diamond, 2 Large Brilliant Shards and an Arcane Crystal to Lorekeeper Lydros." },
 			{ "Scrawled Note from Tortheldrin", item = 283387 },
-			{ "Quel'Serrar in your group", tip = "One Paladin or Warrior in your group needs Quel'Serrar (The Forging of Quel'Serrar, Dire Maul). A friend who already has it can come along." },
-			{ "Forge Eluvi'tor at Altairus", item = 284042, pet = 282291, tip = "Zephras Isle. Bring a bigger group with a tank: Altairus hits hard. Put the bound Ancient Hilt down in front of him, then pull him. He breathes once and flies away. While his breath hits the hilt, the player with Eluvi'ana and the player with Quel'Serrar both click the hilt (a 10 second channel). Then each player who did every step can loot Eluvi'tor. Have the hilt and the items from the earlier steps in your bags. The Shen'dorei Wisp pet then comes to your bags.",
+			{ "Quel'Serrar or Quel'Shalla in your group", tip = "One Paladin or Warrior in your group needs Quel'Serrar (The Forging of Quel'Serrar, Dire Maul). Quel'Shalla works too (see its own secret). A friend who already has one can come along." },
+			{ "Forge Eluvi'tor at Altairus", item = 284042, pet = 282291, tip = "Zephras Isle. Bring a bigger group with a tank: Altairus hits hard. Put the bound Ancient Hilt down in front of him, then pull him. He breathes once and flies away. While his breath hits the hilt, the player with Eluvi'ana and the player with Quel'Serrar (or Quel'Shalla) both click the hilt (a 10 second channel). Then each player who did every step can loot Eluvi'tor. Have the hilt and the items from the earlier steps in your bags. The Shen'dorei Wisp pet then comes to your bags.",
 				spots = { { 2521, 0.582, 0.246, "Altairus" } } },
+		} },
+	-- 3.3.4: not solved yet: what the Dawn Waker pet does next
+	{ id = "wisdom", name = "Ancient Wisdom", kind = "Mystery", unsolved = true, icon = 282291,
+		about = "The Shen'dorei Wisp pet from Dawn Waker reacts at old night elf places all over the world. Nobody knows yet what it leads to.",
+		steps = {
+			{ "Get the Shen'dorei Wisp", item = 282291, pet = 282291, tip = "The reward of the Dawn Waker secret." },
+			{ "Take the wisp to old night elf places", unsolved = true, tip = "Call the pet first. Known so far: places in Ashenvale, Azshara, Darkshore, Desolace, Dire Maul, Eastern Plaguelands, Felwood, Feralas, the Hinterlands, Hyjal, Teldrassil, Winterspring and Zephras Isle." },
+		} },
+	-- 3.3.4: the glaive's quests have no known quest IDs yet, so its steps are text: the sword itself marks it found.
+	{ id = "quelshalla", name = "Quel'Shalla, the Perfect Darkness", kind = "Mystery", item = 276786, icon = 276786,
+		about = "A hidden chain that turns a glaive from The Barrow Deeps into a one-hand sword. Level 60 raid.",
+		steps = {
+			{ "Sonya's Darkened Glaive", item = 269027, tip = "Sonya Darkhallow in The Barrow Deeps can drop it, not every time. She is behind a locked door: someone in the raid needs the Brooch of the Wardens." },
+			{ "Show the glaive to Maerion Thaelemaches", tip = "Mount Hyjal. Wear the glaive, or he does not talk about it.",
+				spots = { { 2482, 0.6332, 0.2589, "Maerion Thaelemaches" } } },
+			{ "Speak to Lorekeeper Lydros", tip = "In the library of Dire Maul. He studies the glaive." },
+			{ "Go back to Maerion", tip = "He tells you which demon to fight with the glaive.",
+				spots = { { 2482, 0.6332, 0.2589, "Maerion Thaelemaches" } } },
+			{ "Wake Umbrinoth", tip = "The Barrow Deeps. Kill Sonya Darkhallow, then cast a resurrection spell on her body. Ask her to show you the way: a hidden passage opens." },
+			{ "Quel'Shalla", item = 276786, tip = "Wear the glaive in the fight. Kill Umbrinoth's minions with it until it has fed enough, then kill Umbrinoth. How many minions it needs is not known yet." },
 		} },
 	{ id = "hunt", name = "Manual Scavenger Hunt", kind = "Mystery", unsolved = true, unordered = true, icon = 281358,
 		about = "Stashes all over the world. Not solved yet; some things have moved.",
@@ -1000,6 +1020,51 @@ local SECRETS = {
 			{ "Dragonmaw Dispatch", item = 284844, tip = "In the Excavation Site (a Wetlands dungeon): kill 2 Dragonmaw Saboteurs and 4 Dragonmaw Warders, then loot the dispatch." },
 			{ "Open the Maw", quest = 95682, item = 271745, tip = "Go back to the Deathstalker Agent for the Bloody Map.",
 				spots = { { 1437, 0.514, 0.592, "Deathstalker Agent" } } },
+		} },
+	-- 3.3.4 (user: "Take all", 22 Dec): five small secrets, facts only, our own words
+	{ id = "strahnbrad", name = "Strahnbrad Mystery", kind = "Quest", quest = 95534, item = 277206, icon = 277206,
+		about = "A cold forge in the Alterac Mountains hides a fire elemental. Level 25+. Its reward is the Brilliant Cloak.",
+		steps = {
+			{ "Singed Note", item = 213421, tip = "Drops from Syndicate Wizards and Argus Shadow Mages in the Alterac Mountains, not every time. Use it to start the quest." },
+			{ "Light both bellows with fire damage", tip = "At the old forge in Strahnbrad. A fire spell or dynamite works. You see a flash when it is right.",
+				spots = { { 1416, 0.6096, 0.4691, "Old forge" } } },
+			{ "Kill the Ancient Fire Elemental", tip = "It comes to the forge. It hits hard, and fire does not hurt it.",
+				spots = { { 1416, 0.6096, 0.4691, "Old forge" } } },
+			{ "Strahnbrad Mystery", quest = 95534, item = 277206, tip = "Turn it in at Hillsbrad. Alliance: Kundric Zanden in Southshore. Horde: Shara Blazen in Tarren Mill.",
+				spots = { { 1424, 0.4864, 0.5901, "Alliance: Kundric Zanden" }, { 1424, 0.6366, 0.2116, "Horde: Shara Blazen" } } },
+		} },
+	{ id = "silverwaves", name = "Silver of the Waves", kind = "Quest", quest = 86614, item = 281256, icon = 281256, faction = "Alliance",
+		about = "A lost hair clip on the bottom of Loch Modan. Alliance only, level 13+. Its reward is the Repurposed Hair Band.",
+		steps = {
+			{ "Discarded Fishing Toolbox", accepted = 86614, item = 278051, tip = "Under the water in Loch Modan, at one of four places. It starts the quest.",
+				spots = { { 1432, 0.4568, 0.4329, "Toolbox spot 1" }, { 1432, 0.4810, 0.3940, "Toolbox spot 2" },
+					{ 1432, 0.4890, 0.5410, "Toolbox spot 3" }, { 1432, 0.5050, 0.5350, "Toolbox spot 4" } } },
+			{ "Silver of the Waves", quest = 86614, item = 281256, tip = "Bring the hair clip to Khara Deepwater, by the lake near Thelsamar.",
+				spots = { { 1432, 0.4028, 0.3928, "Khara Deepwater" } } },
+		} },
+	{ id = "whisperhorror", name = "Whispering Horror Residue", kind = "Quest", quest = 95328, icon = 268812, faction = "Horde",
+		about = "An elite hides in a crypt in the west of Tirisfal Glades. Horde only, level 7+.",
+		steps = {
+			{ "Whispering Horror Residue", item = 268812, accepted = 95328, tip = "Kill the Whispering Horror, a level 13 elite, in the crypt. Bring a friend at a low level. Use the residue to start the quest.",
+				spots = { { 1420, 0.0869, 0.6007, "Whispering Horror" } } },
+			{ "Bring the residue to Father Lankester", quest = 95328, tip = "In the War Quarter of the Undercity.",
+				spots = { { 1458, 0.4937, 0.1588, "Father Lankester" } } },
+		} },
+	{ id = "malignantroot", name = "Malignant Root", kind = "Mystery", item = 282283, icon = 282283, faction = "Alliance",
+		about = "A rare in the Wetlands carries something the Greenwarden wants. The trade is Alliance only. Its reward is a good ring for about level 30.",
+		steps = {
+			{ "Rotheap Innards", item = 279537, tip = "Kill the Nightveiled Rotheap, a level 31 elite. It walks around the Wetlands. You can trade the innards or mail them to another character.",
+				spots = { { 1437, 0.2120, 0.4320, "Nightveiled Rotheap" }, { 1437, 0.4200, 0.2870, "Nightveiled Rotheap" }, { 1437, 0.5410, 0.4060, "Nightveiled Rotheap" } } },
+			{ "Malignant Root", item = 282283, tip = "Bring the innards to Rethiel the Greenwarden and pick the extra line when you talk.",
+				spots = { { 1437, 0.5637, 0.4040, "Rethiel the Greenwarden" } } },
+		} },
+	{ id = "gustjumper", name = "Musical Gustjumper", kind = "Mystery", item = 268109, pet = 268109, icon = 268109,
+		about = "Sing with the frogs on Zephras Isle to get one as a pet.",
+		steps = {
+			{ "/sing at a Musical Gustjumper", tip = "They sit on a rock at the top of the waterfall, on the road south from Thendal Village. Climb the log. Target a frog, then type /sing.",
+				spots = { { 2521, 0.5151, 0.7219, "Musical Gustjumpers" } } },
+			{ "Click the frog on the log", item = 268109, pet = 268109, tip = "The group goes away and one frog stays on the log for a short time. Be quick.",
+				spots = { { 2521, 0.5151, 0.7219, "Musical Gustjumpers" } } },
 		} },
 	-- 3.2 (user): the Chicken Egg is the last entry
 	{ id = "egg", name = "Chicken Egg", kind = "Quest", quest = 3861, pet = 11110, icon = 11110, faction = "Alliance",
@@ -1157,7 +1222,7 @@ local function itemIcon(id)
 	if type(id) == "string" then return id end -- a texture path
 	local fn = C_Item and C_Item.GetItemIconByID or GetItemIcon
 	local ok, icon = try(fn, id)
-	return ok and icon or "Interface\\Icons\\INV_Misc_QuestionMark"
+	return ok and icon or "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Question"
 end
 
 local function secretRows()

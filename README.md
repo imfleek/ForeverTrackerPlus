@@ -33,13 +33,13 @@
 
 3. Log in. A short **first-time setup** walks you through every feature, with an on/off switch for each.
 
-## ✨ What's new in 3.2.8
+## ✨ What's new in 3.3.4
 
-- 📚 **Wowhead, wowtbc.gg or WoWSims** lists in the Gear Finder, with their rank words ("Offensive BiS", "Great") and enchants.
-- 👥 **Other classes and more specs**: look at another class's best in slot, or tick two specs to use their lists together.
-- ✅ **A smarter gear sheet**: best in slot progress, "BiS Collected" checks, random suffixes, rings and trinkets you have, and a red X on unused slots.
-- 💰 **Prices**: TSM or Auctionator, craft costs, and a "Still to do & buy" line.
-- 🔎 **Search by stat**: type "stamina, hit" in the search bar.
+- 🏰 **New dungeon and gold cards** – bosses on a trail that lights up as you kill them, and a graph of your gold per hour; the old look is one right-click away
+- 🐉 **More raid loot** – Umbrinoth, the hidden boss of The Barrow Deeps, and more drops for both raids and Onyxia
+- 🎒 **Newer best in slot lists** – Wowhead, wowtbc.gg and WoWSims, with raid lists for all three Rogue specs
+- 🔍 **Seven new secrets and a battleground timer** – steps and map spots, and a bar for the next resurrection
+- 🔧 **Many bug fixes** – your history stays when you load a profile, dungeons count as cleared, and fewer stutters
 
 See the [changelog](CHANGELOG.md) for everything.
 
@@ -147,8 +147,6 @@ Type `/ftp help` in game for this list.
 | `/ftp unlock` | Unlocks the tracker so you can drag it. |
 | `/ftp distance` | Tells why a quest shows or hides its distance arrow. |
 | `/ftp bags` | Shows what the quest marks in your bags see (open your bags first). |
-| `/ftp reset` | Scrolls the tracker back to the top. |
-| `/ftp on` / `/ftp off` | Turns the quest tracker on or off (then type `/reload`). |
 | `/ftp debug` | Opens the tracker's layout details in a window, to copy into a bug report. |
 | `/ftp bug` | Makes a bug report to copy: version, addons, our errors and changed settings. |
 | `/ftp news` | Shows what is new in this version. |

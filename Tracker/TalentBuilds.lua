@@ -1,4 +1,4 @@
--- Generated (do not edit): talent presets from the WoW Forever guides of Wowhead and wowtbc.gg, and from WoWSims (MIT License, notice in BisGuides.lua), 2026-12-18.
+-- Generated (do not edit): talent presets from the WoW Forever guides of Wowhead and wowtbc.gg, and from WoWSims (MIT License, notice in BisGuides.lua), 2026-12-23.
 -- ns.talentBuilds[class] = { talents = { { node ID, spell ID, ranks, name } ... }, builds = { { key, source, spec, name,
 -- order, true: the guide gives no order } ... } }. order: one character per point; its place in 0-9 a-z A-Z is the talent.
 -- trees: the place in talents of the last talent of the class's first, second and third tree.
@@ -88,8 +88,8 @@ ns.talentBuilds = {
 		{ "wowsims-fury-fury", "wowsims", "Fury", "Fury", "iiiiikkkkklllooopppppqrrsstwwxxxy0002224445567778aa", true },
 		{ "wowsims-fury-fury-2h", "wowsims", "Fury", "Fury 2H", "iiiiikkkkknnnoooooqrrsstuwwxxxy000222444556777999aa", true },
 		{ "wowsims-arms-arms", "wowsims", "Arms", "Arms", "0002224445567778999aabbcdddddeegiiiiikkkkkoooooqrrz", true },
-		{ "wowsims-protection-offensive", "wowsims", "Protection", "Offensive", "AAAAADDDEEFGGIIIJJJKMMNOOOPPPPPQiiiiikkkkkoooooq000", true },
-		{ "wowsims-protection-balanced", "wowsims", "Protection", "Balanced", "zAAAAACCCCCDDDEFGGIIINOOOPPPPPQiiiiikkkkkooooo11111", true },
+		{ "wowsims-protection-offensive", "wowsims", "Protection", "Offensive", "AAAAADDDEEFGGIIIJJJKMMNOOOPPPPPQiiiiikkkkkooooo0222", true },
+		{ "wowsims-protection-balanced", "wowsims", "Protection", "Balanced", "AAAAACCCCCDDDFGGIIIKMMNOOOPPPPPQiiiiikkkkkooooo1111", true },
 	} },
 	PALADIN = { talents = {
 		{ 105335, 20205, 5, "Spiritual Focus" },
@@ -173,7 +173,7 @@ ns.talentBuilds = {
 		{ "wowsims-holy-holy", "wowsims", "Holy", "Holy", "00000111112223367777799aabdeefffffghhhhhjjjllppppps", true },
 		{ "wowsims-protection-default", "wowsims", "Protection", "Default", "iiiiijjjllmoopppqrrrsssssuvvvvvwwwxyyyyyAABBBCCCGGI", true },
 		{ "wowsims-retribution-unsealed-wrath", "wowsims", "Retribution", "Unsealed Wrath", "zzzzzAABBBCCCEFGGIJJJLMMMNNNNNO111114444488hhhhhjjj", true },
-		{ "wowsims-retribution-holy-shock", "wowsims", "Retribution", "Holy Shock", "zzzzzAABBBCCCDDDFGIJJJMMMNNNNN1111133444445568899ad", true },
+		{ "wowsims-retribution-holy-shock", "wowsims", "Retribution", "Holy Shock", "zzzzzAABBBCCCFGGHIJJJLMMMNNN1111133444445568899accd", true },
 	} },
 	HUNTER = { talents = {
 		{ 104960, 19552, 5, "Deadly Aspects" },
@@ -572,7 +572,7 @@ ns.talentBuilds = {
 		{ "wowsims-arcane-arcane-fire", "wowsims", "Arcane", "Arcane Fire", "111113355555668889cccdefffffggghiiiiijjkkkkkpqqtBBB", true },
 		{ "wowsims-fire-ffb", "wowsims", "Fire", "FFB", "iiiiijjjjjkkkkkpqqrrrtuvvvxxxzzBBBCCCCCEGGGHIKLLLOO", true },
 		{ "wowsims-fire-fire", "wowsims", "Fire", "Fire", "iiiiijjjjjkkkkkpqqrrrtuuuvvvxxxy111113355555669cBBB", true },
-		{ "wowsims-frost-frost-incin", "wowsims", "Frost", "Frost Incin", "AAAAABBBCCCCCGHIJJKLLLMMMNOOPPPPPQ002223355555iiiii", true },
+		{ "wowsims-frost-frost-incin", "wowsims", "Frost", "Frost Incin", "AAAAABBBCCCCCGGGHIJJKLLLMMMNOOPPPPPQ002223355555iii", true },
 		{ "wowsims-frost-frost-med", "wowsims", "Frost", "Frost Med", "AAAAABBBCCCCCHIJJKLLLMMMNOOPPPPPQ002223344555557ccc", true },
 		{ "wowsims-fire-fire-skyborne-lt-180", "wowsims", "Fire", "Fire Skyborne LT 180", "iiiiijjjjkkkkkpqqrrrtuuuvvvxxxy1111133555556689cBBB", true },
 		{ "wowsims-fire-fire-skyborne-gt-180", "wowsims", "Fire", "Fire Skyborne GT 180", "iiiiijjjjkkkkkpqqrrrtuuuvvvxxxy111113355555669ccBBB", true },
@@ -665,7 +665,6 @@ ns.talentBuilds = {
 		{ "wowsims-demonology-demo-fire-brand", "wowsims", "Demonology", "Demo (Fire Brand)", "iiikkkkknnnooqrrssuuuwxxxyyyyyzCCCCCFFFFFGGGGGJJJ12", true },
 		{ "wowsims-demonology-demo-shadow-brand", "wowsims", "Demonology", "Demo (Shadow Brand)", "kkkkknnnoopppqrrssuuuwxxxyyyyyzBBBBBCCCCCGGGGGJJJ12", true },
 		{ "wowsims-destruction-destro", "wowsims", "Destruction", "Destro", "CCCCCEEEFFFFFGGGGGHJJJKMNNNOOOOOP001111122222668999", true },
-		{ "wowsims-affliction-sm-ruin", "wowsims", "Affliction", "SM/Ruin", "001111122222668999aaaaabbdfffffBBBBBCCCCCEEGGGGGJJJ", true },
 		{ "wowsims-affliction-aff-wrack", "wowsims", "Affliction", "Aff (Wrack)", "001111122222668999aaaaabbdeeefffffgjjjjjllnnnqBBBBB", true },
 	} },
 	DRUID = { talents = {

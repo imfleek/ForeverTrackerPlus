@@ -219,7 +219,7 @@ end
 ---------------------------------------------------------------------------------------------------------------------
 -- The window
 ---------------------------------------------------------------------------------------------------------------------
-local MAX_ROWS = 6
+local MAX_ROWS = 7 -- (Helpers has 7 with Questie: the last one never showed)
 local function finish()
 	local d = db()
 	if d then d.setupDone = SETUP_VERSION end
@@ -359,6 +359,9 @@ local function build()
 		f:SetHeight(math.max(y + 80, 300))
 	end
 	f:Hide()
+	-- 3.3.4: Escape closes it too, and it came back at each login. (Alt-Z also fires OnHide: the window itself is then
+	-- still shown.)
+	f:SetScript("OnHide", function(self) if not self:IsShown() then finish() end end)
 	return f
 end
 

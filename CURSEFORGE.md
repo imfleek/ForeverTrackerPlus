@@ -2,13 +2,13 @@
 
 **A scrollable, smarter quest tracker for WoW Forever, with your RestedXP guide built right in.**
 
-## ✨ New in 3.3.3
+## ✨ New in 3.3.4
 
-- 🎒 **Gear Finder while you level** – below level 60 it shows the best gear for your level: quest rewards, dungeon drops, vendors and the auction house
-- 📊 **WoWSims** – a new best in slot source, with talent presets, stat weights and an "Export to WoWSims" link
-- 🗂️ **Every gear set of the guides** – "True BiS", "Alternative BiS", raid lists and more; no gear of the other faction
-- 🎯 **Better markers** – quest mobs in dungeons get a gold diamond, and the rare arrow follows the rare itself
-- 🎉 **Darkmoon Faire on item tooltips** – how many it takes, for how many tickets, and when it is open
+- 🏰 **New dungeon and gold cards** – bosses on a trail that lights up as you kill them, and a graph of your gold per hour; the old look is one right-click away
+- 🐉 **More raid loot** – Umbrinoth, the hidden boss of The Barrow Deeps, and more drops for both raids and Onyxia
+- 🎒 **Newer best in slot lists** – Wowhead, wowtbc.gg and WoWSims, with raid lists for all three Rogue specs
+- 🔍 **Seven new secrets and a battleground timer** – steps and map spots, and a bar for the next resurrection
+- 🔧 **Many bug fixes** – your history stays when you load a profile, dungeons count as cleared, and fewer stutters
 
 ## 🏆 Features
 

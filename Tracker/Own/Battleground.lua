@@ -15,6 +15,10 @@
 --   flags          the battleground message "... captured the ...": "Flag respawns" (Warsong Gulch 12 s; Eye of the
 --                  Storm 21 s, Darkspear Islands 23 s, also on "taken the flag"); who holds each flag, from the
 --                  "picked up / taken / dropped / returned / captured" messages (English)
+--   resurrection   (3.3.4) the spirit healer raises the dead in waves, 31.5 s apart, the first 1.5 s after the gates
+--                  open: "Resurrection" counts down to the next one and starts again by itself. Set right by the
+--                  healer's own time when you are near one, when you are raised there, and when several of your
+--                  team come back at once
 --   queues         each battleground queue: time waited (against the estimate), the time left to enter on an invite
 --   score          the score bars at the top of the screen (a double status bar widget) and each side's points per
 --                  second: in Arathi Basin and Darkspear Islands from the bases held (widgets 1645 / 7860, fixed
@@ -66,16 +70,17 @@ local FLAG_RESPAWN = { wsg = 12, eots = 21 }
 -- node bars (the map's POI icon sheet, the "taken" art), the flag art from the same sheet, item and spell icons else
 local POI_SHEET, FLAG_POI = 136441, 45 -- Interface\Minimap\POIIcons, its flag
 local ICON = {
-	start = 618859, -- achievement_challengemode_platinum
-	time = 134420, -- inv_misc_rune_07
-	flag = 134420, -- without the map's icon sheet
-	enter = 132327, -- ability_townwatch
-	Alliance = 132486, -- inv_bannerpvp_02
-	Horde = 132485, -- inv_bannerpvp_01
+	start = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Swords",
+	time = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Hourglass",
+	flag = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\BannerRed", -- without the map's icon sheet
+	enter = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Gate",
+	Alliance = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\BannerBlue",
+	Horde = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\BannerRed",
+	rez = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Heal",
 }
-local QUEUE_ICONS = { ["Warsong Gulch"] = 134420, ["Arathi Basin"] = 133282, ["Alterac Valley"] = 133308,
-	["Darkspear Islands"] = 237427 }
-local function queueIcon(map) return QUEUE_ICONS[map] or 134400 end -- else a question mark
+local QUEUE_ICONS = { ["Warsong Gulch"] = ICON.flag, ["Arathi Basin"] = ICON.enter,
+	["Alterac Valley"] = ICON.start, ["Darkspear Islands"] = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Map" } -- 3.3.4: our own pictures
+local function queueIcon(map) return QUEUE_ICONS[map] or "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Question" end -- else a question mark
 api.bgIcons = ICON -- for tests
 -- map node art (textureIndex) that means "taken, being captured": Alliance / Horde pairs (graveyard, tower, mine,
 -- lumber mill, blacksmith, farm, stables, workshop, hangar, docks, refinery, market, ruins, shrine)
@@ -156,6 +161,79 @@ local function clock(s)
 	return ("%d:%02d"):format(math.floor(s / 60), s % 60)
 end
 
+---------------------------------------------------------------------------------------------------------------------
+-- 3.3.4 (user: "Add the resurrection timer"): the next resurrection wave
+local REZ_WAVE, REZ_FIRST = 31.5, 1.5 -- seconds between waves; the first one after the gates open (game facts)
+local rez = { dead = {}, back = {} } -- near = at a spirit healer; dead[unit]; back = when team members came back
+local function rezReset()
+	rez.near = nil
+	for k in pairs(rez.dead) do rez.dead[k] = nil end
+	for i = #rez.back, 1, -1 do rez.back[i] = nil end
+end
+-- the next wave comes in this many seconds (the bar is full at the start of a wave)
+local function rezIn(secs)
+	if not bg or bg.resultShown then return end
+	local dur = math.max(REZ_WAVE, secs)
+	local b = find(bars, "rez") or startBar("rez", "Resurrection", "none", dur, { icon = ICON.rez, loop = REZ_WAVE })
+	b.start, b.dur = now() - (dur - secs), dur
+	changed()
+end
+-- a wave is now: the bar flashes green (bgwave), once for each wave
+local function rezWave(b)
+	if b and now() - (b.waveAt or -60) > 5 then b.waveAt = now() end
+end
+-- at a spirit healer the game tells the time, in whole seconds; a difference of up to 1 s is left alone
+local function rezHealer()
+	if not bg then return end
+	local ok, s = try(GetAreaSpiritHealerTime)
+	if not ok or isSecret(s) or type(s) ~= "number" or s <= 0 or s > 60 then return end
+	rez.near = true
+	local b = find(bars, "rez")
+	if not b or math.abs(left(b) - (s + 0.5)) > 1 then rezIn(s + 0.5) end
+end
+-- several of your team back to life within 1.5 s: a wave (one alone can be a player's spell)
+local function rezTeam()
+	if not bg or bg.resultShown or db().bgRez == false or not UnitIsDeadOrGhost then return end
+	local n = GetNumGroupMembers and GetNumGroupMembers() or 0
+	if isSecret(n) or type(n) ~= "number" then return end
+	local t, back = now(), rez.back
+	for i = 1, 40 do
+		local unit = "raid" .. i
+		local dead
+		if i <= n then
+			dead = UnitIsDeadOrGhost(unit)
+			if isSecret(dead) then return end
+		end
+		if rez.dead[unit] and i <= n and not dead then back[#back + 1] = t end
+		rez.dead[unit] = dead and true or nil
+	end
+	while back[1] and t - back[1] > 1.5 do table.remove(back, 1) end
+	if #back >= (n > 15 and 4 or 2) then
+		local first = back[1]
+		for i = #back, 1, -1 do back[i] = nil end
+		rezIn(REZ_WAVE - (t - first))
+		rezWave(find(bars, "rez"))
+	end
+end
+local function rezEvent(event)
+	if not bg then return end
+	if event == "AREA_SPIRIT_HEALER_IN_RANGE" then
+		rezHealer()
+	elseif event == "AREA_SPIRIT_HEALER_OUT_OF_RANGE" then
+		rez.near = nil
+	elseif event == "PLAYER_UNGHOST" then
+		-- raised at the healer, not at your own corpse
+		if rez.near then rezIn(REZ_WAVE); rezWave(find(bars, "rez")) end
+	elseif event == "GROUP_ROSTER_UPDATE" then
+		-- "raid5" can be another player now: look again who is dead
+		for k in pairs(rez.dead) do rez.dead[k] = nil end
+	elseif event == "PVP_MATCH_STATE_CHANGED" then
+		local ok, state = try(C_PvP and C_PvP.GetActiveMatchState)
+		if ok and not isSecret(state) and state == 3 and not find(bars, "rez") then rezIn(REZ_WAVE + REZ_FIRST) end -- 3: the gates are open
+	end
+end
+api.bgRezEvent, api.bgRezTeam = rezEvent, rezTeam -- for tests
+
 local function warn(text)
 	if db().ownBgWarn == false then return end
 	if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("|cffff4040" .. text .. "|r") end
@@ -208,9 +286,12 @@ local function scanNodes(first)
 				if ours then warn(("%s is being taken by the %s!"):format(p.name, side)) end
 			else
 				local nb = find(bars, "node:" .. p.name)
-				if not (nb and left(nb) <= 5 and endWithFlash(nb)) then stopBar("node:" .. p.name) end
+				-- 3.3.4: a bar a chat message started a moment ago: the map's new picture is a base being taken, one
+				-- we do not know (Darkspear Islands), not a base that is settled
+				local fresh = nb and nb.said and now() - nb.start < 5
+				if not fresh and not (nb and left(nb) <= 5 and endWithFlash(nb)) then stopBar("node:" .. p.name) end
 			end
-		elseif not side and before ~= nil then
+		elseif not side and before ~= nil and first then
 			stopBar("node:" .. p.name)
 		end
 		nodes[p.name] = p.art or false
@@ -227,10 +308,11 @@ local function enter()
 		for k in pairs(carriers) do carriers[k] = nil end
 		for i = #scores, 1, -1 do scores[i] = nil end
 		lastBases = nil
+		rezReset()
 		for k in pairs(stepSeen) do stepSeen[k] = nil end
 		for _, t in ipairs({ dropped, dropPinged, carrierFs, lastShake }) do for k in pairs(t) do t[k] = nil end end
 	end
-	if bg then scanNodes(true) end
+	if bg then scanNodes(true); rezHealer() end
 	if poller and (bg or #queues > 0) then poller:Show() end
 	changed()
 end
@@ -293,7 +375,7 @@ local function onBaseMessage(event, msg)
 		if not find(bars, "node:" .. name) then
 			local mine = mySide()
 			local ours = mine and side ~= mine
-			startBar("node:" .. name, name, side, dur, { warn = ours or nil })
+			startBar("node:" .. name, name, side, dur, { warn = ours or nil, said = true })
 			if ours then warn(("%s is being taken by the %s!"):format(name, side)) end
 		end
 		return true
@@ -576,7 +658,7 @@ api.bgTimeTick = timeTick -- for tests
 ---------------------------------------------------------------------------------------------------------------------
 -- What Frame.lua draws: the battleground (soonest timer first, then who holds the flags) and the queues
 -- each kind of bar and line can be turned off on the Battleground settings page (user); the timers keep running
-local KIND_SETTING = { start = "bgStart", node = "bgNodes", flag = "bgFlag", score = "bgScore", time = "bgTime" }
+local KIND_SETTING = { start = "bgStart", node = "bgNodes", flag = "bgFlag", score = "bgScore", time = "bgTime", rez = "bgRez" }
 local function kindOn(key)
 	local setting = KIND_SETTING[key:match("^[^:]+")]
 	return not setting or db()[setting] ~= false
@@ -628,6 +710,10 @@ local function paint(w)
 	if b.ending and w.qtsCapturedFor ~= b and api.animBgCaptured then
 		w.qtsCapturedFor = b
 		api.animBgCaptured(w, b.side)
+	end
+	if b.waveAt and w.qtsWaveFor ~= b.waveAt then
+		w.qtsWaveFor = b.waveAt
+		if api.animBgWave then api.animBgWave(w, now() - b.waveAt) end
 	end
 	if api.animBgPulse then
 		local want = not b.ending and l > 0 and ((b.confirm and l <= 15) or (b.key:find("^node:") ~= nil and l <= 10))
@@ -742,11 +828,11 @@ function api.ownBgClicker(parent, fs, _, timer)
 	if db().bgIcons == false then
 		w.icon:Hide() -- Battleground settings: no icons
 	elseif l and r and t and b then
-		w.icon:SetTexture(POI_SHEET)
+		if api.softIcon then api.softIcon(w.icon, POI_SHEET, true) else w.icon:SetTexture(POI_SHEET) end
 		w.icon:SetTexCoord(l, r, t, b)
 		w.icon:Show()
 	elseif timer.icon then
-		w.icon:SetTexture(timer.icon)
+		if api.softIcon then api.softIcon(w.icon, timer.icon) else w.icon:SetTexture(timer.icon) end
 		w.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93) -- an item or spell icon: its frame cut off
 		w.icon:Show()
 	else
@@ -813,6 +899,7 @@ resultTick = function()
 	local ok, winner = pcall(GetBattlefieldWinner)
 	if not ok or winner == nil or isSecret(winner) then return end
 	bg.resultShown = true
+	stopBar("rez") -- no more waves
 	if not (animOk("bgresult") and api.showResultBanner) then return end
 	local side = winner == 1 and "Alliance" or winner == 0 and "Horde" or nil
 	local mine = mySide()
@@ -836,6 +923,14 @@ ticker:SetScript("OnUpdate", function(self, elapsed)
 	for i = #bars, 1, -1 do
 		local b = bars[i]
 		local l = left(b)
+		-- 3.3.4: the resurrection bar starts again for the next wave (after a loading screen: the wave of now)
+		if l <= 0 and b.loop then
+			local past = now() - (b.start + b.dur)
+			b.start, b.dur = now() - past % b.loop, b.loop
+			l = left(b)
+			gone = true
+			if past < 1 then rezWave(b) end
+		end
 		if b.warn and not b.warned and l <= 10 and l > 0 then
 			b.warned = true
 			warn(("%s falls in 10 seconds!"):format(b.label))
@@ -860,18 +955,19 @@ poller:SetScript("OnUpdate", function(self, elapsed)
 	pacc = pacc + (elapsed or 0)
 	-- 3.2: the score 5 times a second, so the time of each score step is known closely (the win timer)
 	sacc = sacc + (elapsed or 0)
-	if bg and sacc >= 0.2 and pacc < 1 then sacc = 0; scoreTick() end
+	if bg and sacc >= 0.2 and pacc < 1 then sacc = 0; scoreTick(); rezTeam() end
 	if pacc < 1 then return end
 	pacc, sacc = 0, 0
 	readQueues()
-	if bg then scoreTick(); timeTick(); carrierTick(); resultTick() end
+	if bg then scoreTick(); rezTeam(); timeTick(); carrierTick(); resultTick() end
 	if not bg and #queues == 0 then self:Hide() end
 end)
 
 local events = CreateFrame("Frame")
 for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "AREA_POIS_UPDATED", "START_TIMER",
 	"CHAT_MSG_BG_SYSTEM_NEUTRAL", "CHAT_MSG_BG_SYSTEM_ALLIANCE", "CHAT_MSG_BG_SYSTEM_HORDE",
-	"UPDATE_BATTLEFIELD_STATUS" }) do
+	"UPDATE_BATTLEFIELD_STATUS", "AREA_SPIRIT_HEALER_IN_RANGE", "AREA_SPIRIT_HEALER_OUT_OF_RANGE", "PLAYER_UNGHOST",
+	"GROUP_ROSTER_UPDATE", "PVP_MATCH_STATE_CHANGED" }) do
 	pcall(events.RegisterEvent, events, e)
 end
 events:SetScript("OnEvent", ftpTimed("Tracker/Own/Battleground", function(_, event, a1, a2)
@@ -886,8 +982,10 @@ events:SetScript("OnEvent", ftpTimed("Tracker/Own/Battleground", function(_, eve
 		-- timerType, timeRemaining, totalTime
 		local s = tonumber(a2)
 		if bg and s and not isSecret(a2) and s > 0 then startBar("start", "Battle begins", "none", s, { icon = ICON.start }) end
-	else
+	elseif event:find("^CHAT_MSG") then
 		onSystem(event, a1)
+	else
+		rezEvent(event)
 	end
 end))
 
@@ -923,6 +1021,9 @@ if api.addSlash then api.addSlash("bg", "list what the game reports in a battleg
 		end
 	end
 	for flag, who in pairs(carriers) do say(("  %s held by %s"):format(flag, who)) end
+	local okR, rs = try(GetAreaSpiritHealerTime)
+	local okM, ms = try(C_PvP and C_PvP.GetActiveMatchState)
+	say(("spirit healer time %s, match state %s"):format(okR and not isSecret(rs) and tostring(rs) or "?", okM and not isSecret(ms) and tostring(ms) or "?"))
 	if #bars == 0 and #queues == 0 then say("no timers running") end
 	for _, b in ipairs(bars) do say(("  timer %s (%s): %s left"):format(b.label, b.side, clock(left(b)))) end
 	for _, b in ipairs(queues) do say(("  queue %s: %s"):format(b.label, b.up and ("waited " .. clock(now() - b.start)) or (clock(left(b)) .. " to enter"))) end

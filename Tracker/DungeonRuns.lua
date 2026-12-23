@@ -54,7 +54,7 @@ end
 local function record(run)
 	local last = run.kills[#run.kills]
 	return {
-		char = me(), name = run.name, at = run.epoch or (time and time()) or 0,
+		char = me(), name = run.name, side = run.side, at = run.epoch or (time and time()) or 0,
 		dur = math.floor(((run.left or GetTime()) - run.start) + 0.5),
 		lastKill = last and math.floor(last[2] + 0.5) or nil,
 		kills = #run.kills, bosses = run.bosses or 0, deaths = run.deaths or 0,
@@ -199,7 +199,8 @@ local function showSummary(r)
 		b.x = x
 		if x then
 			local _, _, _, icon = api.lootHistoryItem(x.id)
-			b.icon:SetTexture(icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+			icon = icon or "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Question"
+			if api.softIcon then api.softIcon(b.icon, icon) else b.icon:SetTexture(icon) end
 			b.got:SetShown(x.mine and true or false)
 			b:Show()
 		else
@@ -223,10 +224,11 @@ end
 api.showRunSummary = showSummary -- (tests, /ftp runcard)
 
 -- best time of a dungeon: the cleared runs' time to the last boss
-local function bestOf(name, except)
+-- (3.3.4: of the same wing or side only: a Graveyard run is no best time for the Cathedral)
+local function bestOf(name, except, side)
 	local best
 	for _, r in ipairs(history()) do
-		if r ~= except and r.name == name and r.cleared and r.lastKill and (not best or r.lastKill < best) then best = r.lastKill end
+		if r ~= except and r.name == name and r.side == side and r.cleared and r.lastKill and (not best or r.lastKill < best) then best = r.lastKill end
 	end
 	return best
 end
@@ -240,22 +242,41 @@ function api.dungeonRunStarted(run)
 	run.lastXP = UnitXP and UnitXP("player") or 0
 	run.lastXPMax = UnitXPMax and UnitXPMax("player") or 0
 end
+-- back in after some time outside: what you earned there is not the run's
+function api.dungeonRunBack(run)
+	run.lastXP = UnitXP and UnitXP("player") or run.lastXP
+	run.lastXPMax = UnitXPMax and UnitXPMax("player") or run.lastXPMax
+end
+-- 3.3.4: the runs older versions added twice (same start, dungeon and character): the last record stays
+local function dropDoubles()
+	local list, seen = history(), {}
+	for i = #list, 1, -1 do
+		local x = list[i]
+		if type(x) == "table" and (tonumber(x.at) or 0) > 0 then
+			local key = tostring(x.at) .. "|" .. tostring(x.name) .. "|" .. tostring(x.char)
+			if seen[key] then table.remove(list, i) else seen[key] = true end
+		end
+	end
+end
+api.dungeonRunsDropDoubles = dropDoubles -- (tests)
 function api.dungeonRunLeft(run)
 	local db = ns.db
 	if not db or not run or #run.kills == 0 then return end
 	local r = record(run)
 	if db.runHistory ~= false then
 		local list = history()
-		if run.histRecord and list[run.histIndex] == run.histRecord then
-			list[run.histIndex] = r
-		else
-			list[#list + 1] = r
-			while #list > MAX do table.remove(list, 1) end
+		-- 3.3.4: left before (stepped out, or a /reload): the same run's record is written over. Found by its start and
+		-- character: after a /reload it is another table, and the run was added a second time.
+		local at
+		for i = #list, 1, -1 do
+			local x = list[i]
+			if type(x) == "table" and x.at == r.at and x.name == r.name and x.char == r.char then at = i break end
 		end
-		run.histIndex, run.histRecord = #list, r
-		for i, x in ipairs(list) do if x == r then run.histIndex = i end end
+		if at then list[at] = r else list[#list + 1] = r end
+		while #list > MAX do table.remove(list, 1) end
+		run.histIndex, run.histRecord = nil, nil -- (kept by older versions)
 	end
-	local before = bestOf(r.name, r)
+	local before = bestOf(r.name, r, r.side)
 	r.best = r.cleared and r.lastKill and (before and math.min(before, r.lastKill) or r.lastKill) or before
 	r.newBest = r.cleared and r.lastKill and before and r.lastKill < before or nil
 	if db.runSummary ~= false and C_Timer and C_Timer.After then
@@ -281,17 +302,20 @@ events:SetScript("OnEvent", ftpTimed("Tracker/DungeonRuns", function()
 end))
 api.dungeonRunsXPEvent = events:GetScript("OnEvent") -- (tests)
 ns.onLogin[#ns.onLogin + 1] = function()
+	dropDoubles()
 	if C_Timer and C_Timer.NewTicker then
-		C_Timer.NewTicker(1, function()
+		C_Timer.NewTicker(1, ftpTimed("Tracker/DungeonRuns timer", function()
 			local run = current()
 			if not run or run.left or not run.lastXP then return end
 			if api.dungeonDeaths then
 				local n = tonumber(api.dungeonDeaths()) or 0
 				if n > (run.deaths or 0) then run.deaths = n end
 			end
-			local list = api.dungeonEncounters and api.dungeonEncounters() or {}
-			if #list > (run.bosses or 0) then run.bosses = #list end
-		end)
+			run.seen = time and time() or nil -- (DungeonPlus.lua restore)
+			-- 3.3.4: our own boss list (the game's journal has none here, so it said "4 of 4" for half a run)
+			local n = api.dungeonBossTotal and api.dungeonBossTotal() or 0
+			if n > 0 then run.bosses = n end
+		end))
 	end
 	if api.addSlash then
 		api.addSlash("runcard", "show the summary of your last dungeon run", function()

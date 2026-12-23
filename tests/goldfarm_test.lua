@@ -14,7 +14,19 @@ local function obj(name)
 		if k == "Hide" then return function(self) rawset(self, "shown", false) end end
 		if k == "SetText" then return function(self, v) rawset(self, "text", v) end end
 		if k == "SetScript" then return function(self, n, f) rawset(self, "s_" .. n, f) end end
-		if k == "CreateFontString" or k == "CreateTexture" then return function() return obj() end end
+		-- as in the game: SetText on a font string without a font (no template, no SetFont yet) is an error
+		if k == "CreateFontString" then return function(_, _, _, template)
+			local fs = obj()
+			rawset(fs, "font", template)
+			rawset(fs, "SetFont", function(self, f) rawset(self, "font", f) end)
+			rawset(fs, "SetFontObject", function(self, f) rawset(self, "font", f) end)
+			rawset(fs, "SetText", function(self, v)
+				if not rawget(self, "font") then error("FontString:SetText(): Font not set", 2) end
+				rawset(self, "text", v)
+			end)
+			return fs
+		end end
+		if k == "CreateTexture" then return function() return obj() end end
 		return function() end
 	end })
 end
@@ -42,6 +54,7 @@ local env = setmetatable({
 	C_SkillInfo = { GetSkillLineInfoByID = function(id) if id == 182 then return { name = "Herbalism", rank = 120, maxRank = 150 } end end },
 	LOOT_ITEM_SELF = "You receive loot: %s.", LOOT_ITEM_SELF_MULTIPLE = "You receive loot: %sx%d.",
 	GOLD_AMOUNT = "%d Gold", SILVER_AMOUNT = "%d Silver", COPPER_AMOUNT = "%d Copper",
+	STANDARD_TEXT_FONT = "font",
 	UIParent = obj(), GameTooltip = obj(), DEFAULT_CHAT_FRAME = { AddMessage = function() end },
 	strsplit = function(sep, s) local t = {} for p in (s .. sep):gmatch("(.-)%" .. sep) do t[#t + 1] = p end return unpack(t) end,
 	unpack = unpack or table.unpack,
@@ -178,6 +191,40 @@ api.goldPaintCard()
 check("glow when loot comes in", glows == 1)
 api.goldPaintCard()
 check("glow only once", glows == 1)
+-- 3.3.4: the graph's samples: none in the first minute, one each 30 s, 40 at most
+do
+	local s = api.goldSession()
+	local start, idle, graph = s.start, s.idle, s.graph
+	s.idle, s.graph, s.start = 0, nil, env.time() - 30
+	check("graph: no sample in the first minute", api.goldSample() == false and s.graph == nil)
+	s.start = env.time() - 61
+	check("graph: then one, not two", api.goldSample() == true and api.goldSample() == false and #s.graph == 1)
+	for i = 1, 200 do s.start = s.start - 30; api.goldSample() end
+	check("graph: never over 40, the step grows", #s.graph <= 40 and #s.graph >= 20 and s.graph.step > 30)
+	check("graph: drawn", pcall(api.goldRefreshContent))
+	s.start, s.idle, s.graph = start, idle, graph
+end
+-- (user: "To the dungeon card and GPH card, in the rightclick tooltip add an option to change the theme")
+do
+	local classic, items = true, {}
+	api.cardClassic = function() return classic end
+	api.cardThemeItem = function(r) r:CreateButton("Original card look", function() end) end
+	api.contextMenu = function(o, build)
+		build(o, { CreateTitle = function(_, t) items[#items + 1] = t end, CreateButton = function(_, t) items[#items + 1] = t end })
+	end
+	api.goldSetGoal(100000)
+	local new = (function() classic = false; return api.layoutGoldCard(anchor, 0, 1) end)()
+	classic = true
+	local old = api.layoutGoldCard(anchor, 0, 1)
+	check("original look: no graph and no second line, so shorter", old < new - 40)
+	check("original look: painted", pcall(api.goldRefreshContent))
+	api.goldCardMenu(anchor)
+	check("the gold card's right-click menu", items[1] == "Gold per Hour" and items[2] == "Original card look")
+	classic = false
+	check("back: as before", api.layoutGoldCard(anchor, 0, 1) == new)
+	api.goldSetGoal(nil)
+	api.cardClassic, api.cardThemeItem, api.contextMenu = nil, nil, nil
+end
 -- 3.2.10: the goal reached animates once, when it happens (not at the first paint)
 local reached = 0
 api.animGoalReached = function() reached = reached + 1 end
@@ -206,9 +253,9 @@ do
 	api.dungeonInstance = function() return where[1], where[2], where[3] end
 	local dbody = obj()
 	members = 3
-	check("in a group: no question", api.goldDungeonQuestion() == nil)
+	check("in a group: asked too, not about solo", api.goldDungeonQuestion() ~= nil
+		and api.goldDungeonQuestion().text == "Track gold per hour in this dungeon?")
 	members = 0
-	check("the others left: still no question here", api.goldDungeonQuestion() == nil)
 	where = {}; api.goldDungeonQuestion(); where = { "raid", "Molten Core", 409 }
 	check("a raid: no question", api.goldDungeonQuestion() == nil)
 	where = { "party", "Maraudon", 349 }
@@ -255,7 +302,16 @@ check("no card when off", api.layoutGoldCard(anchor, 0, 1) == 0)
 local header = obj()
 api.ownQuestsHeaderFrame = function() return header end
 local layer = obj()
+local bagScripts, realCreate = {}, env.CreateFrame
+env.CreateFrame = function(...)
+	local f = realCreate(...)
+	f.SetScript = function(_, k, fn) bagScripts[k] = fn end
+	f.GetScript = function(_, k) return bagScripts[k] end
+	f.IsMouseOver = function() return false end
+	return f
+end
 api.placeGoldBag(layer)
+env.CreateFrame = realCreate
 local bag = api.goldBagFrame()
 check("bag made", bag ~= nil and bag.shown == true)
 check("bag before the layer icon: right after Quests", bag.lastPoint[1] == "LEFT" and bag.lastPoint[2] ~= layer)
@@ -263,7 +319,26 @@ api.placeGoldBag(nil)
 check("bag after Quests without a layer button", bag.anchoredTo == false and bag.shown == true)
 env.IsInInstance = function() return true, "raid" end
 api.placeGoldBag(layer)
-check("bag hidden inside", bag.shown == false)
+check("bag hidden in a raid", bag.shown == false)
+do -- 3.3.4 (user): the bag stays in a dungeon; its click is for the dungeon card's gold rows
+	local oldInst = api.dungeonInstance
+	-- (the click starts a new farm and logs the old one: put back after)
+	local kept, log = api.goldSession(), {}
+	for i, e in ipairs(ns.db.goldLog or {}) do log[i] = e end
+	env.IsInInstance = function() return true, "party" end
+	api.dungeonInstance = function() return "party", "Gnomeregan", 90 end
+	api.placeGoldBag(layer)
+	check("bag shown in a dungeon", bag.shown == true)
+	ns.db.dungeonBossesHidden = true
+	local click = bagScripts.OnClick
+	click(bag, "LeftButton")
+	check("bag click in a dungeon: the gold rows on, the details back", api.goldDungeonOn() and ns.db.dungeonBossesHidden == nil)
+	click(bag, "LeftButton")
+	check("again: off", not api.goldDungeonOn())
+	api.dungeonInstance = oldInst
+	ns.db.goldLog, ns.db.goldDungeons = log, nil
+	api.goldMine("goldSessions", kept)
+end
 env.IsInInstance = function() return false, "none" end
 ns.db.goldButton = false
 api.placeGoldBag(layer)
@@ -1022,6 +1097,45 @@ end
 api.goldJournalView().tab = "craft"
 api.goldJournalRefresh()
 check("journal draws", true)
+-- 3.3.4: the clock, crafts with a material of no price, the kept lists
+do
+	api.goldCardToggle(true); api.goldReset()
+	clock = clock + 100
+	api.goldCardToggle(false); clock = clock + 5000
+	check("clock: a hidden card pauses the farm", api.goldElapsed() == 100)
+	api.goldCardToggle(true); clock = clock + 10
+	check("clock: shown again, it goes on", api.goldElapsed() == 110)
+	api.goldPause(); api.goldCardToggle(false); api.goldCardToggle(true)
+	check("clock: your own pause stays", api.goldSession().paused ~= nil)
+	api.goldPause()
+	local e = api.goldElapsed()
+	api.goldClockTick(); env.UnitIsAFK = function() return true end
+	clock = clock + 60; api.goldClockTick()
+	check("clock: time away (AFK) does not count", api.goldElapsed() == e)
+	env.UnitIsAFK = nil
+	clock = clock + 5; api.goldClockTick()
+	check("clock: back again, it counts", api.goldElapsed() == e + 5)
+	local keep = ns.db.goldRecipes["Me-Realm"]
+	ns.db.goldRecipes["Me-Realm"] = { [197] = { name = "Tailoring", list = { [1] = { n = "Bolt", o = 2996, q = 1, r = { 2589, 2 }, d = 0 },
+		[2] = { n = "Unknown mats", o = 9001, q = 1, r = { 987654, 5 }, d = 0 } } } }
+	local oldPrice = prices[9001]
+	prices[9001], prices[2996], prices[2589] = 90000, prices[2996] or 400, prices[2589] or 50
+	api.goldForgetQuality()
+	local rows = api.goldCraftRows({})
+	prices[9001] = oldPrice
+	check("craft: a material with no price: last, though it looks better", #rows == 2 and rows[1].id == 2996 and rows[2].missing
+		and rows[2].profit > rows[1].profit)
+	ns.db.goldRecipes["Me-Realm"] = keep
+	api.goldForgetFarm()
+	api.goldFarmRows({})
+	local was = env.UnitLevel
+	env.UnitLevel = function() return 33 end
+	api.goldFarmRows({})
+	local n = 0
+	for _ in pairs(api.goldFarmCache()) do n = n + 1 end
+	check("lists of another level are let go", n == 1)
+	env.UnitLevel = was
+end
 
 print(pass and "ALL OK" or "SOME FAILED")
 if not pass then os.exit(1) end

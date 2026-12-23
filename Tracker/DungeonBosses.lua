@@ -1,9 +1,10 @@
 -- ForeverTrackerPlus 3.2.6: the dungeon card's bosses, time and gold, our own (user: "No DJ, own loot window"; before,
 -- DungeonJournal's run tracker window was moved into the card). Drawn by Dungeon.lua under the card's name line:
 --   a line with the run's time and the gold gained inside (DungeonPlus.lua's run),
---   the bosses of this instance (LootData.lua, LootCore.lua api.lootHere), 5 a row: a 3D portrait (a PlayerModel at
---   portrait zoom; a skull when the data has no look), a green check and a dark veil once killed this run, a silver star
---   on a rare (faded until killed).
+--   the bosses of this instance (LootData.lua, LootCore.lua api.lootHere) as round portraits on a trail (3.3.4, the
+--   "Boss trail" look): a 3D portrait (a PlayerModel at portrait zoom; a skull when the data has no look), an orange
+--   ring, a check and a dark veil once killed this run, the next boss bigger with a glow, a silver star on a rare
+--   (faded until killed); under them "Next: <boss>" and the count.
 -- Clicks: click a boss to target it (a protected button: /targetexact, as DungeonJournal's), shift-click for its 3D
 -- model, shift-right-click for its page in DungeonJournal. Hover: its level, its drops and chances; with Shift down
 -- what each of its abilities does.
@@ -13,12 +14,18 @@ local ADDON, root = ...; local ns = root.tracker
 if not ns or ns.disabled then return end
 local api = ns.api
 
-local PER_ROW, SIZE, GAP = 5, 38, 6
+-- 3.3.4: the rows fill the card's width: as many as fit (a place is 40 px wide or more, 60 at most), the rows as even
+-- as they can be; a portrait is SIZE or a little smaller, the next boss's is NEXT_MORE bigger
+local PAD, SIZE, CELL_MIN, CELL_MAX, NEXT_MORE, ROW_GAP = 10, 38, 40, 60, 8, 6
+local TRAIL = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\Trail"
+-- the original look (Dungeon.lua api.cardClassic): square portraits with a gold edge, 5 a row
+local PER_ROW, GAP, GOLD = 5, 6, { 0.541, 0.416, 0.184 }
+local function classicLook() return api.cardClassic ~= nil and api.cardClassic() end
+local EMBER, GREY = { 1, 0.616, 0.27 }, { 0.36, 0.37, 0.4 }
 local SKULL = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\Skull"
 local SILVER_STAR = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\SilverStar"
-local CHECK = "Interface\\RaidFrame\\ReadyCheck-Ready"
 -- 3.2.6 (user: "Change Trash icon to a loot bag.")
-local LOOT_BAG = "Interface\\Icons\\INV_Misc_Bag_10"
+local LOOT_BAG = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\LootBag"
 local function isTrash(b) return api.dungeonIsTrash and api.dungeonIsTrash(b) or b.name == "Trash" end
 -- 3.2.6 (user: "If a boss is 2 units, select one of them as the boss frame."): "Ravus and Darlissa", "Fel Steed /
 -- Shadow Charger", "Sothos and Jarien's Heirlooms - Tier 0.5 Sets": the first unit is the one targeted and named
@@ -89,7 +96,6 @@ local function swapUnit(b)
 	ns.db.bossUnitPick[b.name] = not picked(b) and 2 or nil
 	return true
 end
-local GOLD = { 0.541, 0.416, 0.184 }
 
 local function isSecret(v) return issecretvalue and issecretvalue(v) or false end
 local function clock(sec)
@@ -98,19 +104,11 @@ local function clock(sec)
 	if sec >= 3600 then return ("%d:%02d:%02d"):format(math.floor(sec / 3600), math.floor((sec % 3600) / 60), sec % 60) end
 	return ("%d:%02d"):format(math.floor(sec / 60), sec % 60)
 end
-local function coins(c)
-	c = math.max(math.floor(tonumber(c) or 0), 0)
-	if GetCoinTextureString then return GetCoinTextureString(c) end
-	-- 3.2.6 (user: "Color the "g", "s", & "c"."): the letters in the coins' colours
-	return ("%d|cffffd100g|r %d|cffc7c7cfs|r %d|cffeda55fc|r"):format(math.floor(c / 10000), math.floor(c / 100) % 100, c % 100)
-end
 local function inCombat() return InCombatLockdown and InCombatLockdown() end
 
 local holder -- the frame in the card body that holds the line and the portraits
 local portraits, clicks = {}, {}
-local statLine, statHover, goldHover
--- 3.2.6 (user: icon flip): the gold has its own text, and the coin / money bag its own picture (so it can flip)
-local goldText, coinIcon
+local statLine, statHover
 local placed = {} -- [i] = boss for the click button i
 local function killedNow(b) return api.dungeonRunKilled and api.dungeonRunKilled(b.name, b.npc) or false end
 
@@ -332,17 +330,25 @@ end
 -- 3.2.6 (user picked, an idea from DungeonJournal): a click that targets a boss also marks it with the skull
 -- (db.bossSkull, on by default). After the protected click (the target is set by then); not on a dead boss, not when it
 -- has the skull already (a second mark would take it off), and in a raid only as its leader or an assistant.
+local skulled -- the boss we marked last: run .. "|" .. name
 local function markSkull(b)
 	if ns.db and ns.db.bossSkull == false then return false end
 	if not (UnitExists and UnitExists("target") and SetRaidTarget) then return false end
 	local name = UnitName("target")
 	if type(name) ~= "string" or isSecret(name) or name ~= (unitOf(b)) then return false end
 	if UnitIsDead and UnitIsDead("target") then return false end
+	-- 3.3.4: the game can hide which mark it has (a secret value: comparing it is an error). Then what we marked counts.
 	local okI, index = pcall(GetRaidTargetIndex or function() end, "target")
-	if okI and index == 8 then return false end
+	local info = api.dungeonRunInfo and api.dungeonRunInfo()
+	local mine = tostring(info and info.wall) .. "|" .. name
+	if okI and isSecret(index) then
+		if skulled == mine then return false end
+	elseif okI and index == 8 then return false end
 	if IsInRaid and IsInRaid() and not ((UnitIsGroupLeader and UnitIsGroupLeader("player"))
 		or (UnitIsGroupAssistant and UnitIsGroupAssistant("player"))) then return false end
-	return (pcall(SetRaidTarget, "target", 8))
+	local done = pcall(SetRaidTarget, "target", 8)
+	if done then skulled = mine end
+	return done
 end
 api.dungeonMarkSkull = markSkull -- (tests)
 
@@ -503,7 +509,6 @@ local function portrait(i)
 	p.flat:Hide()
 	p.skull = p:CreateTexture(nil, "ARTWORK")
 	p.skull:SetPoint("CENTER")
-	p.skull:SetSize(SIZE - 12, SIZE - 12)
 	p.skull:SetTexture(SKULL)
 	-- the veil and the check sit on their own frame above the model (a model draws over its parent's textures)
 	p.over = CreateFrame("Frame", nil, p)
@@ -512,19 +517,31 @@ local function portrait(i)
 	p.veil = p.over:CreateTexture(nil, "ARTWORK")
 	p.veil:SetAllPoints()
 	p.veil:SetColorTexture(0, 0, 0, 0.6)
-	p.check = p.over:CreateTexture(nil, "OVERLAY")
-	p.check:SetSize(20, 20)
-	p.check:SetPoint("CENTER")
-	p.check:SetTexture(CHECK)
+	-- the corners in the card's colour make the portrait round; the ring on its edge, the next boss's glow round it
+	p.cover = p.over:CreateTexture(nil, "ARTWORK", nil, 2)
+	p.cover:SetAllPoints()
+	p.cover:SetTexture(TRAIL .. "Cover")
+	p.glow = p.over:CreateTexture(nil, "ARTWORK", nil, 3)
+	p.glow:SetPoint("CENTER")
+	p.glow:SetTexture(TRAIL .. "Glow")
+	p.glow:SetBlendMode("ADD")
+	p.glow:SetVertexColor(EMBER[1], EMBER[2], EMBER[3], 1)
+	p.ring = p.over:CreateTexture(nil, "OVERLAY")
+	p.ring:SetAllPoints()
+	p.ring:SetTexture(TRAIL .. "Ring")
+	p.check = p.over:CreateTexture(nil, "OVERLAY", nil, 6)
+	p.check:SetSize(15, 15)
+	p.check:SetPoint("BOTTOMRIGHT", 3, -2)
+	p.check:SetTexture(TRAIL .. "Check")
 	p.star = p.over:CreateTexture(nil, "OVERLAY", nil, 7)
 	p.star:SetSize(16, 16)
-	p.star:SetPoint("BOTTOMRIGHT", 3, -3)
+	p.star:SetPoint("TOPRIGHT", 4, 4)
 	p.star:SetTexture(SILVER_STAR)
-	p.hl = p.over:CreateTexture(nil, "OVERLAY")
+	p.hl = p.over:CreateTexture(nil, "ARTWORK", nil, 1)
 	p.hl:SetAllPoints()
 	p.hl:SetColorTexture(1, 0.9, 0.6, 0.18)
 	p.hl:Hide()
-	p.edge = {}
+	p.edges = {}
 	for _, side in ipairs({ { "TOPLEFT", "TOPRIGHT", nil, 1 }, { "BOTTOMLEFT", "BOTTOMRIGHT", nil, 1 },
 		{ "TOPLEFT", "BOTTOMLEFT", 1, nil }, { "TOPRIGHT", "BOTTOMRIGHT", 1, nil } }) do
 		local t = p.over:CreateTexture(nil, "OVERLAY")
@@ -532,16 +549,41 @@ local function portrait(i)
 		t:SetPoint(side[1]); t:SetPoint(side[2])
 		if side[3] then t:SetWidth(side[3]) end
 		if side[4] then t:SetHeight(side[4]) end
-		p.edge[#p.edge + 1] = t
+		t:Hide()
+		p.edges[#p.edges + 1] = t
 	end
 	portraits[i] = p
 	return p
 end
 
+-- a portrait's parts in the look chosen now (only when it changed)
+local function dress(p)
+	local classic = classicLook()
+	if (p.ftpClassic or false) == classic then return end
+	p.ftpClassic = classic
+	for _, t in ipairs(p.edges) do t:SetShown(classic) end
+	p.cover:SetShown(not classic)
+	p.ring:SetShown(not classic)
+	p.check:ClearAllPoints()
+	p.star:ClearAllPoints()
+	if classic then
+		p.check:SetSize(20, 20)
+		p.check:SetPoint("CENTER")
+		p.check:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
+		p.star:SetPoint("BOTTOMRIGHT", 3, -3)
+	else
+		p.check:SetSize(15, 15)
+		p.check:SetPoint("BOTTOMRIGHT", 3, -2)
+		p.check:SetTexture(TRAIL .. "Check")
+		p.star:SetPoint("TOPRIGHT", 4, 4)
+	end
+end
 paint = function(p, b)
+	dress(p)
 	local d = displayOf(b)
 	local npc = not d and npcOf(b) or nil
 	local dead = killedNow(b)
+	local size = p.ftpSize or SIZE
 	local flat = ns.db and ns.db.bossPortrait2D == true and SetPortraitTextureFromCreatureDisplayID ~= nil
 	if d and flat then
 		-- the 2D look: the game's flat portrait of the boss (as on unit frames)
@@ -573,13 +615,17 @@ paint = function(p, b)
 		p.skull:Show()
 		-- the Trash: a loot bag (the icon's edge cut off); a boss with no look: the skull
 		if isTrash(b) then
-			p.skull:SetTexture(LOOT_BAG); p.skull:SetTexCoord(0.08, 0.92, 0.08, 0.92); p.skull:SetSize(SIZE - 4, SIZE - 4)
+			p.skull:SetTexture(LOOT_BAG); p.skull:SetTexCoord(0.08, 0.92, 0.08, 0.92); p.skull:SetSize(size * 0.68, size * 0.68)
 		else
-			p.skull:SetTexture(SKULL); p.skull:SetTexCoord(0, 1, 0, 1); p.skull:SetSize(SIZE - 12, SIZE - 12)
+			p.skull:SetTexture(SKULL); p.skull:SetTexCoord(0, 1, 0, 1); p.skull:SetSize(size * 0.62, size * 0.62)
 		end
 	end
 	p.veil:SetShown(dead)
 	p.check:SetShown(dead)
+	local isNext = p.ftpNext and not dead
+	local col = (dead or isNext) and EMBER or GREY
+	p.ring:SetVertexColor(col[1], col[2], col[3], 1)
+	p.glow:SetShown(isNext and true or false)
 	p.star:SetShown(b.rare and true or false)
 	-- a rare not killed yet: faded (it may not be up)
 	-- 3.2.6: a summoned or event boss not killed yet is faded too (it is not there until called)
@@ -595,7 +641,114 @@ end
 
 -- the layout ------------------------------------------------------------------------------------------------------
 -- under the card's name line: top (px from the body's top), width; returns the height used (0: nothing here)
-local lastKey, lastFont
+local lastKey
+local segs, foot = {}, nil -- the trail's pieces (piece i: from boss i to the next one in its row), the line under it
+-- a boss that counts for "all bosses killed" (no rare, no optional one; BossNotes.lua)
+local function counts(b)
+	if api.bossCounts then return api.bossCounts(b) end
+	return not b.rare
+end
+-- the list's next boss (its place), how many that count are dead, and how many there are
+local function progress(list)
+	local nextI, done, total = nil, 0, 0
+	for i, b in ipairs(list) do
+		if counts(b) and not isTrash(b) then
+			total = total + 1
+			if killedNow(b) then done = done + 1 elseif not nextI then nextI = i end
+		end
+	end
+	return nextI, done, total
+end
+api.dungeonTrailProgress = progress -- (tests)
+-- the places: how many rows, how many in each, a place's width, a portrait's size
+local function grid(n, width)
+	local inner = width - 2 * PAD
+	local most = math.max(math.floor(inner / CELL_MIN), 1)
+	local rows = math.max(math.ceil(n / most), 1)
+	local perRow = math.max(math.ceil(n / rows), 1)
+	local cell = math.min(inner / perRow, CELL_MAX)
+	return rows, perRow, cell, math.min(SIZE, math.floor(cell - NEXT_MORE + 1))
+end
+api.dungeonTrailGrid = grid -- (tests)
+-- the portraits (sizes, paint), the trail and the foot line; y: the trail's top under the holder's top. Again on each
+-- kill, so the next boss grows at once
+local function placeTrail(list, width, y)
+	local n = #list
+	if classicLook() then
+		local left = math.floor((width - math.min(n, PER_ROW) * (SIZE + GAP) + GAP) / 2)
+		for i, b in ipairs(list) do
+			local p = portraits[i]
+			local col, row = (i - 1) % PER_ROW, math.floor((i - 1) / PER_ROW)
+			p.ftpNext, p.ftpSize = false, SIZE
+			p:SetSize(SIZE, SIZE)
+			p:SetFrameLevel((holder:GetFrameLevel() or 1) + 1)
+			p:ClearAllPoints()
+			p:SetPoint("TOPLEFT", holder, "TOPLEFT", left + col * (SIZE + GAP), -(y + row * (SIZE + GAP)))
+			paint(p, b)
+		end
+		for _, seg in pairs(segs) do seg:Hide() end
+		foot:Hide()
+		return
+	end
+	foot:Show()
+	local _, perRow, cell, size = grid(n, width)
+	local big = size + NEXT_MORE
+	local nextI, done, total = progress(list)
+	for i, b in ipairs(list) do
+		local p = portraits[i]
+		local col, row = (i - 1) % perRow, math.floor((i - 1) / perRow)
+		local inRow = math.min(n - row * perRow, perRow)
+		local cx = width / 2 + (col - (inRow - 1) / 2) * cell
+		local cy = y + row * (big + ROW_GAP) + big / 2
+		p.ftpNext = i == nextI
+		p.ftpSize = p.ftpNext and big or size
+		p:SetSize(p.ftpSize, p.ftpSize)
+		-- (the next one over its neighbours, or their corners cut its glow)
+		p:SetFrameLevel((holder:GetFrameLevel() or 1) + (p.ftpNext and 8 or 1))
+		p.glow:SetSize(p.ftpSize * 1.5, p.ftpSize * 1.5)
+		p:ClearAllPoints()
+		p:SetPoint("CENTER", holder, "TOPLEFT", cx, -cy)
+		paint(p, b)
+		local seg = segs[i]
+		-- (user: "Trash shouldnt be connected to the last boss.")
+		if col < inRow - 1 and not isTrash(list[i + 1]) then
+			if not seg then
+				seg = holder:CreateTexture(nil, "ARTWORK")
+				seg:SetHeight(3)
+				segs[i] = seg
+			end
+			local c = killedNow(b) and EMBER or GREY
+			seg:SetColorTexture(c[1], c[2], c[3], 1)
+			seg:ClearAllPoints()
+			seg:SetPoint("LEFT", holder, "TOPLEFT", cx, -cy)
+			seg:SetWidth(cell)
+			seg:Show()
+		elseif seg then
+			seg:Hide()
+		end
+	end
+	for i = n + 1, #segs do if segs[i] then segs[i]:Hide() end end
+	-- the foot: "Next: <boss>" at the left (DungeonPlus.lua's entry: the boss just killed, struck through, or the next
+	-- one with its abilities on hover), the count at the right
+	local e = api.dungeonFootEntry
+	local text = e and e.text or nil
+	if type(text) == "function" then text = text() end
+	if not text then
+		local b = nextI and list[nextI]
+		text = b and ("Next: |cffffffff%s|r"):format((unitOf(b))) or (total > 0 and "|cffffffffAll bosses killed|r" or "")
+	end
+	foot.text:SetText(text)
+	foot.count:SetText(total > 0 and ("%d of %d"):format(done, total) or "")
+	foot.tip = e and e.tip or nil
+	foot:EnableMouse(foot.tip ~= nil) -- (else a click there goes to the card)
+	if e and e.strike then
+		if foot.struck ~= e.strike and api.animStrike then foot.struck = e.strike; api.animStrike(foot) end
+	elseif api.animStrikeClear then
+		foot.struck = nil
+		api.animStrikeClear(foot)
+	end
+end
+local trail -- the last placeTrail's { list, width, y }
 function api.dungeonBossesLayout(body, top, width, fontFile, fontSize, fontFlags)
 	local key, e = (api.lootHere or function() end)()
 	if not e then api.dungeonBossesHide(); return 0 end
@@ -605,14 +758,29 @@ function api.dungeonBossesLayout(body, top, width, fontFile, fontSize, fontFlags
 		statLine:SetJustifyH("LEFT")
 		statLine:SetShadowOffset(1, -1)
 		statLine:SetShadowColor(0, 0, 0, 1)
-		statLine:SetTextColor(0.94, 0.89, 0.78)
-		goldText = holder:CreateFontString(nil, "OVERLAY")
-		goldText:SetJustifyH("LEFT")
-		goldText:SetShadowOffset(1, -1)
-		goldText:SetShadowColor(0, 0, 0, 1)
-		goldText:SetTextColor(0.94, 0.89, 0.78)
-		coinIcon = holder:CreateTexture(nil, "ARTWORK")
-		coinIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+		statLine:SetTextColor(EMBER[1], EMBER[2], EMBER[3])
+		foot = CreateFrame("Frame", nil, holder)
+		foot.text = foot:CreateFontString(nil, "OVERLAY")
+		foot.text:SetJustifyH("LEFT")
+		foot.text:SetWordWrap(false)
+		foot.text:SetTextColor(EMBER[1], EMBER[2], EMBER[3])
+		foot.count = foot:CreateFontString(nil, "OVERLAY")
+		foot.count:SetJustifyH("RIGHT")
+		foot.count:SetTextColor(0.71, 0.69, 0.66)
+		for _, fs in ipairs({ foot.text, foot.count }) do fs:SetShadowOffset(1, -1); fs:SetShadowColor(0, 0, 0, 1) end
+		foot.count:SetPoint("RIGHT")
+		foot.text:SetPoint("LEFT")
+		foot.text:SetPoint("RIGHT", foot.count, "LEFT", -8, 0)
+		foot:SetScript("OnEnter", function(self)
+			if not self.tip then return end
+			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+			for i, t in ipairs(self.tip()) do
+				if type(t) ~= "table" then t = { t, 0.85, 0.85, 0.85 } end
+				if i == 1 then GameTooltip:SetText(t[1], t[2], t[3], t[4]) else GameTooltip:AddLine(t[1], t[2], t[3], t[4], true) end
+			end
+			GameTooltip:Show()
+		end)
+		foot:SetScript("OnLeave", function() GameTooltip:Hide() end)
 		-- 3.2.6 (user: "When you hover the timer it should show only splits, when you hover the currency it should show
 		-- only the gold looted info, when you hover the death counter it should show only the death counter info."): one
 		-- hover area per part (placed with the parts, api.dungeonBossesTick); the deaths' own is Dungeon.lua's
@@ -630,47 +798,6 @@ function api.dungeonBossesLayout(body, top, width, fontFile, fontSize, fontFlags
 			GameTooltip:Show()
 		end)
 		statHover:SetScript("OnLeave", function() GameTooltip:Hide() end)
-		goldHover = CreateFrame("Frame", nil, holder)
-		goldHover:EnableMouse(true)
-		goldHover:SetScript("OnEnter", function(self)
-			local run = api.dungeonRunInfo and api.dungeonRunInfo()
-			if not run then return end
-			local vendor = ns.db and ns.db.dungeonCoinMode == "vendor"
-			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-			GameTooltip:SetText("Gold this run", 1, 0.82, 0)
-			GameTooltip:AddDoubleLine("Gold looted", coins(tonumber(run.money) or 0), 1, 0.82, 0, 1, 1, 1)
-			GameTooltip:AddDoubleLine("Items (vendor value)", coins(tonumber(run.itemValue) or 0), 1, 0.82, 0, 1, 1, 1)
-			-- 3.2.6 (user): with TradeSkillMaster or Auctionator, the items' auction value too
-			local ah, src = (api.dungeonAuctionValue or function() end)(run)
-			if ah then
-				GameTooltip:AddDoubleLine(("Items (auction value, %s)"):format(src), coins(ah), 1, 0.82, 0, 1, 1, 1)
-			end
-			-- 3.2.6 (user: "The currency counter should show notable drops of value in tooltip"): blue or better, or 1 gold
-			-- or more each; the most valuable first, 6 at most
-			local notable = api.dungeonNotableDrops and api.dungeonNotableDrops(run) or {}
-			if #notable > 0 then
-				GameTooltip:AddLine(" ")
-				GameTooltip:AddLine("Notable drops", 1, 0.82, 0)
-				for i = 1, math.min(#notable, 6) do
-					local x = notable[i]
-					local left = (x.icon and ("|T%s:14|t "):format(x.icon) or "") .. tostring(x.link or ("item " .. x.id))
-						.. (x.count > 1 and (" x%d"):format(x.count) or "")
-					local right = x.value > 0 and (coins(x.value) .. (x.ah and " |cff9d9d9d(auction)|r" or "")) or "|cff9d9d9dno price|r"
-					GameTooltip:AddDoubleLine(left, right, 1, 1, 1, 1, 1, 1)
-				end
-				if #notable > 6 then GameTooltip:AddLine(("and %d more"):format(#notable - 6), 0.6, 0.6, 0.6) end
-			end
-			GameTooltip:AddLine(api.dungeonCoinIcon() .. (vendor and " Shows: vendor value (gold + items)" or " Shows: loot value (gold looted)"), 0.6, 0.85, 1)
-			GameTooltip:AddLine(vendor and "Click: show the loot value" or "Click: show the vendor value", 0.6, 0.85, 1)
-			GameTooltip:Show()
-		end)
-		goldHover:SetScript("OnLeave", function() GameTooltip:Hide() end)
-		goldHover:SetScript("OnMouseUp", function(self, button)
-			if button ~= "LeftButton" then return end
-			api.dungeonCoinToggle()
-			local onEnter = self:GetScript("OnEnter")
-			if GameTooltip:IsOwned(self) and onEnter then onEnter(self) end
-		end)
 	end
 	if holder:GetParent() ~= body then holder:SetParent(body) end
 	holder:ClearAllPoints()
@@ -678,24 +805,17 @@ function api.dungeonBossesLayout(body, top, width, fontFile, fontSize, fontFlags
 	holder:SetWidth(width)
 	if fontFile then
 		statLine:SetFont(fontFile, fontSize or 12, fontFlags)
-		goldText:SetFont(fontFile, fontSize or 12, fontFlags)
+		foot.text:SetFont(fontFile, fontSize or 12, fontFlags)
+		foot.count:SetFont(fontFile, fontSize or 12, fontFlags)
 	end
-	local iconS = (fontSize or 12) + 2
-	coinIcon:SetSize(iconS, iconS)
 	-- (the line's parts and their hover areas are placed once a second by api.dungeonBossesTick)
 	api.dungeonBossesTick()
-	local y = (fontSize or 12) + 8
+	local classic = classicLook()
+	local y = (fontSize or 12) + (classic and 8 or 10)
 	local list = api.dungeonBossList and api.dungeonBossList() or e.bosses -- (no notBoss entries)
-	local rowW = PER_ROW * SIZE + (PER_ROW - 1) * GAP
-	local left = math.floor((width - math.min(#list, PER_ROW) * (SIZE + GAP) + GAP) / 2)
-	if #list > PER_ROW then left = math.floor((width - rowW) / 2) end
 	local fresh = {}
 	for i, b in ipairs(list) do
 		local p = portrait(i)
-		local col, row = (i - 1) % PER_ROW, math.floor((i - 1) / PER_ROW)
-		p:ClearAllPoints()
-		p:SetPoint("TOPLEFT", holder, "TOPLEFT", left + col * (SIZE + GAP), -(y + row * (SIZE + GAP)))
-		paint(p, b)
 		if p.SetAlpha then p:SetAlpha(1) end -- (after the Stratholme side fade)
 		if not p:IsShown() or key ~= lastKey then fresh[#fresh + 1] = p end
 		p:Show()
@@ -704,10 +824,18 @@ function api.dungeonBossesLayout(body, top, width, fontFile, fontSize, fontFlags
 		if not inCombat() then clickButton(i) end
 	end
 	for i = #list + 1, #portraits do portraits[i]:Hide(); placed[i] = nil end
+	trail = { list, width, y }
+	placeTrail(list, width, y)
 	-- the portraits drop in when they come into view (Animations.lua)
 	if #fresh > 0 and api.animDropIn then pcall(api.animDropIn, fresh) end
 	lastKey = key
-	local h = y + math.ceil(#list / PER_ROW) * (SIZE + GAP) - GAP + 4
+	local rows, _, _, size = grid(#list, width)
+	local footY = y + rows * (size + NEXT_MORE + ROW_GAP)
+	foot:ClearAllPoints()
+	foot:SetPoint("TOPLEFT", holder, "TOPLEFT", PAD, -footY)
+	foot:SetSize(width - 2 * PAD, (fontSize or 12) + 4)
+	local h = footY + (fontSize or 12) + 4 + 4
+	if classic then h = y + math.ceil(#list / PER_ROW) * (SIZE + GAP) - GAP + 4 end
 	holder:SetHeight(h)
 	holder:Show()
 	placeClicks()
@@ -720,99 +848,64 @@ function api.dungeonBossesRepaint()
 		if portraits[i] then paint(portraits[i], b) end
 	end
 end
-api.dungeonStatParts = function() return statLine, goldText, coinIcon end -- (tests)
+api.dungeonStatParts = function() return statLine end -- (tests)
 function api.dungeonBossesHide()
 	if holder then holder:Hide() end
 	for i in pairs(placed) do placed[i] = nil end
 	placeClicks()
 end
 
--- 3.2.6 (user: "click the currency on the dungeon card to change between loot value and vendor value"):
--- db.dungeonCoinMode "loot" (default): the gold looted; "vendor": that gold plus the vendor value of the items looted
-local COIN_PATH = "Interface\\Icons\\INV_Misc_Coin_02"
-local BAG_PATH = "Interface\\Icons\\INV_Misc_Bag_10"
-local function coinMode() return (ns.db and ns.db.dungeonCoinMode == "vendor") and "vendor" or "loot" end
-local function coinPath(mode) return mode == "vendor" and BAG_PATH or COIN_PATH end
--- (the tooltip's "Shows:" line: the same picture in the text)
-function api.dungeonCoinIcon()
-	return "|T" .. coinPath(coinMode()) .. ":0:0:0:0:64:64:5:59:5:59|t"
-end
-function api.dungeonCoinValue(run)
-	if type(run) ~= "table" then return 0 end
-	local gold = tonumber(run.money) or 0
-	if ns.db and ns.db.dungeonCoinMode == "vendor" then return gold + (tonumber(run.itemValue) or 0) end
-	return gold
-end
-function api.dungeonCoinToggle()
-	if not ns.db then return end
-	ns.db.dungeonCoinMode = ns.db.dungeonCoinMode == "vendor" and "loot" or "vendor"
-	-- 3.2.6 (user: "Add the icon flip animation."): the coin turns over and shows the money bag (or back)
-	if coinIcon and coinIcon.ftpMode and api.animCoinFlip then
-		local mode = coinMode()
-		api.animCoinFlip(coinIcon, coinPath(mode), function() coinIcon.ftpMode = mode end)
-	end
-	api.dungeonBossesTick()
-end
--- the time and gold line (once a second; text only)
+-- the time line (once a second; text only)
 function api.dungeonBossesTick()
 	if not (statLine and holder and holder:IsShown()) then return end
 	local run = api.dungeonRunInfo and api.dungeonRunInfo()
-	if not run then
-		statLine:SetText(""); goldText:SetText(""); coinIcon:Hide()
-		return
-	end
-	local now = run.left or GetTime()
-	local t = math.max(now - (run.start or now), 0)
 	-- 3.2.6 (user: "Move the blinding red dot to left of timer, replacing the clock icon."): no clock icon; the run's
 	-- red dot (Dungeon.lua, api.dungeonRunDot) sits just left of the text
 	-- 3.2.6 (user: "Remove the "5/8" boss kill counter text. ... Move the death counter where the boss kill counter text
 	-- was."): no kill count; the tombstone and the deaths (Dungeon.lua, api.dungeonDeathMark) sit right of the text,
 	-- and the line moves left by half their width so all of it stays centred
-	-- 3.2.6 (user: "Add an appropriate icon to the left of the gold counter for it's 2 different modes."): a gold coin
-	-- for the loot value (the gold looted), a money bag for the vendor value (gold + the items' vendor value)
-	-- the parts, left to right: [dot] time, coin or bag, gold, tombstone, deaths; all of it centred on the card
-	statLine:SetText(clock(t))
-	goldText:SetText(coins(api.dungeonCoinValue(run)))
-	if not coinIcon.ftpFlipping and coinIcon.ftpMode ~= coinMode() then
-		coinIcon.ftpMode = coinMode()
-		coinIcon:SetTexture(coinPath(coinIcon.ftpMode))
-	end
-	coinIcon:Show()
-	local timeW = statLine.GetStringWidth and tonumber((statLine:GetStringWidth())) or 0
-	local goldW = goldText.GetStringWidth and tonumber((goldText:GetStringWidth())) or 0
-	local iconS = coinIcon.GetHeight and tonumber((coinIcon:GetHeight())) or 14
-	local mark = api.dungeonDeathMark
-	local markW, tombW = 0, 14
-	if mark and mark.icon and mark.text then
-		tombW = mark.icon.GetHeight and tonumber((mark.icon:GetHeight())) or 14
-		local textW = mark.text.GetStringWidth and tonumber((mark.text:GetStringWidth())) or 8
-		markW = 12 + tombW + 3 + textW
-	end
-	local total = timeW + 16 + iconS + 3 + goldW + markW
+	-- 3.3.4 (the Boss trail look): the dot, time, tombstone, deaths and players from the left
+	-- 3.3.4 (user: "Remove this gold tracker from dungeon card. Use our GPH tracker built into the dungeon card
+	-- instead."): no gold here; GoldFarm.lua's gold per hour rows show it
+	local now = run and (run.left or GetTime()) or 0
+	statLine:SetText(run and clock(math.max(now - (run.start or now), 0)) or "")
+	local mark, people = api.dungeonDeathMark, api.dungeonPlayersMark
 	statLine:ClearAllPoints()
-	statLine:SetPoint("TOPLEFT", holder, "TOP", -math.floor(total / 2 + 0.5), 0)
-	coinIcon:ClearAllPoints()
-	coinIcon:SetPoint("CENTER", statLine, "RIGHT", 16 + iconS / 2, 0)
-	goldText:ClearAllPoints()
-	goldText:SetPoint("LEFT", statLine, "RIGHT", 16 + iconS + 3, 0)
+	if classicLook() then
+		-- (the time and the deaths in the card's middle)
+		local w = statLine.GetStringWidth and tonumber((statLine:GetStringWidth())) or 0
+		if mark and mark.icon and mark.text then
+			w = w + 10 + (mark.icon.GetHeight and tonumber((mark.icon:GetHeight())) or 14) + 3
+				+ (mark.text.GetStringWidth and tonumber((mark.text:GetStringWidth())) or 8)
+		end
+		statLine:SetTextColor(0.94, 0.89, 0.78)
+		statLine:SetPoint("TOPLEFT", holder, "TOP", -math.floor(w / 2 + 0.5), 0)
+	else
+		statLine:SetTextColor(EMBER[1], EMBER[2], EMBER[3])
+		statLine:SetPoint("TOPLEFT", holder, "TOPLEFT", PAD + 13, 0)
+	end
 	if mark and mark.icon and mark.text then
+		local tombW = mark.icon.GetHeight and tonumber((mark.icon:GetHeight())) or 14
 		-- (the text on the line itself, not on the icon, so the tombstone's bump moves only the tombstone)
 		mark.icon:ClearAllPoints()
-		mark.icon:SetPoint("LEFT", goldText, "RIGHT", 12, mark.icon.ftpBumpY or 0)
+		mark.icon:SetPoint("LEFT", statLine, "RIGHT", 10, mark.icon.ftpBumpY or 0)
 		mark.text:ClearAllPoints()
-		mark.text:SetPoint("LEFT", goldText, "RIGHT", 12 + tombW + 3, 0)
+		mark.text:SetPoint("LEFT", statLine, "RIGHT", 10 + tombW + 3, 0)
+		if people then
+			people.icon:ClearAllPoints()
+			people.icon:SetPoint("LEFT", mark.text, "RIGHT", 10, 0)
+			people.text:ClearAllPoints()
+			people.text:SetPoint("LEFT", people.icon, "RIGHT", 3, 0)
+		end
 	end
-	-- each part's own hover area: the time, the coin and gold; the deaths' (Dungeon.lua) above them
+	-- each part's own hover area: the time; the deaths' (Dungeon.lua) above them
 	if statHover then
 		statHover:ClearAllPoints()
 		statHover:SetPoint("TOPLEFT", statLine, "TOPLEFT", -4, 2)
 		statHover:SetPoint("BOTTOMRIGHT", statLine, "BOTTOMRIGHT", 6, -2)
-		goldHover:ClearAllPoints()
-		goldHover:SetPoint("TOPLEFT", coinIcon, "TOPLEFT", -2, 2)
-		goldHover:SetPoint("BOTTOMRIGHT", goldText, "BOTTOMRIGHT", 4, -2)
 	end
-	if mark and mark.hit and mark.hit.SetFrameLevel and holder.GetFrameLevel then
-		mark.hit:SetFrameLevel((holder:GetFrameLevel() or 1) + 10)
+	for _, m in ipairs({ mark or {}, people or {} }) do
+		if m.hit and m.hit.SetFrameLevel and holder.GetFrameLevel then m.hit:SetFrameLevel((holder:GetFrameLevel() or 1) + 10) end
 	end
 	local dot = api.dungeonRunDot
 	if dot then
@@ -823,6 +916,10 @@ end
 
 -- a boss killed (DungeonPlus.lua): its portrait shows the check at once, with the kill animation
 function api.dungeonBossesKill(bossName)
+	if trail and holder and holder:IsShown() and #trail[1] > 0 and placed[1] == trail[1][1] then
+		placeTrail(trail[1], trail[2], trail[3])
+		placeClicks()
+	end
 	for i, b in pairs(placed) do
 		local p = portraits[i]
 		if p and b.name == bossName then

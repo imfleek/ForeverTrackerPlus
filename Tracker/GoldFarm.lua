@@ -8,7 +8,7 @@
 --               api.cardHeader / api.cardSlices): gold an hour, the time, coin and item value looted, the best items.
 --               db.goldCards[character] (shown), db.goldCollapsed, db.goldSessions[character] { start, paused, idle, seen, money, items, kills }.
 --   in a dungeon the same rows sit at the bottom of the Dungeon Card, when you are alone and said yes to its question
---               ("Solo gold farm?"). db.dungeonGoldAsk (on), db.goldDungeons[character] { key, on, started, at }.
+--               ("Track gold per hour in this dungeon?"). db.dungeonGoldAsk (on), db.goldDungeons[character] { key, on, started, at }.
 --   the journal "Gold Journal" window: Farm (mobs from GoldData.lua plus your own loot, herbs, ore, skinning, ranked
 --               by gold an hour) and Craft (the recipes you know, by profit after the 5% auction cut).
 -- Prices: api.auctionPrice (TSM or Auctionator, DungeonPlus.lua), vendor prices from the item and our vendor visits.
@@ -167,7 +167,7 @@ api.goldItemQueue = quality -- (tests)
 local function itemIcon(id)
 	local fn = (C_Item and C_Item.GetItemIconByID) or rawget(_G, "GetItemIcon")
 	local ok, ic = pcall(fn or function() end, id)
-	return ok and ic or "Interface\\Icons\\INV_Misc_QuestionMark"
+	return ok and ic or "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Question"
 end
 local classMemo = {}
 local function itemClass(id)
@@ -301,9 +301,29 @@ end
 api.goldSession = session
 api.goldElapsed = elapsed
 api.goldPerHour = perHour
+-- 3.3.4: the clock ran on while the card was hidden, so days later the gold an hour was near 0. A hidden card pauses
+-- the farm; showing it again goes on, unless you paused it yourself.
+function api.goldCardClock(on)
+	local s = session()
+	if not s then return end
+	if not on and not s.paused then s.paused, s.hidden = now(), true
+	elseif on and s.paused and s.hidden then s.idle, s.paused, s.hidden = (s.idle or 0) + math.max(now() - s.paused, 0), nil, nil end
+end
+-- each second: the time you are away (AFK) is not farming time
+function api.goldClockTick()
+	local s = session()
+	if not s then return end
+	local ok, afk = pcall(UnitIsAFK or function() end, "player")
+	if not s.paused and ok and not isSecret(afk) and afk and tonumber(s.seen) then
+		s.idle = (s.idle or 0) + math.max(now() - s.seen, 0)
+	end
+	s.seen = now()
+	pcall(api.goldSample)
+end
 function api.goldPause()
 	local s = session()
 	if not s then return end
+	s.hidden = nil
 	if s.paused then s.idle, s.paused = (s.idle or 0) + (now() - s.paused), nil
 	else s.paused = now() end
 	if api.applyLayout then api.applyLayout() end
@@ -1281,18 +1301,30 @@ local farmCache = {} -- [key] = { at = GetTime(), rows = {...} }
 -- (3.3.1: was 2 min, and 5 s after each corpse)
 local FARM_KEEP, FARM_STALE, FARM_LOOTED = 600, 540, 300
 local function copyRows(rows) local c = {} for i = 1, #rows do c[i] = rows[i] end return c end
+-- 3.3.4 (memory: about 11 MB a list, and none was ever let go): lists of another level go; a list too old to show loses
+-- its rows; the ones made ahead for a tick go when the journal closes
+local W = { queue = {} } -- the background: W.first (the opts a window waits for), W.key (the list being made)
+function W.prune(t)
+	local lv = tostring(playerLevel())
+	local open = api.goldJournalShown and api.goldJournalShown()
+	for key, c in pairs(farmCache) do
+		if c.level ~= lv or (c.opts and c.opts.once and not open) then farmCache[key] = nil
+		elseif c.rows and t - c.at >= FARM_KEEP then c.rows, c.again = nil, nil end
+	end
+end
+api.goldFarmCache = function() return farmCache end -- (tests)
 function api.goldFarmRows(opts)
 	opts = opts or {}
 	local key, t = farmKey(opts), GetTime and GetTime() or 0
 	local c = farmCache[key]
 	if c and t - c.at < FARM_KEEP then return copyRows(c.rows) end
 	local rows = buildFarmRows(opts)
-	farmCache[key] = { at = t, rows = rows, opts = opts, again = next(quality.wait) and 3 or nil }
+	W.prune(t)
+	farmCache[key] = { at = t, rows = rows, opts = opts, level = tostring(playerLevel()), again = next(quality.wait) and 3 or nil }
 	return copyRows(rows)
 end
 -- (speed, user: "Still lagspikes when changing tick boxes, and opening.") the journal and the card never make a list
 -- while you wait: this gives the kept list, or nil and the list is made next in the background (faster)
-local W = { queue = {} } -- the background: W.first (the opts a window waits for), W.key (the list being made)
 function api.goldFarmRowsReady(opts)
 	opts = opts or {}
 	local c, t = farmCache[farmKey(opts)], GetTime and GetTime() or 0
@@ -1318,7 +1350,8 @@ local function warmWanted()
 	-- while the journal shows: each list one tick away too (made once, not again), so a tick shows at once
 	if api.goldJournalShown and api.goldJournalShown() then
 		for _, f in ipairs(FARM_KEYS) do
-			if f ~= "byMob" then list[#list + 1] = W.copy(o, { [f] = not o[f], once = true }) end
+			-- (not the Rare tick: that list is several times as big; it is made when you tick it)
+			if f ~= "byMob" and not (f == "rare" and not o.rare) then list[#list + 1] = W.copy(o, { [f] = not o[f], once = true }) end
 		end
 		list[#list + 1] = W.copy(o, { byMob = not o.byMob, once = true })
 	end
@@ -1334,7 +1367,7 @@ function W.start(o, key)
 		local old = farmCache[key]
 		local left = old and (old.again or 1) - 1 or 3
 		local fixed = old and old.again
-		farmCache[key] = { at = GetTime and GetTime() or 0, rows = rows, opts = o,
+		farmCache[key] = { at = GetTime and GetTime() or 0, rows = rows, opts = o, level = tostring(playerLevel()),
 			again = next(quality.wait) and left > 0 and left or nil }
 		if fixed and api.goldOnFarmBuilt then api.goldOnFarmBuilt(true) end
 	end)
@@ -1351,6 +1384,7 @@ local function warmStep()
 		elseif W.key ~= wantKey then W.start(W.first, wantKey) end
 	end
 	if not warmCo then
+		W.prune(t)
 		for _, o in ipairs(W.queue[1] and W.queue or warmWanted()) do
 			local key = farmKey(o)
 			local c = farmCache[key]
@@ -1632,6 +1666,7 @@ function DE.tip(t, r)
 end
 local DIFF = { [0] = { "orange", "|cffff8040" }, [1] = { "yellow", "|cffffff00" }, [2] = { "green", "|cff40c040" }, [3] = { "gray", "|cff808080" } }
 -- { id, name, profit, sells, mats, missing (a reagent with no price), diff, prof, reagents }
+function DE.sure(r) return not r.profit and -1e13 or r.missing and r.profit - 1e12 or r.profit end
 function api.goldCraftRows(opts)
 	opts = opts or {}
 	local out = {}
@@ -1653,12 +1688,13 @@ function api.goldCraftRows(opts)
 				out[#out + 1] = { id = rec.o, name = rec.n, sells = sells, mats = mats, missing = missing,
 					profit = sells and (sells - mats) or nil, diff = rec.d, prof = p.name, reagents = rec.r, q = rec.q,
 					de = de, deText = deText, deProfit = de and (de - mats) or nil,
-					deBest = de and de - mats > 0 and (not sells or de > sells) or false }
+					deBest = de and not missing and de - mats > 0 and (not sells or de > sells) or false }
 			end
 		end
 	end
+	-- (3.3.4: a craft with a material of no price looked like pure profit and came first: after the others now)
 	table.sort(out, function(a, b)
-		local pa, pb = a.profit or -1e12, b.profit or -1e12
+		local pa, pb = DE.sure(a), DE.sure(b)
 		if pa ~= pb then return pa > pb end
 		return (a.id or 0) < (b.id or 0)
 	end)
@@ -1718,6 +1754,7 @@ local function sessionTip(t)
 		local bi = itemInfo(best.id)
 		t:AddDoubleLine((bi and bi.name or ("item " .. best.id)) .. (best.kind == "mob" and (" from " .. tostring(best.source)) or ""), coins(best.hour) .. " /h", 1, 1, 1, 1, 1, 1)
 	end
+	t:AddLine("Right-click the card: more", 0.6, 0.85, 1)
 end
 
 ---------------------------------------------------------------------------------------------------------------------
@@ -1725,17 +1762,14 @@ end
 ---------------------------------------------------------------------------------------------------------------------
 local card, header, body, slices, rate, line2, buttons, itemRowsF, goalRow
 local content -- the rows of the card; on the Gold per Hour card, or on the Dungeon Card in a dungeon (content.ftpHost)
-local PAD, ICON = 10, 18
-local PAUSE_ICON, PLAY_ICON = "Interface\\TimeManager\\PauseButton", "Interface\\Buttons\\UI-SpellbookIcon-NextPage-Up"
+local PAD, ICON = 10, 20
+local GOLD_C = { 0.957, 0.776, 0.329 } -- the card's gold
 local function cardOn() return db ~= nil and api.goldMine("goldCards") == true end
 local function setCollapsed() db.goldCollapsed = not db.goldCollapsed or nil; if api.applyLayout then api.applyLayout() end end
 local function iconButton(parent, tex, onClick, tipFn)
 	local b = CreateFrame("Button", nil, parent)
 	b:SetSize(ICON, ICON)
-	b.icon = b:CreateTexture(nil, "ARTWORK")
-	b.icon:SetAllPoints()
-	b.icon:SetTexture(tex)
-	b:SetHighlightTexture(tex, "ADD")
+	if api.trailButton then api.trailButton(b, tex) end -- (Dungeon.lua: the Boss trail look's round button)
 	b:SetScript("OnClick", onClick)
 	b:SetScript("OnEnter", function(self) tip(self, tipFn) end)
 	b:SetScript("OnLeave", hideTip)
@@ -1921,41 +1955,71 @@ function api.goldBestHere(force)
 	nearMemo = { at = t, key = zkey, row = found, zone = fzone or zones[1] }
 	return found, nearMemo.zone
 end
+-- 3.3.4 (the Boss trail look): the gold an hour over this farm, for the card's graph. s.graph = { rates..., step =
+-- seconds between two, at = when the next is due (seconds farmed) }: one each 30 s from the first minute on; at 41 every
+-- second one goes and the step doubles, so a long farm stays 40 numbers
+function api.goldSample()
+	local GRAPH_MAX = 40
+	local s = session()
+	if not s or s.paused then return false end
+	local e = elapsed(s)
+	local g = type(s.graph) == "table" and s.graph or nil
+	if e < (g and g.at or 60) then return false end
+	if not g then g = { step = 30 }; s.graph = g end
+	g[#g + 1] = math.floor(perHour(s) + 0.5)
+	if #g > GRAPH_MAX then
+		local n = #g
+		for i = 1, n do g[i] = g[i * 2 - 1] end
+		g.step = g.step * 2
+	end
+	g.at = e + g.step
+	return true
+end
 local function paintCard()
 	local s = session() or newSession()
 	local hour = perHour(s)
-	rate:SetText(coins(hour) .. " |cffcccccc/ hour|r" .. (s.paused and "  |cffff8040paused|r" or ""))
+	local classic = api.cardClassic and api.cardClassic() -- (Dungeon.lua: the original look)
+	rate:SetText(coins(hour) .. (classic and (" |cffcccccc/ hour|r" .. (s.paused and "  |cffff8040paused|r" or "")) or ""))
 	local items = itemsValue(s)
 	-- (Animations.lua) loot came in: the number glows; not on the first paint or after a reset
 	local total = (s.money or 0) + items
 	if rate.ftpTotal and rate.ftpSession == s and total > rate.ftpTotal and api.animGoldRate then api.animGoldRate(rate, total - rate.ftpTotal, coins) end
 	rate.ftpTotal, rate.ftpSession = total, s
-	line2:SetText(("Time %s  ·  Coin %s  ·  Items %s  ·  %d kills"):format(clock(elapsed(s)), coins(s.money or 0), coins(items), s.kills or 0))
-	local want = s.paused and PLAY_ICON or PAUSE_ICON
+	line2:SetText(("%s  ·  %d kills"):format(clock(elapsed(s)), s.kills or 0) .. (s.paused and "  ·  |cffff9d45paused|r" or ""))
+	content.split:SetText(("Coin %s  ·  Items %s"):format(coins(s.money or 0), coins(items)))
+	if classic then
+		line2:SetText(("Time %s  ·  Coin %s  ·  Items %s  ·  %d kills"):format(clock(elapsed(s)), coins(s.money or 0), coins(items), s.kills or 0))
+	end
+	local want = s.paused and "Play" or "Pause"
 	if buttons.pause.tex ~= want then
 		buttons.pause.tex = want
-		buttons.pause.icon:SetTexture(want)
-		buttons.pause:SetHighlightTexture(want, "ADD")
+		if api.trailButton then api.trailButton(buttons.pause, want) end
 	end
 	return topItems(s, 3)
 end
 api.goldPaintCard = function() if content then return paintCard() end end
--- the goal line and bar ("Goal 62g / 100g  ·  1:45 left")
+-- the goal line and bar ("26g 74s" ... "Goal 50g  ·  1:45 left")
 function api.goldPaintGoal()
 	if not goalRow then return end
 	local gs = api.goldGoalState()
 	if not gs then return end
 	local left
-	if gs.done then left = "|cff40ff40reached|r"
-	elseif gs.left then left = clock(gs.left) .. " left"
-	else left = "|cff999999start farming for a time|r" end
-	goalRow.text:SetText(("Goal: earned %s / %s  ·  %s"):format(coins(gs.have), coins(gs.goal), left))
+	if gs.done then left = "  ·  |cff40ff40reached|r"
+	elseif gs.left then left = "  ·  " .. clock(gs.left) .. " left"
+	else left = "" end -- (no gold an hour yet: no time)
+	goalRow.text:SetText(coins(gs.have))
+	goalRow.right:SetText("Goal " .. coins(gs.goal) .. left)
+	local classic = api.cardClassic and api.cardClassic()
+	if classic then
+		goalRow.text:SetText(("Goal: earned %s / %s"):format(coins(gs.have), coins(gs.goal)) .. left)
+		goalRow.right:SetText("")
+	end
 	local w = goalRow:GetWidth() or 0
 	goalRow.fill:ClearAllPoints()
 	goalRow.fill:SetPoint("BOTTOMLEFT")
-	goalRow.fill:SetHeight(3)
+	goalRow.fill:SetHeight(classic and 3 or 5)
 	goalRow.fill:SetWidth(math.max(1, w * gs.part))
-	if gs.done then goalRow.fill:SetColorTexture(0.25, 0.9, 0.25, 0.9) else goalRow.fill:SetColorTexture(0.86, 0.66, 0.16, 0.9) end
+	if gs.done then goalRow.fill:SetColorTexture(0.25, 0.9, 0.25, 0.9) else goalRow.fill:SetColorTexture(GOLD_C[1], GOLD_C[2], GOLD_C[3], 1) end
 	-- (Animations.lua) the goal just reached: the light runs along the bar once; not when it was reached before you
 	-- set it, or at the first paint
 	if goalRow.lastGoal == gs.goal and goalRow.lastDone == false and gs.done and api.animGoalReached then api.animGoalReached(goalRow) end
@@ -1973,10 +2037,11 @@ local function createContent(host)
 	content:SetScript("OnMouseUp", function(self, mouse)
 		local host = self.ftpDungeon and self.ftpHost
 		local click = host and host:GetScript("OnMouseUp")
-		if click then click(host, mouse) end
+		if click then click(host, mouse)
+		elseif mouse == "RightButton" and not self.ftpDungeon then hideTip(); api.goldCardMenu(self) end
 	end)
 	content.line = content:CreateTexture(nil, "ARTWORK")
-	content.line:SetColorTexture(0.541, 0.416, 0.184, 0.7)
+	content.line:SetColorTexture(1, 1, 1, 0.12)
 	content.line:SetHeight(1)
 	content.line:SetPoint("TOPLEFT", content, "TOPLEFT", PAD, -2)
 	content.line:SetPoint("TOPRIGHT", content, "TOPRIGHT", -PAD, -2)
@@ -1984,22 +2049,37 @@ local function createContent(host)
 	rate:SetJustifyH("LEFT")
 	rate:SetWordWrap(false)
 	rate:SetShadowOffset(1, -1)
+	rate:SetTextColor(GOLD_C[1], GOLD_C[2], GOLD_C[3])
+	content.label = content:CreateFontString(nil, "OVERLAY") -- (on the Dungeon Card; the own card's header says it)
+	content.label:SetJustifyH("LEFT")
+	content.label:SetShadowOffset(1, -1)
+	content.label:SetTextColor(0.95, 0.92, 0.85)
+	content.graph = CreateFrame("Frame", nil, content)
+	content.graph.bars, content.graph.lines = {}, {}
+	content.graph.dot = content.graph:CreateTexture(nil, "OVERLAY")
+	content.graph.dot:SetTexture("Interface\\AddOns\\" .. ADDON .. "\\Textures\\CircleHD")
+	content.graph.dot:SetVertexColor(1, 0.95, 0.8, 1)
+	content.graph.dot:SetSize(6, 6)
 	rate.ftpTotal, rate.ftpSession = false, false
 	line2 = content:CreateFontString(nil, "OVERLAY")
 	line2:SetJustifyH("LEFT")
 	line2:SetWordWrap(false)
 	line2:SetTextColor(0.8, 0.8, 0.8)
+	content.split = content:CreateFontString(nil, "OVERLAY") -- the coin and the items' value (user: "Put both back")
+	content.split:SetJustifyH("LEFT")
+	content.split:SetWordWrap(false)
+	content.split:SetTextColor(0.8, 0.8, 0.8)
 	buttons = {
-		pause = iconButton(content, PAUSE_ICON, function() api.goldPause() end, function(t)
+		pause = iconButton(content, "Pause", function() api.goldPause() end, function(t)
 			local s = session()
 			t:AddLine(s and s.paused and "Go on counting" or "Pause", 1, 0.82, 0)
 			t:AddLine("The time and loot stop counting while paused.", 0.8, 0.8, 0.8)
 		end),
-		reset = iconButton(content, "Interface\\Buttons\\UI-RefreshButton", function() api.goldReset() end, function(t)
+		reset = iconButton(content, "Reset", function() api.goldReset() end, function(t)
 			t:AddLine("Start again", 1, 0.82, 0)
 			t:AddLine("Sets the time and loot back to zero.", 0.8, 0.8, 0.8)
 		end),
-		goal = iconButton(content, "Interface\\Buttons\\UI-GroupLoot-Coin-Up", function(_, mouse)
+		goal = iconButton(content, "Goal", function(_, mouse)
 			if mouse == "RightButton" then api.goldSetGoal(nil) else api.goldAskGoal() end
 		end, function(t)
 			t:AddLine("Gold goal", 1, 0.82, 0)
@@ -2008,7 +2088,7 @@ local function createContent(host)
 			t:AddLine("Click: set a goal for this character", 0.6, 0.85, 1)
 			if g then t:AddLine("Right-click: clear the goal", 0.6, 0.85, 1) end
 		end),
-		journal = iconButton(content, "Interface\\Icons\\INV_Misc_Book_11", function() api.goldJournalToggle() end, function(t)
+		journal = iconButton(content, "Book", function() api.goldJournalToggle() end, function(t)
 			t:AddLine("Gold Journal", 1, 0.82, 0)
 			t:AddLine("The best farms and crafts for you.", 0.8, 0.8, 0.8)
 		end),
@@ -2019,35 +2099,109 @@ local function createContent(host)
 	goalRow.text:SetJustifyH("LEFT")
 	goalRow.text:SetWordWrap(false)
 	goalRow.text:SetShadowOffset(1, -1)
+	goalRow.right = goalRow:CreateFontString(nil, "OVERLAY")
+	goalRow.right:SetJustifyH("RIGHT")
+	goalRow.right:SetWordWrap(false)
+	goalRow.right:SetShadowOffset(1, -1)
+	goalRow.right:SetTextColor(0.81, 0.79, 0.75)
+	goalRow.right:SetPoint("TOPRIGHT")
 	goalRow.back = goalRow:CreateTexture(nil, "BACKGROUND")
-	goalRow.back:SetColorTexture(0, 0, 0, 0.45)
+	goalRow.back:SetColorTexture(0.23, 0.235, 0.25, 1)
 	goalRow.fill = goalRow:CreateTexture(nil, "ARTWORK")
-	goalRow.fill:SetColorTexture(0.86, 0.66, 0.16, 0.9)
+	goalRow.fill:SetColorTexture(GOLD_C[1], GOLD_C[2], GOLD_C[3], 1)
 	itemRowsF = {}
 	for i = 1, 3 do
 		local r = CreateFrame("Frame", nil, content)
 		r.icon = r:CreateTexture(nil, "ARTWORK")
 		r.icon:SetPoint("LEFT")
+		r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 		r.name = r:CreateFontString(nil, "OVERLAY")
 		r.name:SetJustifyH("LEFT")
 		r.name:SetWordWrap(false)
 		r.value = r:CreateFontString(nil, "OVERLAY")
 		r.value:SetJustifyH("RIGHT")
+		r.value:SetTextColor(GOLD_C[1], GOLD_C[2], GOLD_C[3])
 		itemRowsF[i] = r
 	end
 end
+-- the Gold per Hour card's right-click menu (on the Dungeon Card: that card's own)
+function api.goldCardMenu(owner)
+	if not (api.contextMenu and api.cardThemeItem) then return end
+	api.contextMenu(owner, function(_, menuRoot)
+		menuRoot:CreateTitle("Gold per Hour")
+		api.cardThemeItem(menuRoot)
+	end)
+end
 local function paintItem(r, x)
 	local info = itemInfo(x.id)
-	r.icon:SetTexture(itemIcon(x.id))
+	local tex = itemIcon(x.id)
+	if api.softIcon then api.softIcon(r.icon, tex) else r.icon:SetTexture(tex) end
 	local q = info and info.quality or 1
 	local col = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[q]
-	r.name:SetText(((col and col.hex) or "|cffffffff") .. (info and info.name or ("item " .. x.id)) .. "|r x" .. x.n)
+	r.name:SetText(((col and col.hex) or "|cffffffff") .. (info and info.name or ("item " .. x.id)) .. "|r  |cffb5b1a8x" .. x.n .. "|r")
 	r.value:SetText(x.v > 0 and coins(x.v) or "|cff808080-|r")
+end
+-- the graph: a line through the samples over a faint area, a light dot at the end; drawn again only when a sample, the
+-- farm or the size is new. Under 2 samples: a low, level line
+local GRAPH_H, BAR = 34, 4
+local function paintGraph(width)
+	local f = content.graph
+	width = width or f.ftpW
+	if not width or (api.cardClassic and api.cardClassic()) then return end
+	local s = session()
+	local g = s and type(s.graph) == "table" and s.graph or {}
+	if f.ftpG == g and f.ftpAt == g.at and f.ftpW == width then return end
+	f.ftpG, f.ftpAt, f.ftpW = g, g.at, width
+	local pts = {}
+	for i = 1, #g do pts[i] = tonumber(g[i]) or 0 end
+	local lo, hi = math.huge, 0
+	for _, v in ipairs(pts) do lo, hi = math.min(lo, v), math.max(hi, v) end
+	lo = lo * 0.8
+	if #pts < 2 then pts = { 0, 0 }; lo, hi = 0, 1 end
+	local n = #pts
+	local step = width / (n - 1)
+	local function y(v) return 4 + (hi > lo and (v - lo) / (hi - lo) or 0) * (GRAPH_H - 9) end
+	local bars = math.floor(width / BAR)
+	for i = 1, math.max(bars, #f.bars) do
+		local t = f.bars[i]
+		if i <= bars then
+			if not t then t = f:CreateTexture(nil, "BACKGROUND"); f.bars[i] = t end
+			local at = math.min((i - 0.5) * BAR / step, n - 1 - 1e-6)
+			local k = math.floor(at)
+			t:SetColorTexture(GOLD_C[1], GOLD_C[2], GOLD_C[3], 0.16)
+			t:ClearAllPoints()
+			t:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", (i - 1) * BAR, 0)
+			t:SetSize(BAR, y(pts[k + 1] + (pts[k + 2] - pts[k + 1]) * (at - k)))
+			t:Show()
+		else
+			t:Hide()
+		end
+	end
+	for i = 1, f.CreateLine and math.max(n - 1, #f.lines) or 0 do
+		local l = f.lines[i]
+		if i < n then
+			if not l then
+				l = f:CreateLine(nil, "ARTWORK")
+				if not l then break end
+				f.lines[i] = l
+				l:SetThickness(2)
+			end
+			l:SetColorTexture(GOLD_C[1], GOLD_C[2], GOLD_C[3], 1)
+			l:SetStartPoint("BOTTOMLEFT", f, (i - 1) * step, y(pts[i]))
+			l:SetEndPoint("BOTTOMLEFT", f, i * step, y(pts[i + 1]))
+			l:Show()
+		elseif l then
+			l:Hide()
+		end
+	end
+	f.dot:ClearAllPoints()
+	f.dot:SetPoint("CENTER", f, "BOTTOMLEFT", width - 2, y(pts[n]))
 end
 -- once a second while the rows show; another number of item rows needs the layout again
 local function refreshContent()
 	local top = paintCard()
 	api.goldPaintGoal()
+	paintGraph()
 	if #top ~= content.ftpRows then
 		if api.applyLayout then api.applyLayout() end
 		return
@@ -2057,7 +2211,7 @@ end
 api.goldRefreshContent = refreshContent -- (tests)
 -- the rows (gold an hour, buttons, time and kills, goal, best items) on host, from y px under the content's top;
 -- returns their height
-function layoutContent(host, dungeon, y)
+function layoutContent(host, dungeon, y, width)
 	if not content then createContent(host) end
 	if content.ftpHost ~= host then
 		content:SetParent(host)
@@ -2067,8 +2221,28 @@ function layoutContent(host, dungeon, y)
 	content.line:SetShown(dungeon)
 	local hFile, hSize, hFlags = (api.cardFontOf or function() return STANDARD_TEXT_FONT, 14, "" end)("ObjectiveTrackerHeaderFont", 14)
 	local lFile, lSize, lFlags = (api.cardFontOf or function() return STANDARD_TEXT_FONT, 12, "" end)("ObjectiveTrackerLineFont", 12)
-	rate:SetFont(hFile, hSize + 2, hFlags)
+	-- the original look (Dungeon.lua api.cardClassic): a small number, one line of facts, no graph
+	local classic = api.cardClassic and api.cardClassic() or false
+	local icon = classic and 18 or ICON
+	rate:SetFont(hFile, hSize + (classic and 2 or 8), hFlags) -- (3.3.4: the number is the card's headline)
+	if classic then
+		rate:SetTextColor(1, 1, 1)
+		content.line:SetColorTexture(0.541, 0.416, 0.184, 0.7)
+		goalRow.back:SetColorTexture(0, 0, 0, 0.45)
+	else
+		rate:SetTextColor(GOLD_C[1], GOLD_C[2], GOLD_C[3])
+		content.line:SetColorTexture(1, 1, 1, 0.12)
+		goalRow.back:SetColorTexture(0.23, 0.235, 0.25, 1)
+	end
+	content.split:SetShown(not classic)
+	content.graph:SetShown(not classic)
+	if api.trailButton then
+		for _, b in pairs(buttons) do if b.ftpLook then api.trailButton(b, b.ftpLook) end end
+	end
+	content.label:SetFont(hFile, hSize, hFlags)
+	content.label:SetText("Gold per Hour") -- (only after SetFont: without a font the game stops with "Font not set")
 	line2:SetFont(lFile, math.max(lSize - 1, 9), lFlags)
+	content.split:SetFont(lFile, math.max(lSize - 1, 9), lFlags)
 	local top = paintCard()
 	-- the buttons at the right, level with the rate
 	local prev
@@ -2078,31 +2252,51 @@ function layoutContent(host, dungeon, y)
 		if prev then b:SetPoint("RIGHT", prev, "LEFT", -3, 0) else b:SetPoint("TOPRIGHT", content, "TOPRIGHT", -PAD, -y) end
 		prev = b
 	end
+	-- on the Dungeon Card the buttons share their line with "Gold per Hour", on the own card with the number
+	content.label:SetShown(dungeon and not classic)
 	rate:ClearAllPoints()
-	rate:SetPoint("TOPLEFT", content, "TOPLEFT", PAD, -y)
-	rate:SetPoint("RIGHT", prev, "LEFT", -4, 0)
-	y = y + hSize + 6
+	if dungeon and not classic then
+		content.label:ClearAllPoints()
+		content.label:SetPoint("LEFT", content, "TOPLEFT", PAD, -(y + icon / 2))
+		y = y + icon + 4
+		rate:SetPoint("TOPLEFT", content, "TOPLEFT", PAD, -y)
+		rate:SetPoint("RIGHT", content, "RIGHT", -PAD, 0)
+	else
+		rate:SetPoint("TOPLEFT", content, "TOPLEFT", PAD, -y)
+		rate:SetPoint("RIGHT", prev, "LEFT", -4, 0)
+	end
+	y = y + hSize + (classic and 6 or 13)
 	line2:ClearAllPoints()
 	line2:SetPoint("TOPLEFT", content, "TOPLEFT", PAD, -y)
 	line2:SetPoint("RIGHT", content, "RIGHT", -PAD, 0)
-	y = y + lSize + 4
+	y = y + lSize + (classic and 4 or 3)
+	content.split:ClearAllPoints()
+	content.split:SetPoint("TOPLEFT", content, "TOPLEFT", PAD, -y)
+	content.split:SetPoint("RIGHT", content, "RIGHT", -PAD, 0)
+	if not classic then y = y + lSize + 6 end
+	local gw = math.max((width or 260) - 2 * PAD, 40)
+	content.graph:ClearAllPoints()
+	content.graph:SetPoint("TOPLEFT", content, "TOPLEFT", PAD, -y)
+	content.graph:SetSize(gw, GRAPH_H)
+	paintGraph(gw)
+	if not classic then y = y + GRAPH_H + 6 end
 	local gs = api.goldGoalState()
 	if gs then
 		goalRow:ClearAllPoints()
 		goalRow:SetPoint("TOPLEFT", content, "TOPLEFT", PAD, -y)
 		goalRow:SetPoint("RIGHT", content, "RIGHT", -PAD, 0)
-		goalRow:SetHeight(lSize + 8)
+		goalRow:SetHeight(lSize + (classic and 8 or 10))
 		goalRow.text:SetFont(lFile, math.max(lSize - 1, 9), lFlags)
 		goalRow.text:ClearAllPoints()
 		goalRow.text:SetPoint("TOPLEFT")
-		goalRow.text:SetPoint("RIGHT")
+		goalRow.right:SetFont(lFile, math.max(lSize - 1, 9), lFlags)
 		goalRow.back:ClearAllPoints()
 		goalRow.back:SetPoint("BOTTOMLEFT")
 		goalRow.back:SetPoint("BOTTOMRIGHT")
-		goalRow.back:SetHeight(3)
+		goalRow.back:SetHeight(classic and 3 or 5)
 		api.goldPaintGoal()
 		goalRow:Show()
-		y = y + lSize + 10
+		y = y + lSize + (classic and 10 or 16)
 	else
 		goalRow:Hide()
 	end
@@ -2113,14 +2307,15 @@ function layoutContent(host, dungeon, y)
 			r:SetPoint("TOPLEFT", content, "TOPLEFT", PAD, -y)
 			r:SetPoint("RIGHT", content, "RIGHT", -PAD, 0)
 			r:SetHeight(lSize + 4)
-			r.icon:SetSize(lSize + 2, lSize + 2)
 			r.name:SetFont(lFile, lSize, lFlags)
 			r.value:SetFont(lFile, lSize, lFlags)
 			r.value:ClearAllPoints()
 			r.value:SetPoint("RIGHT", r, "RIGHT", 0, 0)
 			r.name:ClearAllPoints()
-			r.name:SetPoint("LEFT", r.icon, "RIGHT", 4, 0)
+			r.icon:SetSize(lSize + 2, lSize + 2)
+			r.name:SetPoint("LEFT", r.icon, "RIGHT", 5, 0)
 			r.name:SetPoint("RIGHT", r.value, "LEFT", -6, 0)
+			if classic then r.value:SetTextColor(1, 1, 1) else r.value:SetTextColor(GOLD_C[1], GOLD_C[2], GOLD_C[3]) end
 			paintItem(r, x)
 			r:Show()
 			y = y + lSize + 6
@@ -2140,7 +2335,6 @@ end
 -- been away for 30 minutes, so a reset and a new run do not ask again and the farm counts on.
 do
 local DUNGEON_KEEP = 1800
-local groupedIn -- the dungeon where you were in a group: not asked there when the others leave
 local function dungeonKey()
 	local kind, name, id = (api.dungeonInstance or function() end)()
 	if kind ~= "party" then return nil end
@@ -2153,6 +2347,7 @@ local function dungeonAnswer()
 	a.at = now()
 	return a
 end
+api.goldDungeonKey = dungeonKey
 function api.goldDungeonOn()
 	local a = dungeonAnswer()
 	return a ~= nil and a.on == true
@@ -2169,24 +2364,25 @@ function api.goldDungeonSet(on)
 		api.goldReset()
 		if type(name) == "string" then session().zones = { [name] = 1 } end -- (the Log tab's zone)
 	end
+	if a.on or not cardOn() then api.goldCardClock(a.on) end
 	if api.applyLayout then api.applyLayout() end
 	if opens and api.dungeonGoldOpen then api.dungeonGoldOpen() end -- (slides open)
 end
 function api.dungeonGoldFrame() return content and content.ftpDungeon and content or nil end
-local question = { gold = true, text = "Solo gold farm? Show gold per hour?", choices = { { "Yes", true }, { "No", false } },
+-- 3.3.4 (user: "Instead of asking if the player is solo farming, ask if they want to track GPH while in the dungeon."):
+-- asked in a group too
+local question = { gold = true, text = "Track gold per hour in this dungeon?", choices = { { "Yes", true }, { "No", false } },
 	pick = function(answer) api.goldDungeonSet(answer) end }
 -- the question for the Dungeon Card (Dungeon.lua), nil when there is nothing to ask
 function api.goldDungeonQuestion()
 	local key = dungeonKey()
-	if not key then groupedIn = nil return nil end
-	if ((GetNumGroupMembers and plain(GetNumGroupMembers())) or 0) > 1 then groupedIn = key end
-	if groupedIn == key or not db or db.dungeonGoldAsk == false or dungeonAnswer() then return nil end
+	if not key or not db or db.dungeonGoldAsk == false or dungeonAnswer() then return nil end
 	return question
 end
 -- the rows on the Dungeon Card, top px under its body's top; their height (0: not on)
 function api.dungeonGoldLayout(host, top, width)
 	if not api.goldDungeonOn() then api.dungeonGoldHide() return 0 end
-	local h = layoutContent(host, true, 10)
+	local h = layoutContent(host, true, 12, width)
 	content:ClearAllPoints()
 	content:SetPoint("TOPLEFT", host, "TOPLEFT", 0, -top)
 	content:SetSize(width, h)
@@ -2198,7 +2394,8 @@ end
 end
 
 function api.layoutGoldCard(anchor, base, alpha)
-	local on = cardOn() and inWorld() and anchor ~= nil and anchor.IsShown and anchor:IsShown()
+	local here = inWorld() or (db ~= nil and db.dungeonCard == false and api.goldDungeonKey() ~= nil)
+	local on = cardOn() and here and anchor ~= nil and anchor.IsShown and anchor:IsShown()
 	if not on then
 		if card then card:Hide() end
 		return 0
@@ -2226,7 +2423,7 @@ function api.layoutGoldCard(anchor, base, alpha)
 	if db.goldCollapsed then
 		body:Hide()
 	else
-		local cardH = layoutContent(body, false, PAD) + PAD - 2
+		local cardH = layoutContent(body, false, PAD, width) + PAD - 2
 		content:ClearAllPoints()
 		content:SetPoint("TOPLEFT", body, "TOPLEFT", 0, 0)
 		content:SetSize(width, cardH)
@@ -2245,19 +2442,34 @@ function api.goldCardToggle(on)
 	if on == nil then on = not cardOn() end
 	api.goldMine("goldCards", on and true or false)
 	if on and not session() then newSession() end
+	api.goldCardClock(on)
 	if api.applyLayout then api.applyLayout() end
 end
 
 ---------------------------------------------------------------------------------------------------------------------
 -- the bag on the Quests header
 ---------------------------------------------------------------------------------------------------------------------
+-- 3.3.4 (user: "Don't hide the lootbag icon on tracker in dungeons"): in a dungeon the bag stays, and its click shows or
+-- hides the gold rows on the Dungeon Card (with that card switched off: the own card, as outside)
+do -- (the file is near Lua's 200 locals)
+local function onDungeonCard() return db ~= nil and db.dungeonCard ~= false and api.goldDungeonKey() ~= nil end
+local function goldShown()
+	if onDungeonCard() then return api.goldDungeonOn() and db.dungeonBossesHidden ~= true and not db.dungeonCollapsed end
+	return cardOn()
+end
+local function bagClick()
+	if not onDungeonCard() then api.goldCardToggle() return end
+	local on = not goldShown()
+	if on then db.dungeonBossesHidden, db.dungeonCollapsed = nil, nil end -- (hidden details come back with the rows)
+	api.goldDungeonSet(on)
+end
 local bag
 function api.goldBagFrame() return bag end
 -- placed by LayerButton.lua (its place()): right after the word "Quests", before the layer button (user: "Move the
 -- lootbag icon before the layerswap icon"); the layer button then goes right of the bag
 function api.placeGoldBag(layerBtn)
 	local header = api.ownQuestsHeaderFrame and api.ownQuestsHeaderFrame()
-	local want = header and db and db.goldButton ~= false and inWorld()
+	local want = header and db and db.goldButton ~= false and (inWorld() or api.goldDungeonKey() ~= nil)
 	if not want then
 		if bag then bag:Hide(); bag.anchoredTo = false end
 		return
@@ -2271,7 +2483,7 @@ function api.placeGoldBag(layerBtn)
 		bag:SetHighlightTexture(BAG_ICON, "ADD")
 		bag:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 		bag:SetScript("OnClick", function(self, mouse)
-			if mouse == "RightButton" then api.goldJournalToggle() else api.goldCardToggle() end
+			if mouse == "RightButton" then api.goldJournalToggle() else bagClick() end
 			if self:IsMouseOver() and self:GetScript("OnEnter") then self:GetScript("OnEnter")(self) end
 		end)
 		bag:SetScript("OnEnter", function(self)
@@ -2279,7 +2491,7 @@ function api.placeGoldBag(layerBtn)
 				t:AddLine("Gold per Hour", 1, 0.82, 0)
 				local s = session()
 				if s then t:AddLine(coins(perHour(s)) .. " an hour  (" .. clock(elapsed(s)) .. ")", 1, 1, 1) end
-				t:AddLine("Click: " .. (cardOn() and "hide" or "show") .. " the Gold per Hour card", 0.6, 0.85, 1)
+				t:AddLine("Click: " .. (goldShown() and "hide" or "show") .. (onDungeonCard() and " gold per hour on the dungeon card" or " the Gold per Hour card"), 0.6, 0.85, 1)
 				t:AddLine("Right-click: open the Gold Journal", 0.6, 0.85, 1)
 			end)
 		end)
@@ -2292,6 +2504,7 @@ function api.placeGoldBag(layerBtn)
 	bag.anchoredTo = false
 	bag:SetFrameLevel((header:GetFrameLevel() or 1) + 3)
 	bag:Show()
+end
 end
 
 ---------------------------------------------------------------------------------------------------------------------
@@ -2362,7 +2575,10 @@ local function ranked()
 	local t = GetTime and GetTime() or 0
 	if cache.key ~= key or not cache.rows or t - cache.at > 30 then
 		if view.tab == "log" then cache.rows = logRows()
-		elseif view.tab == "craft" then cache.rows = api.goldCraftRows(o)
+		elseif view.tab == "craft" then
+			quality.missed = nil
+			cache.rows = api.goldCraftRows(o)
+			cache.craftLate = quality.missed -- (an item not loaded yet: no Disenchant value; made again when it is)
 		else
 			-- (speed) a list not made yet: the old list stays (with "Updating") and the background makes the new one
 			local rows, src = api.goldFarmRowsReady({ allLevels = o.allLevels, otherProfs = o.otherProfs, givesXP = o.givesXP,
@@ -2431,10 +2647,10 @@ local function colValue(r, key)
 	end
 	if view.tab == "craft" then
 		if key == "item" then return itemName(r.id):lower()
-		elseif key == "profit" then return r.profit or -1e12
+		elseif key == "profit" then return DE.sure(r)
 		elseif key == "sells" then return r.sells or -1e12
 		elseif key == "mats" then return r.mats or 0
-		elseif key == "de" then return r.deProfit or -1e12
+		elseif key == "de" then return not r.deProfit and -1e13 or r.missing and r.deProfit - 1e12 or r.deProfit
 		elseif key == "skill" then return r.diff or 1
 		elseif key == "prof" then return tostring(r.prof or ""):lower(), { tostring(r.prof or "") } end
 		return 0
@@ -2537,7 +2753,7 @@ local function cellTexts(r, lv)
 	end
 	if view.tab == "craft" then
 		local d = DIFF[r.diff or 1] or DIFF[1]
-		local profit = r.profit and ((r.profit >= 0 and "" or "|cffff6060") .. coins(r.profit) .. "|r") or "|cff808080?|r"
+		local profit = r.profit and ((r.missing and "|cff808080~" or r.profit >= 0 and "" or "|cffff6060") .. coins(r.profit) .. "|r") or "|cff808080?|r"
 		return {
 			item = itemText(r.id, r.q and r.q > 1 and (" |cffccccccx" .. (r.q % 1 == 0 and r.q or ("%.1f"):format(r.q)) .. "|r") or ""),
 			profit = profit, sells = r.sells and coins(r.sells) or "|cff808080-|r",
@@ -2709,9 +2925,9 @@ local function setWaypoint(map, x, y, label)
 	if not (map and x and y and C_Map and C_Map.CanSetUserWaypointOnMap and UiMapPoint) then return end
 	local ok, can = pcall(C_Map.CanSetUserWaypointOnMap, map)
 	if not ok or not can then return end
-	pcall(C_Map.SetUserWaypoint, UiMapPoint.CreateFromCoordinates(map, x, y))
-	if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then pcall(C_SuperTrack.SetSuperTrackedUserWaypoint, true) end
-	if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("|cff33ff99ForeverTrackerPlus|r: waypoint set for " .. tostring(label)) end
+	local okP, set = pcall(root.setPin, map, x, y) -- (3.3.4: in a fight the game blocks it: it waits for the end)
+	if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("|cff33ff99ForeverTrackerPlus|r: waypoint set for " .. tostring(label)
+		.. (okP and set == false and " (when the fight ends)" or "")) end
 end
 
 local refreshJournal
@@ -3017,11 +3233,11 @@ local function createJournal()
 			end
 			if not (api.animLogDelete and api.animLogDelete(r, refreshJournal, slide)) then refreshJournal() end
 		end)
-		-- the icon in a thin gold frame
+		-- the icon
 		r.iconFrame = r:CreateTexture(nil, "BORDER")
 		r.iconFrame:SetSize(20, 20)
 		r.iconFrame:SetPoint("LEFT", 19, 0)
-		r.iconFrame:SetColorTexture(0.42, 0.32, 0.13, 1)
+		r.iconFrame:SetColorTexture(0, 0, 0, 0) -- 3.3.4 (user): no square behind the picture
 		r.icon = r:CreateTexture(nil, "ARTWORK")
 		r.icon:SetSize(18, 18)
 		r.icon:SetPoint("CENTER", r.iconFrame, "CENTER", 0, 0)
@@ -3168,8 +3384,13 @@ paintTiles = function(rows, farm, craft, log)
 			local src = first.kind == "mob" and sourceText(first.where, first.source) or tostring(first.source or "")
 			t1:Fill("Best for you now", itemText(first.id), coins(first.hour) .. " |cffbbbbbb/h|r", src .. (zoneOf(first) ~= "" and ("  ·  " .. zoneOf(first)) or ""))
 		end
-	elseif craft and first and first.profit then
-		t1:Fill("Most profitable craft", itemText(first.id), coins(first.profit) .. " |cffbbbbbbeach|r", tostring(first.prof or ""))
+	elseif craft then
+		first = nil
+		for _, r in ipairs(rows) do
+			if r.profit and not r.missing and not r.sub and (not first or r.profit > first.profit) then first = r end
+		end
+		if first then t1:Fill("Most profitable craft", itemText(first.id), coins(first.profit) .. " |cffbbbbbbeach|r", tostring(first.prof or ""))
+		else t1:Fill("Most profitable craft", "Nothing to show", "", "") end
 	elseif log then
 		local best
 		for _, e in ipairs(db and type(db.goldLog) == "table" and db.goldLog or {}) do
@@ -3285,7 +3506,8 @@ refreshJournal = function()
 				end
 			end
 			local iconId = row.log and row.top or row.sub and row.sub.id or (row.mob and row.source) or row.id
-			r.icon:SetTexture(iconId and itemIcon(iconId) or BAG_ICON)
+			local tex = iconId and itemIcon(iconId) or BAG_ICON
+			if api.softIcon then api.softIcon(r.icon, tex) else r.icon:SetTexture(tex) end
 			r.icon:SetShown(not (row.sub and row.parent and not row.parent.mob))
 			r.iconFrame:SetShown(r.icon:IsShown())
 			local subs = not row.sub and (row.mob and row.drops or row.others)
@@ -3344,7 +3566,7 @@ refreshJournal = function()
 	win.pages:SetText(n == 0 and "" or ("%d-%d of %d"):format(view.offset + 1, math.min(view.offset + PAGE, n), n))
 	win.prev:SetEnabled(view.offset > 0)
 	win.next:SetEnabled(view.offset + PAGE < n)
-	win.late = quality.missed -- (a shown name is not loaded yet)
+	win.late = quality.missed or craft and cache.craftLate -- (a shown name is not loaded yet)
 	win.again = win.late and win.again or nil
 end
 api.goldJournalRefresh = function() refreshJournal() end
@@ -3352,6 +3574,7 @@ api.goldJournalRefresh = function() refreshJournal() end
 function api.goldJournalNames()
 	if not (win and win:IsShown() and win.late) or (win.again or 0) >= 20 then return end
 	win.again = (win.again or 0) + 1
+	if view.tab == "craft" and cache.craftLate then cache.rows = nil end
 	refreshJournal()
 end
 api.goldOnFarmBuilt = function(fixed) -- (fixed: items loaded since, so the shown list changed)
@@ -3435,8 +3658,7 @@ ns.onLogin[#ns.onLogin + 1] = function()
 		acc = acc + (tonumber(elapsedS) or 0)
 		if acc < 1 then return end
 		acc = 0
-		local running = session()
-		if running then running.seen = now() end
+		api.goldClockTick()
 		if content and content:IsVisible() then pcall(api.goldRefreshContent) end
 		if win and win:IsShown() then pcall(api.goldPaintJournalSession); pcall(api.goldJournalNames) end
 		-- the minutes spent in each zone while counting (the session log's zone)

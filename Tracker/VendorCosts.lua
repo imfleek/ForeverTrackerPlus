@@ -94,7 +94,7 @@ local function knownCost(id)
 		e.c[#e.c + 1] = { n = 1, id = p.up }
 		if p.s then e.c[#e.c + 1] = { n = 1, id = p.s } end
 	else
-		if p.h then e.c[#e.c + 1] = { n = p.h, name = "Honor", icon = p.f == "H" and "Interface\\Icons\\INV_BannerPVP_01" or "Interface\\Icons\\INV_BannerPVP_02" } end
+		if p.h then e.c[#e.c + 1] = { n = p.h, name = "Honor", icon = p.f == "H" and "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\BannerRed" or "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\BannerBlue" } end
 		if p.k and p.n then e.c[#e.c + 1] = { n = p.n, id = p.k } end
 	end
 	known[id] = e

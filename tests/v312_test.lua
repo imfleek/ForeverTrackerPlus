@@ -144,7 +144,7 @@ check("books: a turned-in one has a tooltip", tipText(row(books, "Nar'thalas Alm
 check("books: level 60 books with their own librarian", row(books, "Level 60 books") and row(books, "Level 60 books")[3] == "0 of 8 turned in"
 	and row(books, "Turn in: Jennea Cannon") ~= nil)
 local gone = row(books, "The Liminal and the Arcane")
-check("books: The Liminal and the Arcane -> ?, not in the game, no waypoint", gone[1] == "Interface\\Icons\\INV_Misc_QuestionMark"
+check("books: The Liminal and the Arcane -> ?, not in the game, no waypoint", gone[1] == "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Question"
 	and gone[3] == "not in the game" and gone.onClick == nil and tipText(gone.tip):find("Not in the game", 1, true) ~= nil)
 check("books: Luddite's Guide not in the game", row(books, "A Luddite's Guide to Caring for Your Demonic Pet")[3] == "not in the game")
 api.questieOn = function() return false end

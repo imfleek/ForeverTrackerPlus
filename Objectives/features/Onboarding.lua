@@ -31,7 +31,7 @@ local function bodyText(name)
 	return table.concat({
 		"1. " .. (name and "Active guide: " .. highlight(name) .. ". Pick another below if you prefer."
 			or highlight("Choose a guide") .. " below. RestedXP does the quest work for you."),
-		"2. Your steps appear in the " .. highlight("All Objectives") .. " tracker on the right.",
+		"2. Your steps appear in the " .. highlight("RXP Tracker") .. ", above your quests.",
 		"3. The round " .. highlight("RestedXP icon") .. " at the top of that section shows or hides RestedXP's own windows.",
 	}, "\n")
 end

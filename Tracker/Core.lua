@@ -8,6 +8,31 @@
 local ftpTimed = (type((select(2, ...))) == "table" and (select(2, ...)).timedFn) or function(_, f) return f end -- (Bootstrap.lua: slow handlers written down)
 local ADDON, root = ...; local ns = root.tracker
 ns.api, ns.onLogin = {}, {}
+
+-- 3.3.4 (user: "None of the icons we use across our addon should have a ugly black background."): our own pictures are
+-- in Textures/Icons (tests/make_icons.py). An item's or a spell's picture is the game's, with a black square: here its
+-- black shows as nothing (ADD) and its edges fade out (SoftMask). plain: a picture that is clean as it is
+local SOFT_MASK = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\SoftMask"
+function ns.api.softIcon(region, texture, plain)
+	region:SetTexture(texture)
+	local soft = not plain and not (type(texture) == "string" and texture:lower():find("addons", 1, true))
+	if soft == (region.ftpSoft == true) then return end
+	region.ftpSoft = soft
+	region:SetBlendMode(soft and "ADD" or "BLEND")
+	pcall(function()
+		if soft then
+			if type(region.ftpMask) ~= "table" then
+				local m = region:GetParent():CreateMaskTexture()
+				m:SetTexture(SOFT_MASK, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+				m:SetAllPoints(region)
+				region.ftpMask = m
+			end
+			region:AddMaskTexture(region.ftpMask)
+		elseif type(region.ftpMask) == "table" then
+			region:RemoveMaskTexture(region.ftpMask)
+		end
+	end)
+end
 -- 3.2 (user: "This addon should always show character surnames"): WoW Forever's characters have a surname.
 -- UnitName("player") gives the first name and the surname as two values ("Ana", "Smith"); on other clients the second
 -- value is the realm, or empty. api.playerName() is "Ana Smith" (else "Ana"); api.playerKey(saved) is "Ana Smith-Realm",
@@ -48,6 +73,16 @@ do
 		end
 		return key
 	end
+end
+-- 3.3.4: how many levels below you a quest is still green. GetQuestGreenRange is gone on Forever (it was always 8, too many
+-- at low levels); the game's own answer is C_QuestLog.GetTrivialRange.
+function ns.api.greyRange()
+	for _, fn in ipairs({ C_QuestLog and C_QuestLog.GetTrivialRange or false, rawget(_G, "GetQuestGreenRange") or false }) do
+		local ok, range = false, nil
+		if type(fn) == "function" then ok, range = pcall(fn) end
+		if ok and not (issecretvalue and issecretvalue(range)) and type(range) == "number" then return range end
+	end
+	return 8
 end
 local tracker = _G.ObjectiveTrackerFrame
 if not tracker then ns.disabled = true return end
@@ -128,8 +163,7 @@ function ns.api.questDifficultyRGB(level)
 		elseif diff >= 3 then r, g, b = 1, 0.5, 0.25
 		elseif diff >= -2 then r, g, b = 1, 1, 0
 		else
-			local ok, range = pcall(function() return GetQuestGreenRange and GetQuestGreenRange() end)
-			if -diff <= ((ok and tonumber(range)) or 8) then r, g, b = 0.25, 0.75, 0.25 else r, g, b = 0.5, 0.5, 0.5 end
+			if -diff <= ns.api.greyRange() then r, g, b = 0.25, 0.75, 0.25 else r, g, b = 0.5, 0.5, 0.5 end
 		end
 	end
 	-- the game says grey, but the setting keeps it green until N levels below
@@ -294,6 +328,13 @@ local function copyDefault(value)
 	return copy
 end
 
+-- 3.3.4: about 95 settings have no entry in DEFAULTS (not saved: the default), and a page's Defaults button passed them
+-- by. A setting of that kind goes back by being taken out; collected data and tables (positions, lists) stay.
+function ns.api.isUnlisted(key)
+	if DEFAULTS[key] ~= nil or key == "trackMode" or type(db[key]) == "table" then return false end
+	return key == "whatsNewOff" or not (ns.api.notASetting and ns.api.notASetting(key))
+end
+
 -- keys: only these settings (the /qt page whose Defaults was clicked); nil: every quest tracker setting
 function ns.api.resetDefaults(keys, label)
 	if InCombatLockdown() then say("cannot reset in combat") return end
@@ -303,6 +344,12 @@ function ns.api.resetDefaults(keys, label)
 	local wasDetached = db.guideDetached and true or false
 	for key, value in pairs(DEFAULTS) do
 		if wanted(key) then db[key] = copyDefault(value) end
+	end
+	if not all then
+		for key in pairs(keys) do
+			if db[key] ~= nil and ns.api.isUnlisted(key) then db[key] = nil end
+		end
+		if keys.minimapLoot and ns.api.setLootMinimapShown then ns.api.setLootMinimapShown(true) end
 	end
 	if all then db.pos = homePosition() end
 	if wanted("rewardOrder") then db.rewardOrder = { "xp", "gold" } end
@@ -326,6 +373,7 @@ function ns.api.resetDefaults(keys, label)
 	ns.api.applyLayout()
 	if ns.api.refreshConfig then ns.api.refreshConfig() end
 	say((label and (label .. " ") or "") .. "settings reset to defaults")
+	return true
 end
 
 -- The tracker's width without Extra width (tracker units): the RXP Tracker takes this, so Extra width does not
@@ -339,6 +387,10 @@ local function debugLines(say)
 		tostring(db.scrollbar), tostring(db.layer), tostring(db.widthExtra)))
 	say(("battleground or arena=%s, in combat=%s"):format(tostring(secretWorld()), tostring(InCombatLockdown())))
 	if ns.api.ownSectionsReport then pcall(ns.api.ownSectionsReport, say) end
+	if ns.api.dungeonCardReport then
+		local ok, err = pcall(ns.api.dungeonCardReport, say)
+		if not ok then say("dungeon card report failed: " .. tostring(err)) end
+	end
 	if ns.api.zoneDebug then ns.api.zoneDebug(say) end
 	if ns.api.extrasDebug then ns.api.extrasDebug(say) end
 	say("RXP guide: " .. (root.objectives.rxp and "built-in copy" or "inactive (RestedXP not available)"))

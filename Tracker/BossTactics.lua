@@ -179,6 +179,7 @@ ns.bossTactics = {
 		notes = { "The last boss: Zarla Ober, one of the prisoners, fights first with Fireball and Flamestrike. At about 30% health she shows her true form and is fought again at full health as the dragon Blazeroar. Fire did nothing to her in the first fights, so fire casters should switch to frost.", "As the dragon: Flame Breath hits the tank very hard, Searing Scales burns the whole group, and a fear sends everyone but the tank running (a Tremor Totem helps).", "After the fight, look for the note about King Varian Wrynn, past her: both sides' quests about the King need you to read it." },
 		abil = {
 			{ id = 1271593, name = "Fear", text = "Sends everyone but the tank running in fear for about 4 seconds." },
+			{ id = 1275847, name = "Reveal Form", text = "A 2-second cast: she drops her disguise and becomes the dragon, healed to full health.", flags = { "Important" } },
 		},
 	},
 	["Blind Hunter"] = {
@@ -374,7 +375,7 @@ ns.bossTactics = {
 		notes = { "Waits in the captain's cabin at the top of the ship.", "Stuns, and calls his guards in when his health runs low." },
 		abil = {
 			{ id = 3391, name = "Thrash", text = "Now and then two extra attacks: heavy hits on the tank.", flags = { "Tank" } },
-			{ id = 5200, name = "VanCleef's Allies", text = "At half health he calls two Defias Blackguards.", flags = { "Important" } },
+			{ id = 5200, name = "VanCleef's Allies", text = "Two Defias Blackguards fight beside him from the pull. At half health he calls two more, once.", flags = { "Important" } },
 		},
 	},
 	["Elder Minderel"] = {
@@ -521,10 +522,15 @@ ns.bossTactics = {
 		fight = "When Mograine falls he is only playing dead: she runs out of the room behind the altar and attacks.",
 		abil = {
 			{ id = 9232, name = "Scarlet Resurrection", text = "At half health she puts everyone in the room to sleep for up to 10 seconds, runs to Mograine and raises him. He heals her fully with Lay on Hands, and the two fight you together.", flags = { "Deadly", "Important" } },
-			{ id = 9256, name = "Deep Sleep", text = "Puts everyone near her to sleep for up to 10 seconds, just before she raises Mograine. Damage wakes a sleeper.", flags = { "Important" } },
+			{ id = 9256, name = "Deep Sleep", text = "Puts everyone near her to sleep for up to 10 seconds, just before she raises Mograine. Plan to wait it out.", flags = { "Important" } },
 			{ id = 9481, name = "Holy Smite", text = "Holy damage to her target (2.5-second cast). Interrupt it.", flags = { "Interruptible" } },
 			{ id = 12039, name = "Heal", text = "Heals the most wounded of her allies, Mograine included (3-second cast). Interrupt it.", flags = { "Interruptible" } },
 			{ id = 22187, name = "Power Word: Shield", text = "Shields her against damage for up to 30 seconds. A priest or a shaman can remove it.", flags = { "Magic" } },
+			{ id = 9257, name = "Lay on Hands", text = "Once Whitemane raises him, he heals her fully.", flags = { "Important" } },
+			{ id = 14518, name = "Crusader Strike", text = "Hits his target, which then takes more Holy damage; it stacks up to 5 times.", flags = { "Tank" } },
+			{ id = 5589, name = "Hammer of Justice", text = "Stuns a player for 5 seconds.", flags = { "Magic" } },
+			{ id = 1020, name = "Divine Shield", text = "At half health he becomes immune to all damage and spells for 12 seconds.", flags = { "Important" } },
+			{ id = 8990, name = "Retribution Aura", text = "Holy damage to whoever strikes him in melee.", flags = { "Damage" } },
 		},
 	},
 	["Houndmaster Loksey"] = {
@@ -634,7 +640,8 @@ ns.bossTactics = {
 		abil = {
 			{ id = 9532, name = "Lightning Bolt", text = "He keeps his distance to cast it. Interrupt it.", flags = { "Interruptible" } },
 			{ id = 5188, name = "Healing Touch", text = "Heals himself or an ally (3-second cast). Interrupt it.", flags = { "Interruptible" } },
-			{ id = 7965, name = "Cobrahn Serpent Form", text = "At 30% health he turns into a serpent: slower but heavier blows, and he starts putting players to sleep.", flags = { "Tank", "Important" } },
+			{ id = 7965, name = "Cobrahn Serpent Form", text = "He turns into a serpent: faster, heavier blows on the tank.", flags = { "Tank", "Important" } },
+			{ id = 744, name = "Poison", text = "His blows poison: Nature damage over time. Cure it if you can.", flags = { "Poison" } },
 		},
 	},
 	["Lord Pythas"] = {
@@ -837,6 +844,15 @@ ns.bossTactics = {
 			{ id = 13376, name = "Fire Shield", text = "A shield of fire around him that keeps burning everyone close by.", flags = { "Healer" } },
 		},
 	},
+	["Ravus and Darlissa"] = {
+		notes = { "Needs Honored with The Watchers before it can be fought. The raid's trash raises it to Friendly; the first five bosses and the Unsullied Owl Statuettes do the rest. The key: those five bosses' Corrupted shards make a Corrupted Gemstone, which starts Secret of the Barrow Deeps. With an Intricate Filigree, sold by Nelanna Keeneye at Honored, it becomes the Brooch of the Wardens, which opens the way to the last bosses." },
+		abil = {
+			{ id = 1292353, name = "Eternal Bondage", text = "The two share their health.", flags = { "Important" } },
+			{ id = 1292369, name = "Ravus Reverer", text = "Followers devote themselves to Ravus, or to Darlissa; with enough of them, that one enrages: kill them.", flags = { "Enrage" } },
+			{ id = 1292375, name = "Primal Attraction", text = "Players are forced to walk toward their soulmate; those who reach them become Love Crazed.", flags = { "Deadly" } },
+			{ id = 1292387, name = "Shadow Strike", text = "A shadow dagger: Shadow damage over time, slowed and with less armor.", flags = { "Damage" } },
+		},
+	},
 	["Razorclaw the Butcher"] = {
 		abil = {
 			{ id = 7485, name = "Butcher Drain", text = "Drains 350 mana from his target in melee: a tank with mana feels it.", flags = { "Tank" } },
@@ -910,9 +926,11 @@ ns.bossTactics = {
 		},
 	},
 	["Sneed"] = {
-		notes = { "Steps out of his shredder once it breaks." },
-		fight = "He pilots Sneed's Shredder and climbs out when it is destroyed.",
+		notes = { "Sneed fights from inside the shredder, and climbs out when it is destroyed.", "The shredder ignores burning, bleeding and stun-style concussion effects." },
 		abil = {
+			{ id = 7399, name = "Terrify", text = "Makes a player flee in fear for 4 seconds.", flags = { "Magic" } },
+			{ id = 3603, name = "Distracting Pain", text = "Slows a player's casting by 35% for 15 seconds.", flags = { "Healer" } },
+			{ id = 5141, name = "Eject Sneed", text = "When the shredder breaks, Sneed is thrown out and fights on foot." },
 			{ id = 6713, name = "Disarm", text = "Disarms the tank for 6 seconds.", flags = { "Tank" } },
 		},
 	},
@@ -1003,6 +1021,11 @@ ns.bossTactics = {
 			{ id = 1269150, name = "Wild Form", text = "He takes a new form with the powers of several Wild Gods. Use the long cast to heal up and get in place.", flags = { "Important" } },
 		},
 	},
+	["Theka the Martyr"] = {
+		abil = {
+			{ id = 11089, name = "Theka Transform", text = "For 30 seconds Physical and Shadow damage can't hurt him.", flags = { "Important" } },
+		},
+	},
 	["Thunderhoof"] = {
 		notes = { "A thunder lizard by the water west of the Pillar of Assimilation, across from the island's green crystals.", "Lightning Cloud takes 3 seconds to cast: agree who interrupts it, and move out of any cloud that lands. Chain Lightning is instant, so spread out.", "Optional." },
 		abil = {
@@ -1046,7 +1069,8 @@ ns.bossTactics = {
 			{ id = 1285990, name = "Howling Wind", text = "After 3 seconds a wind pushes the raid, gently and then strongly. Anyone pushed over the edge or through the entrance dies, so gather at the center and walk into the wind. While the wind lasts he is immune to damage: stop attacking.", flags = { "Deadly" } },
 			{ id = 1287976, name = "Serrated Barb", text = "A quick half-second cast that strikes one player and leaves them bleeding for 15 seconds. Heal them through it.", flags = { "Healer", "Bleed" } },
 			{ id = 1288908, name = "Pierce Armor", text = "The tank's armor drops by 75% for 15 seconds: swap tanks.", flags = { "Tank" } },
-			{ id = 1289375, name = "Biting Chill", text = "The peaks' freezing wind: light Frost damage and slower movement for everyone. Heal through it.", flags = { "Healer" } },
+			{ id = 1289375, name = "Biting Chill", text = "The peaks' freezing wind, for the whole fight: light Frost damage and slower movement for everyone. Heal through it.", flags = { "Healer" } },
+			{ id = 1288972, name = "Enrage", text = "At the very end he enrages: more Physical damage and faster attacks for the rest of the fight.", flags = { "Enrage", "Tank" } },
 		},
 	},
 	["Tunnelweb Matriarch"] = {
@@ -1068,6 +1092,17 @@ ns.bossTactics = {
 		notes = { "A rare that comes with five Saltscale Murlocs. Their attacks make you bleed, and together they hurt fast.", "Umbra makes its target bleed with Rend, as the murlocs do: kill it quickly, then the murlocs." },
 		abil = {
 			{ id = 1283423, name = "Rend", text = "Makes its target bleed, as the murlocs' attacks do.", flags = { "Bleed" } },
+		},
+	},
+	["Umbrinoth"] = {
+		notes = { "Needs Honored with The Watchers before it can be fought. The raid's trash raises it to Friendly; the first five bosses and the Unsullied Owl Statuettes do the rest. The key: those five bosses' Corrupted shards make a Corrupted Gemstone, which starts Secret of the Barrow Deeps. With an Intricate Filigree, sold by Nelanna Keeneye at Honored, it becomes the Brooch of the Wardens, which opens the way to the last bosses.", "A hidden boss. Defeat Sonya Darkhallow, then resurrect her: once she has spoken, she opens the way to him. The raid's achievement does not count him." },
+		abil = {
+			{ id = 1295687, name = "Infernal Slash", text = "Fire damage in front of him, split among everyone it hits. Each hit makes those players take 50% more from the next one, stacking, for 20 seconds.", flags = { "Tank", "Damage" } },
+			{ id = 1296016, name = "Marks of the Legion", text = "He marks two players at once, one with Mark of Doom and one with Mark of Chaos. The marks last 10 seconds unless removed.", flags = { "Important" } },
+			{ id = 1295704, name = "Mark of Doom", text = "A curse: remove it within 10 seconds or the player dies. Removing it sets off a Shadow blast on the players near them, so move away from the raid before it is removed. Mages and druids remove curses.", flags = { "Curse", "Deadly" } },
+			{ id = 1295767, name = "Mark of Chaos", text = "For 10 seconds a Legion Flame appears where the marked player stands, every second. When the mark runs out, an Infernal appears there.", flags = { "Magic", "Important" } },
+			{ id = 1295719, name = "Rain of Chaos", text = "Fire rains on an area for 6 seconds, hurting everyone in it every half second: move out.", flags = { "Damage" } },
+			{ id = 1289125, name = "Berserk", text = "At about 8 and a half minutes he goes berserk for the rest of the fight, attacking much faster and hitting far harder: kill him before then.", flags = { "Enrage", "Deadly" } },
 		},
 	},
 	["Unbound Spirit"] = {

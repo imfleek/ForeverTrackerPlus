@@ -691,6 +691,7 @@ local function onMoney()
 	if source == "loot" then session.goldLoot = session.goldLoot + change end
 end
 api.statsOnTradeClosed = function() tradeUntil = GetTime() + 2 end
+api.statsTradeMoney = function() return GetTime() <= tradeUntil end -- (also DungeonPlus.lua: a run's looted gold)
 api.statsOnMoney = onMoney -- (tests)
 
 -- jumps: a hook on the jump key's function (not while on a flight path)
@@ -1123,7 +1124,7 @@ ns.onLogin[#ns.onLogin + 1] = function()
 		end
 		if C_QuestLog and type(C_QuestLog.AbandonQuest) == "function" then pcall(hooksecurefunc, C_QuestLog, "AbandonQuest", onAbandon) end
 	end
-	if C_Timer and C_Timer.NewTicker then C_Timer.NewTicker(1, tick) end
+	if C_Timer and C_Timer.NewTicker then C_Timer.NewTicker(1, ftpTimed("Tracker/Stats timer", tick)) end
 	C_Timer.After(6, requestPlayed)
 end
 
@@ -1132,20 +1133,20 @@ end
 ---------------------------------------------------------------------------------------------------------------------
 local ICONS = {
 	-- 3.1.2: experience from quests has a light icon (the coin is for the gold tiles now)
-	check = "Interface\\RaidFrame\\ReadyCheck-Ready", star = "Interface\\Icons\\Spell_Holy_SurgeOfLight",
-	clock = "Interface\\Icons\\INV_Misc_PocketWatch_01", rate = "Interface\\Icons\\INV_Scroll_03",
-	session = "Interface\\GossipFrame\\ActiveQuestIcon", trash = "Interface\\Icons\\INV_Misc_Bone_HumanSkull_01",
-	deaths = "Interface\\Icons\\Ability_Rogue_FeignDeath", xp = "Interface\\Icons\\Spell_Holy_PowerInfusion",
-	gold = "Interface\\Icons\\INV_Misc_Coin_02", goldLoot = "Interface\\Icons\\INV_Misc_Coin_04",
-	goldSession = "Interface\\Icons\\INV_Misc_Coin_01", jump = "Interface\\Icons\\Ability_Rogue_Sprint",
-	dungeon = "Interface\\Icons\\INV_Misc_Key_03", raid = "Interface\\Icons\\INV_Misc_Head_Dragon_01",
-	pvp = "Interface\\Icons\\INV_BannerPVP_02", slow = "Interface\\Icons\\Spell_Nature_TimeStop",
-	compare = "Interface\\Icons\\Ability_Warrior_Challange",
+	check = "Interface\\RaidFrame\\ReadyCheck-Ready", star = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Star",
+	clock = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Watch", rate = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Scroll",
+	session = "Interface\\GossipFrame\\ActiveQuestIcon", trash = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Skull",
+	deaths = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Tombstone", xp = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\XPOrb",
+	gold = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\CoinGold", goldLoot = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Coins",
+	goldSession = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\CoinGold", jump = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Boot",
+	dungeon = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Key", raid = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Gate",
+	pvp = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\BannerBlue", slow = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Hourglass",
+	compare = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Swords",
 }
 
 -- 3.2 (user): a money tile's icon is the coin of its largest part: gold, silver or copper
-local COIN_ICONS = { gold = "Interface\\Icons\\INV_Misc_Coin_01", silver = "Interface\\Icons\\INV_Misc_Coin_03",
-	copper = "Interface\\Icons\\INV_Misc_Coin_05" }
+local COIN_ICONS = { gold = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\CoinGold", silver = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\CoinSilver",
+	copper = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\CoinCopper" }
 local function coinIcon(c)
 	c = tonumber(c) or 0
 	if c >= 10000 then return COIN_ICONS.gold end

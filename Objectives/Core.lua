@@ -12,7 +12,7 @@ end
 ns.brand = ns.accent("ForeverTrackerPlus") .. " " .. MUTED_COLOR .. "v" .. VERSION .. "|r"
 ns.MAX_FOLLOWING = 100 -- steps ahead; the tracker shows upcomingShown of them at a time and scrolls the rest
 ns.ALL_STEPS = ns.MAX_FOLLOWING + 1 -- the slider position after 100: every step (ahead / at once)
-ns.FALLBACK_ICON = 134400
+ns.FALLBACK_ICON = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Question"
 
 local DEFAULTS = {
 	enabled = true,

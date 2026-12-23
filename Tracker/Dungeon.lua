@@ -1,7 +1,7 @@
--- R106-84: the dungeon card at the top of the quest tracker, in the look of Blizzard's Delves card (user's reference):
---   a header "Dungeon" or "Raid" (Blizzard's tracker header, with its collapse button), then a dark card with the
---   instance's name, a banner at its top right with the number of players in the party, a skull with the party's
---   deaths in this instance, and under them the run's time and gold and the bosses' portraits.
+-- R106-84: the dungeon card at the top of the quest tracker. 3.3.4: the "Boss trail" look (the user picked it of 3):
+--   a header "Dungeon" or "Raid" (Blizzard's tracker header, with its collapse button), then a near black card with the
+--   instance's name and two round buttons, a line with the run's time, the deaths, the players and the gold, and the
+--   bosses as round portraits on a line that turns orange as they die (DungeonBosses.lua).
 -- Shown inside a dungeon or raid. Quest list > "Dungeon card at the top" (db.dungeonCard, on by default).
 --
 -- 3.2.6 (user: "No DJ, own loot window"): the bosses, time and gold are our own (DungeonBosses.lua, from our loot data
@@ -16,20 +16,32 @@ if ns.disabled then return end
 local api = ns.api
 local db
 
-local CARD = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\DelveCard"
-local BANNER = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\DelveBanner"
+local TRAIL = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\Trail" -- 3.3.4: the Boss trail art (tests/make_trail.py)
+local CARD = TRAIL .. "Card"
 local SKULL = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\Skull"
 -- 3.2.6 (user: "Replace the Skull icon for deaths with a Tombstone icon in the same style as the skull."): the deaths'
 -- icon (the skull stays for other uses)
 local TOMBSTONE = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\Tombstone"
--- R106-98: the addon's own book (tests/make_book.py), in the look of DungeonJournal's icon (INV_Misc_Book_09) but on a
--- see-through background (user: the game icon's dark square showed around it)
-local BOOK = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\Book"
-local RESET = "Interface\\Buttons\\UI-RefreshButton"
-local BANNER_W, BANNER_H = 24, 36            -- DelveBanner.tga is 32x48 (R106-88: shorter)
-local ICON_SIZE = 18 -- R106-89: the book, the reset button and the eye, all the same size
-local CARD_TEX, CARD_CORNER = 64, 16       -- DelveCard.tga's size and its nine-slice corner (tests/make_delve.py)
+local ICON_SIZE = 20 -- the round buttons
+local CARD_TEX, CARD_CORNER = 64, 16       -- TrailCard.tga's size and its nine-slice corner
 local PAD, ROW_GAP = 10, 6
+-- 3.3.4 (user: "in the rightclick tooltip add an option to change the theme of the cards back to the original artstyle we
+-- had."): db.cardTheme "classic" is the look before the Boss trail (Blizzard's Delves card, tests/make_delve.py: gold
+-- frame, the party's size on a banner, square portraits), for this card and the Gold per Hour card; nil: Boss trail
+local TEXTURES = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\"
+local BANNER_W, BANNER_H = 24, 36 -- DelveBanner.tga is 32x48
+function api.cardClassic() return ns.db ~= nil and ns.db.cardTheme == "classic" end
+local function cardArt() return api.cardClassic() and TEXTURES .. "DelveCard" or CARD end
+function api.setCardTheme(classic)
+	if not ns.db then return end
+	ns.db.cardTheme = classic and "classic" or nil
+	if api.applyLayout then api.applyLayout() end
+end
+-- the line in both cards' right-click menus
+function api.cardThemeItem(menuRoot)
+	local classic = api.cardClassic()
+	menuRoot:CreateButton(classic and "New card look" or "Original card look", function() api.setCardTheme(not classic) end)
+end
 
 local function isSecret(v) return issecretvalue and issecretvalue(v) or false end
 local function enabled() return db and db.dungeonCard ~= false end
@@ -49,11 +61,14 @@ local function instance()
 end
 api.dungeonInstance = instance
 local saidErrors = {}
-function api.dungeonCardError(err)
+local lastError -- (for /ftp debug)
+-- what: what failed ("draw the bosses" when not given)
+function api.dungeonCardError(err, what)
 	err = tostring(err)
+	lastError = err
 	if saidErrors[err] then return false end
 	saidErrors[err] = true
-	DEFAULT_CHAT_FRAME:AddMessage("|cff33ff99ForeverTrackerPlus|r The dungeon card could not draw the bosses: " .. err)
+	DEFAULT_CHAT_FRAME:AddMessage("|cff33ff99ForeverTrackerPlus|r The dungeon card could not " .. (what or "draw the bosses") .. ": " .. err)
 	return true
 end
 
@@ -86,6 +101,11 @@ local function countDeaths()
 	local store = deathStore()
 	if store.key ~= key then store.key, store.count, store.list = key, 0, {}; wipe(deadNow) end
 	store.list = type(store.list) == "table" and store.list or {}
+	-- 3.3.4: who is dead is kept with the count, so a /reload next to a dead member does not count them again
+	if type(store.dead) == "table" and store.dead ~= deadNow then
+		for name in pairs(store.dead) do deadNow[name] = true end
+	end
+	store.dead = deadNow
 	local changed = false
 	for _, unit in ipairs(groupUnits()) do
 		if UnitExists(unit) then
@@ -144,7 +164,7 @@ local function deathTooltip(owner)
 end
 
 -- the card ---------------------------------------------------------------------------------------------------------
-local card, header, body, title, banner, bannerText, skull, deathText, capText
+local card, header, body, title, playersIcon, playersText, skull, deathText, banner, bannerText
 local slices = {}
 
 -- the card's art in nine slices: the corners keep their size, the edges and the middle stretch
@@ -157,6 +177,7 @@ local function layoutSlices(w, h)
 		for col = 1, 3 do
 			local tex = slices[(r - 1) * 3 + col]
 			local cx, cy = cols[col], rows[r]
+			tex:SetTexture(cardArt())
 			tex:ClearAllPoints()
 			tex:SetPoint("TOPLEFT", body, "TOPLEFT", cx[1], -cy[1])
 			tex:SetSize(math.max(cx[2], 0.01), math.max(cy[2], 0.01))
@@ -310,6 +331,42 @@ api.cardHeader = createHeader
 api.cardMirrorHeaderArt = function(h) if type(h.art) == "table" then pcall(mirrorHeaderArt, h) end end
 api.cardFontOf = function(name, size) return fontOf(name, size) end
 api.cardArt = CARD
+-- 3.3.4: the Boss trail look's round button: a faint disc with a white line icon; brighter under the mouse.
+-- name: "Book", "Reset", "Pause", "Play" or "Goal" (Textures/Trail<name>.tga)
+-- In the original look: the button's own old art, no disc. Called again at each layout, so the look can change
+local CLASSIC_ART = { Book = TEXTURES .. "Book", Reset = "Interface\\Buttons\\UI-RefreshButton",
+	Pause = "Interface\\TimeManager\\PauseButton", Play = "Interface\\Buttons\\UI-SpellbookIcon-NextPage-Up",
+	Goal = "Interface\\Buttons\\UI-GroupLoot-Coin-Up" }
+function api.trailButton(b, name)
+	local classic = api.cardClassic()
+	if b.ftpLook == name and b.ftpClassic == classic then return end
+	b.ftpLook, b.ftpClassic = name, classic
+	local disc = TEXTURES .. "CircleHD"
+	if not rawget(b, "ftpDisc") then
+		b.ftpDisc = b:CreateTexture(nil, "BACKGROUND")
+		b.ftpDisc:SetAllPoints()
+		b.ftpDisc:SetTexture(disc)
+		b.ftpDisc:SetVertexColor(1, 1, 1, 0.1)
+		b.icon = b:CreateTexture(nil, "ARTWORK")
+		b.icon:ClearAllPoints()
+		b.icon:SetPoint("CENTER")
+	end
+	local art = classic and CLASSIC_ART[name] or TRAIL .. name
+	local size = not classic and 12 or name == "Reset" and 14 or 18
+	b:SetSize(classic and 18 or ICON_SIZE, classic and 18 or ICON_SIZE)
+	b.ftpDisc:SetShown(not classic)
+	b.icon:SetSize(size, size)
+	b.icon:SetTexture(art)
+	if classic then b.icon:SetVertexColor(1, 1, 1) else b.icon:SetVertexColor(0.87, 0.85, 0.8) end
+	b:SetHighlightTexture(classic and art or disc, "ADD")
+	local hl = b.GetHighlightTexture and b:GetHighlightTexture()
+	if hl and hl.SetVertexColor then hl:SetVertexColor(1, 1, 1, classic and 1 or 0.22) end
+	-- (the highlight lies on the picture, not on the whole button)
+	if hl and hl.ClearAllPoints then
+		hl:ClearAllPoints()
+		if classic then hl:SetAllPoints(b.icon) else hl:SetAllPoints(b) end
+	end
+end
 -- nine slices of the card art on a frame; returns a function(w, h) that places them
 function api.cardSlices(frame)
 	local own = {}
@@ -326,6 +383,7 @@ function api.cardSlices(frame)
 		for r = 1, 3 do
 			for col = 1, 3 do
 				local tex, cx, cy = own[(r - 1) * 3 + col], cols[col], rows[r]
+				tex:SetTexture(cardArt())
 				tex:ClearAllPoints()
 				tex:SetPoint("TOPLEFT", frame, "TOPLEFT", cx[1], -cy[1])
 				tex:SetSize(math.max(cx[2], 0.01), math.max(cy[2], 0.01))
@@ -353,20 +411,29 @@ local function createCard()
 	title:SetTextColor(0.95, 0.92, 0.85)
 	title:SetShadowOffset(1, -1)
 	title:SetShadowColor(0, 0, 0, 1)
+	-- 3.3.4: no banner any more: a small figure and the number of players on the time line
+	playersIcon = body:CreateTexture(nil, "ARTWORK")
+	playersIcon:SetTexture(TRAIL .. "Players")
+	playersIcon:SetVertexColor(0.81, 0.79, 0.75)
+	playersText = body:CreateFontString(nil, "OVERLAY")
+	playersText:SetTextColor(1, 1, 1)
+	playersText:SetShadowOffset(1, -1)
+	playersText:SetShadowColor(0, 0, 0, 1)
+	-- (the original look: the number on a banner at the top right)
 	banner = body:CreateTexture(nil, "ARTWORK")
-	banner:SetTexture(BANNER)
+	banner:SetTexture(TEXTURES .. "DelveBanner")
+	banner:SetSize(BANNER_W, BANNER_H)
+	banner:SetPoint("TOPRIGHT", body, "TOPRIGHT", -PAD, 1)
 	bannerText = body:CreateFontString(nil, "OVERLAY")
 	bannerText:SetTextColor(1, 0.86, 0.45)
 	bannerText:SetShadowOffset(0, 0)
-	bannerText:SetShadowColor(0, 0, 0, 1)
+	bannerText:SetWidth(BANNER_W)
+	bannerText:SetJustifyH("CENTER")
+	bannerText:SetPoint("CENTER", banner, "CENTER", 0, 2) -- (the middle of the banner's cloth, its notch left out)
 	-- R106-88: the book after the name (3.2.6: our loot window), the reset button after the book
 	body.book = CreateFrame("Button", nil, body)
 	body.book:SetSize(ICON_SIZE, ICON_SIZE)
-	body.book.icon = body.book:CreateTexture(nil, "ARTWORK")
-	-- R106-91 / R106-98: the whole button; the book in Book.tga has its own margin (about 14 of the 18 px, as the
-	-- reset button's and the eye's art)
-	body.book.icon:SetAllPoints()
-	body.book.icon:SetTexture(BOOK)
+	api.trailButton(body.book, "Book")
 	body.book:SetScript("OnClick", function()
 		if api.openLootWindow then api.openLootWindow() end
 	end)
@@ -379,11 +446,7 @@ local function createCard()
 	-- 3.2.6: the reset button: the run starts again (time, gold and kills from zero)
 	body.reset = CreateFrame("Button", nil, body)
 	body.reset:SetSize(ICON_SIZE, ICON_SIZE)
-	body.reset.icon = body.reset:CreateTexture(nil, "ARTWORK")
-	body.reset.icon:SetPoint("CENTER")
-	body.reset.icon:SetSize(ICON_SIZE - 4, ICON_SIZE - 4)
-	body.reset.icon:SetTexture(RESET)
-	body.reset:SetHighlightTexture(RESET, "ADD")
+	api.trailButton(body.reset, "Reset")
 	body.reset:SetScript("OnClick", function() if api.dungeonRunReset then api.dungeonRunReset() end end)
 	body.reset:SetScript("OnEnter", function(self)
 		self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_LEFT")
@@ -465,7 +528,7 @@ local function createCard()
 	deathText:SetTextColor(1, 1, 1)
 	deathText:SetShadowOffset(1, -1)
 	deathText:SetShadowColor(0, 0, 0, 1)
-	-- the banner and the skull explain themselves on hover
+	-- the players and the deaths explain themselves on hover
 	local function tip(owner, text)
 		owner:SetScript("OnEnter", function(self)
 			self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_LEFT")
@@ -474,32 +537,23 @@ local function createCard()
 		end)
 		owner:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	end
+	body.playersHit = CreateFrame("Frame", nil, body)
+	body.playersHit:SetPoint("TOPLEFT", playersIcon, "TOPLEFT", -2, 2)
+	body.playersHit:SetPoint("BOTTOMRIGHT", playersText, "BOTTOMRIGHT", 3, -2)
+	body.playersHit:EnableMouse(true)
+	tip(body.playersHit, function() return "Players in the group: " .. (playersText:GetText() or "1") end)
+	-- (DungeonBosses.lua puts it right of the deaths)
 	body.bannerHit = CreateFrame("Frame", nil, body)
 	body.bannerHit:SetAllPoints(banner)
 	body.bannerHit:EnableMouse(true)
 	tip(body.bannerHit, function() return "Players in the group: " .. (bannerText:GetText() or "1") end)
+	api.dungeonPlayersMark = { icon = playersIcon, text = playersText, hit = body.playersHit }
 	body.skullHit = CreateFrame("Frame", nil, body)
 	body.skullHit:EnableMouse(true)
 	-- 3.2.6: DungeonBosses.lua puts the tombstone and the deaths on the time line (where the kill count was)
 	api.dungeonDeathMark = { icon = skull, text = deathText, hit = body.skullHit }
 	body.skullHit:SetScript("OnEnter", function(self) self.ftpTip = true; deathTooltip(self) end)
 	body.skullHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
-	-- R106-100: instances this hour and the saved lockout (InstanceCap.lua), under the name
-	capText = body:CreateFontString(nil, "OVERLAY")
-	capText:SetJustifyH("LEFT")
-	capText:SetTextColor(0.8, 0.8, 0.8)
-	capText:SetShadowOffset(1, -1)
-	capText:SetShadowColor(0, 0, 0, 1)
-	if capText.SetWordWrap then capText:SetWordWrap(false) end
-	body.capHit = CreateFrame("Frame", nil, body)
-	body.capHit:SetAllPoints(capText)
-	body.capHit:EnableMouse(true)
-	body.capHit:SetScript("OnEnter", function(self)
-		self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-		if api.instanceCapTooltip then api.instanceCapTooltip(GameTooltip) end
-		GameTooltip:Show()
-	end)
-	body.capHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
 end
 
 -- the card's texts and fonts
@@ -512,9 +566,11 @@ local function fill(kind, name)
 	title:SetFont(hFile, hSize + 1, hFlags)
 	title:SetText(name or "")
 	local players = (GetNumGroupMembers and GetNumGroupMembers()) or 0
+	playersText:SetFont(lFile, lSize, lFlags)
+	playersText:SetText(tostring(math.max(players, 1)))
 	bannerText:SetFont(hFile, hSize + 1, "OUTLINE")
 	bannerText:SetText(tostring(math.max(players, 1)))
-	deathText:SetFont(lFile, lSize + 1, lFlags)
+	deathText:SetFont(lFile, lSize, lFlags)
 	local deaths = api.dungeonDeaths()
 	deathText:SetText(tostring(deaths))
 	-- 3.2 (user): more deaths: the number shakes red; another number of players: it bumps (Animations.lua)
@@ -524,7 +580,7 @@ local function fill(kind, name)
 	end
 	body.qtsDeaths = deaths
 	local count = math.max(players, 1)
-	if type(body.qtsPlayers) == "number" and body.qtsPlayers ~= count and api.animPartyBump then api.animPartyBump(bannerText) end
+	if type(body.qtsPlayers) == "number" and body.qtsPlayers ~= count and api.animPartyBump then api.animPartyBump(api.cardClassic() and bannerText or playersText) end
 	body.qtsPlayers = count
 	return hSize, lSize
 end
@@ -555,6 +611,7 @@ function api.dungeonCardMenu(owner)
 				api.goldDungeonSet(not goldOn)
 			end)
 		end
+		api.cardThemeItem(root)
 		root:CreateButton("Card settings", function() if api.openConfigTab then api.openConfigTab("dungeonextras") end end)
 		if e and e.area and api.showCopyURL then
 			root:CreateButton("|cff33ff99Wowhead URL|r", function()
@@ -673,7 +730,6 @@ function api.layoutDungeonCard(anchor, base, alpha)
 	if not on then
 		if card then card:Hide() end
 		if api.dungeonBossesHide then api.dungeonBossesHide() end
-		if not kind and api.goldDungeonQuestion then api.goldDungeonQuestion() end -- (forgets the group you were in)
 		return 0
 	end
 	if not card then createCard() end
@@ -731,31 +787,35 @@ function api.layoutDungeonCard(anchor, base, alpha)
 		body:Hide()
 		if api.dungeonBossesHide then api.dungeonBossesHide() end
 	else
-		-- R106-89: one line: the name, the book, the reset button and the eye; then the skull and the deaths left of
-		-- the banner, level with the name; under them the time, gold and bosses (DungeonBosses.lua), unless the eye
-		-- hid them
-		local nameH = hSize + 3
-		-- R106-100: the instance line under the name (InstanceCap.lua), when on
-		-- 3.2.6 (user: "Put Instances this hour x/5 in a tooltip when hovering the dungeon name."): no line; the name's
-		-- tooltip has it. The hourly limit just reached: the name shakes (Animations.lua animCapShake)
-		local capOn = false
+		-- one line: the name, the reset button and the book; under it the time line and the bosses (DungeonBosses.lua),
+		-- unless a click on the card hid them (then the deaths and the players go on the name's line)
+		-- (the original look: the banner takes the right of the name's line)
+		local classic = api.cardClassic()
+		local iconSize = classic and 18 or ICON_SIZE
+		local bannerRoom = classic and BANNER_W + 6 or 0
+		banner:SetShown(classic); bannerText:SetShown(classic); body.bannerHit:SetShown(classic)
+		playersIcon:SetShown(not classic); playersText:SetShown(not classic); body.playersHit:SetShown(not classic)
+		local nameH = math.max(hSize + 3, iconSize)
+		-- 3.2.6 (user: "Put Instances this hour x/5 in a tooltip when hovering the dungeon name."): no line under
+		-- the name; the name's tooltip has it. The hourly limit just reached: the name shakes (Animations.lua animCapShake)
 		if api.instanceCapOn and api.instanceCapOn() and api.instanceCap then
 			local okC, count, limit = pcall(api.instanceCap)
 			local full = okC and type(count) == "number" and type(limit) == "number" and count >= limit or false
 			if full and body.qtsCapFull == false and api.animCapShake then api.animCapShake(title) end
 			body.qtsCapFull = full
 		end
-		local capH = capOn and (lSize + 4) or 0
-		-- 3.2 (DungeonPlus.lua): splits, the party's quests here, share, boss abilities; lines under the instance line
+		local capH = 0 -- the extra lines under the name
+		-- 3.2 (DungeonPlus.lua): splits, the party's quests here, share, boss abilities; lines under the name
 		if api.layoutDungeonExtras then
 			local okX, extraH = pcall(api.layoutDungeonExtras, body, PAD, PAD + nameH + capH + 2,
-				width - 2 * PAD - BANNER_W - 6, lSize, name)
+				width - 2 * PAD - bannerRoom, lSize, name)
 			if okX and type(extraH) == "number" then capH = capH + extraH end
 		end
-		local contentTop = math.max(PAD + nameH + capH + ROW_GAP, BANNER_H + 2)
-		local cardH = math.max(PAD + nameH + capH + PAD, BANNER_H + 4)
+		local contentTop = PAD + nameH + capH + ROW_GAP
+		local cardH = PAD + nameH + capH + PAD
+		if classic then contentTop, cardH = math.max(contentTop, BANNER_H + 2), math.max(cardH, BANNER_H + 4) end
 		-- 3.2.6: the run question, when one waits for an answer; the bosses go under it
-		-- 3.2.10: alone in a dungeon: "Solo gold farm?" (GoldFarm.lua), after the run question; none while the bosses,
+		-- 3.2.10: in a dungeon: "Track gold per hour in this dungeon?" (GoldFarm.lua), after the run question; none while the bosses,
 		-- time and gold are hidden
 		do
 			local gq = api.goldDungeonQuestion and api.goldDungeonQuestion()
@@ -769,27 +829,10 @@ function api.layoutDungeonCard(anchor, base, alpha)
 				cardH = math.max(cardH, contentTop + PAD - ROW_GAP)
 			end
 		end
-		if capOn then
-			local lFile, _, lFlags = fontOf("ObjectiveTrackerLineFont", 12)
-			capText:SetFont(lFile, lSize, lFlags)
-			capText:SetText(api.instanceCapText(name))
-			capText:ClearAllPoints()
-			capText:SetPoint("TOPLEFT", body, "TOPLEFT", PAD, -(PAD + nameH + 2))
-			-- 3.2 (user): the hourly limit just reached: the line shakes (Animations.lua animCapShake)
-			local okC, count, limit = pcall(api.instanceCap)
-			local full = okC and type(count) == "number" and type(limit) == "number" and count >= limit or false
-			if full and body.qtsCapFull == false and api.animCapShake then api.animCapShake(capText) end
-			body.qtsCapFull = full
-			capText:SetWidth(width - 2 * PAD - BANNER_W - 6)
-			capText:Show()
-			body.capHit:Show()
-		else
-			capText:Hide()
-			body.capHit:Hide()
-		end
 		-- 3.2.6: our bosses, time and gold under the lines (DungeonBosses.lua); none for an instance not in our data
 		local bossesOn = false
 		local skullSize = math.max(lSize + 2, 14)
+		playersIcon:SetSize(lSize, lSize)
 		skull:SetSize(skullSize, skullSize)
 		if not bossesHidden() and api.dungeonBossesLayout then
 			local lFile, _, lFlags = fontOf("ObjectiveTrackerLineFont", 12)
@@ -817,23 +860,16 @@ function api.layoutDungeonCard(anchor, base, alpha)
 		body:SetSize(width, cardH)
 		layoutSlices(width, cardH)
 		if goldPart.k < 1 then placeGold(goldPart.k) end -- (laid out again while it slides open)
-		banner:SetSize(BANNER_W, BANNER_H)
-		banner:ClearAllPoints()
-		banner:SetPoint("TOPRIGHT", body, "TOPRIGHT", -PAD, 1)
-		-- the number in the middle of the banner's cloth (its notch left out: the cloth is the top 40 of the art's 48
-		-- rows, so its middle is 3 px above the banner's at 36 px; digits sit 1 px high in their line, so 2 px)
-		-- 3.2.6 (user: "Number of players in group should be centered in the banner properly."): as wide as the banner,
-		-- centred, and no shadow (it pushed the number 1 px right and down; the outline is enough)
-		bannerText:ClearAllPoints()
-		bannerText:SetWidth(BANNER_W)
-		bannerText:SetJustifyH("CENTER")
-		bannerText:SetPoint("CENTER", banner, "CENTER", 0, math.floor(BANNER_H * 3 / 36 + 0.5) - 1)
-		-- the deaths: on the time line right of the gold (DungeonBosses.lua places them); while the bosses are hidden,
-		-- left of the banner on the name's line
+		-- the deaths and the players: on the time line (DungeonBosses.lua places them); while the bosses are hidden, at
+		-- the right of the name's line
 		if not bossesOn then
+			playersText:ClearAllPoints()
+			playersText:SetPoint("RIGHT", body, "TOPRIGHT", -PAD, -(PAD + nameH / 2))
+			playersIcon:ClearAllPoints()
+			playersIcon:SetPoint("RIGHT", playersText, "LEFT", -3, 0)
 			deathText:ClearAllPoints()
-			deathText:SetPoint("RIGHT", banner, "LEFT", -6, 0)
-			deathText:SetPoint("TOP", body, "TOP", 0, -(PAD + math.max(nameH - (lSize + 1), 0) / 2))
+			if classic then deathText:SetPoint("RIGHT", body, "TOPRIGHT", -PAD - bannerRoom, -(PAD + nameH / 2))
+			else deathText:SetPoint("RIGHT", playersIcon, "LEFT", -8, 0) end
 			skull:ClearAllPoints()
 			skull:SetPoint("RIGHT", deathText, "LEFT", -3, skull.ftpBumpY or 0)
 		end
@@ -848,11 +884,12 @@ function api.layoutDungeonCard(anchor, base, alpha)
 		-- the name, then its buttons right after it; the name cut short only when they need the room
 		local here = api.lootHere and api.lootHere()
 		local resetShown = here ~= nil and api.dungeonRunInfo and api.dungeonRunInfo() ~= nil
-		local buttonsW = (ICON_SIZE + 4) + (resetShown and (ICON_SIZE + 3) or 0) -- (3.2.6: no eye)
-		local deathsW = bossesOn and 0 or (skullSize + 3 + (deathText:GetStringWidth() or 10) + 6)
-		local room = width - 2 * PAD - BANNER_W - 6 - deathsW - buttonsW - 4
+		local buttonsW = (iconSize + 4) + (resetShown and (iconSize + 3) or 0) -- (3.2.6: no eye)
+		local deathsW = bossesOn and 0 or (skullSize + 3 + (deathText:GetStringWidth() or 10) + 8
+			+ (classic and 0 or lSize + 3 + (playersText:GetStringWidth() or 10) + 8))
+		local room = width - 2 * PAD - bannerRoom - deathsW - buttonsW - 4
 		title:ClearAllPoints()
-		title:SetPoint("TOPLEFT", body, "TOPLEFT", PAD, -PAD)
+		title:SetPoint("LEFT", body, "TOPLEFT", PAD, -(PAD + nameH / 2))
 		title:SetWidth(0)
 		-- 3.2.6 (user: "Resize the dungeon name text to make it fit."): a long name gets a smaller font (down to 4
 		-- points smaller, 9 at least) before it is cut short
@@ -872,15 +909,14 @@ function api.layoutDungeonCard(anchor, base, alpha)
 		end
 		local titleW = math.max(math.min(full + 1, room), 20)
 		title:SetWidth(titleW)
-		-- 3.2.6 (user: "Book/reset/eye move over to right to fill that empty space now."): the buttons at the right,
-		-- next to the banner (or the deaths, while the bosses are hidden): the eye, then the reset button, then the
-		-- book; level with the name
-		body.book:SetSize(ICON_SIZE, ICON_SIZE)
+		-- the buttons at the right edge (or left of the deaths, while the bosses are hidden), level with the name
+		api.trailButton(body.book, "Book")
+		api.trailButton(body.reset, "Reset")
 		body.book:SetShown(ns.lootData ~= nil)
 		body.reset:SetShown(resetShown and true or false)
 		body.book:ClearAllPoints()
 		body.reset:ClearAllPoints()
-		local rightX = width - PAD - BANNER_W - 6 - deathsW -- the buttons' right edge, from the body's left
+		local rightX = width - PAD - bannerRoom - deathsW -- the buttons' right edge, from the body's left
 		local prev
 		for _, b in ipairs({ body.reset, body.book }) do
 			if b == body.book or b:IsShown() then
@@ -916,6 +952,32 @@ function api.dungeonCardKill(bossName, cleared)
 	if cleared and body and body:IsShown() and api.animCleared then api.animCleared(body) end
 end
 
+-- 3.3.4 (user report: "now card wont show; no errors tho"): why the card shows or not, for /ftp debug
+function api.dungeonCardReport(say)
+	local kind, name, id = instance()
+	local slot = api.ownCardHost and api.ownCardHost()
+	local why
+	if not enabled() then why = "switched off in the settings"
+	elseif not kind then why = "not in a dungeon or raid"
+	elseif hiddenIn ~= nil and hiddenIn == (id or name or true) then why = "hidden with Hide card (until you leave or reload)"
+	elseif db.ownAllCollapsed then why = "All Objectives is folded"
+	elseif not (slot and slot:IsVisible()) then why = "the tracker is hidden"
+	elseif db.dungeonHeader ~= false and db.dungeonCollapsed then why = "folded: click the Dungeon header"
+	elseif lastError then why = "an error"
+	elseif not (card and card:IsVisible() and body:IsVisible()) then why = "not drawn"
+	else why = "it shows" end
+	say(("dungeon card: %s"):format(why))
+	say(("  instance=%s %s (%s), header=%s, bosses hidden=%s, gold per hour=%s"):format(tostring(kind), tostring(name),
+		tostring(id), tostring(db.dungeonHeader ~= false), tostring(bossesHidden() and true or false),
+		tostring(api.goldDungeonOn and api.goldDungeonOn() or false)))
+	if card then
+		say(("  left=%s top=%s size=%sx%s scale=%s opacity=%s"):format(tostring((card:GetLeft())), tostring((card:GetTop())),
+			tostring((card:GetWidth())), tostring((card:GetHeight())), tostring((card:GetEffectiveScale())),
+			tostring((card:GetEffectiveAlpha()))))
+	end
+	if lastError then say("  last error: " .. lastError) end
+end
+
 function api.setDungeonCard(on)
 	db.dungeonCard = on and true or false
 	if api.applyLayout then api.applyLayout() end
@@ -934,8 +996,9 @@ ns.onLogin[#ns.onLogin + 1] = function()
 		end
 		if card and card:IsShown() then
 			countDeaths()
-			if event == "GROUP_ROSTER_UPDATE" and bannerText then
-				bannerText:SetText(tostring(math.max((GetNumGroupMembers and GetNumGroupMembers()) or 0, 1)))
+			if event == "GROUP_ROSTER_UPDATE" and playersText then
+				playersText:SetText(tostring(math.max((GetNumGroupMembers and GetNumGroupMembers()) or 0, 1)))
+				bannerText:SetText(playersText:GetText())
 				-- 3.2.10: no longer alone: the gold question goes
 				local gq = api.goldDungeonQuestion and api.goldDungeonQuestion()
 				if askQ and askQ.gold and not gq and api.applyLayout then api.applyLayout() end
@@ -945,19 +1008,12 @@ ns.onLogin[#ns.onLogin + 1] = function()
 	end))
 	-- twice a second while inside: the party's deaths
 	local ticker = CreateFrame("Frame")
-	local acc, capAcc = 0, 0
+	local acc = 0
 	ticker:SetScript("OnUpdate", function(_, elapsed)
 		acc = acc + elapsed
 		if acc < 0.5 then return end
 		acc = 0
 		if not (enabled() and instance()) then return end
 		if countDeaths() and deathText then deathText:SetText(tostring(api.dungeonDeaths())) end
-		-- R106-100: the instance line's times, every 30 s
-		capAcc = capAcc + 0.5
-		if capAcc >= 30 and capText and capText:IsShown() and api.instanceCapText then
-			capAcc = 0
-			local _, name = instance()
-			capText:SetText(api.instanceCapText(name))
-		end
 	end)
 end
