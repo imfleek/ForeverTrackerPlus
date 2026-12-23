@@ -15,6 +15,9 @@ ns.onLogin[#ns.onLogin + 1] = function() db = ns.db end
 local ICON = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\"
 -- a version's notes: { "h", icon, heading } a heading, { "b", text } a bullet, { "p", text } a line of text
 local NOTES = {
+	["3.3.5"] = {
+		{ "p", "Small fixes." },
+	},
 	["3.3.4"] = {
 		{ "p", "A new dungeon card and gold card, more raid loot and newer gear lists." },
 		{ "b", "New look: the dungeon card shows the bosses on a trail, and the Gold per Hour card has a graph." },
