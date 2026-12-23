@@ -8,6 +8,28 @@ All notable changes to ForeverTrackerPlus (called RXP ForeverTracker before 3.1.
 - **A resurrection timer in battlegrounds.** The Battleground section has a "Resurrection" bar. It counts down to the moment the spirit healer raises the dead next, and flashes green when it happens (Animations > "Resurrection flash"). Turn the bar off with "Resurrection" on the Battleground settings page.
 - **A new secret: Quel'Shalla, the Perfect Darkness.** The Secrets page shows how to turn Sonya's Darkened Glaive into this sword, step by step, and how to wake Umbrinoth. The Dawn Waker secret now says that Quel'Shalla works in place of Quel'Serrar.
 - **Five more secrets**, with every step and a map spot: Strahnbrad Mystery, Silver of the Waves (Alliance), Whispering Horror Residue (Horde), Malignant Root (Alliance) and the Musical Gustjumper pet.
+- **Hardcore helpers.** They turn on by themselves for a Hardcore character. You can also turn them on for one character yourself: Helpers > Hardcore.
+  - **Danger warnings:** a red strip with a sound when you see a hostile elite, a rare or a creature far above your level, and when you come close to the spot of a dangerous rare. It also says when an attack turns PvP on.
+  - **Locked dungeons:** the instance tooltip, the Gear Finder and `/ftp hardcore` show how long a dungeon stays locked.
+  - **No corpse run helper:** a Hardcore character cannot come back.
+- **XP in the bank.** A line in the tracker adds up the experience of your finished quests: "3 turn-ins: 8,400 XP. That is level 24". Point at it for the list. Switch: "Experience of your turn-ins".
+- **Live dungeon pace.** The time against your best now runs between bosses too: once you are past the time your best needed for the next boss, the card counts how far behind you are.
+- **Was it worth it?** The run summary shows the experience an hour of the run, next to what questing gives you.
+- **Keys for the guide.** Next step, previous step and mark the step done: Key Bindings > AddOns.
+- **What next.** A new window with two lists.
+  - **Next dungeon** (`/ftp next`): the dungeons for your level, the best one first. It looks at better gear for you, quests of you and your group, your past experience an hour, and lockouts.
+  - **Bring list** (`/ftp bring`): the items the next 20 steps of your RestedXP guide need and you do not have.
+- **A star on quests with your best item.** Below level 60, a gold star marks a quest whose reward is the best item you can get now for a slot.
+- **The next quest after a hand-in.** A line in the tracker says which quest it opened and who gives it. Click it for a marker on the map (needs Questie).
+- **Luck meter.** The tooltip of a boss drop says how lucky you are: "6 kills at 15%. 62% of players would have it by now". `/ftp luck` lists your favourites and the Gear Finder's suggestions.
+- **Gold Journal: Show on map.** A button on a farm's page shows the mob's spawns on the world map with a route through them.
+- **Buy the materials.** At the auction house, click a craft in the Gold Journal: the materials you miss are searched in Auctionator. The bring list has a button for this too.
+- **My characters** (`/ftp chars`): a new window over all your characters.
+  - **Lockouts:** who is locked to which raid or dungeon, and until when.
+  - **Crafters:** everyone's professions. An item's tooltip says who of you can craft it.
+  - **Legacy:** each character's Legacy points, the best next challenges, and the ones another character of yours can do better.
+  - **Race:** your time played against your other characters at the same level. A line in chat at each new level says who is ahead.
+- **Self-Found Gear Finder.** For a Self-Found character it leaves out auction house gear and crafts of professions you do not have. Items show no auction prices.
 
 ### Changed
 - **The whole addon has the new "trail" look.** Things with an order or a goal stand on one line: orange behind you, the next stop bigger with a glow, grey ahead.

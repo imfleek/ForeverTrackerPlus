@@ -27,6 +27,11 @@ local NOTES = {
 		{ "b", "Newer best in slot lists from Wowhead, wowtbc.gg and WoWSims, with raid lists for all three Rogue specs.", icon = "Icons\\Armor" },
 		{ "b", "Battlegrounds: a bar shows when the spirit healer raises the dead next.", drawn = true },
 		{ "b", "Six new secrets on the Secrets page, such as Quel'Shalla, the Perfect Darkness, and a frog pet.", icon = "Icons\\Shard" },
+		{ "b", "My characters: /ftp chars shows the lockouts, crafters, Legacy points and a race of all your characters.", icon = "Star" },
+		{ "b", "Luck meter: a boss drop's tooltip says how many players would have it after your kills. /ftp luck lists them.", icon = "Gift" },
+		{ "b", "What next: /ftp next ranks the dungeons for you, /ftp bring lists the items your guide needs soon.", icon = "Map" },
+		{ "b", "XP in the bank: the tracker adds up the experience of your finished quests, and says when it is a new level.", icon = "Sparkle" },
+		{ "b", "Hardcore helpers: danger warnings, locked dungeons, and a Self-Found Gear Finder. See Helpers > Hardcore.", icon = "Skull" },
 		{ "b", "Many bug fixes: loading a profile keeps your history, \"Stop tracking\" works, and dungeons count as cleared.", icon = "TrailCheck" },
 	},
 	["3.3.3"] = {

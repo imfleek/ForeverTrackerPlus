@@ -66,6 +66,11 @@ local function deathTimes(run)
 	end
 	return out
 end
+-- 3.3.4: the experience of the quests you finished in the run (they wait for their hand-in)
+local function questXPOf(run)
+	local b = run.bankStart and api.xpBank and api.xpBank()
+	return b and b.xp > run.bankStart and b.xp - run.bankStart or nil
+end
 -- the run as one record
 local function record(run)
 	local last = run.kills[#run.kills]
@@ -77,6 +82,7 @@ local function record(run)
 		kills = #run.kills, bosses = run.bosses or 0, deaths = run.deaths or 0,
 		money = (GetMoney and run.moneyStart) and (GetMoney() - run.moneyStart) or 0, xp = run.xp or 0,
 		cleared = run.cleared and true or nil,
+		questXP = questXPOf(run), questRate = api.questingRate and api.questingRate() or nil, -- 3.3.4 (Leveling.lua dungeonWorth)
 		looted = tonumber(run.money) or 0, itemValue = tonumber(run.itemValue) or 0, trash = tonumber(run.trash) or 0,
 		needs = type(run.needs) == "table" and #run.needs or 0, needWon = needsWon(run),
 		outside = math.floor((tonumber(run.outside) or 0) + 0.5), corpse = math.floor((tonumber(run.corpse) or 0) + 0.5),
@@ -262,6 +268,7 @@ local function build()
 	-- the run's drops (LootHistory.lua)
 	f.lootLabel = kit.text(top, "GameFontNormal", 1.15, C.gold)
 	f.lootLabel:SetText("Loot")
+	f.worth = kit.text(top, "GameFontHighlight", 1.1, T.C.label)
 	f.lootNone = kit.text(top, "GameFontHighlightSmall", 1.1, T.C.quiet)
 	f.loot = {}
 	for i = 1, LOOT_MAX do f.loot[i] = lootButton(top) end
@@ -465,6 +472,15 @@ local function showSummary(r)
 	stats:ClearAllPoints()
 	stats:SetPoint("TOPLEFT", 4, -y)
 	y = y + 84 + 10
+	-- 3.3.4: was it worth it? (Leveling.lua)
+	local worth, better = nil, nil
+	if api.dungeonWorth then worth, better = api.dungeonWorth(r) end
+	card.worth:SetText(worth or "")
+	local wc = better == nil and T.C.label or better and T.C.good or BAD
+	card.worth:SetTextColor(wc[1], wc[2], wc[3])
+	card.worth:ClearAllPoints()
+	card.worth:SetPoint("TOPLEFT", PAD, -y)
+	if worth then y = y + 24 end
 	local looted = r.looted or r.money or 0
 	stats.big[1][1]:SetText(gold(looted))
 	stats.big[2][1]:SetText(gold(r.itemValue or 0))
@@ -576,6 +592,7 @@ function api.dungeonRunStarted(run)
 	run.money = tonumber(run.money) or 0
 	run.xp, run.deaths, run.bosses = 0, 0, 0
 	run.epoch = time and time() or 0
+	run.bankStart = api.xpBank and api.xpBank().xp or nil
 	run.lastXP = UnitXP and UnitXP("player") or 0
 	run.lastXPMax = UnitXPMax and UnitXPMax("player") or 0
 end

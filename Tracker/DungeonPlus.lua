@@ -297,12 +297,26 @@ api.dungeonRunKilled = killed
 -- dead in your raid lock from before this run (the card's lock badge)
 function api.dungeonRunSaved(name, npc) return killed(name, npc) and not killedNow(name, npc) end
 -- how you stand against your best: seconds at your last kill that had one (under 0: ahead), or nil
+-- 3.3.4: live: once the time your best run needed for the next boss is over, you are behind by what is over it. The next
+-- boss: the earliest of your best times after the latest one you killed (a boss you passed by does not count)
 function api.dungeonPace()
-	for i = run and #run.kills or 0, 1, -1 do
+	if not run then return nil end
+	local at
+	for i = #run.kills, 1, -1 do
 		local k = run.kills[i]
-		if tonumber(k[3]) then return k[2] - k[3] end
+		if tonumber(k[3]) then at = k[2] - k[3] break end
 	end
-	return nil
+	if run.cleared or run.left or not run.start then return at end
+	local book, late, next = splitBook(run.name), -1, nil
+	for boss, best in pairs(book) do if killedNow(boss) and tonumber(best) and best > late then late = best end end
+	-- (a kill moves its best time down when it was faster: the old one is with the kill)
+	for _, k in ipairs(run.kills) do if tonumber(k[3]) and k[3] > late then late = k[3] end end
+	for boss, best in pairs(book) do
+		if tonumber(best) and best > late and not killedNow(boss) and (not next or best < next) then next = best end
+	end
+	local over = next and GetTime() - run.start - next
+	if over and over > 0 and (not at or over > at) then return over end
+	return at
 end
 function api.dungeonSavedRefresh()
 	savedDead = {}
@@ -639,6 +653,7 @@ function api.auctionAgeText(sec)
 end
 function api.auctionPrice(id)
 	if type(id) ~= "number" then return nil end
+	if api.selfFound and api.selfFound() then return nil end -- (3.3.4: no auction house for a Self-Found character)
 	-- each source: its price, or nil; false when it threw an error
 	local function fromTsm()
 		local tsm = tsmApi()

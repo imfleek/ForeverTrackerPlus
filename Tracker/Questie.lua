@@ -1105,6 +1105,7 @@ function api.questieNextQuests(id)
 	return out
 end
 api.questieForPlayer = function(id) return forPlayer(id) end
+api.questieUnlocks = function(id) return unlocksOf(id) end -- (3.3.4: WhatNext.lua)
 
 -- the first spawn of an NPC or object: map, x, y (0-1), zone name
 function api.questieSpot(kind, id)

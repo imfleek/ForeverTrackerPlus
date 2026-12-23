@@ -227,5 +227,26 @@ do
 	check("no dungeon in the other side's capital", bad == 0)
 	check("your own side's capital dungeons still show", own.TheStockade and own.TheHallOfThanes and own.Ragefire)
 end
+-- 3.3.4: Self-Found: nothing from the auction house, only your own crafts
+do
+	local mine = {}
+	api.haveProfession = function(n) return mine[n] == true end
+	local function count()
+		api.levelPicksForget()
+		local n = { q = 0, i = 0, v = 0, c = 0, w = 0 }
+		for slot = 1, 18 do for _, x in ipairs(api.levelGearFor(slot)) do n[x.kind] = n[x.kind] + 1 end end
+		return n
+	end
+	class, level = "MAGE", 25
+	local before = count()
+	api.selfFound = function() return true end
+	local none = count()
+	mine.Tailoring = true
+	local tailor = count()
+	check("Self-Found: no world drops or crafts, quests and dungeons stay", before.w > 0 and before.c > 0 and none.w == 0 and none.c == 0
+		and none.q >= before.q and none.i >= before.i and none.q + none.i > 0)
+	check("Self-Found tailor: tailoring only", tailor.c > 0 and tailor.w == 0)
+	api.selfFound = nil
+end
 print(pass and "ALL OK" or "SOME FAILED")
 if not pass then os.exit(1) end

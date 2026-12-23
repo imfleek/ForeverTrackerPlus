@@ -28,7 +28,7 @@ local DATA = { lootHistory = { "at", false, 500 }, goldLog = { "t", true, 100 },
 	vendorCosts = "map", goldOwn = "map", goldRecipes = "map", goldSessions = "map", goldGoals = "map",
 	goldGoalBase = "map", farmSkip = "map", lootFavourites = "map", lootPins = "map",
 	dbFavorites = "map", secretsProgress = "map", nodeKills = "map", npcDisplays = "map", flightPathFix = "map",
-	legacyTracked = "map", questHidden = "map", levelCapAsked = "map", gearGlowLevel = "map", errorJournal = true, errorSession = true,
+	legacyTracked = "map", charBook = "map", questHidden = "map", hardcoreChars = "map", selfFoundChars = "map", levelCapAsked = "map", gearGlowLevel = "map", errorJournal = true, errorSession = true,
 	flightFix32 = true }
 for key in pairs(DATA) do EXCLUDE_TRACKER[key] = true end
 -- of the moment, or from an old version: never copied, nothing to rescue

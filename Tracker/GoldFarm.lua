@@ -3901,9 +3901,16 @@ local function createPage(parent)
 	local b = segment(t, "Start this farm", PAGE_W - 32, function() if type(p.farm) == "table" then api.goldStartFarm(p.farm) end end,
 		"Opens your Gold per Hour card with a new count. In the world it sets a waypoint too. The farm before goes to the Log tab (5 minutes or more).")
 	b:SetHeight(34)
+	b:SetWidth(PAGE_W - 32 - 128)
 	b:SetPoint("BOTTOMLEFT", 16, 14)
 	b:SetOn(true)
 	p.start = b
+	-- 3.3.4: its spawns and a route through them (GoldLuck.lua)
+	local m = segment(t, "Show on map", 122, function() if type(p.farm) == "table" then api.goldFarmOnMap(p.farm) end end,
+		"The mob's spawns on the world map, with a route through them (needs Questie). Else a waypoint.")
+	m:SetHeight(34)
+	m:SetPoint("LEFT", b, "RIGHT", 6, 0)
+	m:SetOn(false)
 	parent:EnableMouseWheel(true)
 	parent:SetScript("OnMouseWheel", function(_, d)
 		if view.tab ~= "farm" then return end
@@ -4387,7 +4394,15 @@ local function makeCraft(parent)
 		r.bar = thinBar(r, 2)
 		r.bar:SetPoint("BOTTOMLEFT", CRAFT_COLS[2].x, 2)
 		r.bar:SetWidth(CRAFT_COLS[2].w)
-		r:SetScript("OnEnter", function(self) if self.row then tip(self, function(t) craftTip(t, self.row) end) end end)
+		r:SetScript("OnEnter", function(self)
+			if self.row then
+				tip(self, function(t)
+					craftTip(t, self.row)
+					t:AddLine("Click: search the materials you miss in Auctionator (at the auction house)", 0.6, 0.85, 1, true)
+				end)
+			end
+		end)
+		r:SetScript("OnMouseUp", function(self, mouse) if mouse == "LeftButton" and self.row then api.goldBuyMaterials(self.row) end end)
 		r:SetScript("OnLeave", hideTip)
 		win.craftRows[i] = r
 	end

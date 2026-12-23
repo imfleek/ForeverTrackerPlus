@@ -51,6 +51,8 @@ local function call(name, questID, allowSelect)
 	end
 end
 
+function api.questXPReward(id) return call("GetQuestLogRewardXP", id) end -- (3.3.4: Leveling.lua)
+
 -- Money text: coloured numbers with g / s / c, or with the game's coin icons ("Show coins instead"): "40(s) 43(c)",
 -- each icon right against its number, one space after each icon but the last.
 -- CONSTRAINT: the coin images have an empty border around the coin, which showed as a gap on both sides of every
@@ -465,6 +467,7 @@ function api.rewardSuffix(id, fontSize)
 			if money and money > 0 then text = text .. "  " .. gold(money, nil, nil, coinPx(fontSize)) end
 		end
 	end
+	if api.bestRewardStar then text = text .. api.bestRewardStar(id) end -- (3.3.4: WhatNext.lua)
 	return text
 end
 
@@ -721,6 +724,11 @@ end
 local function addRewards(id)
 	local tip = GameTooltip
 	local decor = api.tipDecor and api.tipDecor(tip)
+	local pick = api.bestReward and api.bestReward(id)
+	if pick then
+		local name = api.lootItemInfo and api.lootItemInfo(pick.id)
+		tip:AddLine(("Its reward is the best you can get now (%s)%s"):format(pick.slot, type(name) == "string" and ": " .. name or ""), 1, 0.85, 0.29, true)
+	end
 	local xp = call("GetQuestLogRewardXP", id, true)
 	local money = call("GetQuestLogRewardMoney", id, true)
 	local items, bestItem = readItems("GetNumQuestLogRewards", "GetQuestLogRewardInfo", id)

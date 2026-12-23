@@ -3,7 +3,7 @@
 local dir = arg[1]
 local pass = true
 local function check(l, c) print((c and "ok   " or "FAIL ") .. l); pass = pass and c and true or false end
-local function read(path) local f = assert(io.open(dir .. "/" .. path, "rb")); local s = f:read("*a"); f:close(); return s end
+local function read(path) local f = assert(io.open(dir .. "/" .. path, "rb")); local s = f:read("*a"):gsub("\r\n", "\n"); f:close(); return s end
 
 ---------------------------------------------------------------------------------------------------------------------
 -- The rule: on Blizzard's tracker (and its modules, blocks, headers) only SetAlpha, EnableMouse, hooks and reads.
