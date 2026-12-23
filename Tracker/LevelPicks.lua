@@ -111,6 +111,7 @@ local SIDE_WORD = { a = "Alliance", h = "Horde" }
 -- 3.3.4 (user: Horde offered The Stockade and Hall of Thanes: "it's wrong, fix"): dungeons inside one side's capital
 -- (Stormwind, Ironforge, Orgrimmar) are never a pick for the other side
 local CAPITAL = { TheStockade = "a", TheHallOfThanes = "a", Ragefire = "h" }
+api.levelCapital = CAPITAL -- (WhatNext.lua)
 local function sourceOf(r, who)
 	if not r.srcs then r.srcs, r.srcText = parseSources(r.srcText), nil end
 	-- 3.3.3 (user: "a horde player shouldn't see anything that is alliance only"): gear only the other side can get
@@ -118,6 +119,7 @@ local function sourceOf(r, who)
 	local only = who.side and api.lootStoredSide and api.lootStoredSide(r.id)
 	if only and only ~= SIDE_WORD[who.side] then return nil end
 	local best
+	local self = api.selfFound and api.selfFound()
 	for _, x in ipairs(r.srcs) do
 		local ok = x.lv <= who.level + (x.kind == "i" and SOON_DUNGEON or SOON) and (x.side == "b" or not who.side or x.side == who.side)
 			and not (x.kind == "i" and who.side and CAPITAL[x.key] and CAPITAL[x.key] ~= who.side)
@@ -125,6 +127,8 @@ local function sourceOf(r, who)
 			ok = (x.race == 0 or not who.race or hasBit(x.race, math.min(who.race, 9)))
 				and (x.classes == 0 or who.class == 0 or hasBit(x.classes, who.class)) and not questDone(x.key)
 		end
+		-- 3.3.4: Self-Found: no auction house, so no world drops, and only what your own professions can make
+		if ok and self then ok = x.kind ~= "w" and (x.kind ~= "c" or api.haveProfession(CRAFT[x.key])) end
 		if ok then
 			local now, bestNow = x.lv <= who.level, best and best.lv <= who.level
 			if not best or (now and not bestNow) or (now == bestNow and (KIND_ORDER[x.kind] < KIND_ORDER[best.kind])) then best = x end
@@ -272,6 +276,7 @@ end
 -- the short word beside an item: where it is from, or the level it needs
 function api.levelTag(x)
 	if x.lv and x.lv > myLevel() then return ("|cffff9060Level %d|r"):format(x.lv) end
+	if x.kind == "c" and api.selfFound and api.selfFound() then return "|cff5fd068You can make it|r" end
 	return "|cff5fd068" .. (api.levelKindNames[x.kind] or "Upgrade") .. "|r"
 end
 

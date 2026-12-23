@@ -417,6 +417,7 @@ local PAGE_SECTION = {
 	helpers = "helpers", onscreen = "helpers", automation = "helpers", world = "helpers",
 	reminders = "helpers", rewards = "helpers", itembar = "helpers", -- 3.2
 	corpserun = "helpers", -- 3.2 (user idea 31)
+	hardcore = "helpers", -- 3.3.4 (Hardcore.lua)
 	dungeonextras = "dungeons", -- 3.2 (user): INSTANCES
 	gearfinder = "gearfinder", -- 3.2.6 (user): COLLECTIONS > Gear Finder (LootWindow.lua)
 	legacy = "challenges", -- 3.2 (user): COLLECTIONS (Unexplored areas removed, user)
@@ -3282,6 +3283,7 @@ local function declareItems(db)
 			function(v) g.setFlag("targetPing", v) end, function() return g.get("enabled") end, 24,
 			"the step's target buttons /ping their unit for your group: Attack for enemies, Assist for friends")
 		note("Keys for the first four target buttons, top to bottom: Key Bindings > AddOns > RXP Tracker: target unit 1 to 4.")
+		note("Keys for the guide: Key Bindings > AddOns > RXP guide: next step, previous step, mark the step done.")
 		check("Own window", function() return db.guideDetached end,
 			function(v) if api.setGuideDetached then api.setGuideDetached(v) end end,
 			function() return g.get("enabled") end, 24, "outside the quest tracker; drag its bar to move it")

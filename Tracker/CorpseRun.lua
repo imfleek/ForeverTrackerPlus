@@ -177,7 +177,8 @@ local function update()
 	local db = ns.db
 	local ghost = UnitIsGhost and UnitIsGhost("player")
 	if isSecret(ghost) then ghost = false end
-	local want = db and db.corpseRun ~= false and ghost and not inPvp() and true or false
+	-- 3.3.4: a Hardcore character cannot come back, so there is no run
+	local want = db and db.corpseRun ~= false and ghost and not inPvp() and not (api.hardcore and api.hardcore()) and true or false
 	if want and not frame then build() end -- (3.3.4: a strip of the alerts family)
 	if frame then frame:SetShown(want) end
 end
@@ -218,5 +219,5 @@ api.pageDeclarers[#api.pageDeclarers + 1] = function(k)
 	k.pageByKey.corpserun.cardTitle = "When you die"
 	k.check("Corpse run helper", function() return db.corpseRun ~= false end,
 		function(v) db.corpseRun = v and true or false; update() end)
-	k.help("as a ghost: an arrow to your corpse with the yards and the time, when you can come back, and what the spirit healer costs. Not in battlegrounds and arenas")
+	k.help("as a ghost: an arrow to your corpse with the yards and the time, when you can come back, and what the spirit healer costs. Not in battlegrounds and arenas, and not for Hardcore characters")
 end

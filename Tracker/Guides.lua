@@ -415,7 +415,11 @@ local function legacyData()
 					end
 				end
 				for pid in pairs(profs) do
-					if not hasProfession(known, pid) then a.needs[#a.needs + 1] = PROFESSIONS[pid] end
+					if not hasProfession(known, pid) then
+						a.needs[#a.needs + 1] = PROFESSIONS[pid]
+						a.needIDs = a.needIDs or {}
+						a.needIDs[#a.needIDs + 1] = pid
+					end
 				end
 				-- 3.2: named classes, none of them yours: for another class
 				local mine, others = playerClass(), {}
@@ -423,7 +427,7 @@ local function legacyData()
 					for token in pairs(classes) do others[#others + 1] = CLASS_ENGLISH[token] or (token:sub(1, 1) .. token:sub(2):lower()) end
 					table.sort(others)
 					a.blocked[#a.blocked + 1] = "For another class: " .. table.concat(others, ", ")
-					a.otherClass = true
+					a.otherClass, a.classTokens = true, classes -- (Characters.lua: which of yours can do it)
 				end
 				table.sort(a.needs)
 				cat.list[#cat.list + 1] = a

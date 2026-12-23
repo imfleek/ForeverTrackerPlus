@@ -213,6 +213,7 @@ function api.instanceCapTooltip(tip)
 			tip:AddDoubleLine(r.name or "?", ago, 1, 1, 1, 0.7, 0.7, 0.7)
 		end
 	end
+	if api.hardcoreTip then api.hardcoreTip(tip) end -- (3.3.4: a Hardcore character's locked dungeons)
 	tip:AddLine("Counted by " .. (source == ADDON and "ForeverTrackerPlus" or source) .. ".", 0.6, 0.6, 0.6)
 end
 

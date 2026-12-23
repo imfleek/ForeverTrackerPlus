@@ -2660,7 +2660,7 @@ local function gearSheet()
 	local at60 = api.gearAt60 and api.gearAt60()
 	local ck = table.concat({ myLevel(), tostring(view), tostring(at60),
 		tostring(api.ourBisSpec and select(2, api.ourBisSpec())), api.gearHideKey and api.gearHideKey() or "",
-		tostring(api.levelPicksOn and api.levelPicksOn()) }, "|")
+		tostring(api.levelPicksOn and api.levelPicksOn()), tostring(api.selfFound and api.selfFound()) }, "|")
 	local now = GetTime and GetTime() or 0
 	if sheetCache.key == ck and now - sheetCache.at < 60 then return sheetCache.res end
 	-- 3.3.3: below level 60: the gear you can get now (LevelPicks.lua)
@@ -2671,6 +2671,10 @@ local function gearSheet()
 	end
 	local res = { slots = {}, dungeons = {}, waiting = 0 }
 	local top, perInst, done = (view or at60) and 60 or myLevel() + 5, {}, {}
+	-- (3.3.4: and not from the auction house for a Self-Found character, Hardcore.lua)
+	local function forMe(id)
+		return (not api.lootItemForMe or api.lootItemForMe(id)) and (view or not api.selfFoundCan or api.selfFoundCan(id))
+	end
 	local wearing = (not view and api.gearWearing) or function() return false end
 	-- 3.2.10 (user: "If an item is unique, only suggest it once. For example persuader on fury warriors. The off-hand
 	-- suggested should be an ironfoe for example."): a unique item shown or worn in one slot is skipped in the next
@@ -2727,7 +2731,7 @@ local function gearSheet()
 						if y.tier ~= "skip" and instant(y.id) == "INVTYPE_WEAPONMAINHAND" and not wearing(y.id)
 							and not (not view and api.lootOwned and api.lootOwned(y.id))
 							and (view or not api.lootUsableIn or api.lootUsableIn(y.id, 16))
-							and (not api.lootItemForMe or api.lootItemForMe(y.id)) then mainOnly = y; break end
+							and forMe(y.id) then mainOnly = y; break end
 					end
 					if mainOnly then
 						local any = false
@@ -2761,12 +2765,12 @@ local function gearSheet()
 						if x.tier == "bis" then got[#got + 1] = x
 						elseif x.tier == "alt" and optAlt(g) then got[#got + 1] = { id = x.id, tier = "bis", g = g, option = true } end
 					-- (a one-hand weapon in the off hand: when you can wear one there, LootExtras.lua api.lootUsableIn)
-					elseif x.tier == "bis" and ((api.lootItemForMe and not api.lootItemForMe(x.id))
+					elseif x.tier == "bis" and (not forMe(x.id)
 						or (api.lootItemMissing and not api.lootItemInfo(x.id) and api.lootItemMissing(x.id))) then
 						lost[g] = (lost[g] or 0) + 1
 					elseif (not loc or SHEET_OF_LOC[loc] == sk or (sk == "offhand" and loc == "INVTYPE_WEAPON"))
 						and (view or not api.lootUsableIn or api.lootUsableIn(x.id, inv))
-						and (not api.lootItemForMe or api.lootItemForMe(x.id)) then
+						and forMe(x.id) then
 						local info = api.lootItemInfo(x.id)
 						if not info then
 							if not (api.lootItemMissing and api.lootItemMissing(x.id)) then res.waiting = res.waiting + 1
@@ -3874,7 +3878,9 @@ function G.drawSide(s, res)
 		sd.tile.key = p.key
 		sd.tile.dname, sd.tile.firstItem = p.name, p.list[1] and p.list[1][3]
 		sd.tile.name:SetText(p.name)
-		sd.tile.lvl:SetText(inst and inst.lvl and ("Level %d-%d"):format(inst.lvl[2], inst.lvl[3]) or "")
+		local lock = api.hardcoreLock and api.hardcoreLock(p.name, inst and inst.inst) -- (3.3.4: Hardcore.lua)
+		sd.tile.lvl:SetText((inst and inst.lvl and ("Level %d-%d"):format(inst.lvl[2], inst.lvl[3]) or "")
+			.. (lock and "  |cffff8a7cLocked, " .. api.hardcoreLockText(lock) .. "|r" or ""))
 		sd.tile.pic:SetSize(rowW + 14, 124)
 		sd.tile.pic:SetPlace(p.key)
 		local c = api.lootRunChance(p.list)

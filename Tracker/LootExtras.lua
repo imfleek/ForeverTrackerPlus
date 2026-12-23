@@ -499,12 +499,17 @@ local function onItemTooltip(tip, tipData)
 	if id then
 		-- 3.3.4: our own card docked at the tooltip; the lines in the tooltip only when the card cannot show
 		if api.gearCardShow and api.gearCardShow(tip, id) then
-			if api.faireTipLines then pcall(api.faireTipLines, tip, id); if tip.Show then tip:Show() end end
+			if api.faireTipLines then pcall(api.faireTipLines, tip, id) end
+			if api.luckTipLines then pcall(api.luckTipLines, tip, id) end -- 3.3.4: GoldLuck.lua, Characters.lua
+			if api.crafterTipLines then pcall(api.crafterTipLines, tip, id) end
+			if tip.Show then tip:Show() end
 			return
 		end
 		-- 3.2.6: the best in slot (or better drops) for the item's slot, as on the character pane (GearSources.lua)
 		if api.gearItemTipLines then pcall(api.gearItemTipLines, tip, id) end
 		if api.faireTipLines then pcall(api.faireTipLines, tip, id) end -- 3.3.3: Darkmoon Faire turn-ins (Faire.lua)
+		if api.luckTipLines then pcall(api.luckTipLines, tip, id) end -- 3.3.4: GoldLuck.lua, Characters.lua
+		if api.crafterTipLines then pcall(api.crafterTipLines, tip, id) end
 		-- (the sources and costs last; on the character sheet's slots after its own best in slot lines: GearSources.lua)
 		if not (api.gearIsSlotOwner and api.gearIsSlotOwner(tip)) then addSourceLines(tip, id, true) end
 		if tip.Show then tip:Show() end -- (the tooltip grows to its new lines)

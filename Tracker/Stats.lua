@@ -459,6 +459,8 @@ local function tick()
 	end
 	local field = instanceField()
 	if field then rec[field] = (tonumber(rec[field]) or 0) + dt; addPeriod(field, dt) end
+	-- 3.3.4: time out in the world, not AFK (api.questingRate)
+	if not field and state ~= "afk" then rec.outT = (tonumber(rec.outT) or 0) + dt end
 	-- 3.2 (user): always counted, no switch
 	if ok and rested then rec.rested = (tonumber(rec.rested) or 0) + dt; addPeriod("rested", dt) end
 end
@@ -723,12 +725,27 @@ local function onXP()
 		elseif level == (lastLevel or 0) + 1 then gained = (lastMax or 0) - lastXP + xp end
 		if gained and gained > 0 then
 			local rec = levelRec(lastLevel ~= level and lastLevel or level)
-			if rec then rec.xp = (tonumber(rec.xp) or 0) + gained end
+			if rec then
+				rec.xp = (tonumber(rec.xp) or 0) + gained
+				if not instanceField() then rec.outXP = (tonumber(rec.outXP) or 0) + gained end
+			end
 			session.xp = session.xp + gained
 			addPeriod("xp", gained)
 		end
 	end
 	lastXP, lastMax, lastLevel = xp, max, level
+end
+
+-- 3.3.4: your experience an hour outside of dungeons, over this level and the two before it; nil under 15 minutes of it
+function api.questingRate()
+	local r, level = ensure(), tonumber(UnitLevel("player"))
+	if not (r and level) then return nil end
+	local xp, t = 0, 0
+	for l = level, math.max(level - 2, 1), -1 do
+		local rec = type(r.levels) == "table" and r.levels[l]
+		if type(rec) == "table" then xp, t = xp + (tonumber(rec.outXP) or 0), t + (tonumber(rec.outT) or 0) end
+	end
+	return t >= 900 and xp > 0 and xp / t * 3600 or nil
 end
 
 ---------------------------------------------------------------------------------------------------------------------

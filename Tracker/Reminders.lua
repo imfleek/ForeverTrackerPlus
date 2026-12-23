@@ -299,6 +299,12 @@ local function entries()
 				tip = { "Click: the talent window" } }
 		end
 	end
+	-- 3.3.4: the experience your finished quests wait with (Leveling.lua)
+	local bank = api.xpBankEntry and api.xpBankEntry()
+	if bank then out[#out + 1] = bank end
+	-- 3.3.4: the quest your hand-in opened (WhatNext.lua)
+	local nextQuest = api.nextQuestEntry and api.nextQuestEntry()
+	if nextQuest then out[#out + 1] = nextQuest end
 	return out
 end
 api.remindersEntries = entries -- (tests)
@@ -475,6 +481,15 @@ api.pageDeclarers[#api.pageDeclarers + 1] = function(k)
 	k.check("Unspent talent points", function() return db.talentReminder ~= false end,
 		function(v) db.talentReminder = v and true or false; relayout() end)
 	k.help("a line while you have talent points to spend; click it to open the talent window")
+	k.check("Experience of your turn-ins", function() return db.xpBank ~= false end,
+		function(v) db.xpBank = v and true or false; relayout() end)
+	k.help("a line with the experience your finished quests wait with, and whether that is a new level. It shows with two or more finished quests, or when one gives you the level")
+	k.check("The next quest after a hand-in", function() return db.nextQuest ~= false end,
+		function(v) db.nextQuest = v and true or false; relayout() end)
+	k.help("a line with the quest your hand-in opened and who gives it, for 90 seconds. Click it for a marker on the map (needs Questie)")
+	k.check("Race your other characters", function() return db.ghostLine ~= false end,
+		function(v) db.ghostLine = v and true or false end)
+	k.help("at a new level, a line in chat: how far you are ahead of or behind another character of yours, in time played")
 	k.heading("Bags")
 	k.check("Alert for items that start a quest", function() return db.questItemAlert ~= false end,
 		function(v) db.questItemAlert = v and true or false end)

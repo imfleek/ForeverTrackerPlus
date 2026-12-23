@@ -31,6 +31,7 @@ Objectives/circle/Models.lua
 Objectives/circle/Action.lua
 Objectives/tracker/SkipBox.lua
 Objectives/tracker/Rows.lua
+Objectives/features/StepKeys.lua
 Objectives/tracker/Header.lua
 Objectives/tracker/Tracker.lua
 Objectives/arrow/Button.lua
@@ -110,6 +111,7 @@ Tracker/GuidePages.lua
 Tracker/MapSafe.lua
 Tracker/MinimapPins.lua
 Tracker/Journal.lua
+Tracker/Leveling.lua
 Tracker/Reminders.lua
 Tracker/Rewards.lua
 Tracker/GearSources.lua
@@ -130,8 +132,13 @@ Tracker/Database.lua
 Tracker/MapTab.lua
 Tracker/DungeonRuns.lua
 Tracker/RunLog.lua
+Tracker/ListWindow.lua
+Tracker/WhatNext.lua
+Tracker/GoldLuck.lua
+Tracker/Characters.lua
 Tracker/QuestLogTags.lua
 Tracker/CorpseRun.lua
+Tracker/Hardcore.lua
 Tracker/Diagnostics.lua
 Tracker/BugReport.lua
 Tracker/DeadEnd.lua

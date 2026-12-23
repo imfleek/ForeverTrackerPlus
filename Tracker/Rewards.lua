@@ -516,6 +516,9 @@ api.pageDeclarers[#api.pageDeclarers + 1] = function(k)
 	k.check("Arrow on upgrades (also in the Gear Finder)", function() return db.rewardArrow ~= false end,
 		function(v) db.rewardArrow = v and true or false end)
 	k.help("a green arrow on a reward, and on a Gear Finder item, that is better than what you wear")
+	k.check("Star on quests with your best item", function() return db.bestRewardMark ~= false end,
+		function(v) db.bestRewardMark = v and true or false; if api.bestRewardRebuild then api.bestRewardRebuild() end; if api.applyLayout then api.applyLayout() end end)
+	k.help("a gold star on a quest in the tracker when its reward is the best item you can get now for a slot (below level 60, as the Gear Finder)")
 	k.choice("Stat to weigh", function()
 		return { { "auto", "Your class's" }, { "str", "Strength" }, { "agi", "Agility" }, { "int", "Intellect" },
 			{ "spi", "Spirit" }, { "sta", "Stamina" } }

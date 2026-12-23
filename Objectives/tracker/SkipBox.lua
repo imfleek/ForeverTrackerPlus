@@ -398,9 +398,10 @@ function ns.forwardToNextGuide()
 	return loadGuideAtStart(raw, "On to the start of the next guide")
 end
 
-function ns.stepBack()
+-- (plain: from a key binding, StepKeys.lua: Shift may be part of the key)
+function ns.stepBack(plain)
 	-- Shift+click: the previous zone guide, wherever you are in this one
-	if IsShiftKeyDown and IsShiftKeyDown() and previousGuide() then
+	if not plain and IsShiftKeyDown and IsShiftKeyDown() and previousGuide() then
 		ns.backToPreviousGuide()
 		return
 	end
@@ -604,9 +605,9 @@ function ns.goToStep(index)
 	if not ok then ns.say("Could not change step: " .. tostring(err)) end
 end
 
-function ns.stepForward()
+function ns.stepForward(plain)
 	-- Shift+click: the next zone guide, wherever you are in this one
-	if IsShiftKeyDown and IsShiftKeyDown() and ns.nextGuideName() then
+	if not plain and IsShiftKeyDown and IsShiftKeyDown() and ns.nextGuideName() then
 		ns.forwardToNextGuide()
 		return
 	end

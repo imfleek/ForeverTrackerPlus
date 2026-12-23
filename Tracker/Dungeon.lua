@@ -887,7 +887,8 @@ local function drawPill(at)
 	end
 	if not at then if p then p:Hide() end return end
 	local on = api.instanceCapOn and api.instanceCapOn()
-	local saved = on and at.raid and api.savedLockout and api.savedLockout(at.name) or nil
+	-- (3.3.4: a Hardcore character's dungeons lock too)
+	local saved = on and (at.raid or api.hardcore and api.hardcore()) and api.savedLockout and api.savedLockout(at.name) or nil
 	local count, limit, wait
 	if on and not saved and api.instanceCap then
 		local ok, c, l, w = pcall(api.instanceCap)
