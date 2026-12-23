@@ -25,6 +25,8 @@ one lua51_check.py clean "$PY" lua51_check.py .. &
 for t in *_test.lua; do [ "$t" = orphans_test.lua ] || echo "$t"; done | xargs -P 6 -I{} bash -c 'one "{}" - "$LUA" "{}" ..'
 wait
 cat "$O"/*.bad 2>/dev/null
+# on GitHub: each failed check as an annotation, readable on the run's page
+[ -n "$GITHUB_ACTIONS" ] && for b in "$O"/*.bad; do [ -f "$b" ] && echo "::error::$(head -c 900 "$b" | tr '\n' '|')"; done
 bad=$(ls "$O"/*.bad 2>/dev/null | wc -l); ran=$(ls "$O"/*.ran | wc -l)
 rm -rf "$O"
 echo "$ran checks run, $bad failed"
