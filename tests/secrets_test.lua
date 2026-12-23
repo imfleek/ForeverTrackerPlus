@@ -31,11 +31,11 @@ local function rows() return api.guideSecretRows() end
 local function find(text) for i, r in ipairs(rows()) do if r[2] and r[2]:find(text, 1, true) then return r, i end end end
 
 local head = rows()[1]
-check("header: the counter, Chicken Egg left out for the Horde", head.header and head[3] == "0 of 11 found")
+check("header: the counter, Chicken Egg left out for the Horde", head.header and head[3] == "0 of 14 found")
 local egg = find("Chicken Egg")
 check("Chicken Egg: Alliance only, grey, no steps", egg and egg[3] == "Alliance only" and not find("CLUCK!"))
 faction = "Alliance"
-check("Alliance: 10 secrets", rows()[1][3] == "0 of 10 found")
+check("Alliance: 14 secrets", rows()[1][3] == "0 of 14 found")
 check("Alliance: the egg's steps show", find("CLUCK!") ~= nil)
 check("3.2.1: Excitable Slime: Horde only, grey for the Alliance", find("Excitable Slime")[3] == "Horde only" and not find("WRIGGLE."))
 check("3.2.1: Bloody Map: Horde only, grey for the Alliance", find("Bloody Map")[3] == "Horde only" and not find("Dragonmaw Rumors"))
@@ -53,7 +53,7 @@ bags[279450] = 5
 check("5 insignia: not done", find("Collect 6 Fractured Insignia")[3] ~= "done")
 toys[279471] = true
 check("the toy known: found, one green line", find("Alcaz Operative Insignia")[3] == "found" and not find("Free Mason Connery"))
-check("counter counts it", rows()[1][3] == "1 of 10 found")
+check("counter counts it", rows()[1][3] == "1 of 14 found")
 local foundRow = find("Alcaz Operative Insignia")
 check("found: it keeps its own icon and its gold name (user)", not tostring(foundRow[1]):find("ReadyCheck", 1, true)
 	and type(foundRow[4]) == "table" and foundRow[4][1] == 1 and foundRow[4][2] == 0.82)
@@ -86,7 +86,7 @@ env.C_PetJournal = wisp
 
 -- the other two secrets count
 done[79976] = true; done[82208] = true
-check("sleeping bag and library in the counter", rows()[1][3] == "4 of 10 found")
+check("sleeping bag and library in the counter", rows()[1][3] == "4 of 14 found")
 
 -- several spots: each click the next
 local guard = find("Find the slain Night Watch Guard")

@@ -844,6 +844,15 @@ ns.bossTactics = {
 			{ id = 13376, name = "Fire Shield", text = "A shield of fire around him that keeps burning everyone close by.", flags = { "Healer" } },
 		},
 	},
+	["Ravus and Darlissa"] = {
+		notes = { "Needs Honored with The Watchers before it can be fought. The raid's trash raises it to Friendly; the first five bosses and the Unsullied Owl Statuettes do the rest. The key: those five bosses' Corrupted shards make a Corrupted Gemstone, which starts Secret of the Barrow Deeps. With an Intricate Filigree, sold by Nelanna Keeneye at Honored, it becomes the Brooch of the Wardens, which opens the way to the last bosses." },
+		abil = {
+			{ id = 1292353, name = "Eternal Bondage", text = "The two share their health.", flags = { "Important" } },
+			{ id = 1292369, name = "Ravus Reverer", text = "Followers devote themselves to Ravus, or to Darlissa; with enough of them, that one enrages: kill them.", flags = { "Enrage" } },
+			{ id = 1292375, name = "Primal Attraction", text = "Players are forced to walk toward their soulmate; those who reach them become Love Crazed.", flags = { "Deadly" } },
+			{ id = 1292387, name = "Shadow Strike", text = "A shadow dagger: Shadow damage over time, slowed and with less armor.", flags = { "Damage" } },
+		},
+	},
 	["Razorclaw the Butcher"] = {
 		abil = {
 			{ id = 7485, name = "Butcher Drain", text = "Drains 350 mana from his target in melee: a tank with mana feels it.", flags = { "Tank" } },
@@ -917,9 +926,11 @@ ns.bossTactics = {
 		},
 	},
 	["Sneed"] = {
-		notes = { "Steps out of his shredder once it breaks." },
-		fight = "He pilots Sneed's Shredder and climbs out when it is destroyed.",
+		notes = { "Sneed fights from inside the shredder, and climbs out when it is destroyed.", "The shredder ignores burning, bleeding and stun-style concussion effects." },
 		abil = {
+			{ id = 7399, name = "Terrify", text = "Makes a player flee in fear for 4 seconds.", flags = { "Magic" } },
+			{ id = 3603, name = "Distracting Pain", text = "Slows a player's casting by 35% for 15 seconds.", flags = { "Healer" } },
+			{ id = 5141, name = "Eject Sneed", text = "When the shredder breaks, Sneed is thrown out and fights on foot." },
 			{ id = 6713, name = "Disarm", text = "Disarms the tank for 6 seconds.", flags = { "Tank" } },
 		},
 	},
@@ -1081,6 +1092,17 @@ ns.bossTactics = {
 		notes = { "A rare that comes with five Saltscale Murlocs. Their attacks make you bleed, and together they hurt fast.", "Umbra makes its target bleed with Rend, as the murlocs do: kill it quickly, then the murlocs." },
 		abil = {
 			{ id = 1283423, name = "Rend", text = "Makes its target bleed, as the murlocs' attacks do.", flags = { "Bleed" } },
+		},
+	},
+	["Umbrinoth"] = {
+		notes = { "Needs Honored with The Watchers before it can be fought. The raid's trash raises it to Friendly; the first five bosses and the Unsullied Owl Statuettes do the rest. The key: those five bosses' Corrupted shards make a Corrupted Gemstone, which starts Secret of the Barrow Deeps. With an Intricate Filigree, sold by Nelanna Keeneye at Honored, it becomes the Brooch of the Wardens, which opens the way to the last bosses.", "A hidden boss. Defeat Sonya Darkhallow, then resurrect her: once she has spoken, she opens the way to him. The raid's achievement does not count him." },
+		abil = {
+			{ id = 1295687, name = "Infernal Slash", text = "Fire damage in front of him, split among everyone it hits. Each hit makes those players take 50% more from the next one, stacking, for 20 seconds.", flags = { "Tank", "Damage" } },
+			{ id = 1296016, name = "Marks of the Legion", text = "He marks two players at once, one with Mark of Doom and one with Mark of Chaos. The marks last 10 seconds unless removed.", flags = { "Important" } },
+			{ id = 1295704, name = "Mark of Doom", text = "A curse: remove it within 10 seconds or the player dies. Removing it sets off a Shadow blast on the players near them, so move away from the raid before it is removed. Mages and druids remove curses.", flags = { "Curse", "Deadly" } },
+			{ id = 1295767, name = "Mark of Chaos", text = "For 10 seconds a Legion Flame appears where the marked player stands, every second. When the mark runs out, an Infernal appears there.", flags = { "Magic", "Important" } },
+			{ id = 1295719, name = "Rain of Chaos", text = "Fire rains on an area for 6 seconds, hurting everyone in it every half second: move out.", flags = { "Damage" } },
+			{ id = 1289125, name = "Berserk", text = "At about 8 and a half minutes he goes berserk for the rest of the fight, attacking much faster and hitting far harder: kill him before then.", flags = { "Enrage", "Deadly" } },
 		},
 	},
 	["Unbound Spirit"] = {

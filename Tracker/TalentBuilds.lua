@@ -1,4 +1,4 @@
--- Generated (do not edit): talent presets from the WoW Forever guides of Wowhead and wowtbc.gg, and from WoWSims (MIT License, notice in BisGuides.lua), 2026-12-21.
+-- Generated (do not edit): talent presets from the WoW Forever guides of Wowhead and wowtbc.gg, and from WoWSims (MIT License, notice in BisGuides.lua), 2026-12-22.
 -- ns.talentBuilds[class] = { talents = { { node ID, spell ID, ranks, name } ... }, builds = { { key, source, spec, name,
 -- order, true: the guide gives no order } ... } }. order: one character per point; its place in 0-9 a-z A-Z is the talent.
 -- trees: the place in talents of the last talent of the class's first, second and third tree.
@@ -572,7 +572,7 @@ ns.talentBuilds = {
 		{ "wowsims-arcane-arcane-fire", "wowsims", "Arcane", "Arcane Fire", "111113355555668889cccdefffffggghiiiiijjkkkkkpqqtBBB", true },
 		{ "wowsims-fire-ffb", "wowsims", "Fire", "FFB", "iiiiijjjjjkkkkkpqqrrrtuvvvxxxzzBBBCCCCCEGGGHIKLLLOO", true },
 		{ "wowsims-fire-fire", "wowsims", "Fire", "Fire", "iiiiijjjjjkkkkkpqqrrrtuuuvvvxxxy111113355555669cBBB", true },
-		{ "wowsims-frost-frost-incin", "wowsims", "Frost", "Frost Incin", "AAAAABBBCCCCCGHIJJKLLLMMMNOOPPPPPQ002223355555iiiii", true },
+		{ "wowsims-frost-frost-incin", "wowsims", "Frost", "Frost Incin", "AAAAABBBCCCCCGGGHIJJKLLLMMMNOOPPPPPQ002223355555iii", true },
 		{ "wowsims-frost-frost-med", "wowsims", "Frost", "Frost Med", "AAAAABBBCCCCCHIJJKLLLMMMNOOPPPPPQ002223344555557ccc", true },
 		{ "wowsims-fire-fire-skyborne-lt-180", "wowsims", "Fire", "Fire Skyborne LT 180", "iiiiijjjjkkkkkpqqrrrtuuuvvvxxxy1111133555556689cBBB", true },
 		{ "wowsims-fire-fire-skyborne-gt-180", "wowsims", "Fire", "Fire Skyborne GT 180", "iiiiijjjjkkkkkpqqrrrtuuuvvvxxxy111113355555669ccBBB", true },
@@ -665,7 +665,6 @@ ns.talentBuilds = {
 		{ "wowsims-demonology-demo-fire-brand", "wowsims", "Demonology", "Demo (Fire Brand)", "iiikkkkknnnooqrrssuuuwxxxyyyyyzCCCCCFFFFFGGGGGJJJ12", true },
 		{ "wowsims-demonology-demo-shadow-brand", "wowsims", "Demonology", "Demo (Shadow Brand)", "kkkkknnnoopppqrrssuuuwxxxyyyyyzBBBBBCCCCCGGGGGJJJ12", true },
 		{ "wowsims-destruction-destro", "wowsims", "Destruction", "Destro", "CCCCCEEEFFFFFGGGGGHJJJKMNNNOOOOOP001111122222668999", true },
-		{ "wowsims-affliction-sm-ruin", "wowsims", "Affliction", "SM/Ruin", "001111122222668999aaaaabbdfffffBBBBBCCCCCEEGGGGGJJJ", true },
 		{ "wowsims-affliction-aff-wrack", "wowsims", "Affliction", "Aff (Wrack)", "001111122222668999aaaaabbdeeefffffgjjjjjllnnnqBBBBB", true },
 	} },
 	DRUID = { talents = {

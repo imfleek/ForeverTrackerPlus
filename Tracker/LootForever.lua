@@ -15,8 +15,7 @@ local ADD = {
 		{ "Amethrax", npc = 259907, d = 144670 },
 		{ "Del'lynar Songwood", npc = 259911, d = 142070 },
 		{ "Ravus and Darlissa", npc = 259905, d = 105317 },
-		{ "Sonya Darkhallow", add = {276786}, npc = 259912, d = 142071 },
-		{ "Umbrinoth (Bonus Boss)", add = {278608,278917,278922,278923,278926,278986,278990,280573} },
+		{ "Sonya Darkhallow", npc = 259912, d = 142071 },
 	},
 	["BlackfathomDeeps"] = {
 		{ "Ghamoo-ra", add = {251384,251345,251346,251347,251348,251349,252792,252793,252794,252795,252796,252797} },
@@ -68,7 +67,7 @@ local ADD = {
 		{ "Tracker Stillwind", npc = 250074, d = 136167 },
 		{ "Council of Thorns", npc = 250082, d = 136168 },
 		{ "The Wild King", npc = 250079, d = 136172 },
-		{ "Nythus the Dreambound", add = {266152}, npc = 250078, d = 137726 },
+		{ "Nythus the Dreambound", npc = 250078, d = 137726 },
 	},
 	["RazorfenDowns"] = {
 		{ "Tuten'kash", add = {251398,254042,254040,251402,254038,254046,252844,252846,251401,252896,252847,252843,254048,252845,251399,251400} },
