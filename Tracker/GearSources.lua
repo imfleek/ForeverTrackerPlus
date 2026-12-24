@@ -626,6 +626,10 @@ end
 local THIS = " |TInterface\\TargetingFrame\\UI-RaidTargetingIcon_1:12:12:0:0|t" -- (user: "Remove \"this\" from beside the star icon")
 -- (user: "2" - Shift for more): other specs and classes only while Shift is down; it redraws when Shift changes
 local function shiftDown() return type(IsShiftKeyDown) == "function" and IsShiftKeyDown() and true or false end
+-- 3.3.4 (user: "the bis tooltips are abit "too much""): short: the item's place on your list and who drops it; the rest
+-- while Shift is down, or always with db.gearTipFull
+local function isShort() return not (ns.db and ns.db.gearTipFull == true) and not shiftDown() end
+local MORE = "Hold Shift: more"
 local function others(tip, hid, class, spec)
 	if type(hid) ~= "number" or not class then return end
 	lastTip = tip
@@ -716,6 +720,17 @@ function api.gearSourcesLines(tip, slot, hid, sheet)
 	if not on() or not tip then return end
 	local class = myClass()
 	local spec = api.ourBisSpec and select(2, api.ourBisSpec())
+	if type(hid) == "number" and isShort() then
+		lastTip = tip
+		local t = api.gearListPlaceText(slot, hid)
+		if t then
+			tip:AddLine(" ")
+			tip:AddLine(t, 0.56, 0.75, 0.94)
+			tip:AddLine(MORE, 0.5, 0.5, 0.5)
+			if tip.Show then tip:Show() end
+		end
+		return
+	end
 	if myLevel() >= MAX_LEVEL then
 		local bis, why = api.gearTipBis(slot)
 		if bis or why == "reading" then
@@ -818,7 +833,10 @@ local function cardRows(tip, slot, id, sheet)
 	local gear = slot and on() and (sheet or ns.db.gearItemTip ~= false)
 	local mine = type(id) == "number" and (wearing(id) and "|cff5fd068You wear it|r" or api.lootOwned and api.lootOwned(id) and haveText(id)) or nil
 	local onList = false
+	-- (an empty slot of the character sheet has no item to be short about: its whole list)
+	local short = type(id) == "number" and isShort()
 	if gear then
+		lastTip = tip -- (Shift draws it again, also when the short card had nothing to say)
 		local class = myClass()
 		local spec = api.ourBisSpec and select(2, api.ourBisSpec())
 		local name = SLOT_NAME[slot] or "this slot"
@@ -833,19 +851,23 @@ local function cardRows(tip, slot, id, sheet)
 				icon = not places and "Interface\\AddOns\\" .. ADDON .. "\\Textures\\Star" or nil,
 				text = tier == "bis" and "Best in slot" or word, sub = sub, note = mine })
 		end
-		if word or sheet then
+		if not short and (word or sheet) then
 			local have, total = ownCount()
 			if total > 0 then add({ k = "dots", have = have, total = total, text = ("You have |cfff4c654%d|r of %d best in slot"):format(have, total) }) end
 		end
+		-- (short: what to get instead only on the character sheet, one item, and not when you wear the best)
+		local lists = not short or sheet and tier ~= "bis"
 		local bis, why
-		if myLevel() >= MAX_LEVEL then bis, why = api.gearTipBis(slot) end
-		if bis or why == "reading" then
+		if lists and myLevel() >= MAX_LEVEL then bis, why = api.gearTipBis(slot) end
+		if not lists then readTips[tip] = nil
+		elseif bis or why == "reading" then
 			local others = {}
 			for _, x in ipairs(groupBySpec(bis or {}, class, spec)) do if not isThis(x.id, id) then others[#others + 1] = x end end
 			if #others > 0 or why == "reading" or #bis == 0 then
 				rule()
 				add({ k = "head", text = word and tier == "bis" and "Also best for " .. name or "Best in slot for " .. name })
-				for _, x in ipairs(others) do
+				for i = 1, short and math.min(#others, 1) or #others do
+					local x = others[i]
 					local icons = itemSpecIcons(x.id, class, spec)
 					add({ k = "text", text = (icons ~= "" and icons .. " " or "") .. itemText(x, tip), tight = true })
 					add({ k = "text", text = plainSource(x.id), size = 11, color = { 0.72, 0.7, 0.66 }, indent = icons ~= "" and 20 or 0, wrap = true })
@@ -859,18 +881,17 @@ local function cardRows(tip, slot, id, sheet)
 			if #list > 0 or pending then
 				rule()
 				add({ k = "head", text = "Better drops for " .. name })
-				for i = 1, pending and 0 or math.min(#list, SHOW) do
+				for i = 1, pending and 0 or math.min(#list, short and 1 or SHOW) do
 					local x = list[i]
 					add({ k = "text", text = x.link or x.name or ("item " .. x.id), right = ("+%d"):format(math.floor(x.gain + 0.5)), rightColor = GREEN, tight = true })
 					add({ k = "text", text = ("%s, %s"):format(x.boss, x.inst), size = 11, color = { 0.72, 0.7, 0.66 } })
 				end
 				if pending then add({ k = "text", text = "Reading items ...", color = GREY }); redrawWhenRead(tip, slot)
-				elseif #list > SHOW then add({ k = "text", text = ("and %d more: the Gear Finder (/gf)"):format(#list - SHOW), size = 11, color = GREY }) end
+				elseif #list > SHOW and not short then add({ k = "text", text = ("and %d more: the Gear Finder (/gf)"):format(#list - SHOW), size = 11, color = GREY }) end
 			end
 		end
 		-- (user: "2" - Shift for more): other specs and classes only while Shift is down
-		if type(id) == "number" and class then
-			lastTip = tip
+		if type(id) == "number" and class and not short then
 			local lists = listsOf(id)
 			local skip = { [spec or ""] = true }
 			for _, p in ipairs(PARTS[spec] or {}) do skip[p] = true end
@@ -904,10 +925,14 @@ local function cardRows(tip, slot, id, sheet)
 	local drops, cost
 	if type(id) == "number" and api.lootSourceRows then drops, cost = api.lootSourceRows(id) end
 	drops = drops or {}
-	if #drops > 0 or cost then rule() end
-	for i = 1, math.min(#drops, 3) do
+	if (#drops > 0 or cost) and not short then rule() end
+	for i = 1, math.min(#drops, short and 1 or 3) do
 		local s, chance = drops[i].s, drops[i].chance
-		if s.reals then
+		if short then
+			-- (one line, no picture)
+			add({ k = "text", text = s.reals and ("|cfff0c060Sold for:|r %d Undermine Reals"):format(s.reals)
+				or ("|cfff0c060Drops from:|r %s, %s"):format(s.boss, s.inst), right = chance > 0 and percent(chance) or nil, wrap = true })
+		elseif s.reals then
 			local have = realsHave()
 			add({ k = "source", icon = realsIcon(), label = "Sold for", name = "Undermine Reals", place = "Pix Xizzix, Booty Bay",
 				big = have and ("%d/%d"):format(have, s.reals) or tostring(s.reals) })
@@ -917,12 +942,16 @@ local function cardRows(tip, slot, id, sheet)
 			add({ k = "text", text = ("%s, %s"):format(s.boss, s.inst), right = chance > 0 and percent(chance) or nil, size = 11 })
 		end
 	end
-	if #drops > 3 then add({ k = "text", text = ("and %d more"):format(#drops - 3), size = 11, color = GREY }) end
+	if #drops > 3 and not short then add({ k = "text", text = ("and %d more"):format(#drops - 3), size = 11, color = GREY }) end
 	if cost then add({ k = "text", text = "|cfff0c060Costs:|r " .. cost, wrap = true }) end
 	-- on your list, but no boss of ours drops it: where it is from, in words
 	if onList and #drops == 0 and not cost and not mine then
-		rule()
+		if not short then rule() end
 		add({ k = "text", text = "|cfff0c060From:|r " .. plainSource(id), wrap = true })
+	end
+	if short and #rows > 0 and (gear or #drops > 1) then
+		lastTip = tip
+		add({ k = "text", text = MORE, size = 11, color = GREY })
 	end
 	while rows[#rows] and rows[#rows].k == "rule" do rows[#rows] = nil end
 	return rows

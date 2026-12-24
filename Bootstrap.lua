@@ -7,6 +7,14 @@ local ADDON, root = ...
 root.objectives, root.tracker = {}, {}
 root.BRAND = "ForeverTrackerPlus"
 
+-- 3.3.4: the first font of every text we make (plain, white, no shadow, as a text without one). In the game, text before a
+-- font is an error ("Font not set"): it stopped the quest list at its first quest. Each text sets its own font after.
+if type(CreateFont) == "function" then
+	local first = CreateFont("ForeverTrackerPlusFirstFont")
+	first:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 12, "")
+	if first.SetTextColor then first:SetTextColor(1, 1, 1) end
+end
+
 -- 3.2.10: QuestieDB's library, asked for by name (GetLibQuestieDB, contract 6). QuestieDB 1.1.12 says its
 -- LibQuestieDB global is going away; an older QuestieDB has only the global. Asked once QuestieDB is there: a refused
 -- contract (QuestieDB tells the player) gives nil and is not asked again.

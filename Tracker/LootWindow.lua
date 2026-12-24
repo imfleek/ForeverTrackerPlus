@@ -403,12 +403,28 @@ local function enchantFits(o, classID, subID, invNum)
 	if o.m ~= 0 and not hasBit(o.m, subID) then return false end
 	return true
 end
-local function enchantRows(slotKey)
+-- can anything on our lists go on this item?
+function G.takesEnchant(id)
+	local d = data()
+	if not (d and d.enchants and type(id) == "number") then return false end
+	local loc, classID, subID = instant(id)
+	local invNum = INVTYPE_NUM[loc or ""]
+	if not (invNum and classID) then return false end
+	for _, o in ipairs(d.enchants) do if enchantFits(o, classID, subID, invNum) then return true end end
+	return false
+end
+-- 3.3.4 (user: "Let the player select enchants."): sk: the sheet's slot (your pick for it comes first), shown: the item the
+-- sheet shows there (the enchants fit that one, else what you wear), all: every enchant that fits, to choose from
+local function enchantRows(slotKey, sk, shown, all)
 	local d = data()
 	local inv = GEAR_INV[slotKey]
 	if not (d and d.enchants and inv and GetInventoryItemID) then return {} end
-	local okW, worn = pcall(GetInventoryItemID, "player", inv)
-	if not okW or type(worn) ~= "number" or isSecret(worn) then return {} end
+	local worn = G.takesEnchant(shown) and shown or nil
+	if not worn then
+		local okW, w = pcall(GetInventoryItemID, "player", inv)
+		if not okW or type(w) ~= "number" or isSecret(w) then return {} end
+		worn = w
+	end
 	local loc, classID, subID = instant(worn)
 	local invNum = INVTYPE_NUM[loc or ""]
 	if not (invNum and classID) then return {} end
@@ -488,10 +504,24 @@ local function enchantRows(slotKey)
 	for _, x in ipairs(guided) do out[#out + 1] = x end
 	-- 3.2.10 (user: "remove our pre-raid list and our own enchant list suggestions. List our source's choices only."):
 	-- the recommended enchant and the guide's picks only; our own picks by your stats only when there are none
-	if #guided > 0 then list = {} end
+	-- (3.3.4: with all, what else fits comes after them, so there is something to choose from)
+	if #guided > 0 and not all then list = {} end
 	for _, x in ipairs(list) do
-		if #out >= 8 + #guided then break end
+		if #out >= (all and 14 or 8) + #guided then break end
+		if all then x.label = "Also fits" end
 		if not (best > 0 and x.score and x.score < best * 0.2) then out[#out + 1] = x end
+	end
+	local cur = all and api.lootWornEnchant and api.lootWornEnchant(inv)
+	if cur then for _, x in ipairs(out) do x.worn = x.o.e == cur end end
+	local own = sk and G.enchPick and G.enchPick(sk, worn)
+	if own then
+		local mineRow
+		for i, x in ipairs(out) do if api.gearEnchSame(x.o, own) then mineRow = table.remove(out, i) break end end
+		local st = own.e and d.enchantStats[own.e]
+		mineRow = mineRow or { kind = "enchant", o = own, text = st and st[1] or "" }
+		mineRow.label, mineRow.picked = "Your pick", true
+		mineRow.worn = own.e ~= nil and own.e == (api.lootWornEnchant and api.lootWornEnchant(inv))
+		table.insert(out, 1, mineRow)
 	end
 	if #out > 0 then
 		table.insert(out, 1, { kind = "head", text = "Enchants", sub = po and "the best in slot enchant first, then the guide's picks"
@@ -528,11 +558,16 @@ function api.lootSlotEnchantable(inv)
 	if not (d and d.enchants and GetInventoryItemID) then return false end
 	local ok, worn = pcall(GetInventoryItemID, "player", inv)
 	if not ok or type(worn) ~= "number" or isSecret(worn) then return false end
-	local loc, classID, subID = instant(worn)
-	local invNum = INVTYPE_NUM[loc or ""]
-	if not (invNum and classID) then return false end
-	for _, o in ipairs(d.enchants) do if enchantFits(o, classID, subID, invNum) then return true end end
-	return false
+	return G.takesEnchant(worn)
+end
+-- the enchant you picked for a sheet slot, when it fits this item; nil: none
+function G.enchPick(sk, id)
+	local o = api.gearEnchPick and api.gearEnchPick(sk)
+	if not o then return nil end
+	if not o.c or type(id) ~= "number" then return o end
+	local loc, classID, subID = instant(id)
+	local num = INVTYPE_NUM[loc or ""]
+	return num and classID and enchantFits(o, classID, subID, num) and o or nil
 end
 -- a recommended or worn enchant's name and picture
 function api.lootEnchantLook(o)
@@ -938,9 +973,10 @@ local function itemRows()
 			tostring(api.ourBisSpec and select(2, api.ourBisSpec())), api.gearHideKey and api.gearHideKey() or "" }, "|")
 		-- 3.2.10: a sheet slot's enchant button: only what you can put on the item you wear there
 		if isHome() and sheetPick and sheetPick.ench then
-			local list = enchantRows(g.key)
+			local it = sheetPick.cell and sheetPick.cell.item
+			local list = enchantRows(g.key, sheetPick.key, it and it.id, true)
 			if #list == 0 then
-				list = { { kind = "head", text = "No enchants", sub = "nothing on our lists fits the item you wear here" } }
+				list = { { kind = "head", text = "No enchants", sub = "nothing on our lists fits the item here" } }
 			end
 			return list
 		end
@@ -1373,6 +1409,8 @@ function G.wireRow(r)
 			elseif o.s and GameTooltip.SetSpellByID then pcall(GameTooltip.SetSpellByID, GameTooltip, o.s)
 			else GameTooltip:SetText(o.n, 1, 0.82, 0) end
 			GameTooltip:AddLine(o.p and ("%s, skill %d"):format(o.p, o.req or 0) or o.src or "", 0.85, 0.85, 0.85)
+			local hint = G.pickHint(self)
+			if hint then GameTooltip:AddLine(hint, 0.56, 0.75, 0.94, true) end
 			GameTooltip:Show()
 			return
 		end
@@ -1415,6 +1453,8 @@ function G.wireRow(r)
 			end
 			if h.won then GameTooltip:AddLine(("Won by %s"):format(h.won), 0.37, 0.82, 0.41) end
 		end
+		local hint = G.pickHint(self)
+		if hint then GameTooltip:AddLine(hint, 0.37, 0.82, 0.41, true) end
 		GameTooltip:AddLine("Click with chat open: link it. Ctrl-click: try it on. Right-click: favourite. Alt-click: pin it.", 0.56, 0.75, 0.94, true)
 		GameTooltip:Show()
 		-- (user: "Compare will only open if shift is held."): compare with your gear only while Shift is down
@@ -1438,6 +1478,7 @@ function G.wireRow(r)
 			if ok and link and edit and ChatEdit_InsertLink then ChatEdit_InsertLink(link) end
 			return
 		end
+		if type(self.enchant) == "table" and button ~= "RightButton" and G.pickHint(self) then G.choose(self) return end
 		if not self.id then return end
 		if button == "RightButton" then api.lootSetFav(self.id, not api.lootFav(self.id)) return end
 		if IsAltKeyDown and IsAltKeyDown() then
@@ -1451,8 +1492,39 @@ function G.wireRow(r)
 		if IsControlKeyDown() and DressUpItemLink then DressUpItemLink(link) return end
 		if IsModifiedClick and HandleModifiedItemClick and IsShiftKeyDown() and HandleModifiedItemClick(link) then return end
 		local edit = ChatEdit_GetActiveWindow and ChatEdit_GetActiveWindow()
-		if edit and ChatEdit_InsertLink then ChatEdit_InsertLink(link) end
+		if edit and ChatEdit_InsertLink then ChatEdit_InsertLink(link)
+		elseif not (IsShiftKeyDown and IsShiftKeyDown()) and not IsControlKeyDown() and G.pickHint(self) then G.choose(self) end
 	end)
+end
+-- 3.3.4 (user: "Let the player select gear to show instead within the list."): a click on a row of the picked slot's list
+-- puts it on the sheet; again: back to the automatic choice (GearPicks.lua). What a click on row r does, in words; nil:
+-- the row is not in a slot's list
+function G.isPicked(r)
+	local c = sheetPick and sheetPick.cell
+	if not (c and api.gearPick) then return false end
+	if type(r.enchant) == "table" then
+		local o = api.gearEnchPick(sheetPick.key)
+		return o ~= nil and api.gearEnchSame(o, r.enchant)
+	end
+	return r.id ~= nil and r.id ~= false and api.gearPick(c.key, c.place) == r.id
+end
+function G.pickHint(r)
+	local c = sheetPick and sheetPick.cell
+	if not (c and api.gearPick and sel.tab == "gear" and isHome()) then return nil end
+	if type(r.enchant) == "table" then return G.isPicked(r) and "Click: back to the automatic enchant" or "Click: use this enchant for this slot" end
+	if not r.id then return nil end
+	if G.isPicked(r) then return "Click: back to the automatic choice" end
+	-- (the sheet shows it already)
+	if c.item and c.item.id == r.id then return nil end
+	return "Click: show it on your sheet"
+end
+function G.choose(r)
+	local c = sheetPick.cell
+	local on = not G.isPicked(r)
+	if type(r.enchant) == "table" then api.gearEnchPickSet(sheetPick.key, on and r.enchant or nil)
+	else api.gearPickSet(c.key, c.place, on and r.id or nil) end
+	GameTooltip:Hide()
+	refresh()
 end
 local function itemRow(col, i)
 	local r = col.rows[i]
@@ -1986,7 +2058,7 @@ function G.paintRow(r, x, prev, nextX, w, gut, mode)
 		local o = e.o
 		r.id, r.enchant, r.upGain = false, o, false
 		r.pic:Set(api.lootEnchantLook(o), T.C.gold)
-		name = "|cff5fd0ff" .. tostring(o.n) .. "|r" .. (e.worn and "  |cff5fd068(on your item)|r" or "")
+		name = "|cff5fd0ff" .. tostring(o.n) .. "|r" .. (e.picked and "  |cff8fd0ff(your pick)|r" or "") .. (e.worn and "  |cff5fd068(on your item)|r" or "")
 		line = o.p and ("%s %d"):format(o.p, o.req or 0) or (o.src or "")
 		value, valColour = e.text or "", T.C.good
 		if e.score and e.score > 0 then line = line .. ("  |cff5fd068+%d|r"):format(math.floor(e.score + 0.5)) end
@@ -1995,6 +2067,7 @@ function G.paintRow(r, x, prev, nextX, w, gut, mode)
 		r.id = e.id
 		local _, tex, q, info, used
 		name, tex, q, info = G.itemName(e)
+		if G.isPicked(r) then name = name .. "  |cff8fd0ff(your pick)|r" end
 		r.pic:Set(tex, G.ring(q))
 		value, _, big, used = G.value(e)
 		line = G.line(e, used)
@@ -2134,7 +2207,8 @@ function G.paintHero(h, x, w)
 	if mine then api.lootPaintOwned(h.owned, e.id) end
 	h.star:Mark(api.lootFav(e.id))
 	h.upGain = G.upgrade(e, info)
-	h.tag:SetText(x.step or "BiS")
+	h.enchant = false
+	h.tag:SetText(G.isPicked(h) and "Your pick" or x.step or "BiS")
 	h.tagBg:SetWidth((tonumber((h.tag:GetStringWidth())) or 30) + 14)
 	local value, sub, big, used = G.value(e)
 	G.setSize(h.big, big and 30 or 18)
@@ -2151,10 +2225,10 @@ function G.paintHero(h, x, w)
 	h.line:SetPoint("TOPLEFT", h.stats:GetText() ~= "" and h.stats or h.name, "BOTTOMLEFT", 0, -3)
 end
 -- the slot's best enchant under its list
-function G.paintEnchant(l, inv, slotKey)
+function G.paintEnchant(l, inv, slotKey, sk, shown)
 	local first
-	if inv and api.lootSlotEnchantable(inv) then
-		for _, e in ipairs(enchantRows(slotKey)) do if e.kind == "enchant" then first = e break end end
+	if inv and (api.lootSlotEnchantable(inv) or G.takesEnchant(shown)) then
+		for _, e in ipairs(enchantRows(slotKey, sk, shown)) do if e.kind == "enchant" then first = e break end end
 	end
 	l:SetShown(first ~= nil)
 	if not first then return end
@@ -2165,7 +2239,8 @@ function G.paintEnchant(l, inv, slotKey)
 	l.name:SetText(o.n)
 	l.from:SetText(o.p and ("%s %d"):format(o.p, o.req or 0) or (o.src or ""))
 	l.val:SetText(first.text or "")
-	l.state:SetText(on and "|cff73f273on your item|r" or cur and "best, another one is on it" or "best, not on yet")
+	local what = first.picked and "your pick" or "best"
+	l.state:SetText(on and "|cff73f273on your item|r" or what .. (cur and ", another one is on it" or ", not on yet"))
 end
 -- where the item column sits: "slot": beside the sheet, under the slot's name or its best item's card; "stats": the
 -- whole page under the stats; false: its own place
@@ -2217,7 +2292,7 @@ function G.drawSlot()
 	s.listHead.sub:SetText(sub)
 	s.hero:SetShown(hero ~= nil)
 	local view = api.gearViewClass and api.gearViewClass()
-	if pick.ench or view then s.enchLine:Hide() else G.paintEnchant(s.enchLine, inv, sl.key) end
+	if pick.ench or view then s.enchLine:Hide() else G.paintEnchant(s.enchLine, inv, sl.key, pick.key, pick.cell.item and pick.cell.item.id) end
 	G.dockPoints(0)
 	if hero then
 		local w = s.right:GetWidth() or 800
@@ -2600,6 +2675,7 @@ function api.lootPriceShort(id)
 	return "|cffe8c860" .. table.concat(parts, "  ") .. "|r"
 end
 local function sheetTag(x)
+	if x.picked then return "|cff8fd0ffYour pick|r" end
 	if x.collected then return "|cff5fd068BiS Collected|r" end
 	if x.tier == "level" then return api.levelTag(x) end
 	if x.standIn then return "|cffe8c860BiS|r" end
@@ -2651,6 +2727,97 @@ local function keepSheet(ck, now, res)
 	end
 	return res
 end
+-- 3.3.4 (user: "Let the player select gear to show instead within the list."): your picks (GearPicks.lua) on the finished
+-- sheet: each takes its place, the automatic items move on, and the dungeons count the picked item instead
+function G.applyPicks(res)
+	if not api.gearPick then return res end
+	local insts = data() and data().instances or {}
+	local view = api.gearViewing and api.gearViewing()
+	local any = false
+	local function make(sk, inv, id)
+		local g = api.gearSpecGroup and api.gearSpecGroup(id) or 1
+		local info = api.lootItemInfo(id)
+		if not info and not (api.lootItemMissing and api.lootItemMissing(id)) then res.waiting = res.waiting + 1 end
+		local have = not view and ((api.gearWearing and api.gearWearing(id)) or (api.lootOwned and api.lootOwned(id))) and true or nil
+		local e
+		if res.level and res.cellOf then
+			for _, x in ipairs(api.levelGearFor(inv)) do if x.id == id then e = res.cellOf(x) break end end
+		end
+		if not e then
+			local tier = "alt"
+			for _, x in ipairs(api.gearListFor(inv) or {}) do if x.id == id then tier = x.tier == "bis" and "bis" or "alt" break end end
+			local src = api.lootSources and api.lootSources(id)
+			src = src and src[1]
+			e = { id = id, tier = tier, inst = src and src.key, boss = src and src.boss, npc = src and src.npc, g = g,
+				instName = src and (src.inst or (src.reals and "Pix Xizzix: Tarnished Undermine Reals")) or (api.gearWhere and api.gearWhere(id)) or "",
+				where = api.gearWhereShort and api.gearWhereShort(id), sfx = api.ourBisSuffix and api.ourBisSuffix(id) }
+		end
+		e.picked, e.collected = true, have
+		return e
+	end
+	local byKey = {}
+	for _, p in ipairs(res.dungeons) do byKey[p.key] = p end
+	-- the dungeons' rows of a slot: out when drop says so
+	local function dropRows(drop)
+		for _, p in ipairs(res.dungeons) do
+			for i = #p.list, 1, -1 do
+				if drop(p.list[i]) then
+					p.score = p.score * (#p.list - 1) / #p.list
+					table.remove(p.list, i)
+				end
+			end
+			p.count = #p.list
+		end
+	end
+	for _, side in ipairs({ SHEET_LEFT, SHEET_RIGHT, { SHEET_RANGED } }) do
+		for _, sl in ipairs(side) do
+			local sk, place = sl[1], sl[4] or 1
+			local id = api.gearPick(sk, place)
+			if id then
+				any = true
+				local x = make(sk, sl[2], id)
+				local out = res.slots[sk] or {}
+				res.slots[sk] = out
+				for i = #out, 1, -1 do if out[i].id == id then table.remove(out, i) end end
+				place = math.min(place, #out + 1)
+				table.insert(out, place, x)
+				local gone = {}
+				while #out > (sl[4] and 2 or 1) do gone[table.remove(out).id] = true end
+				dropRows(function(r) return r[6] == sk and (not sl[4] or gone[r[3]] or r[4] and gone[r[4]] or r[3] == id) end)
+				local t0 = not x.collected and api.t05Needs(id)
+				local src = t0 and api.lootSources and api.lootSources(t0)
+				src = src and src[1]
+				local inst, item, need, npc, boss = x.inst, id, nil, x.npc, x.boss
+				if src and src.key then inst, item, need, npc, boss = src.key, t0, id, src.npc, src.boss end
+				if not x.collected and inst and insts[inst] then
+					local p = byKey[inst]
+					if not p then
+						p = { key = inst, name = insts[inst].name, count = 0, score = 0, list = {} }
+						byKey[inst] = p
+						res.dungeons[#res.dungeons + 1] = p
+					end
+					p.list[#p.list + 1] = { sl[3], x.tier, item, need, npc and api.lootDropChance and api.lootDropChance(npc, item) or nil, sk, boss }
+					p.count, p.score = #p.list, p.score + (x.tier == "bis" and 2 or 1)
+				end
+			end
+		end
+	end
+	if not any then return res end
+	local hand = api.gearPickHand()
+	if hand == "two" then
+		res.slots.offhand = nil
+		res.unused = res.unused or {}
+		res.unused.offhand = true
+		dropRows(function(r) return r[6] == "offhand" end)
+	end
+	for i = #res.dungeons, 1, -1 do if #res.dungeons[i].list == 0 then table.remove(res.dungeons, i) end end
+	table.sort(res.dungeons, function(a, b)
+		if a.count ~= b.count then return a.count > b.count end
+		if a.score ~= b.score then return a.score > b.score end
+		return a.name < b.name
+	end)
+	return res
+end
 local function gearSheet()
 	local d = data()
 	if not (d and api.gearListFor) then return { slots = {}, dungeons = {}, waiting = 0 } end
@@ -2667,7 +2834,7 @@ local function gearSheet()
 	if api.levelPicksOn and api.levelPicksOn() then
 		local all = {}
 		for _, l in ipairs({ SHEET_LEFT, SHEET_RIGHT, { SHEET_RANGED } }) do for _, sl in ipairs(l) do all[#all + 1] = sl end end
-		return keepSheet(ck, now, api.levelSheet(all))
+		return keepSheet(ck, now, G.applyPicks(api.levelSheet(all)))
 	end
 	local res = { slots = {}, dungeons = {}, waiting = 0 }
 	local top, perInst, done = (view or at60) and 60 or myLevel() + 5, {}, {}
@@ -2678,7 +2845,9 @@ local function gearSheet()
 	local wearing = (not view and api.gearWearing) or function() return false end
 	-- 3.2.10 (user: "If an item is unique, only suggest it once. For example persuader on fury warriors. The off-hand
 	-- suggested should be an ironfoe for example."): a unique item shown or worn in one slot is skipped in the next
-	local usedUnique = {}
+	-- (3.3.4: nor is an item you picked for a place: G.applyPicks puts it there)
+	local usedUnique = api.gearPickIDs and api.gearPickIDs() or {}
+	local hand = api.gearPickHand and api.gearPickHand()
 	local isUnique = api.lootItemUnique or function() return false end
 	for _, slot in ipairs({ SHEET_LEFT, SHEET_RIGHT, { SHEET_RANGED } }) do
 		for _, sl in ipairs(slot) do
@@ -2693,6 +2862,7 @@ local function gearSheet()
 					local okW, w = pcall(GetInventoryItemID, "player", 16)
 					two = okW and type(w) == "number" and not isSecret(w) and instant(w) == "INVTYPE_2HWEAPON"
 				end
+				if hand then two = hand == "two" end
 				if two then done[sk] = true; res.unused = res.unused or {}; res.unused.offhand = true end
 			end
 			if not done[sk] then
@@ -2757,7 +2927,7 @@ local function gearSheet()
 					-- the items shown and the ones you have together fill the slot's places
 					if (worn[g] or 0) + (outN[g] or 0) >= limit then
 						-- (this list is done)
-					elseif usedUnique[x.id] or giveOH[x.id] then
+					elseif usedUnique[x.id] or giveOH[x.id] or (hand == "one" and sk == "mainhand" and loc == "INVTYPE_2HWEAPON") then
 						-- (a unique item another slot already has, or one the off hand gets)
 					elseif wearing(x.id) or (not view and api.lootOwned and api.lootOwned(x.id)) then
 						worn[g] = (worn[g] or 0) + 1
@@ -2836,7 +3006,7 @@ local function gearSheet()
 		if a.score ~= b.score then return a.score > b.score end
 		return a.name < b.name
 	end)
-	return keepSheet(ck, now, res)
+	return keepSheet(ck, now, G.applyPicks(res))
 end
 api.lootGearSheet = gearSheet -- (tests)
 -- 3.2.8 (user: "2(after "Click a tile to open it.")"): what the items the sheet shows still cost, together: Reals (and
@@ -3003,7 +3173,7 @@ local function sheetCell(parent, side, level)
 			pcall(GameTooltip.SetHyperlink, GameTooltip, api.lootSuffixLink(self.item.id, self.item.sfx))
 			GameTooltip:AddLine(" ")
 			if self.item.collected then
-				GameTooltip:AddLine("Best in slot: you have it", 0.37, 0.82, 0.41)
+				GameTooltip:AddLine(self.item.picked and "You have it" or "Best in slot: you have it", 0.37, 0.82, 0.41)
 				local at = api.lootOwnedWhere(self.item.id)
 				if at == "bank" then GameTooltip:AddLine("It is in your bank", 1, 0.38, 0.31)
 				elseif at == "bags" then GameTooltip:AddLine("It is in your bags", 0.37, 0.82, 0.41) end
@@ -3016,8 +3186,10 @@ local function sheetCell(parent, side, level)
 				if p then GameTooltip:AddLine(p) end
 			end
 			GameTooltip:AddLine(sheetTag(self.item))
+			local eo = G.enchPick(self.key, self.item.id)
+			if eo then GameTooltip:AddLine("Enchant, your pick: |cff5fd0ff" .. tostring(eo.n) .. "|r", 0.85, 0.85, 0.85, true) end
 			GameTooltip:AddLine(sheetPick and sheetPick.cell == self and "Click: close the list"
-				or ("Click: every upgrade for your %s, on the right"):format(self.slotName:lower()), 0.56, 0.75, 0.94)
+				or ("Click: every upgrade for your %s, and pick another one"):format(self.slotName:lower()), 0.56, 0.75, 0.94)
 			GameTooltip:AddLine("Shift-click: link it", 0.56, 0.75, 0.94)
 		else
 			GameTooltip:SetText(self.slotName, 1, 0.82, 0)
@@ -3133,7 +3305,7 @@ function G.paintGlow(c)
 	c.glow:SetShown(c.lit or (sheetPick ~= nil and sheetPick.cell == c and not sheetPick.ench))
 end
 local function paintCell(c, slot, x)
-	c.key, c.slotName, c.item, c.inv = slot[1], slot[3], x or false, slot[2]
+	c.key, c.slotName, c.item, c.inv, c.place = slot[1], slot[3], x or false, slot[2], slot[4] or 1
 	local mine = x and x.collected and true or false
 	c.check:SetShown(mine)
 	if mine then api.lootPaintOwned(c.check, x.id) end
@@ -3150,7 +3322,7 @@ local function paintCell(c, slot, x)
 		local line, pct = G.source(x)
 		if not mine then
 			-- (the guide's word where it is not plain best in slot; level gear has its level or place in the line)
-			if x.tier ~= "level" and (x.tier ~= "bis" or x.option) and not c.small then line = sheetTag(x) .. "  " .. line end
+			if (x.picked or x.tier ~= "level") and (x.tier ~= "bis" or x.option or x.picked) and not c.small then line = sheetTag(x) .. "  " .. line end
 			-- 3.2.9 (user: "I still dont see AH Value/Craft Cost on the gearfinder char sheet"): an item still to get shows
 			-- its auction price and its craft cost, in whole gold
 			local p = api.lootPriceShort and api.lootPriceShort(x.id)
@@ -3362,7 +3534,52 @@ function G.makeList(s)
 	s.listHead.close:SetWidth((s.listHead.close.text:GetStringWidth() or 110) + 4)
 	s.listHead.close:SetPoint("RIGHT", -12, 0)
 	s.listHead.close:SetScript("OnClick", function() sheetPick = nil; refresh() end)
-	s.listHead.sub:SetPoint("RIGHT", s.listHead.close, "LEFT", -10, 0)
+	-- 3.3.4: back to the automatic choice (shown while this slot has a pick of yours); one- or two-hand weapons
+	local function link(text, onClick)
+		local b = CreateFrame("Button", nil, s.listHead)
+		b:SetHeight(22)
+		b.text = makeText(b, "GameFontHighlightSmall", 12, C.gold)
+		b.text:SetPoint("RIGHT", 0, 0)
+		function b.Say(self, t) self.text:SetText(t); self:SetWidth((tonumber((self.text:GetStringWidth())) or 90) + 4) end
+		b:Say(text)
+		b:SetScript("OnClick", onClick)
+		b:Hide()
+		return b
+	end
+	s.listHead.auto = link("Back to automatic", function()
+		if not (sheetPick and sheetPick.cell) then return end
+		if IsShiftKeyDown and IsShiftKeyDown() then api.gearPickClear()
+		elseif sheetPick.ench then api.gearEnchPickSet(sheetPick.key, nil)
+		else api.gearPickSet(sheetPick.cell.key, sheetPick.cell.place, nil) end
+		GameTooltip:Hide()
+		refresh()
+	end)
+	s.listHead.auto:SetScript("OnEnter", function(self)
+		self.ftpTip = true; api.lootTipOwner(self)
+		GameTooltip:SetText("Back to automatic", 1, 0.82, 0)
+		GameTooltip:AddLine("This slot shows our choice again. Shift-click: all slots and enchants.", 0.85, 0.85, 0.85, true)
+		GameTooltip:Show()
+	end)
+	s.listHead.auto:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	s.listHead.hands = link("Two-hand weapons", function()
+		if not (sheetPick and GEAR_SLOTS[sheetPick.sub]) then return end
+		local want = GEAR_SLOTS[sheetPick.sub].key == "twohand" and "onehand" or "twohand"
+		for i, sl in ipairs(GEAR_SLOTS) do if sl.key == want then sheetPick.sub = i end end
+		itemOffset = 0
+		refresh()
+	end)
+	function s.listHead.links()
+		local last = s.listHead.close
+		for _, b in ipairs({ s.listHead.auto, s.listHead.hands }) do
+			if b:IsShown() then
+				b:ClearAllPoints()
+				b:SetPoint("RIGHT", last, "LEFT", -16, 0)
+				last = b
+			end
+		end
+		s.listHead.sub:SetPoint("RIGHT", last, "LEFT", -10, 0)
+	end
+	s.listHead.links()
 	s.listHead:Hide()
 	-- the best item: over its dungeon's picture, with its stats and its chance or price
 	local h = CreateFrame("Button", nil, s.right)
@@ -3458,11 +3675,12 @@ function G.gem(parent, size)
 		bar:SetColorTexture(0.941, 0.753, 0.376, 1)
 	end
 	function g.Mark(self, how)
+		-- ("picked": none on it yet, but you picked one: a blue gem)
 		self.gem:SetShown(how ~= "none")
 		self.open:SetShown(how == "none")
 		self.plus:SetShown(how == "none")
-		if self.gem.SetDesaturated then self.gem:SetDesaturated(how == "best") end
-		if how == "best" then self.gem:SetVertexColor(0.3, 0.95, 0.68, 1) else self.gem:SetVertexColor(1, 1, 1, 1) end
+		if self.gem.SetDesaturated then self.gem:SetDesaturated(how == "best" or how == "picked") end
+		if how == "best" then self.gem:SetVertexColor(0.3, 0.95, 0.68, 1) elseif how == "picked" then self.gem:SetVertexColor(0.5, 0.75, 1, 1) else self.gem:SetVertexColor(1, 1, 1, 1) end
 	end
 	return g
 end
@@ -3502,37 +3720,18 @@ local function makeSheet()
 	-- a warm light behind your character, and the ring under the feet
 	s.warm = G.tex(s.main, "BACKGROUND", "MarkerGlow", -7)
 	s.warm:SetVertexColor(0.45, 0.33, 0.17, 0.55)
-	s.stand = G.tex(s.main, "BACKGROUND", "TrailRing", -6)
-	s.stand:SetVertexColor(0.541, 0.416, 0.184, 0.5)
+	-- 3.3.4 (user: "The character model in the gear finder section looks out of place"): a warm pool of light on the
+	-- floor and your shadow in it, under the feet (Doll.lua sets the feet there); no ring
+	s.stand = G.tex(s.main, "BACKGROUND", "MarkerGlow", -6)
+	s.stand:SetVertexColor(0.78, 0.56, 0.28, 0.5)
+	s.shadow = G.tex(s.main, "BACKGROUND", "MarkerGlow", -5)
+	s.shadow:SetVertexColor(0, 0, 0, 0.85)
 	-- your character in the middle (drag to turn it)
-	s.model = false
-	local okM, model = pcall(CreateFrame, "DressUpModel", nil, s.main)
-	if okM and model then
-		s.model = model
-		-- 3.2.10 (user: "Make our 3d character model smaller, and fit within the frame."): the camera stands back so the
-		-- whole character shows (head to feet); drawSheet sets the place, under the score and above the weapons
-		local function dress(m)
-			pcall(m.SetUnit, m, "player")
-			pcall(m.SetFacing, m, m.facing or 0)
-			if m.SetPortraitZoom then pcall(m.SetPortraitZoom, m, 0) end
-			if m.SetCamDistanceScale then pcall(m.SetCamDistanceScale, m, 1.35) end
-		end
-		model:SetScript("OnShow", dress)
-		model:EnableMouse(true)
-		-- (turning runs only while the mouse is held)
-		model:SetScript("OnMouseDown", function(m)
-			m.lastX = GetCursorPosition and GetCursorPosition() or 0
-			m:SetScript("OnUpdate", function(self)
-				local x = GetCursorPosition and GetCursorPosition() or self.lastX
-				self.facing = (self.facing or 0) + (x - self.lastX) / 90
-				self.lastX = x
-				pcall(self.SetFacing, self, self.facing)
-			end)
-		end)
-		model:SetScript("OnMouseUp", function(m) m:SetScript("OnUpdate", nil) end)
-		model:SetScript("OnHide", function(m) m:SetScript("OnUpdate", nil) end)
-		dress(model)
-	end
+	s.model = api.makeDoll and api.makeDoll(s.main, function(m)
+		m:SetFrameLevel(s.model:GetFrameLevel())
+		s.model = m
+		if s.placeDoll then s.placeDoll() end
+	end) or false
 	-- 3.2.10 (user: "only the idol is clickable to view more BIS"): your character covered every slot but the idol (it
 	-- takes the mouse to turn): the slots sit above it; you turn it in the room between the two columns
 	local base = (s.model and s.model:GetFrameLevel() or s.main:GetFrameLevel() or 1) + 3
@@ -3675,10 +3874,10 @@ local function makeSheet()
 			self.ftpTip = true; api.lootTipOwner(self)
 			GameTooltip:SetText(self.curName or "Not enchanted", 1, 0.82, 0)
 			if self.pickName then
-				if self.onPick then GameTooltip:AddLine("This is the best in slot enchant.", 0.37, 0.82, 0.41, true)
-				else GameTooltip:AddLine("Best in slot: " .. self.pickName, 0.91, 0.78, 0.38, true) end
+				if self.onPick then GameTooltip:AddLine(self.own and "This is the enchant you picked." or "This is the best in slot enchant.", 0.37, 0.82, 0.41, true)
+				else GameTooltip:AddLine((self.own and "Your pick: " or "Best in slot: ") .. self.pickName, 0.91, 0.78, 0.38, true) end
 			end
-			GameTooltip:AddLine("Click: what you can put on this item (enchants, armor kits and the like).", 0.56, 0.75, 0.94, true)
+			GameTooltip:AddLine("Click: pick what goes on this item (enchants, armor kits and the like).", 0.56, 0.75, 0.94, true)
 			GameTooltip:Show()
 		end)
 		e:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -3729,7 +3928,8 @@ function api.sheetExportItems()
 			if res.unused and res.unused[key] then x = nil
 			elseif x then
 				-- (below level 60: no guide enchants)
-				local e = not res.level and exportEnchant(key, x.id) or nil
+				local own = G.enchPick(key, x.id)
+				local e = own and own.e or not res.level and exportEnchant(key, x.id) or nil
 				local b = x.sfx and ns.bisSuffixBonus and ns.bisSuffixBonus[x.sfx]
 				out[inv] = { id = x.id, enchant = e, link = b and ("item:%d:%s:::::%d"):format(x.id, e or "", b) -- (the exporter reads the suffix there)
 					or ("item:%d:%s"):format(x.id, e or "") }
@@ -3831,18 +4031,28 @@ function G.layout(s, dollW, mainH, fold)
 		end
 	end
 	local mw = fold and dollW - 40 or DOLL_GAP + 40
-	if s.model then
-		s.model:ClearAllPoints()
-		s.model:SetPoint("TOP", s.main, "TOP", 0, fold and -76 or -80)
-		s.model:SetPoint("BOTTOM", s.main, "BOTTOM", 0, G.stripH + 6)
-		s.model:SetWidth(mw)
+	function s.placeDoll()
+		local m = s.model
+		local floor = m and not m.old and true or false
+		s.stand:SetShown(floor); s.shadow:SetShown(floor)
+		if not m then return end
+		m:ClearAllPoints()
+		m:SetPoint("TOP", s.main, "TOP", 0, fold and -76 or -80)
+		m:SetPoint("BOTTOM", s.main, "BOTTOM", 0, G.stripH + 2)
+		-- (wider than the gap: a weapon at the side is not cut off; the slots are above it)
+		m:SetWidth(fold and mw or mw + 90)
 	end
-	s.warm:SetSize(mw * 1.7, room * 1.05)
+	s.placeDoll()
+	s.warm:SetSize(mw * 1.5, room * 0.95)
 	s.warm:ClearAllPoints()
-	s.warm:SetPoint("CENTER", s.main, "BOTTOM", 0, G.stripH + room * 0.5)
-	s.stand:SetSize(fold and 124 or 190, fold and 18 or 26)
+	s.warm:SetPoint("CENTER", s.main, "BOTTOM", 0, G.stripH + room * 0.46)
+	local feet = G.stripH + 2 + (api.dollFeet or 26)
+	s.stand:SetSize(fold and 170 or 270, fold and 38 or 52)
 	s.stand:ClearAllPoints()
-	s.stand:SetPoint("BOTTOM", s.main, "BOTTOM", 0, G.stripH + 6)
+	s.stand:SetPoint("CENTER", s.main, "BOTTOM", 0, feet)
+	s.shadow:SetSize(fold and 84 or 130, fold and 20 or 28)
+	s.shadow:ClearAllPoints()
+	s.shadow:SetPoint("CENTER", s.main, "BOTTOM", 0, feet)
 end
 -- the suggested dungeon (res: the sheet)
 function G.drawSide(s, res)
@@ -3998,19 +4208,22 @@ local function drawSheet()
 	local PICK_SLOT = { mainhand = "weapon" }
 	for _, c in ipairs(all) do
 		local e = c.ench
-		local can = not view and c.inv and api.lootSlotEnchantable(c.inv)
+		local can = not view and c.inv and (api.lootSlotEnchantable(c.inv) or c.item and G.takesEnchant(c.item.id))
 		e:SetShown(can and true or false)
 		if can then
 			local cur = api.lootWornEnchant(c.inv)
 			local pick = api.enchantPick and api.enchantPick(PICK_SLOT[c.key] or c.key)
 			local po = pick and api.lootEnchantByPick(pick)
+			local own = G.enchPick(c.key, c.item and c.item.id)
+			po = own or po
+			e.own = own ~= nil
 			local co
 			if cur and d and d.enchants then for _, o in ipairs(d.enchants) do if o.e == cur then co = o; break end end end
 			local st = cur and d and d.enchantStats and d.enchantStats[cur]
 			e.curName = cur and (st and st[1] or co and co.n or "Enchanted") or nil
 			e.pickName = po and po.n or nil
-			e.onPick = po ~= nil and cur == po.e
-			e.gem:Mark(cur == nil and "none" or e.onPick and "best" or "other")
+			e.onPick = po ~= nil and cur ~= nil and cur == po.e
+			e.gem:Mark(cur == nil and (own and "picked" or "none") or e.onPick and "best" or "other")
 			e.sel:SetShown(sheetPick and sheetPick.ench and sheetPick.cell == c and true or false)
 		end
 	end
@@ -4034,6 +4247,12 @@ local function drawSheet()
 		s.listHead.text:SetText(sheetPick.ench and "Enchants: " .. (c.slotName or "") or (c.slotName or ""))
 		G.listSub = not sheetPick.ench and sl and c.slotName ~= sl.name and sl.name or ""
 		s.listHead.sub:SetText(G.listSub)
+		local mine = api.gearPick and (sheetPick.ench and api.gearEnchPick(c.key) or not sheetPick.ench and api.gearPick(c.key, c.place))
+		s.listHead.auto:SetShown(mine and true or false)
+		s.listHead.hands:SetShown(c.key == "mainhand" and not sheetPick.ench and not res.level)
+		s.listHead.hands:Say(sl and sl.key == "twohand" and "One-hand weapons" or "Two-hand weapons")
+		s.listHead.links()
+		sheetLine = res.waiting > 0 and sheetLine or sheetPick.ench and "Click an enchant to use it for this slot." or "Click an item to show it on your sheet."
 	else
 		s.hero:Hide(); s.enchLine:Hide()
 		G.drawSide(s, res)

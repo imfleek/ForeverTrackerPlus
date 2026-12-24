@@ -29,11 +29,17 @@ All notable changes to ForeverTrackerPlus (called RXP ForeverTracker before 3.1.
   - **Crafters:** everyone's professions. An item's tooltip says who of you can craft it.
   - **Legacy:** each character's Legacy points, the best next challenges, and the ones another character of yours can do better.
   - **Race:** your time played against your other characters at the same level. A line in chat at each new level says who is ahead.
+- **Pick your own gear in the Gear Finder.** Click a slot, then click any item in its list: your sheet shows that item. The suggested dungeon and "Still to do & buy" follow your pick. Click it again, or "Back to automatic", to undo it. Main hand: a link switches between one-hand and two-hand weapons.
+- **Pick your own enchants.** Click the gem on a slot, then an enchant. Enchants that also fit are in the list now. Your pick also goes into the WoWSims export.
 - **Self-Found Gear Finder.** For a Self-Found character it leaves out auction house gear and crafts of professions you do not have. Items show no auction prices.
 
 ### Changed
+- **Shorter best in slot tooltips.** A gear tooltip shows only the item's place on your list and who drops it. Hold Shift for the rest. Want it all, always? Tooltips > Items > "Show the whole best in slot card without Shift".
+- **Your character in the Gear Finder** stands on the floor now, in warm light, with a shadow under the feet. Before, it floated above a gold ring.
+- **The Cozy Sleeping Bag secret** shows the picture of the item itself.
+- **Pictures on a chain's final rewards.** Hold Ctrl on a quest: the items under "Chain ends with" now have their item pictures, like the quest's own rewards.
 - **The whole addon has the new "trail" look.** Things with an order or a goal stand on one line: orange behind you, the next stop bigger with a glow, grey ahead.
-  - **Quest tracker:** the nearest quest has a card with a bar for each goal (switch: "Card for the nearest quest"). Each distance stands inside its gold arrow. Finished quests have an orange check and say who takes them in. Zone headers have a dot for each quest; click a header to fold the zone.
+  - **Quest tracker:** the nearest quest has a card with a bar for each goal (switch: "Card for the nearest quest"). Each distance stands inside its gold arrow. Finished quests have an orange check and say who takes them in. Click a zone header to fold the zone.
   - **RestedXP guide:** the steps are one trail, with "74 of 132" and a progress line. The step circles stand in the step's card. "Why did guide skip?" shows each passed step with its reason.
   - **Arrow, world marker and item button:** the arrow's ring fills as you come closer, next to big yards. The next steps are numbered gems, also on the minimap. The quest item button is round, with its name, key and cooldown.
   - **Battleground, reputation, professions and Legacy sections:** the time to win in big numbers, bases as rings with their timers, standings and challenges as trails.
@@ -63,6 +69,10 @@ All notable changes to ForeverTrackerPlus (called RXP ForeverTracker before 3.1.
 - **Merchant's Favor:** the page lists 10 more recipes.
 
 ### Fixed
+- **No more giant gold boxes over the guide card.** The small box in front of a step's goal could be drawn far too big, over the card and the quest list.
+- **The quest list with "Distance" on.** The list stopped at its first quest, and no distance or arrow showed. Both work now.
+- **The dungeon card in the new look.** It stopped while it was drawn (the raid lock legend and the "Party quests" title). Both work now.
+- **Distance and arrow on more quests.** A quest Questie has no place for (many new Forever quests) had no distance or arrow when it was in another zone. The place now comes from the quest's marker on its own zone's map.
 - **Library rewards count level 60 books too.** The last reward was out of reach before.
 - **The battleground result shows once**, not again after a loading screen.
 - **Statistics:** "Copy for Discord" and the experience numbers follow the character you look at.

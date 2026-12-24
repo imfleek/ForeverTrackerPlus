@@ -1130,7 +1130,10 @@ local function addLine(row, key, objective, entry)
 	local dash = line.Dash
 	local dashFont, _, dashFlags = dash:GetFont()
 	dash:SetFont(dashFont, size, dashFlags)
-	local fontHeight = dash:GetStringHeight()
+	local fontHeight = tonumber(dash:GetStringHeight()) or 0
+	-- CONSTRAINT: a text the game has not laid out yet measures 0, and a texture with SetSize(0, 0) is drawn at its
+	-- file's full size: the 12 px gold box of an objective covered the card and the quest list (256 x 128)
+	if fontHeight <= 0 then fontHeight = size end
 	line.fontHeight = fontHeight
 	-- Forever Style: the game's own dash on every line (no skip boxes), as on its quests.
 	local fv = forever()
@@ -1787,7 +1790,7 @@ local function buildUpcoming()
 			copyPoints(region, texture, frame)
 		end
 	end
-	local text = frame:CreateFontString(nil, "OVERLAY")
+	local text = frame:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont")
 	text:SetFontObject(source.Text:GetFontObject() or "ObjectiveTrackerHeaderFont")
 	text:SetTextColor(source.Text:GetTextColor())
 	local textPoint = ns.headerTextPoint

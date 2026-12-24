@@ -216,7 +216,7 @@ function arrow.buildBadge(onEnter)
 	badge:EnableMouse(true)
 	badge.art = badge
 	buildRound(badge)
-	badge.text = badge:CreateFontString(nil, "OVERLAY")
+	badge.text = badge:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont")
 	badge.text:SetPoint("CENTER")
 	badge.text:SetTextColor(unpack(arrow.GOLD_TEXT))
 	badge:SetScript("OnEnter", onEnter)

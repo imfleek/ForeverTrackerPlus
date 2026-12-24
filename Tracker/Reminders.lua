@@ -311,7 +311,7 @@ api.remindersEntries = entries -- (tests)
 local function line(i)
 	if lines[i] then return lines[i] end
 	local b = CreateFrame("Button", nil, row)
-	b.text = b:CreateFontString(nil, "OVERLAY")
+	b.text = b:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont")
 	b.text:SetJustifyH("LEFT")
 	b.text:SetWordWrap(false)
 	b.text:SetShadowOffset(1, -1)

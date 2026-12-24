@@ -58,6 +58,27 @@ _G.C_QuestLog.GetNextWaypointForMap = function(id, map) if id == 5 and map == 71
 yards, angle = api.questDirection(5, api.playerWorldPos())
 check("else the game's waypoint on this map (120 yards south)", near(yards, 120) and near(math.abs(angle), math.pi))
 _G.C_QuestLog.GetNextWaypointForMap = nil
+-- 3.3.4 (user: no arrows on the list): a quest Questie does not know, in another zone: the marker on that zone's map
+do
+	local reads, continent2 = 0, 1
+	_G.GetTime = function() return 200 end
+	local oldPos = _G.C_Map.GetWorldPosFromMapPos
+	_G.C_Map.GetWorldPosFromMapPos = function(map, v) local c, p = oldPos(map, v); if map == 83 then return continent2, { x = p.x + 1000, y = p.y } end return c, p end
+	_G.C_Map.GetMapChildrenInfo = function() return { { name = "Winterspring", mapID = 83 } } end
+	api.questieZone = function(id) return id == 9 and "Winterspring" or "Nowhere" end
+	_G.C_QuestLog.GetQuestsOnMap = function(map) if map == 83 then reads = reads + 1; return { { questID = 9, x = 0.5, y = 0.5 } } end return {} end
+	local y, a = api.questDirection(9, api.playerWorldPos())
+	check("another zone's quest: its marker there, 1000 yards north", near(y, 1000) and near(a, 0))
+	api.questDirection(9, api.playerWorldPos())
+	check("that zone's map read once in 10 s", reads == 1)
+	check("a zone the game has no map of: nothing, no error", api.questDirection(10, api.playerWorldPos()) == nil)
+	check("the report says it", api.questPlaceReport(9, me):find("zone Winterspring", 1, true) and api.questPlaceReport(9, me):find("marker yes", 1, true))
+	continent2 = 0
+	_G.GetTime = function() return 300 end
+	check("on another continent: nothing", api.questDirection(9, api.playerWorldPos()) == nil)
+	_G.C_Map.GetWorldPosFromMapPos, api.questieZone, _G.C_QuestLog.GetQuestsOnMap = oldPos, nil, nil
+	_G.GetTime = function() return 0 end
+end
 _G.IsInInstance = function() return true, "party" end
 _G.GetInstanceInfo = function() return "Zul'Farrak" end
 check("inside an instance: no position", api.playerWorldPos() == nil)
@@ -79,7 +100,8 @@ local function region()
 	function r:SetAlpha(a) self.alpha = a end
 	function r:SetTexture(t) self.texture = t end
 	function r:GetTexture() return self.texture end
-	function r:SetText(t) self.text = t end
+	-- (as the game: text before a font is an error, which stopped the whole quest list)
+	function r:SetText(t) if not self.size and t ~= nil and t ~= "" then error("FontString:SetText(): Font not set") end self.text = t end
 	function r:IsVisible() return true end
 	function r:IsShown() return self.shown end
 	function r:ClearAllPoints() self.points = {} end

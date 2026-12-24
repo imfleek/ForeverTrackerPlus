@@ -433,6 +433,7 @@ local function warmLight(m)
 			ambientColor = CreateColor(0.85, 0.7, 0.55), diffuseIntensity = 1, diffuseColor = CreateColor(1, 0.86, 0.66) })
 	end)
 end
+api.warmLight = warmLight -- (3.3.4: Doll.lua)
 
 local function build()
 	if panel then return panel end

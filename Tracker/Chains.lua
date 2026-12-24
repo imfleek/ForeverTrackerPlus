@@ -918,7 +918,7 @@ local function refreshTag()
 	end
 	if not label then hideTag() return end
 	if not tag then
-		tag = UIParent:CreateFontString(nil, "OVERLAY")
+		tag = UIParent:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont")
 		tag:SetShadowOffset(1, -1)
 		tag:SetShadowColor(0, 0, 0, 1)
 	end

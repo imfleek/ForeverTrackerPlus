@@ -292,7 +292,9 @@ end
 -- drop something better. Same shape as LootWindow.lua's gearSheet.
 function api.levelSheet(slots)
 	local res = { slots = {}, dungeons = {}, waiting = 0, level = myLevel() }
-	local done, usedUnique, perInst = {}, {}, {}
+	-- (3.3.4: the items you picked yourself: LootWindow.lua G.applyPicks puts them in their places)
+	local done, usedUnique, perInst = {}, api.gearPickIDs and api.gearPickIDs() or {}, {}
+	local hand = api.gearPickHand and api.gearPickHand()
 	local insts = ns.lootData and ns.lootData.instances or {}
 	local function free(x)
 		return not usedUnique[x.id] and not (api.gearWearing and api.gearWearing(x.id)) and not (api.lootOwned and api.lootOwned(x.id))
@@ -308,6 +310,7 @@ function api.levelSheet(slots)
 		return { id = x.id, tier = "level", kind = x.kind, lv = x.lv, sfx = x.sfx, g = 1, inst = x.kind == "i" and x.key or nil,
 			boss = b and b.boss, npc = b and b.npc, instName = b and b.inst or api.levelWhere(x), where = api.levelWhere(x) }
 	end
+	res.cellOf = cell
 	for _, sl in ipairs(slots) do
 		local sk, inv = sl[1], sl[2]
 		if not done[sk] then
@@ -330,7 +333,7 @@ function api.levelSheet(slots)
 				local off = first(api.levelGearFor(17), offWorn, function(x) return not x.soon and not (one and x.id == one.id) end)
 				local oneSum = math.max(one and one.score or 0, wornTwo and 0 or worn) + math.max(off and off.score or 0, offWorn)
 				local twoSum = math.max(two and two.score or 0, wornTwo and worn or 0)
-				if twoSum > oneSum then
+				if hand == "two" or not hand and twoSum > oneSum then
 					res.unused = { offhand = true }
 					if two and two.score > (wornTwo and worn or worn + offWorn) * 1.02 + 0.01 then out[1] = cell(two) end
 				elseif one and one.score > (wornTwo and 0 or worn) * 1.02 + 0.01 then out[1] = cell(one) end

@@ -220,13 +220,13 @@ local function distanceText(d, r)
 	return ""
 end
 
--- 3.3.4: the zone header line can be too full for the tag (the quest dots, the turn-ins, "Explored 7/12"): our tracker
+-- 3.3.4: the zone header line can be too full for the tag (the turn-ins, "Explored 7/12"): our tracker
 -- then keeps a line under the header for it (Own/Frame.lua). The room it asks for: the longest name listed and four
 -- digits of yards, so walking does not lay the list out again; nil when the zone has no rare
 local SUFFIX = " 9999 yds"
 local ruler
 local function widthOf(text, font, size, flags)
-	if not ruler then ruler = UIParent:CreateFontString(nil, "OVERLAY"); ruler:Hide() end
+	if not ruler then ruler = UIParent:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont"); ruler:Hide() end
 	if font then ruler:SetFont(font, size, flags) end
 	ruler:SetText(text)
 	return ruler:GetStringWidth() or 0

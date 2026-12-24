@@ -784,17 +784,17 @@ local hideTrail -- (the Trail look's own parts, below)
 local function makeHolder(body)
 	if not holder then
 		holder = CreateFrame("Frame", nil, body)
-		statLine = holder:CreateFontString(nil, "OVERLAY")
+		statLine = holder:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont")
 		statLine:SetJustifyH("LEFT")
 		statLine:SetShadowOffset(1, -1)
 		statLine:SetShadowColor(0, 0, 0, 1)
 		statLine:SetTextColor(EMBER[1], EMBER[2], EMBER[3])
 		foot = CreateFrame("Frame", nil, holder)
-		foot.text = foot:CreateFontString(nil, "OVERLAY")
+		foot.text = foot:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont")
 		foot.text:SetJustifyH("LEFT")
 		foot.text:SetWordWrap(false)
 		foot.text:SetTextColor(EMBER[1], EMBER[2], EMBER[3])
-		foot.count = foot:CreateFontString(nil, "OVERLAY")
+		foot.count = foot:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont")
 		foot.count:SetJustifyH("RIGHT")
 		foot.count:SetTextColor(0.71, 0.69, 0.66)
 		for _, fs in ipairs({ foot.text, foot.count }) do fs:SetShadowOffset(1, -1); fs:SetShadowColor(0, 0, 0, 1) end
@@ -905,7 +905,7 @@ local function fitFont(fs, file, size, flags, room)
 	return size
 end
 local function str(parent, color, justify)
-	local fs = parent:CreateFontString(nil, "OVERLAY")
+	local fs = parent:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont")
 	fs:SetShadowOffset(1, -1)
 	fs:SetShadowColor(0, 0, 0, 1)
 	fs:SetTextColor(color[1], color[2], color[3])
@@ -1016,8 +1016,7 @@ local function makeTrail()
 		t:SetTexture(TRAIL .. l[1])
 		t:SetSize(13, 13)
 		local fs = str(holder, T.C.label)
-		fs:SetText(l[2])
-		tr.legend[i] = { t, fs }
+		tr.legend[i] = { t, fs, l[2] } -- (its words in legend(): text before a font is an error)
 	end
 	tr.dead = str(holder, T.C.quiet) -- "7 of 7 bosses"
 	-- the folded card's dots
@@ -1341,6 +1340,7 @@ local function legend(y, width)
 	local L, x, h = now, PAD, 16
 	for _, l in ipairs(tr.legend) do
 		l[2]:SetFont(L.file, math.max(L.size - 1, 8), L.flags)
+		l[2]:SetText(l[3])
 		local w = 13 + 5 + strW(l[2])
 		if x > PAD and x + w > width - PAD then x = PAD; h = h + 16 end
 		l[1]:ClearAllPoints()

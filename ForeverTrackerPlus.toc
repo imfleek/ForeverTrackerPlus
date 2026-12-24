@@ -124,6 +124,8 @@ Tracker/T05Prereq.lua
 Tracker/VendorCosts.lua
 Tracker/DungeonLoot.lua
 Tracker/DungeonWarnings.lua
+Tracker/GearPicks.lua
+Tracker/Doll.lua
 Tracker/LootWindow.lua
 Tracker/NpcFaces.lua
 Tracker/FarmRoute.lua

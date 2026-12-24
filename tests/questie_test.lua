@@ -74,6 +74,23 @@ print("option off ->", tostring(api.questieZone(100)))
 local pass = true
 local function check(l, c) print((c and "ok   " or "FAIL ") .. l); pass = pass and c end
 ns.db.questie = true; complete = false
+-- 3.3.4 (user): the chain's final rewards have item pictures: one round picture for each item, on its own line
+do
+	local lines, icons = {}, {}
+	local t = { AddLine = function(_, text) lines[#lines + 1] = text end }
+	local oldItem = _G.C_Item
+	_G.C_Item = { GetItemIconByID = function(id) return 900000 + id end }
+	api.tipDecor = function() return { room = function() return "<room>" end, icon = function(_, file) icons[#icons + 1] = { file, #lines } end } end
+	api.addQuestieLines(t, 100)
+	local ok = #icons > 0
+	for _, i in ipairs(icons) do ok = ok and lines[i[2]]:sub(1, 6) == "<room>" and i[1] > 900000 end
+	check("chain rewards: a round picture on each item's line", ok)
+	api.tipDecor = function() return nil end
+	lines = {}
+	api.addQuestieLines(t, 100)
+	check("chain rewards: another tooltip: the picture in the text", table.concat(lines):find("|T900", 1, true) ~= nil)
+	api.tipDecor, _G.C_Item = nil, oldItem
+end
 _G.GetTime = function() return 0 end
 _G.Enum = { UIMapType = { Dungeon = 4 } }
 api.questieUiMap = function(area) return ({ [440] = 71, [33] = 224, [1176] = 219 })[area] end

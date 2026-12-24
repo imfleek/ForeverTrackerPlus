@@ -20,7 +20,7 @@ local function region(kind, parent, layer, sub)
 	return r
 end
 function M:CreateTexture(_, layer, _, sub) return region("tex", self, layer or "ARTWORK", sub) end
-function M:CreateFontString(_, layer, font) local f = region("text", self, layer or "ARTWORK"); f.size = 12; f.wrap = true; return f end
+function M:CreateFontString(_, layer, font) local f = region("text", self, layer or "ARTWORK"); if font then f.size = 12 end; f.wrap = true; return f end
 function M:CreateMaskTexture() return region("mask", self) end
 function M:GetParent() return self.parent end
 function M:SetParent(p) self.parent = p end
@@ -73,7 +73,9 @@ function M:GetFontObject() return self.fo end
 function M:GetFont() return "font", self.size or 12, "" end
 function M:SetTextColor(r, g, b, a) if self.isFont then self.color = { r, g, b, a or 1 } else self.tcolor = { r, g, b, a or 1 } end end
 function M:GetTextColor() return 1, 1, 1 end
-function M:SetText(t) self.text = t ~= nil and tostring(t) or "" end
+function M:SetText(t)
+	if self.kind == "text" and not self.size and t ~= nil and t ~= "" then error("FontString:SetText(): Font not set", 2) end -- (as the game)
+	self.text = t ~= nil and tostring(t) or "" end
 function M:GetText() return self.text end
 function M:SetWordWrap(v) self.wrap = v end
 function M:SetJustifyH(j) self.justify = j end
@@ -266,8 +268,7 @@ check("a finished quest: who takes it in; the zone when it is another one", find
 check("not known: ready for turn-in", find("Ready for turn-in") ~= nil)
 check("a row keeps its words and count, with no dash", find("A Mysterious Message: 0/1").text == "A Mysterious Message: 0/1")
 local head = find("Westfall")
-local _, done = head.text:gsub("TrailDot:", ""); local _, open = head.text:gsub("TrailDotOpen:", "")
-check("one dot a quest: two orange, two hollow, then the turn-ins", done == 2 and open == 2 and head.text:find("2 turn-ins", 1, true))
+check("a zone header: its name and the turn-ins, no dots (user)", not head.text:find("|T", 1, true) and head.text:find("2 turn-ins", 1, true))
 if out then dump(out) end
 
 -- a click on a zone header folds it
@@ -379,7 +380,7 @@ do
 	tip.GetName = function() return "GameTooltip" end
 	tip.NumLines = function() return #lines end
 	tip.AddLine = function(self, t)
-		local fs = self:CreateFontString()
+		local fs = self:CreateFontString(nil, "ARTWORK", "GameTooltipText")
 		fs.wrap = false
 		fs:SetText(t)
 		fs:SetPoint("TOPLEFT", self, "TOPLEFT", 10, -10 - 14 * #lines)

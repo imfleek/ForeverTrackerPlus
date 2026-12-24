@@ -84,6 +84,7 @@ local env = setmetatable({
 	},
 	C_CurrencyInfo = { GetCurrencyInfo = function(id) return id == 3469 and { quantity = 240, iconFileID = 1 } or nil end },
 	issecretvalue = function() return false end, tinsert = table.insert, UISpecialFrames = {},
+	UnitName = function() return "Tester" end, GetRealmName = function() return "Realm" end,
 	UnitLevel = function() return level end, GetTime = function() return now end,
 	PlaySound = function() sounds = sounds + 1 end,
 	DEFAULT_CHAT_FRAME = { AddMessage = function(_, t) chat[#chat + 1] = t end },
@@ -99,7 +100,7 @@ local env = setmetatable({
 	FACTION_STANDING_LABEL6 = "Honored",
 }, { __index = _G })
 env._G = env
-for _, file in ipairs({ "LootData.lua", "LootForever.lua", "BisGuides.lua", "ItemSources.lua", "RecipeSources.lua", "DungeonInfo.lua", "ItemClasses.lua", "VendorData.lua", "CraftReagents.lua", "LootCore.lua", "LootExtras.lua", "Trail.lua", "LootWindow.lua" }) do
+for _, file in ipairs({ "LootData.lua", "LootForever.lua", "BisGuides.lua", "ItemSources.lua", "GearPicks.lua", "RecipeSources.lua", "DungeonInfo.lua", "ItemClasses.lua", "VendorData.lua", "CraftReagents.lua", "LootCore.lua", "LootExtras.lua", "Trail.lua", "LootWindow.lua" }) do
 	assert(loadfile(dir .. "/Tracker/" .. file, "t", env))("ForeverTrackerPlus", { tracker = ns })
 end
 local d = ns.lootData
@@ -698,6 +699,66 @@ do
 	api.vendorCost, api.auctionPrice, api.lootSources = oldVC, oldAP, oldS
 	api.ourBisRank = oldRank
 	LIST[5] = was
+	api.lootGearForget(); api.lootWindowRefresh()
+end
+-- 3.3.4 (user: "Let the player select gear to show instead within the list. Let the player select enchants.")
+do
+	local row = win.items.trail[1]
+	check("picks: a row of the list can be picked, the shown item cannot", row.id == gid2 and win.items.trail[1].scripts.OnClick ~= nil)
+	sh.hero.scripts.OnClick(sh.hero, "LeftButton")
+	check("picks: a click on the item shown changes nothing", api.gearPick("chest") == nil)
+	row.scripts.OnClick(row, "LeftButton")
+	check("picks: a click shows the item on the sheet", api.gearPick("chest") == gid2 and sh.cells[5].item.id == gid2 and sh.cells[5].item.picked)
+	check("picks: it has the card, \"Your pick\"; the old one is in the list again", sh.hero.id == gid2 and sh.hero.tag.text == "Your pick" and win.items.trail[1].id == gid)
+	check("picks: back to automatic shows", sh.listHead.auto.shown and not sh.listHead.hands.shown)
+	local res = api.lootGearSheet()
+	local old, new = false, false
+	for _, p in ipairs(res.dungeons) do for _, r in ipairs(p.list) do
+		if r[3] == gid then old = true elseif r[3] == gid2 then new = true end
+	end end
+	check("picks: the dungeons count the picked item, not the old one", not old and (new or not (api.lootSources(gid2) or {})[1]))
+	api.lootGearForget(); api.lootWindowRefresh()
+	check("picks: kept when the sheet is made again", sh.cells[5].item.id == gid2)
+	level = level - 1
+	check("picks: your sheet at another level mode has its own", api.gearPick("chest") == nil)
+	level = level + 1
+	sh.hero.scripts.OnClick(sh.hero, "LeftButton")
+	check("picks: a click on your pick: automatic again", api.gearPick("chest") == nil and sh.cells[5].item.id == gid and sh.hero.id == gid and not sh.listHead.auto.shown)
+	row = win.items.trail[1]
+	row.scripts.OnClick(row, "LeftButton")
+	sh.listHead.auto.scripts.OnClick(sh.listHead.auto)
+	check("picks: the button does the same", api.gearPick("chest") == nil and sh.cells[5].item.id == gid)
+	-- the hands and the fingers
+	instant[7001], instant[7002], instant[7003] = { 2, 8, "INVTYPE_2HWEAPON" }, { 4, 0, "INVTYPE_HOLDABLE" }, { 4, 0, "INVTYPE_FINGER" }
+	api.gearPickSet("offhand", 1, 7002)
+	check("picks: an off hand means a one-hand weapon", api.gearPickHand() == "one")
+	api.gearPickSet("mainhand", 1, 7001)
+	local r2 = api.lootGearSheet()
+	check("picks: a two-hand weapon leaves no off hand", api.gearPick("offhand") == nil and r2.unused and r2.unused.offhand and r2.slots.mainhand[1].id == 7001)
+	api.gearPickSet("offhand", 1, 7002)
+	check("picks: an off hand puts the two-hand weapon away", api.gearPick("mainhand") == nil and api.lootGearSheet().slots.offhand[1].id == 7002)
+	api.gearPickSet("finger", 1, 7003); api.gearPickSet("finger", 2, 7003)
+	check("picks: one ring on one finger", api.gearPick("finger", 1) == nil and api.gearPick("finger", 2) == 7003)
+	-- the enchants
+	local chest = sh.cells[5]
+	env.GetInventoryItemID = function() return nil end
+	chest.ench.scripts.OnClick(chest.ench)
+	local rows = {}
+	for _, r in ipairs(win.items.trail) do if r.shown and type(r.enchant) == "table" then rows[#rows + 1] = r end end
+	check("picks: the enchant list has a choice", #rows >= 2)
+	local want = rows[2].enchant
+	rows[2].scripts.OnClick(rows[2], "LeftButton")
+	local first = win.items.trail[1]
+	check("picks: the enchant you click is first, \"Your pick\"", first.enchant == want and first.word.text == "Your pick" and sh.listHead.auto.shown)
+	check("picks: the slot's gem knows it", chest.ench.pickName == want.n and chest.ench.own)
+	check("picks: the export has it", want.e ~= nil and api.sheetExportItems()[5].enchant == want.e)
+	first.scripts.OnClick(first, "LeftButton")
+	check("picks: a click again: the automatic enchant", api.gearEnchPick("chest") == nil)
+	env.GetInventoryItemID = nil
+	api.gearPickClear()
+	check("picks: all cleared", api.gearPick("offhand") == nil and api.gearPick("finger", 2) == nil)
+	chest.ench.scripts.OnClick(chest.ench)
+	chest.scripts.OnClick(chest)
 	api.lootGearForget(); api.lootWindowRefresh()
 end
 sh.cells[5].scripts.OnClick(sh.cells[5])
@@ -1807,10 +1868,16 @@ do
 	do
 		api.openLootWindow("gearfinder"); api.lootPickTab("gear")
 		check("level 8: the score says your level", sh.score.big.text == "8" and sh.score.of.text == "your level")
-		sh.cells[5].scripts.OnClick(sh.cells[5])
+		if not api.lootSheetPick() then sh.cells[5].scripts.OnClick(sh.cells[5]) end -- (open since an earlier check)
 		local tr = win.items.trail
 		check("level 8: the slot's list is a trail from your level", tr[1].shown and tr[1].node.shown and tr[1].node.text.text == "8"
 			and tr[1].best.shown and not tr[2].best.shown and not tr[2].node.shown and not sh.hero.shown)
+		local id = tr[2].id
+		tr[2].scripts.OnClick(tr[2], "LeftButton")
+		check("level 8: a click shows another item on the sheet, a level item still, marked in the list", sh.cells[5].item.id == id and sh.cells[5].item.tier == "level"
+			and sh.cells[5].item.picked and tostring(tr[2].name.text):find("your pick", 1, true) and not tostring(tr[1].name.text):find("your pick", 1, true))
+		tr[2].scripts.OnClick(tr[2], "LeftButton")
+		check("level 8: again: the automatic one", sh.cells[5].item.id == tr[1].id)
 		sh.cells[5].scripts.OnClick(sh.cells[5])
 	end
 	ns.db.lootLevel60 = true

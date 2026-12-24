@@ -12,7 +12,7 @@
 --   scroll         the quest list (Data.lua api.ownBuild); mouse wheel (db.step), scrollbar (db.scrollbar, width,
 --                  mouseover only, on the left when the right side is off screen), background (db.background)
 --   3.3.4 (the picked concept art, Trail.lua): the nearest quest is a card with a bar for each goal (drawCard); a
---                  finished quest's line names who takes it in; a zone header has a dot for each quest
+--                  finished quest's line names who takes it in
 -- Settings: db.pos, db.height, db.scale, db.widthExtra, db.layer, the opacities and the combat and raid fades (Core's
 -- api.trackerAlpha, db.questAlpha), db.spacing, db.zoneHeaderPadY, db.zoneHeaderY, fonts (Look.lua). A setting
 -- changed in the settings window reaches us through Core's api setters (hooked below).
@@ -305,7 +305,7 @@ end
 local function row(i)
 	local fs = rows[i]
 	if not fs then
-		fs = child:CreateFontString(nil, "OVERLAY")
+		fs = child:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont")
 		fs:SetJustifyH("LEFT")
 		rows[i] = fs
 	end
@@ -479,7 +479,7 @@ local function turnInText(q, g)
 end
 local ruler
 local function widthOf(text, file, size, flags)
-	if not ruler then ruler = child:CreateFontString(nil, "OVERLAY"); ruler:Hide() end
+	if not ruler then ruler = child:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont"); ruler:Hide() end
 	ruler:SetWordWrap(false)
 	ruler:SetWidth(0)
 	if file then ruler:SetFont(file, size, flags) end
@@ -776,8 +776,8 @@ local function rebuild()
 		markN = markN + 1
 		local k = marks[markN]
 		if not k then
-			k = { icon = child:CreateTexture(nil, "OVERLAY"), text = child:CreateFontString(nil, "OVERLAY"),
-				super = child:CreateFontString(nil, "OVERLAY") }
+			k = { icon = child:CreateTexture(nil, "OVERLAY"), text = child:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont"),
+				super = child:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont") }
 			k.text:SetJustifyH("RIGHT")
 			marks[markN] = k
 		end
@@ -893,12 +893,12 @@ local function rebuild()
 			if y > 0 then y = y + zonePad end
 			local zr, zg, zb, za = zoneColor()
 			y = y - zoneY
-			if T and api.ownZoneDots then
-				-- 3.3.4: a dot for each quest, the finished ones orange, then the turn-ins; a click folds the zone
+			if T then
+				-- 3.3.4: the turn-ins; a click folds the zone (user, 2026-12-23: the dot for each quest removed)
 				local zFile, zSize, zFlags = api.ownFontSpec("zone")
 				local bundle = turnins[g.zone] and ("  |cff73f273%d turn-ins|r"):format(turnins[g.zone]) or ""
-				local name = g.zone .. "  " .. api.ownZoneDots(g.quests, zSize)
-				-- (no room for the words on one line: the orange dots say it)
+				local name = g.zone
+				-- (no room for the words on one line: left out)
 				if bundle ~= "" and widthOf(name .. bundle, zFile, zSize, zFlags) > listW - zx - (g.folded and FOLD_W or 0) then bundle = "" end
 				local fs = line(zoneFont, zx, name .. bundle, zr, zg, zb, za,
 					g.folded and FOLD_W or nil)
@@ -1227,7 +1227,7 @@ function makeHeader(src, height, fallback, key, parent, textSrc)
 	local own = T and api.ownRoundButton and key ~= "ownAllCollapsed"
 	if not own then h.art = api.ownMirror and api.ownMirror(src, h, skip) end
 	h.srcHeader = src
-	h.text = h:CreateFontString(nil, "OVERLAY")
+	h.text = h:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont")
 	h.text:SetFontObject(api.ownFont(own and "section" or "header"))
 	h.text:SetPoint("LEFT", h, "LEFT", 6, 0)
 	h.text:SetText(headerText(textSrc or src, fallback))
@@ -1254,7 +1254,7 @@ function makeHeader(src, height, fallback, key, parent, textSrc)
 		applyCollapse()
 		if not closing and api.animRoll then api.animRoll(parts, true) end
 	end)
-	h.count = h:CreateFontString(nil, "OVERLAY")
+	h.count = h:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont")
 	h.count:SetJustifyH("RIGHT")
 	h.count:SetPoint("RIGHT", button, "LEFT", -6, 0)
 	headers[key] = h
@@ -1418,7 +1418,7 @@ local function drawBlock(b, show)
 				n = n + 1
 				local fs = rowsB[n]
 				if not fs then
-					fs = host:CreateFontString(nil, "OVERLAY")
+					fs = host:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont")
 					fs:SetJustifyH("LEFT")
 					rowsB[n] = fs
 				end

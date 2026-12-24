@@ -995,7 +995,7 @@ local function line(i, body)
 	local b = lines[i]
 	if b and b:GetParent() == body then return b end
 	b = CreateFrame("Button", nil, body)
-	b.text = b:CreateFontString(nil, "OVERLAY")
+	b.text = b:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont")
 	b.text:SetJustifyH("LEFT")
 	b.text:SetWordWrap(false)
 	b.text:SetShadowOffset(1, -1)
@@ -1147,7 +1147,7 @@ local function partyParts(parent)
 	pq = CreateFrame("Frame", nil, parent)
 	pq.rows = {}
 	local function fs(owner, c, justify)
-		local t = owner:CreateFontString(nil, "OVERLAY")
+		local t = owner:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont")
 		t:SetTextColor(c[1], c[2], c[3])
 		t:SetShadowOffset(1, -1)
 		t:SetShadowColor(0, 0, 0, 1)
@@ -1157,7 +1157,6 @@ local function partyParts(parent)
 	end
 	pq.fs = fs
 	pq.head = fs(pq, C.gold)
-	pq.head:SetText("Party quests")
 	pq.more = fs(pq, C.quiet)
 	local b = CreateFrame("Button", nil, pq)
 	b.edge = api.dungeonPill(b, "BACKGROUND", 1)
@@ -1214,6 +1213,7 @@ function api.layoutPartyQuests(parent, x, y, width, o)
 	local small = math.max(o.size - 1, 8)
 	local headH = o.size + 8
 	pq.head:SetFont(o.head, o.size + 1, o.headFlags)
+	pq.head:SetText("Party quests") -- (after its font: text before a font is an error)
 	pq.head:ClearAllPoints()
 	pq.head:SetPoint("LEFT", pq, "TOPLEFT", 0, -headH / 2)
 	local b = pq.share
@@ -1372,6 +1372,10 @@ api.tooltipRows[#api.tooltipRows + 1] = { tab = "items", declare = function(k)
 	-- 3.2.6: ours on item tooltips too (off: "Keep theirs" when another addon shows the same)
 	k.check("Also on item tooltips (bags, bank, loot, links)", function() return db.gearItemTip ~= false end,
 		function(v) db.gearItemTip = v and true or false end)
+	-- 3.3.4 (user: "the bis tooltips are abit "too much""): GearSources.lua
+	k.check("Show the whole best in slot card without Shift", function() return db.gearTipFull == true end,
+		function(v) db.gearTipFull = v and true or nil end)
+	k.help("off: gear tooltips show only the item's place on your list and who drops it; hold Shift for the rest")
 	-- 3.2.8 (user: "4, but with option to show/hide list place")
 	k.check("Show the item's place on your list", function() return db.gearTipListPlace ~= false end,
 		function(v) db.gearTipListPlace = v and true or false end)

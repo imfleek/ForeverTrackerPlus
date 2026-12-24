@@ -911,7 +911,7 @@ end
 local SECRETS = {
 	-- 3.2 (user: "Add steps to complete Cozy Sleeping Bag under it, like other secrets"): the chain as a secret. Quest IDs,
 	-- places and how each step goes: facts used with permission, in our own words.
-	{ id = "bedroll", name = "Cozy Sleeping Bag", kind = "Quest chain", quest = 79976, item = 211527, icon = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Bag",
+	{ id = "bedroll", name = "Cozy Sleeping Bag", kind = "Quest chain", quest = 79976, item = 211527, icon = 211527,
 		about = "A quest chain from level 14, both factions. Its reward is the Cozy Sleeping Bag.",
 		steps = {
 			{ "... and that note you found", quests = { 79007, 79008 },

@@ -161,6 +161,22 @@ if out then G.dump(out .. "/guide250.html", 270, 620) end
 local lines = rows[1].usedLines
 check("a done objective has a tick, an open one a box, a note none", lines[1].Mark.ftpSign == "tick" and lines[2].Mark.ftpSign == "box"
 	and not rawget(lines[4], "Mark"))
+do -- (the game measures a text it has not laid out yet as 0; a texture of size 0 is drawn at its file's full size)
+	local dashes = {}
+	for i = 1, view.shown do
+		for _, line in ipairs(view.rows[i].usedLines) do dashes[#dashes + 1] = line.Dash; line.Dash.GetStringHeight = function() return 0 end end
+	end
+	draw()
+	local size, small = select(2, rows[1].HeaderText:GetFont()), true
+	for i = 1, 2 do
+		local w, h = rows[1].usedLines[i].Mark:GetWidth(), rows[1].usedLines[i].Mark:GetHeight()
+		small = small and w > 0 and h > 0 and w <= size * 1.5 and h <= size * 1.5
+	end
+	check("the boxes stay small when the text is not measured yet", small)
+	for _, dash in ipairs(dashes) do dash.GetStringHeight = nil end
+	draw()
+	lines = rows[1].usedLines
+end
 check("the header buttons: seven, none lost", #up(up(up(ns.updateHeaders, "updateModuleHeader"), "showForeverHeader"), "foreverButtons") == 7)
 
 -- the step buttons in the card

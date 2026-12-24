@@ -202,15 +202,3 @@ function api.ownFadeLine(t, c)
 	if not ok then t:SetColorTexture(r, g, b, a * 0.6) end
 end
 
--- one dot for each quest of a zone, in the header's own text (so what stands after the text needs no other room): the
--- finished ones first, orange, then the open ones, hollow
-local DOT, DOTS_FULL = "|T" .. TEX .. "%s:%d:%d|t", 12
-function api.ownZoneDots(quests, fontSize)
-	local n, done = #quests, 0
-	if n == 0 then return "" end
-	for _, q in ipairs(quests) do if q.complete then done = done + 1 end end
-	local px = math.max((tonumber(fontSize) or 10) * 0.85, 8)
-	if n > DOTS_FULL then px = math.max(px * DOTS_FULL / n, 5) end -- a full zone: smaller, on one line
-	px = math.floor(px + 0.5)
-	return DOT:format("TrailDot", px, px):rep(done) .. DOT:format("TrailDotOpen", px, px):rep(n - done)
-end

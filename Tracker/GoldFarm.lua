@@ -2118,17 +2118,17 @@ local old -- its parts
 local function createOld()
 	old = CreateFrame("Frame", nil, content)
 	old:SetAllPoints()
-	old.rate = old:CreateFontString(nil, "OVERLAY")
+	old.rate = old:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont")
 	old.rate:SetTextColor(1, 1, 1)
 	old.rate.ftpTotal, old.rate.ftpSession = false, false
-	old.facts = old:CreateFontString(nil, "OVERLAY")
+	old.facts = old:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont")
 	old.facts:SetTextColor(0.8, 0.8, 0.8)
 	old.buttons, old.rows = {}, {}
 	for k, d in pairs(BUTTONS) do old.buttons[k] = iconButton(old, d[1], d[2], d[3]) end
 	old.buttons.goal:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	local g = CreateFrame("Frame", nil, old)
 	old.goal = g
-	g.text = g:CreateFontString(nil, "OVERLAY")
+	g.text = g:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont")
 	g.back = g:CreateTexture(nil, "BACKGROUND")
 	g.back:SetColorTexture(0, 0, 0, 0.45)
 	g.back:SetPoint("BOTTOMLEFT")
@@ -2142,8 +2142,8 @@ local function createOld()
 		r.icon = r:CreateTexture(nil, "ARTWORK")
 		r.icon:SetPoint("LEFT")
 		r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-		r.name = r:CreateFontString(nil, "OVERLAY")
-		r.value = r:CreateFontString(nil, "OVERLAY")
+		r.name = r:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont")
+		r.value = r:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont")
 		r.value:SetJustifyH("RIGHT")
 		r.value:SetTextColor(1, 1, 1)
 		old.rows[i] = r

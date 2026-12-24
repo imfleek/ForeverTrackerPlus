@@ -131,7 +131,7 @@ local function buildModuleHeader(module)
 	badge:SetPoint("BOTTOMRIGHT", logo, "BOTTOMRIGHT", 2, 1)
 	badge:SetSize(BADGE_SIZE, BADGE_SIZE)
 	-- "Step X of Y" on the guide name's line, at the right (before the collapse button); the name ends before it
-	stepText = header:CreateFontString(nil, "OVERLAY")
+	stepText = header:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont")
 	stepText:SetPoint("TOPRIGHT", header.MinimizeButton, "TOPLEFT", -4, HEADER_LIFT)
 	stepText:SetJustifyH("RIGHT")
 	stepText:SetWordWrap(false)
@@ -252,7 +252,7 @@ local function fitName(header)
 		and math.abs(nameFit.width - width) < 0.5 and nameFit.height == height then return end
 	nameFit.name, nameFit.font, nameFit.size, nameFit.flags, nameFit.width, nameFit.height = name, font, size, flags, width, height
 	if not nameMeasure then
-		nameMeasure = header:CreateFontString(nil, "OVERLAY")
+		nameMeasure = header:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont")
 		nameMeasure:Hide()
 	end
 	nameMeasure:SetFont(font, size, flags)
@@ -441,7 +441,7 @@ local function buildForeverButtons(header)
 		browseButton, helpButton = browse, help
 	end
 	-- "4/73" (current step of the guide's steps) before the arrows, as RXP Style's "Step X of Y"
-	stepCount = header:CreateFontString(nil, "OVERLAY")
+	stepCount = header:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont")
 	stepCount:SetFontObject(header.Text:GetFontObject() or "ObjectiveTrackerHeaderFont")
 	stepCount:SetJustifyH("RIGHT")
 	stepCount:SetWordWrap(false)

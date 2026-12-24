@@ -151,7 +151,7 @@ local function dress(f, e)
 	f.tex:SetDesaturated(e.dead and true or false)
 	if e.dead then f.tex:SetVertexColor(0.55, 0.55, 0.55, 1) end
 	if e.dead and not f.time then
-		f.time = f:CreateFontString(nil, "OVERLAY")
+		f.time = f:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont")
 		f.time:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 9, "OUTLINE")
 		f.time:SetPoint("TOP", f, "BOTTOM", 0, 1)
 	end

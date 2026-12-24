@@ -337,8 +337,7 @@ local ICONS = {
 	-- wow forever icon size"; screenshot: the W 20 px tall, the dungeon portal 18 px in the same 14 px-scaled slot).
 	-- The slots and their spacing stay the same; the skull (our own art, 97 % of its image) already matches the W (94 %).
 	-- R106-61: dungeon and raid 20 % larger again (user): 1.1 x 1.2
-	-- 3.3.4 (the picked concept art): a dungeon is our own gate; its art fills 84 % of the picture
-	dungeon = { file = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\Icons\\Gate", fallback = "Interface\\Minimap\\Dungeon", scale = 1.32 },
+	dungeon = { atlas = "Dungeon", file = "Interface\\Minimap\\Dungeon", scale = 1.32 },
 	raid = { atlas = "Raid", file = "Interface\\Minimap\\Raid", scale = 1.32 },
 	pvp = { file = "Interface\\TargetingFrame\\UI-PVP-Horde", coords = { 0, 40 / 64, 0, 40 / 64 } },
 	-- elite: the addon's own skull (Textures/Skull.tga, from the user's reference art, no square behind it)
@@ -481,7 +480,7 @@ local function linesOf(fs, text)
 	local font, size, flags = fs:GetFont()
 	if not font then return nil end
 	if not measureTitle then
-		measureTitle = UIParent:CreateFontString(nil, "OVERLAY")
+		measureTitle = UIParent:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont")
 		measureTitle:Hide()
 	end
 	measureTitle:SetFont(font, size, flags)
@@ -1056,7 +1055,7 @@ local BAR_TEX_W, BAR_TEX_H, BAR_CAP, BAR_INSET = 128, 32, 8, 6
 local function newProgressBar(parent)
 	local w = { bg = parent:CreateTexture(nil, "ARTWORK", nil, -1), fill = parent:CreateTexture(nil, "ARTWORK", nil, 1),
 		left = parent:CreateTexture(nil, "ARTWORK", nil, 0), right = parent:CreateTexture(nil, "ARTWORK", nil, 0),
-		text = parent:CreateFontString(nil, "OVERLAY") }
+		text = parent:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont") }
 	w.bg:SetTexture(BAR_BG)
 	w.bg:SetTexCoord(BAR_CAP / BAR_TEX_W, 1 - BAR_CAP / BAR_TEX_W, 0, 1)
 	w.left:SetTexture(BAR_BG)
@@ -1377,6 +1376,8 @@ local function placeRing(fs, w)
 		l[1]:SetPoint("CENTER", w.arrow, "CENTER", 0, at - l[2] / 2)
 		at = at - l[2]
 	end
+	-- (only here, after its font: text before a font is an error, which stopped the whole list at its first quest)
+	if big then w.unit:SetText("yds") end
 end
 local function setYards(w, yards)
 	w.text:SetText(ringText(yards))
@@ -1389,8 +1390,8 @@ local function attachDistance(fs, id)
 	local w = fs.qtsDistance
 	if not w then
 		local parent = fs:GetParent()
-		w = { text = parent:CreateFontString(nil, "OVERLAY"), unit = parent:CreateFontString(nil, "OVERLAY"),
-			eta = parent:CreateFontString(nil, "OVERLAY"), disc = parent:CreateTexture(nil, "ARTWORK", nil, 1),
+		w = { text = parent:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont"), unit = parent:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont"),
+			eta = parent:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont"), disc = parent:CreateTexture(nil, "ARTWORK", nil, 1),
 			plain = parent:CreateTexture(nil, "ARTWORK", nil, 2), arrow = parent:CreateTexture(nil, "ARTWORK", nil, 3) }
 		-- SetTexture answers false when the file cannot be loaded: the game's own minimap player arrow then, so an arrow
 		-- always shows
@@ -1415,7 +1416,6 @@ local function attachDistance(fs, id)
 		fs.qtsDistance = w
 	end
 	placeRing(fs, w)
-	w.unit:SetText("yds")
 	local new = distanceShown[fs] ~= id
 	if new then
 		distanceShown[fs] = id
@@ -1552,6 +1552,10 @@ function api.distanceReport(say)
 				yards and distanceText(yards) or "no place", angle and ("%.2f"):format(angle) or "none (distance only)",
 				fs.qtsReserve and "yes" or "no", w.arrow:IsShown() and "shown" or "hidden",
 				tostring(tex) .. (w.arrowFallback and " (arrow_gold.tga not found: the game's minimap arrow)" or "")))
+			if api.questPlaceReport then
+				local ok, line = pcall(api.questPlaceReport, id, me)
+				if ok then say("    " .. line .. (isInstanceQuest(id) and ", a dungeon or raid quest: no arrow" or "")) end
+			end
 		end
 	end
 	if n == 0 then say("  no quest title shows a distance") end

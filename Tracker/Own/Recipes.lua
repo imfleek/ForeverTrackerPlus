@@ -59,7 +59,7 @@ function K.fit(fs, kind, scale, text, max)
 end
 function K.color(fs, c) fs:SetTextColor(c[1], c[2], c[3], 1) end
 function K.newText(parent)
-	local fs = parent:CreateFontString(nil, "OVERLAY")
+	local fs = parent:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont")
 	pcall(fs.SetFont, fs, K.font("line")) -- (a text needs a font before it is set)
 	fs:SetShadowOffset(1, -1)
 	fs:SetShadowColor(0, 0, 0, 1)

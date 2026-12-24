@@ -506,7 +506,7 @@ local function pinTime(p)
 	local d = p.data
 	local show = type(d) == "table" and d.dead and (p.count or 1) == 1
 	if show and not p.time then
-		p.time = p:CreateFontString(nil, "OVERLAY")
+		p.time = p:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont")
 		p.time:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 12, "OUTLINE")
 		p.time:SetPoint("TOP", p, "BOTTOM", 0, 0)
 		p.time:SetTextColor(1, 1, 1)

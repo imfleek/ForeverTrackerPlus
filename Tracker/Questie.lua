@@ -579,7 +579,21 @@ local function addChainLines(tip, id)
 		if items == nil then
 			tip:AddLine("  reward items: loading...", 0.5, 0.5, 0.5)
 		else
-			for _, item in ipairs(items) do tip:AddLine("  " .. itemText(item), 1, 1, 1, true) end
+			-- 3.3.4 (user: "Give the chain item rewards item pictures"): round pictures, as the quest's own rewards (Extras.lua)
+			local decor = api.tipDecor and api.tipDecor(tip)
+			local getIcon = C_Item and C_Item.GetItemIconByID or rawget(_G, "GetItemIcon")
+			for _, item in ipairs(items) do
+				local ok, icon = pcall(getIcon or function() end, item)
+				icon = ok and not (issecretvalue and issecretvalue(icon)) and icon or nil
+				if icon and decor then
+					tip:AddLine(decor:room(28, 24) .. itemText(item), 1, 1, 1)
+					local q = api.itemQuality and api.itemQuality(item, nil, nil)
+					local c = type(q) == "number" and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[q]
+					decor:icon(icon, 22, c and c.r and { c.r, c.g, c.b } or nil, 0)
+				else
+					tip:AddLine((icon and "|T" .. icon .. ":16:16|t " or "  ") .. itemText(item), 1, 1, 1, true)
+				end
+			end
 		end
 		local finalMoney = questMoney(final)
 		if finalMoney > 0 and api.tipGold then tip:AddLine("  " .. api.tipGold(finalMoney), 1, 1, 1) end

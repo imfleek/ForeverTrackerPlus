@@ -24,7 +24,11 @@ local function frame(kind, name, parent, template)
 		GetScale = function() return 1 end, GetFrameLevel = function() return 1 end, GetFrameStrata = function() return "MEDIUM" end,
 		SetScript = function(s, k, fn) s.scripts[k] = fn end, GetScript = function(s, k) return s.scripts[k] end,
 		HookScript = function(s, k, fn) s.hooks[k] = fn end,
-		SetText = function(s, t) s.text = t end, GetText = function(s) return s.text end,
+		-- (as the game: text before a font is an error)
+		SetText = function(s, t)
+			if s.kind == "text" and not rawget(s, "size") and t ~= nil and t ~= "" then error("FontString:SetText(): Font not set", 2) end
+			s.text = t
+		end, GetText = function(s) return s.text end,
 		SetFormattedText = function(s, t, ...) s.text = t:format(...) end,
 		GetFont = function(s) return "font", s.size or 12, "" end, SetFont = function(s, _, z) s.size = z end,
 		GetStringWidth = function(s) return #tostring(rawget(s, "text") or "") * 6 end,
@@ -32,7 +36,7 @@ local function frame(kind, name, parent, template)
 		GetStringHeight = function() return 12 end,
 		SetTexture = function(s, t) s.texture = t end, SetVertexColor = function(s, ...) s.color = { ... } end,
 		SetTextColor = function(s, ...) s.textColor = { ... } end,
-		CreateTexture = function(s) return frame("tex", nil, s) end, CreateFontString = function(s) return frame("text", nil, s) end,
+		CreateTexture = function(s) return frame("tex", nil, s) end, CreateFontString = function(s, _, _, template) local t = frame("text", nil, s); if template then t.size = 12 end return t end,
 		CreateLine = function(s) return frame("line", nil, s) end, CreateMaskTexture = function(s) return frame("mask", nil, s) end,
 		SetStartPoint = function(s, ...) s.from = { ... } end, SetEndPoint = function(s, ...) s.to = { ... } end,
 	}
@@ -63,7 +67,7 @@ local ns = { api = {}, onLogin = {}, db = { bossPortrait2D = true, animations = 
 local api, db = ns.api, ns.db
 local col = setmetatable({}, { __index = function() return { 0.5, 0.5, 0.5 } end })
 api.themeKit = { C = col, solid = function(f) return f:CreateTexture() end, border = function() return {} end, gradient = function() end,
-	text = function(p) return p:CreateFontString() end,
+	text = function(p) return p:CreateFontString(nil, "OVERLAY", "GameFontNormal") end,
 	makeButton = function(p, label, w, fn) local b = frame("Button", nil, p); b.text, b.w, b.scripts.OnClick = label, w, fn; return b end }
 api.playerKey, api.playerName = function() return "Me" end, function() return "Me", "Me" end
 api.lootHere = function() if inside then return "Deadmines", ns.lootData.instances.Deadmines end end
