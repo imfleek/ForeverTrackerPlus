@@ -18,6 +18,9 @@ local ICON = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\"
 -- a version's notes: { "h", icon, heading } a heading, { "b", text } a bullet, { "p", text } a line of text.
 -- On a news page: drawn = true: a picture shows it; icon = file: a line with that picture before it
 local NOTES = {
+	["3.3.6"] = {
+		{ "p", "Small fixes." },
+	},
 	["3.3.5"] = {
 		{ "p", "A new look for the whole addon, and many new helpers." },
 		{ "b", "New look for the whole addon: the tracker, guide steps, Gear Finder, statistics and settings. The dungeon card shows the bosses on a trail.", drawn = true },
