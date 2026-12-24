@@ -33,13 +33,13 @@
 
 3. Log in. A short **first-time setup** walks you through every feature, with an on/off switch for each.
 
-## ✨ What's new in 3.3.4
+## ✨ What's new in 3.3.5
 
-- 🏰 **New dungeon and gold cards** – bosses on a trail that lights up as you kill them, and a graph of your gold per hour; the old look is one right-click away
-- 🐉 **More raid loot** – Umbrinoth, the hidden boss of The Barrow Deeps, and more drops for both raids and Onyxia
-- 🎒 **Newer best in slot lists** – Wowhead, wowtbc.gg and WoWSims, with raid lists for all three Rogue specs
-- 🔍 **Seven new secrets and a battleground timer** – steps and map spots, and a bar for the next resurrection
-- 🔧 **Many bug fixes** – your history stays when you load a profile, dungeons count as cleared, and fewer stutters
+- 🎨 **A new look for the whole addon** – the tracker, guide steps, arrow, Gear Finder, statistics and settings, with a card for your nearest quest
+- 💀 **Hardcore helpers** – danger warnings, dungeon lockouts and a Self-Found Gear Finder
+- 🗺️ **What next** – the best dungeon for you now, and the items your guide needs soon
+- 👥 **My characters and a luck meter** – lockouts, crafters and Legacy points of all your characters, and how lucky your drops are
+- 🎒 **Pick your own gear and enchants** – in the Gear Finder, with shorter best in slot tooltips
 
 See the [changelog](CHANGELOG.md) for everything.
 
