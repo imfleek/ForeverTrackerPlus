@@ -58,5 +58,8 @@ check("/qt focus removed", not core:find('"focus"', 1, true) and not core:find("
 check("debug not in /qt help", not core:find('{ "debug"', 1, true))
 check("debug goes to the window", core:find("ns.api.showDebugWindow(lines)", 1, true) ~= nil)
 local toc = io.open(A .. "/ForeverTrackerPlus.toc"):read("*a")
+-- read as bytes: on Windows a stray \r would not show, and the game may skip that file
+local raw = io.open(A .. "/ForeverTrackerPlus.toc", "rb"):read("*a")
+check("no stray line ends in the toc", not raw:gsub("\r\n", "\n"):find("\r", 1, true))
 check("in the toc after Config.lua", toc:find("Tracker/Config.lua\nTracker/DebugWindow.lua", 1, true) ~= nil)
 print(pass and "ALL OK" or "SOME FAILED")
