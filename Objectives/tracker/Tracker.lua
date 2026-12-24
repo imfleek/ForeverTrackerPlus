@@ -170,6 +170,30 @@ local function placeGrip(show)
 	grip:SetShown(module:IsShown())
 end
 
+-- 3.3.4, the Trail look: the guide on one near black card. Left out where the player chose a background for the whole
+-- tracker (Own/Frame.lua): one dark sheet is enough.
+local backing
+local function placeCard()
+	local T = ns.trail and ns.trail()
+	if not T then return end
+	local tdb = trackerDb()
+	local h = module:GetContentsHeight() or 0
+	if h <= 0 or (tdb and tdb.background and not detached()) then
+		if backing then backing:Hide() end
+		return
+	end
+	if not backing then
+		backing = CreateFrame("Frame", nil, module)
+		backing:SetPoint("TOPLEFT", module, "TOPLEFT", -4, 2)
+		backing:SetFrameLevel(module:GetFrameLevel())
+		backing.size = T.card(backing)
+	end
+	local w = (module:GetWidth() or 0) + 8
+	backing:SetSize(w, h + 4)
+	backing.size(w, h + 4)
+	backing:Show()
+end
+
 -- the module in our guide slot (or its own window), scaled by the guide scale on top of our frame's scale; it tells
 -- our frame how tall it is
 local function place()
@@ -207,6 +231,7 @@ local function place()
 		local a = own and both or (general > 0 and both / general or 1)
 		if math.abs(module:GetAlpha() - a) > 1e-3 then module:SetAlpha(a) end
 	end
+	placeCard()
 	placeGrip(own)
 end
 

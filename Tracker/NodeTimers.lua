@@ -66,12 +66,18 @@ function api.nodeTimeText(d)
 	if not back then return "+" .. clockText(now() - t) end
 	return "~" .. clockText(t + back - now())
 end
--- the tooltip's line
-function api.nodeTip(d)
+-- the tooltip's big line: "~3:12 until it is back (a guess)"; nil for a rare (its time is not known)
+function api.nodeBackText(d)
+	if not api.nodeDead(d) or not respawnOf(d.npc) then return nil end
+	return api.nodeTimeText(d) .. " until it is back (a guess)"
+end
+-- the tooltip's line (short: nodeBackText is above it)
+function api.nodeTip(d, short)
 	local t = api.nodeDead(d)
 	if not t then return nil end
 	local back = respawnOf(d.npc)
 	local text = "Killed " .. clockText(now() - t) .. " ago. "
+	if short then return (text:gsub("%. $", "")) end
 	if not back then return text .. "Respawn time not known yet" end
 	return text .. "Back in about " .. clockText(t + back - now()) .. " (a guess: the game does not tell)"
 end

@@ -3,6 +3,7 @@
 -- ForeverTrackerPlus has its own quest tracker (Tracker/Own); a second one shows every quest twice, and both
 -- together hide or overlap each other. Choices: disable ForeverTrackerPlus, disable the other addon (for Questie: turn
 -- off only its tracker) (both reload the UI), or keep both (not asked again for that addon). Escape and the close button do nothing.
+-- 3.3.4 (the Trail look): asked in a window of our own (Menu.lua api.tools); the game's popup when the tracker half is off.
 local ftpTimed = (type((select(2, ...))) == "table" and (select(2, ...)).timedFn) or function(_, f) return f end -- (Bootstrap.lua: slow handlers written down)
 local ADDON, root = ...; local ns = root.tracker
 
@@ -54,6 +55,41 @@ local function disable(name)
 	ReloadUI()
 end
 
+local window
+local function showWindow(d, text)
+	local tools = ns.api and ns.api.tools
+	if not tools then return false end
+	if not window then
+		local f = tools.window("ForeverTrackerPlusConflict", 380, 240, "Another quest tracker", "Icons\\Warning")
+		f:SetPoint("CENTER", UIParent, "CENTER", 0, 120)
+		f.text = tools.text(f, 1, { 0.86, 0.83, 0.77 })
+		f.text:SetPoint("TOPLEFT", 16, -f.top - 4)
+		f.text:SetWidth(348)
+		if f.text.SetSpacing then f.text:SetSpacing(2) end
+		f.buttons = {}
+		for i = 1, 3 do
+			f.buttons[i] = tools.button(f, "", 348, function() f:Hide(); f.run[i]() end)
+		end
+		window = f
+	end
+	local f = window
+	f.run = { d.OnAccept, function() d.OnCancel(nil, nil, "clicked") end, d.OnAlt }
+	f.text:SetText(text)
+	f:Show()
+	local y = f.top + 4 + tools.height(f.text) + 14
+	for i, label in ipairs({ d.button1, d.button2, d.button3 }) do
+		local b = f.buttons[i]
+		b.label:SetText(label)
+		b:Fit()
+		b:ClearAllPoints()
+		b:SetPoint("TOP", f, "TOP", 0, -y)
+		local h = b:GetHeight()
+		y = y + (type(h) == "number" and h or 26) + 6
+	end
+	f:SetHeight(y + 10)
+	return true
+end
+
 local function ask()
 	local db = ns.db
 	if not db then return end
@@ -63,7 +99,7 @@ local function ask()
 	local otherTitle = titleOf(other)
 	local questie = other == "Questie"
 	local restyler = RESTYLERS[other]
-	StaticPopupDialogs.FOREVERTRACKERPLUS_OTHER_TRACKER = {
+	local dialog = {
 		text = restyler and (root.BRAND .. " found %s.\n\nIt restyles the same quest tracker text as " .. root.BRAND
 			.. " (font, size, outline) on every quest update; with both on, the text flickers between two looks, "
 			.. "most of all while the world map is open.\n\nDisable one of them? Only %s is disabled, the rest of "
@@ -92,6 +128,8 @@ local function ask()
 		noCancelOnEscape = true,
 		preferredIndex = 3,
 	}
+	if showWindow(dialog, dialog.text:format(otherTitle, otherTitle)) then return end
+	StaticPopupDialogs.FOREVERTRACKERPLUS_OTHER_TRACKER = dialog
 	StaticPopup_Show("FOREVERTRACKERPLUS_OTHER_TRACKER", otherTitle, otherTitle)
 end
 

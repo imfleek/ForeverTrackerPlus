@@ -6,7 +6,8 @@
 -- offset turns with your facing; a pin past the edge hides, or slides along the edge (floatOnEdge). Our own code.
 --
 -- api.minimapPinsSet(owner, list): each owner's pins; an entry is { c = continent, x = north, y = west (world yards,
--- as C_Map.GetWorldPosFromMapPos), tex, size, color = { r, g, b }, float = true/false, tip = text, pulse = an animation kind }.
+-- as C_Map.GetWorldPosFromMapPos), tex, size, color = { r, g, b }, float = true/false, tip = text, pulse = an animation kind,
+-- glow = { r, g, b, a }: a still light behind it }.
 -- 3.2.2 (user: "Yes, add pulse"): a pin with pulse gets a soft silver glow behind it that pulses, when that
 -- animation is on. (speed) the game runs the pulse (an AnimationGroup): no Lua each frame; it is set only when the
 -- frame gets another entry or the animation switches change.
@@ -58,7 +59,7 @@ local function pinFrame(i)
 	f:SetFrameLevel((Minimap:GetFrameLevel() or 1) + 6)
 	f.tex = f:CreateTexture(nil, "OVERLAY")
 	f.tex:SetAllPoints()
-	f.pulsing, f.glow, f.pulseGroup, f.ring, f.time = false, false, false, false, false -- (made when a pulse is needed)
+	f.pulsing, f.glow, f.pulseGroup, f.ring, f.time, f.halo = false, false, false, false, false, false -- (made when a pulse is needed)
 	f:EnableMouse(true)
 	f:SetScript("OnEnter", function(self)
 		if not (self.e and self.e.tip) then return end
@@ -112,6 +113,20 @@ local function dress(f, e)
 	if f.e == e then return end
 	f.e = e
 	setPulse(f, e.pulse)
+	-- 3.3.4: a still light behind it (your step's diamond)
+	if e.glow and not f.halo then
+		f.halo = f:CreateTexture(nil, "BACKGROUND")
+		f.halo:SetTexture(GLOW)
+		f.halo:SetBlendMode("ADD")
+		f.halo:SetPoint("CENTER")
+	end
+	if f.halo then
+		f.halo:SetShown(e.glow and true or false)
+		if e.glow then
+			f.halo:SetVertexColor(e.glow[1], e.glow[2], e.glow[3], e.glow[4] or 1)
+			f.halo:SetSize((e.size or 10) * 2.4, (e.size or 10) * 2.4)
+		end
+	end
 	-- 3.2.10: a unit's picture (NpcFaces.lua), with a thin gold edge
 	local face = e.face and SetPortraitTextureFromCreatureDisplayID and pcall(SetPortraitTextureFromCreatureDisplayID, f.tex, e.face)
 	if not face then f.tex:SetTexture(e.tex) end
@@ -124,7 +139,11 @@ local function dress(f, e)
 	end
 	if f.ring then
 		f.ring:SetShown(face and true or false)
-		if e.dead then f.ring:SetVertexColor(0.5, 0.5, 0.5, 1) else f.ring:SetVertexColor(1, 0.82, 0.3, 1) end
+		-- (the ring's colour says the kind, as on the world map and in the Database: Database.lua e.ring)
+		local rc = e.ring
+		if e.dead then f.ring:SetVertexColor(0.5, 0.5, 0.5, 1)
+		elseif rc then f.ring:SetVertexColor(rc[1], rc[2], rc[3], 1)
+		else f.ring:SetVertexColor(1, 0.82, 0.3, 1) end
 	end
 	local c = e.color
 	if c then f.tex:SetVertexColor(c[1], c[2], c[3], 1) else f.tex:SetVertexColor(1, 1, 1, 1) end
@@ -132,7 +151,7 @@ local function dress(f, e)
 	f.tex:SetDesaturated(e.dead and true or false)
 	if e.dead then f.tex:SetVertexColor(0.55, 0.55, 0.55, 1) end
 	if e.dead and not f.time then
-		f.time = f:CreateFontString(nil, "OVERLAY")
+		f.time = f:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont")
 		f.time:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 9, "OUTLINE")
 		f.time:SetPoint("TOP", f, "BOTTOM", 0, 1)
 	end
@@ -171,6 +190,7 @@ end
 
 -- 3.2.10 (user: "The route should show on the minimap as well"): lines on the minimap, under the pins. A segment is
 -- { c = continent, x1, y1, x2, y2 } in world yards, as the pins; the part inside the minimap's edge shows.
+-- soft = true: a thinner, paler line (the way to your next RestedXP steps, StepMarkers.lua).
 local EDGE = 0.95 -- of the minimap's half size
 local lineFrame
 local lines = {}
@@ -183,12 +203,17 @@ local function lineAt(i)
 		lineFrame:SetFrameLevel((Minimap:GetFrameLevel() or 1) + 5)
 	end
 	l = { back = lineFrame:CreateLine(nil, "BACKGROUND"), front = lineFrame:CreateLine(nil, "BORDER"), shown = false }
-	l.back:SetColorTexture(0, 0, 0, 0.55)
-	l.front:SetColorTexture(1, 0.82, 0.3, 0.9)
-	l.back:SetThickness(3.5)
-	l.front:SetThickness(1.75)
 	lines[i] = l
 	return l
+end
+local function dressLine(l, soft)
+	soft = soft and true or false
+	if l.soft == soft then return end
+	l.soft = soft
+	l.back:SetColorTexture(0, 0, 0, soft and 0.4 or 0.55)
+	if soft then l.front:SetColorTexture(0.95, 0.9, 0.78, 0.75) else l.front:SetColorTexture(1, 0.82, 0.3, 0.9) end
+	l.back:SetThickness(soft and 2.5 or 3.5)
+	l.front:SetThickness(soft and 1.25 or 1.75)
 end
 local function hideLines(from)
 	for i = from, #lines do
@@ -306,6 +331,7 @@ local function place(force)
 		if t0 then
 			k = k + 1
 			local l = lineAt(k)
+			dressLine(l, s.soft)
 			local dx, dy = bx - ax, by - ay
 			for _, t in ipairs({ l.back, l.front }) do
 				t:SetStartPoint("CENTER", Minimap, (ax + dx * t0) * w, (ay + dy * t0) * h)
@@ -342,11 +368,15 @@ function api.minimapPinsSet(owner, list)
 	wake()
 end
 
--- the farm route's segments (FarmRoute.lua); an empty list or nil: none
-function api.minimapLinesSet(list)
-	list = type(list) == "table" and list or {}
-	if #list == 0 and #segments == 0 then return end
-	segments = list
+-- each owner's segments: the farm route's (FarmRoute.lua, no owner given) and "steps"; an empty list or nil: none
+local lineOwners = {}
+function api.minimapLinesSet(list, owner)
+	owner = owner or "route"
+	list = type(list) == "table" and #list > 0 and list or nil
+	if not list and not lineOwners[owner] then return end
+	lineOwners[owner] = list
+	segments = {}
+	for _, own in pairs(lineOwners) do for _, s in ipairs(own) do segments[#segments + 1] = s end end
 	wake()
 end
 

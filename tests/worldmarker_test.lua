@@ -145,6 +145,16 @@ for _, withAnims in ipairs({ true, false }) do
 	check("a map waypoint: shown, blue" .. tag, m.alpha == 1 and m.title.text == "Waypoint" and m.glow.color[3] == 1 and m.glow.color[1] < 1)
 	t.root.objectives = { waypointSummary = function() return "Kill Samuel", "Samuel's Remains: 0/1" end }; t.tick()
 	check("a waypoint to a RestedXP step: what to do there" .. tag, m.title.text == "Kill Samuel" and m.goal.text == "Samuel's Remains: 0/1")
+	check("that step has no number: the gem, in gold" .. tag, m.gem.shown and not m.number.shown and m.glow.color[1] == 1)
+	t.root.objectives.waypointStep = function() return { index = 124 } end; t.tick()
+	check("a step's number in the diamond, no gem" .. tag, m.number.shown and m.number.text == "124" and not m.gem.shown)
+	t.ns.api.stepMarkerMain = function(q) return q == 5 and { index = 7 } or nil end
+	t.set("quest", 5); t.set("complete", false); t.tick()
+	check("a tracked quest of a step: its number too" .. tag, m.number.shown and m.number.text == "7" and not m.gem.shown)
+	t.set("complete", true); t.tick()
+	check("to turn in: the ?, no number" .. tag, m.mark.shown and not m.number.shown and not m.gem.shown)
+	t.ns.api.stepMarkerMain, t.root.objectives.waypointStep = nil, nil; t.set("quest", 0); t.tick()
+	check("no step: the gem again" .. tag, m.gem.shown and not m.number.shown)
 	-- 3.3.2 a small step marker grows into this one
 	local grown
 	t.ns.api.animOn = function() return true end
@@ -152,7 +162,7 @@ for _, withAnims in ipairs({ true, false }) do
 	t.ns.api.animStepGrow = function(body, holder, x, y, size) grown = { body, holder, x, y, size } end
 	t.root.objectives.waypointSummary = function() return "Loot the Gloom Weed" end; t.tick()
 	check("the step had a small marker: it grows from there" .. tag, grown and grown[1] == m.body and grown[2] == m and grown[3] == 300
-		and math.abs(grown[5] - 0.5 / m.scale) < 0.001 and m.body.alpha == 1)
+		and math.abs(grown[5] - 0.5 / m.scale * 34 / 44) < 0.001 and m.body.alpha == 1)
 	grown = nil; t.tick()
 	check("only once" .. tag, grown == nil)
 	-- 3.3.3 the next step began, the pin still stands at the step before

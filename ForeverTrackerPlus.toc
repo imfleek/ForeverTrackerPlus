@@ -31,6 +31,7 @@ Objectives/circle/Models.lua
 Objectives/circle/Action.lua
 Objectives/tracker/SkipBox.lua
 Objectives/tracker/Rows.lua
+Objectives/features/StepKeys.lua
 Objectives/tracker/Header.lua
 Objectives/tracker/Tracker.lua
 Objectives/arrow/Button.lua
@@ -42,6 +43,7 @@ Objectives/Slash.lua
 Objectives/Settings.lua
 
 Tracker/Core.lua
+Tracker/Trail.lua
 Tracker/Own/Data.lua
 Tracker/Own/Look.lua
 Tracker/Own/Rows.lua
@@ -97,6 +99,7 @@ Tracker/LegacySpots.lua
 Tracker/Rares.lua
 Tracker/QuestClicks.lua
 Tracker/Stats.lua
+Tracker/StatsPages.lua
 Tracker/FlightData.lua
 Tracker/Helpers.lua
 Tracker/Questing.lua
@@ -104,9 +107,11 @@ Tracker/AutoQuest.lua
 Tracker/WorldMarker.lua
 Tracker/StepMarkers.lua
 Tracker/Guides.lua
+Tracker/GuidePages.lua
 Tracker/MapSafe.lua
 Tracker/MinimapPins.lua
 Tracker/Journal.lua
+Tracker/Leveling.lua
 Tracker/Reminders.lua
 Tracker/Rewards.lua
 Tracker/GearSources.lua
@@ -119,6 +124,8 @@ Tracker/T05Prereq.lua
 Tracker/VendorCosts.lua
 Tracker/DungeonLoot.lua
 Tracker/DungeonWarnings.lua
+Tracker/GearPicks.lua
+Tracker/Doll.lua
 Tracker/LootWindow.lua
 Tracker/NpcFaces.lua
 Tracker/FarmRoute.lua
@@ -127,8 +134,13 @@ Tracker/Database.lua
 Tracker/MapTab.lua
 Tracker/DungeonRuns.lua
 Tracker/RunLog.lua
+Tracker/ListWindow.lua
+Tracker/WhatNext.lua
+Tracker/GoldLuck.lua
+Tracker/Characters.lua
 Tracker/QuestLogTags.lua
 Tracker/CorpseRun.lua
+Tracker/Hardcore.lua
 Tracker/Diagnostics.lua
 Tracker/BugReport.lua
 Tracker/DeadEnd.lua
@@ -136,6 +148,7 @@ Tracker/LayerButton.lua
 Tracker/GoldFarm.lua
 Tracker/QuestAction.lua
 Tracker/Chains.lua
+Tracker/ConfigPreview.lua
 Tracker/Config.lua
 Tracker/DebugWindow.lua
 Tracker/TooltipSkin.lua

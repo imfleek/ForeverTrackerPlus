@@ -12,7 +12,7 @@ local api = ns.api
 -- R106-96: wider, for the list of quests on the left and the chosen quest's page on the right
 local WIDTH, HEIGHT, MIN_W, MIN_H, MAX_W, MAX_H = 860, 600, 640, 360, 1400, 1100
 local MAX_QUESTS = 250 -- accept steps checked per refresh
-local PAD, INDENT = 14, 18
+local PAD, BAR_H, FOOT_H = 14, 40, 44 -- the title bar and the bottom row
 
 -- a step's icon instead of a dash: ! accept, ? turn in, sword kill, bag buy, hand collect, cog use
 local ICON_SIZE = 16
@@ -51,7 +51,10 @@ local function styleText(fs, fontObject, extra)
 	local object = type(fontObject) == "string" and _G[fontObject] or fontObject
 	local font, size, flags
 	if object and object.GetFont then font, size, flags = object:GetFont() end
-	if not size then font, size, flags = fs:GetFont() end
+	if not size then -- no such font object: the string's own first size, kept (reading it again would grow it)
+		if not fs.ftpBase then fs.ftpBase = { fs:GetFont() } end
+		font, size, flags = fs.ftpBase[1], fs.ftpBase[2], fs.ftpBase[3]
+	end
 	if size then pcall(fs.SetFont, fs, chosenFont() or font, size * textScale() * (extra or 1), flags) end
 end
 local staticTexts = {} -- title, subtitle and hint: { fs, fontObject }
@@ -259,7 +262,7 @@ local function previousGuide(guide)
 	end
 end
 
-local render -- below
+local render, listWidth -- below
 -- < (delta -1) or > (+1): show the guide before / after the shown one; back at the current guide, the view resets
 function stepGuide(delta)
 	local shown = shownGuide()
@@ -434,7 +437,7 @@ local function say(text)
 end
 
 local function mapName(map)
-	local info = C_Map.GetMapInfo and C_Map.GetMapInfo(map)
+	local info = C_Map and C_Map.GetMapInfo and C_Map.GetMapInfo(map)
 	return info and info.name or ("map " .. map)
 end
 
@@ -448,30 +451,61 @@ local function setWaypoint(map, x, y)
 end
 
 ---------------------------------------------------------------------------------------------------------------------
--- Drawing: pooled line buttons in the scroll child
+-- Drawing. 3.3.4 (the user's concept art): the chain is a trail (Trail.lua): orange behind you, the next stop a
+-- bright card with everything to do there, grey ahead, the guide's own quest at the end. Everything is pooled.
 ---------------------------------------------------------------------------------------------------------------------
-local STYLE = {
-	quest = { "GameFontNormalLarge", { 1, 0.82, 0 } },
-	info = { "GameFontHighlightSmall", nil },
-	prereq = { "GameFontNormal", { 0.941, 0.902, 0.824 } },
-	body = { "GameFontHighlight", { 0.941, 0.902, 0.824 } },
-	section = { "GameFontNormal", { 1, 0.82, 0 } },
-	step = { "GameFontHighlight", { 0.847, 0.812, 0.749 } },
+local TEX = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\"
+local ORANGE, HEAD, QUIET, BIG, DIM = { 1, 0.616, 0.27 }, { 0.949, 0.902, 0.784 }, { 0.72, 0.686, 0.62 }, { 0.957, 0.776, 0.329 }, { 0.86, 0.83, 0.77 }
+local STYLE = { -- font object, colour, size factor
+	kicker = { "GameFontNormal", ORANGE },
+	quest = { "GameFontNormalLarge", HEAD, 1.35 },
+	info = { "GameFontHighlightSmall", QUIET },
+	body = { "GameFontHighlight", QUIET },
+	step = { "GameFontHighlight", DIM },
 	note = { "GameFontHighlight", { 0.69, 0.663, 0.612 } },
 }
+local DOT = "  \194\183  "
+local NODE_X, TEXT_X = 34, 72 -- the trail's line, and where the words start
 
+-- a flat button in the look of the concept: gold for the one thing to do, else dark (Talents.lua uses it too)
+function api.trailTextButton(parent, label, gold)
+	local k = kit()
+	local b = CreateFrame("Button", nil, parent)
+	local bg = b:CreateTexture(nil, "BACKGROUND")
+	bg:SetAllPoints()
+	if gold then k.gradient(bg, { 0.957, 0.776, 0.329 }, { 0.7, 0.51, 0.17 })
+	else k.gradient(bg, { 0.14, 0.145, 0.165 }, { 0.095, 0.1, 0.115 }) end
+	k.border(b, gold and { 1, 0.87, 0.52 } or { 0.3, 0.31, 0.34 })
+	local hl = b:CreateTexture(nil, "HIGHLIGHT")
+	hl:SetAllPoints()
+	hl:SetColorTexture(1, 1, 1, 0.14)
+	b.label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	b.label:SetPoint("CENTER")
+	b.label:SetText(label)
+	if gold then
+		b.label:SetTextColor(0.1, 0.07, 0.035)
+		b.label:SetShadowColor(0, 0, 0, 0)
+	else
+		b.label:SetTextColor(0.86, 0.83, 0.77)
+	end
+	return b
+end
+
+local function hideTip(self) if GameTooltip:GetOwner() == self then GameTooltip:Hide() end end
 local function lineEnter(self)
 	self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 	GameTooltip:SetText(mapName(self.map), 1, 0.82, 0)
 	GameTooltip:AddLine(("Click: waypoint to %.1f, %.1f."):format(self.x * 100, self.y * 100), 1, 1, 1, true)
 	GameTooltip:Show()
 end
+local function pinClick(self) if self.map then setWaypoint(self.map, self.x, self.y) end end
 
 local function acquire()
 	used = used + 1
 	local line = pool[used]
 	if not line then
 		line = CreateFrame("Button", nil, content)
+		line:SetFrameLevel((content:GetFrameLevel() or 1) + 5) -- over the next stop's card
 		line.text = line:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 		line.text:SetJustifyH("LEFT")
 		line.text:SetJustifyV("TOP")
@@ -482,30 +516,32 @@ local function acquire()
 		line.highlight:SetAllPoints()
 		line.highlight:SetColorTexture(1, 0.9, 0.6, 0.08)
 		line.pin = line:CreateTexture(nil, "OVERLAY")
-		line.pin:SetTexture("Interface\\Minimap\\Tracking\\None")
+		line.pin:SetTexture(TEX .. "MapPin")
 		line.pin:SetSize(14, 14)
 		line.pin:SetPoint("TOPRIGHT", 0, 0)
-		line:SetScript("OnClick", function(self) if self.map then setWaypoint(self.map, self.x, self.y) end end)
-		line:SetScript("OnLeave", function(self) if GameTooltip:GetOwner() == self then GameTooltip:Hide() end end)
+		line:SetScript("OnClick", pinClick)
+		line:SetScript("OnLeave", hideTip)
 		pool[used] = line
 	end
 	return line
 end
 
 local y
-local function addLine(style, text, indent, map, px, py, gap, icon)
+-- right: room kept free at the right edge
+local function addLine(style, text, indent, map, px, py, gap, icon, right)
 	local line = acquire()
 	local font, color = STYLE[style][1], STYLE[style][2]
-	styleText(line.text, font)
-	if color then line.text:SetTextColor(color[1], color[2], color[3]) else line.text:SetTextColor(0.6, 0.573, 0.522) end
+	styleText(line.text, font, STYLE[style][3])
+	line.text:SetTextColor(color[1], color[2], color[3])
 	local iconSize = math.floor(ICON_SIZE * textScale() + 0.5)
 	line.icon:SetShown(icon ~= nil)
 	line.icon:SetSize(iconSize, iconSize)
 	if icon then centreIcon(line.icon, icon) end -- 3.2.2: the "!" and "?" centred
 	local iconRoom = icon and iconSize + 4 or 0
+	right = right or 0
 	line.text:ClearAllPoints()
 	line.text:SetPoint("TOPLEFT", iconRoom, 0)
-	local width = content:GetWidth() - indent - iconRoom - (map and 18 or 0)
+	local width = content:GetWidth() - indent - iconRoom - right - (map and 18 or 0)
 	line.text:SetWidth(math.max(width, 50))
 	line.text:SetText(text)
 	local height = math.max(math.ceil(line.text:GetStringHeight()), icon and iconSize or 0) + 2
@@ -513,7 +549,7 @@ local function addLine(style, text, indent, map, px, py, gap, icon)
 	line:ClearAllPoints()
 	line:SetPoint("TOPLEFT", content, "TOPLEFT", indent, y)
 	line.top = y
-	line:SetPoint("RIGHT", content, "RIGHT", 0, 0)
+	line:SetPoint("RIGHT", content, "RIGHT", -right, 0)
 	line:SetHeight(height)
 	line.map, line.x, line.y = map, px, py
 	local clickable = map and px and py and true or false
@@ -526,8 +562,253 @@ local function addLine(style, text, indent, map, px, py, gap, icon)
 	return line
 end
 
--- Reward item icons after a line's text (on the same line when they fit, else on a row below): the game's item
--- tooltip on hover.
+-- what to do at a stop, in Questie's words: its first task, else who to talk to; nil when the data has neither
+-- (the stop then shows the quest's name). Also the task's kind, for the stop's picture.
+local function taskOf(pre)
+	local first, more
+	for _, s in ipairs(pre.steps) do
+		if s.kind ~= "accept" and s.kind ~= "turnin" then
+			if first then more = (more or 0) + 1 else first = s end
+		end
+	end
+	if first then
+		local text = first.text:gsub("%s*%b()%s*$", ""):gsub(" slain$", "")
+		return text .. (more and (", and %d more"):format(more) or ""), first.kind
+	end
+	local last = pre.steps[#pre.steps]
+	if not last or last.kind ~= "turnin" then return nil, "turnin" end
+	for _, way in ipairs({ { " to ", "Talk to " }, { " at ", "Go to " } }) do
+		local start = "Turn in " .. pre.name .. way[1]
+		if last.text:sub(1, #start) == start then
+			local who = last.text:sub(#start + 1):gsub("%s*%b()%s*$", "")
+			if who ~= "" and who ~= "?" then return way[2] .. who, "turnin" end
+		end
+	end
+	return nil, "turnin"
+end
+api.prereqTask = taskOf -- (tests)
+-- the first step with a place on the map
+local function placeOf(pre)
+	for _, s in ipairs(pre.steps) do if s.map and s.x and s.y then return s end end
+end
+
+-- the parts of the chain you have done, earliest first (walked back from the quests still to do; Questie's data)
+local function doneParts(entry)
+	local get = api.questieGet
+	local out, seen = {}, {}
+	if not get then return out end
+	local function list(id, field)
+		local ok, v = pcall(get, "Quest", id, field)
+		return ok and type(v) == "table" and v or {}
+	end
+	local function back(id, depth)
+		if depth > 20 or #out >= 40 then return end
+		local function take(pre)
+			if seen[pre] or not done(pre) then return end
+			seen[pre] = true
+			back(pre, depth + 1)
+			out[#out + 1] = pre
+		end
+		for _, pre in ipairs(list(id, "preQuestSingle")) do if done(pre) then take(pre) break end end -- (one is enough)
+		for _, pre in ipairs(list(id, "preQuestGroup")) do take(pre) end
+	end
+	for _, pre in ipairs(entry.plan) do back(pre.quest, 1) end
+	back(entry.quest, 1)
+	return out
+end
+
+-- a stop on the trail
+local stops, stopsUsed = {}, 0
+local opened = {} -- a later stop you opened: its steps show
+local STOP_ICONS = { kill = "Icons\\Swords", collect = "Icons\\Bag", buy = "Icons\\Coins", use = "Icons\\Gear",
+	reputation = "Icons\\BannerBlue", turnin = "Icons\\Scroll", accept = "Icons\\Scroll" }
+local function stopEnter(self)
+	if not self.quest then return end
+	self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+	GameTooltip:SetText(self.questName, 1, 0.82, 0)
+	GameTooltip:AddLine(opened[self.quest] and "Click: hide its steps." or "Click: show each step.", 1, 1, 1, true)
+	GameTooltip:Show()
+end
+local function acquireStop()
+	stopsUsed = stopsUsed + 1
+	local s = stops[stopsUsed]
+	if s then return s end
+	local T, k = api.trail, kit()
+	s = CreateFrame("Button", nil, content)
+	s:SetFrameLevel((content:GetFrameLevel() or 1) + 1)
+	-- the piece of the trail up to the stop before it
+	s.line = content:CreateTexture(nil, "BACKGROUND")
+	s.card = s:CreateTexture(nil, "BACKGROUND")
+	s.cardEdges = {}
+	k.gradient(s.card, { 0.2, 0.15, 0.1 }, { 0.12, 0.095, 0.07 })
+	for i = 1, 4 do s.cardEdges[i] = s:CreateTexture(nil, "BORDER") end
+	for i, e in ipairs(s.cardEdges) do
+		local c = kit().C.edge
+		e:SetColorTexture(c[1], c[2], c[3], 1)
+		e:SetPoint(i == 2 and "BOTTOMLEFT" or i == 4 and "TOPRIGHT" or "TOPLEFT", s.card)
+		e:SetPoint(i == 1 and "TOPRIGHT" or i == 3 and "BOTTOMLEFT" or "BOTTOMRIGHT", s.card)
+		if i < 3 then e:SetHeight(1) else e:SetWidth(1) end
+	end
+	s.hl = s:CreateTexture(nil, "HIGHLIGHT")
+	s.hl:SetPoint("TOPLEFT", TEXT_X - 8, 0)
+	s.hl:SetPoint("BOTTOMRIGHT")
+	s.hl:SetColorTexture(1, 0.9, 0.6, 0.06)
+	s.node = T.node(s, 26)
+	s.title = s:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	s.title:SetJustifyH("LEFT")
+	s.title:SetWordWrap(false)
+	s.info = s:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	s.info:SetJustifyH("LEFT")
+	s.info:SetTextColor(QUIET[1], QUIET[2], QUIET[3])
+	s.right = s:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	s.right:SetJustifyH("RIGHT")
+	s.pin = CreateFrame("Button", nil, s)
+	s.pin:SetSize(24, 24)
+	s.pin.icon = T.icon(s.pin, 24)
+	s.pin.icon:SetAllPoints()
+	s.pin.icon:Set(TEX .. "MapPin", kit().C.ctrlEdge)
+	s.way = api.trailTextButton(s, "Waypoint", true)
+	for _, b in ipairs({ s.pin, s.way }) do
+		b:SetFrameLevel((content:GetFrameLevel() or 1) + 7)
+		b:SetScript("OnClick", pinClick)
+		b:SetScript("OnEnter", lineEnter)
+		b:SetScript("OnLeave", hideTip)
+	end
+	s:SetScript("OnEnter", stopEnter)
+	s:SetScript("OnLeave", hideTip)
+	s:SetScript("OnClick", function(self)
+		if not self.quest then return end
+		opened[self.quest] = not opened[self.quest] or nil
+		hideTip(self)
+		render()
+	end)
+	stops[stopsUsed] = s
+	return s
+end
+local lastNodeY -- the stop before: its middle
+local function stopNode(s, o, at)
+	s.node:Set(o)
+	s.node:ClearAllPoints()
+	s.node:SetPoint("CENTER", content, "TOPLEFT", NODE_X, at)
+	s.line:SetShown(lastNodeY ~= nil)
+	if lastNodeY then
+		local c = (o.state == "done" or o.state == "next") and api.trail.C.done or api.trail.C.line
+		s.line:SetColorTexture(c[1], c[2], c[3], 1)
+		s.line:ClearAllPoints()
+		s.line:SetPoint("TOP", content, "TOPLEFT", NODE_X, lastNodeY)
+		s.line:SetSize(3, math.max(lastNodeY - at, 1))
+	end
+	lastNodeY = at
+end
+-- kind "done", "todo" or "goal" (the guide's quest). o: title, info, right, icon, quest, place
+local function addStop(kind, o)
+	local s = acquireStop()
+	local k = textScale()
+	local room = content:GetWidth()
+	s.quest, s.questName = o.quest, o.name
+	s:EnableMouse(o.quest ~= nil)
+	s.hl:SetShown(o.quest ~= nil)
+	s.way:Hide()
+	s.pin:SetShown(o.place ~= nil)
+	if o.place then s.pin.map, s.pin.x, s.pin.y = o.place.map, o.place.x, o.place.y end
+	local goal = kind == "goal"
+	s.card:SetShown(goal)
+	for _, e in ipairs(s.cardEdges) do e:SetShown(goal) end
+	styleText(s.title, goal and "GameFontNormalLarge" or "GameFontHighlight")
+	styleText(s.info, "GameFontHighlightSmall")
+	styleText(s.right, goal and "GameFontNormalLarge" or "GameFontHighlight")
+	s.right:SetText(o.right or "")
+	local rc = kind == "done" and { 1, 0.69, 0.42 } or BIG
+	s.right:SetTextColor(rc[1], rc[2], rc[3])
+	local rightRoom = math.ceil(s.right:GetStringWidth() or 0) + (o.place and 32 or 0) + 10
+	s.title:SetText(o.title)
+	local tc = goal and kit().C.gold or kind == "done" and QUIET or DIM
+	s.title:SetTextColor(tc[1], tc[2], tc[3])
+	s.title:SetWidth(math.max(room - TEXT_X - rightRoom - 8, 60))
+	s.info:SetWidth(math.max(room - TEXT_X - rightRoom - 8, 60))
+	s.info:SetText(o.info or "")
+	local pad = goal and 10 or 5
+	local th = math.ceil(s.title:GetStringHeight() or 12)
+	local ih = o.info and o.info ~= "" and math.ceil(s.info:GetStringHeight() or 10) + 3 or 0
+	local h = math.max(pad * 2 + th + ih, goal and 58 or kind == "done" and math.floor(26 * k) or 42)
+	y = y - (goal and 10 or 2)
+	s:ClearAllPoints()
+	s:SetPoint("TOPLEFT", content, "TOPLEFT", 0, y)
+	s:SetSize(room, h)
+	s.card:ClearAllPoints()
+	s.card:SetAllPoints(s)
+	local top = -(h - th - ih) / 2
+	s.title:ClearAllPoints()
+	s.title:SetPoint("TOPLEFT", TEXT_X, top)
+	s.info:ClearAllPoints()
+	s.info:SetPoint("TOPLEFT", TEXT_X, top - th - 3)
+	s.right:ClearAllPoints()
+	s.right:SetPoint("RIGHT", s, "RIGHT", o.place and -40 or -8, 0)
+	s.pin:ClearAllPoints()
+	s.pin:SetPoint("RIGHT", s, "RIGHT", -8, 0)
+	stopNode(s, { state = kind == "done" and "done" or "todo", icon = kind ~= "done" and TEX .. (goal and "TrailGoal" or o.icon) or nil,
+		size = kind == "done" and 18 or goal and 40 or 28, color = goal and kit().C.gold or nil }, y - h / 2)
+	if goal then s.node.pic:SetAlpha(1) end
+	s:Show()
+	y = y - h
+end
+-- the next stop: a card with every step of it
+local function addNextStop(o, steps)
+	local s = acquireStop()
+	s.quest = nil
+	s:EnableMouse(false)
+	s.hl:Hide()
+	s.pin:Hide()
+	s.card:Show()
+	for _, e in ipairs(s.cardEdges) do e:Show() end
+	local room, k = content:GetWidth(), textScale()
+	y = y - 8
+	local top = y
+	styleText(s.right, "GameFontNormal")
+	s.right:SetText(o.right or "")
+	s.right:SetTextColor(BIG[1], BIG[2], BIG[3])
+	local buttonW, buttonH = 0, math.floor(24 * k + 0.5)
+	s.way:SetShown(o.place ~= nil)
+	if o.place then
+		styleText(s.way.label, "GameFontNormalSmall")
+		s.way.label:SetTextColor(0.1, 0.07, 0.035)
+		s.way.map, s.way.x, s.way.y = o.place.map, o.place.x, o.place.y
+		buttonW = math.ceil(s.way.label:GetStringWidth() or 60) + 26
+		s.way:SetSize(buttonW, buttonH)
+	end
+	local rightRoom = math.max(math.ceil(s.right:GetStringWidth() or 0), buttonW) + 22
+	addLine("kicker", o.kicker, TEXT_X, nil, nil, nil, 10, nil, rightRoom)
+	styleText(s.title, "GameFontNormalLarge", 1.1)
+	s.title:SetTextColor(1, 0.953, 0.839)
+	s.title:SetWidth(math.max(room - TEXT_X - rightRoom, 60))
+	s.title:SetText(o.title)
+	s.title:ClearAllPoints()
+	s.title:SetPoint("TOPLEFT", content, "TOPLEFT", TEXT_X, y - 2)
+	y = y - 2 - math.ceil(s.title:GetStringHeight() or 16)
+	if o.info ~= "" then addLine("info", o.info, TEXT_X, nil, nil, nil, 4, nil, rightRoom) end
+	s.info:SetText("")
+	y = math.min(y, top - 10 - math.floor(18 * k) - buttonH - 4) -- the button's room
+	for i, step in ipairs(steps) do
+		addLine("step", step.text, TEXT_X, step.map, step.x, step.y, i == 1 and 6 or nil, STEP_ICONS[step.kind], 12)
+	end
+	y = math.min(y - 10, top - 64)
+	s:ClearAllPoints()
+	s:SetPoint("TOPLEFT", content, "TOPLEFT", 0, top)
+	s:SetSize(room, top - y)
+	s.card:ClearAllPoints()
+	s.card:SetPoint("TOPLEFT", NODE_X + 6, 0)
+	s.card:SetPoint("BOTTOMRIGHT")
+	s.right:ClearAllPoints()
+	s.right:SetPoint("TOPRIGHT", -12, -11)
+	s.way:ClearAllPoints()
+	s.way:SetPoint("TOPRIGHT", -12, -12 - math.floor(18 * k))
+	stopNode(s, { state = "next", icon = TEX .. o.icon, size = 46 }, top - 38)
+	s:Show()
+	y = y - 4
+end
+
+-- The chain's reward items: a row each (picture, name, what it is), or a small picture when there is no room for
+-- more rows; the game's item tooltip on hover.
 local iconPool, iconsUsed = {}, 0
 local function itemEnter(self)
 	self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -539,43 +820,105 @@ local function itemIcon(item)
 	if not icon and GetItemIcon then icon = GetItemIcon(item) end
 	return icon or "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Question"
 end
-local function addItemIcons(line, items, indent)
-	if #items == 0 then return end
-	local size = math.floor(18 * textScale() + 0.5)
-	local gap = 3
-	local needed = #items * (size + gap)
-	local textW = math.ceil(line.text:GetStringWidth() or 0)
-	local oneLine = (line.text:GetStringHeight() or 0) < size * 1.6
-	local x, top
-	if oneLine and indent + textW + 8 + needed <= content:GetWidth() then
-		x, top = indent + textW + 8, line.top -- beside the text
-		top = top - math.max((line:GetHeight() - size) / 2, 0)
-	else
-		y = y - 2
-		x, top = indent, y
-		y = y - size
+-- name, quality colour, "Leather, Chest" (the game's words; nil until the item is loaded)
+local function itemWords(item)
+	local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+	if not getInfo then return nil end
+	local name, _, quality, _, _, _, sub, _, loc = getInfo(item)
+	if not name then return nil end
+	local c = quality and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
+	local slot = type(loc) == "string" and loc ~= "" and _G[loc] or nil
+	local what = {}
+	if type(sub) == "string" and sub ~= "" then what[1] = sub end
+	if type(slot) == "string" and slot ~= sub then what[#what + 1] = slot end
+	return name, c and { c.r, c.g, c.b } or DIM, table.concat(what, ", ")
+end
+local function acquireItem()
+	iconsUsed = iconsUsed + 1
+	local b = iconPool[iconsUsed]
+	if b then return b end
+	b = CreateFrame("Button", nil, frame.rewardBox)
+	b.pic = api.trail.icon(b, 32)
+	b.pic:SetPoint("LEFT")
+	b.name = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	b.name:SetJustifyH("LEFT")
+	b.name:SetWordWrap(false)
+	b.what = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	b.what:SetJustifyH("LEFT")
+	b.what:SetWordWrap(false)
+	b.what:SetTextColor(QUIET[1], QUIET[2], QUIET[3])
+	local hl = b:CreateTexture(nil, "HIGHLIGHT")
+	hl:SetAllPoints()
+	hl:SetColorTexture(1, 0.9, 0.6, 0.08)
+	b:SetScript("OnEnter", itemEnter)
+	b:SetScript("OnLeave", hideTip)
+	iconPool[iconsUsed] = b
+	return b
+end
+-- the box under the list of quests; it takes at most about half the column. money: "2g 30s" or ""
+local function drawRewards(items, money)
+	local box = frame.rewardBox
+	if #items == 0 and money == "" then box:SetHeight(1); box:Hide() return end
+	box:Show()
+	local k, width = textScale(), listWidth() - 28
+	styleText(box.title, "GameFontNormalLarge", 0.95)
+	box.title:SetWidth(width)
+	box.title:SetWordWrap(false)
+	box.title:SetJustifyH("LEFT")
+	styleText(box.note, "GameFontHighlightSmall")
+	local top = 10
+	box.title:SetPoint("TOPLEFT", 14, -top)
+	top = top + math.ceil(box.title:GetStringHeight() or 16) + 6
+	local rowH = math.floor(38 * k + 0.5)
+	-- (the list above keeps room for a quest and a half, the note below needs up to four lines)
+	local column = (frame:GetHeight() or HEIGHT) - 90
+	local room = math.min(column * 0.55, column - 34 - 100 * k) - top - 56 * k
+	local rows = math.min(#items, math.max(math.floor(room / rowH), 0), 4)
+	for i = 1, rows do
+		local b = acquireItem()
+		local name, color, what = itemWords(items[i])
+		b.item = items[i]
+		b.pic:SetSize(rowH - 6, rowH - 6)
+		b.pic:Set(itemIcon(items[i]), color or api.trail.C.todo)
+		styleText(b.name, "GameFontNormal")
+		styleText(b.what, "GameFontHighlightSmall")
+		b.name:SetText(name or "Loading ...")
+		b.name:SetTextColor((color or QUIET)[1], (color or QUIET)[2], (color or QUIET)[3])
+		b.what:SetText(what or "")
+		b.name:SetWidth(width - rowH - 4)
+		b.what:SetWidth(width - rowH - 4)
+		b.name:ClearAllPoints()
+		b.name:SetPoint(what and what ~= "" and "BOTTOMLEFT" or "LEFT", b, "LEFT", rowH + 4, what and what ~= "" and 1 or 0)
+		b.what:ClearAllPoints()
+		b.what:SetPoint("TOPLEFT", b, "LEFT", rowH + 4, -2)
+		b.name:Show(); b.what:Show()
+		b:SetSize(width, rowH)
+		b:ClearAllPoints()
+		b:SetPoint("TOPLEFT", box, "TOPLEFT", 14, -top)
+		b:Show()
+		top = top + rowH
 	end
-	for index, item in ipairs(items) do
-		iconsUsed = iconsUsed + 1
-		local b = iconPool[iconsUsed]
-		if not b then
-			b = CreateFrame("Button", nil, content)
-			b.tex = b:CreateTexture(nil, "ARTWORK")
-			b.tex:SetAllPoints()
-			b.tex:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-			b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
-			b:SetScript("OnEnter", itemEnter)
-			b:SetScript("OnLeave", function(self) if GameTooltip:GetOwner() == self then GameTooltip:Hide() end end)
-			iconPool[iconsUsed] = b
-		end
-		b.item = item
-		local tex = itemIcon(item)
-		if api.softIcon then api.softIcon(b.tex, tex) else b.tex:SetTexture(tex) end
+	-- the others: small pictures
+	local size, gap = math.floor(24 * k + 0.5), 4
+	local perLine = math.max(math.floor((width + gap) / (size + gap)), 1)
+	for i = rows + 1, #items do
+		local n = i - rows - 1
+		local b = acquireItem()
+		local _, color = itemWords(items[i])
+		b.item = items[i]
+		b.pic:SetSize(size, size)
+		b.pic:Set(itemIcon(items[i]), color or api.trail.C.todo)
+		b.name:Hide(); b.what:Hide()
 		b:SetSize(size, size)
 		b:ClearAllPoints()
-		b:SetPoint("TOPLEFT", content, "TOPLEFT", x + (index - 1) * (size + gap), top)
+		b:SetPoint("TOPLEFT", box, "TOPLEFT", 14 + (n % perLine) * (size + gap), -(top + 4 + math.floor(n / perLine) * (size + gap)))
 		b:Show()
 	end
+	if #items > rows then top = top + 4 + math.ceil((#items - rows) / perLine) * (size + gap) end
+	box.note:SetWidth(width)
+	box.note:SetText((money ~= "" and (money .. "  with the best reward of each quest sold.\n") or "") .. "Skip the chain: you miss all of it.")
+	box.note:SetPoint("TOPLEFT", 14, -(top + 6))
+	box:SetHeight(top + 6 + math.ceil(box.note:GetStringHeight() or 12) + 8)
 end
 
 -- Vendor value of an item (the game's item data; nil until the client has loaded it, which is then requested)
@@ -652,9 +995,9 @@ end
 -- shows that quest's page on the right; the chosen row is gold.
 local selected -- the quest whose page is shown
 local listRows = {}
-local function listWidth()
+function listWidth()
 	local w = frame and frame:GetWidth() or WIDTH
-	return math.floor(math.min(math.max(w * 0.36, 220), 340))
+	return math.floor(math.min(math.max(w * 0.31, 225), 330))
 end
 local function difficultyColor(level)
 	if api.questDifficultyRGB then
@@ -693,37 +1036,47 @@ local function formatXP(xp)
 end
 local function questLevel(id) return api.prereqQuestLevel and api.prereqQuestLevel(id) or nil end
 
+-- the same quests stand before both: doing them opens both
+local function samePlan(a, b)
+	if #a.plan ~= #b.plan then return false end
+	local set = {}
+	for _, p in ipairs(a.plan) do set[p.quest] = true end
+	for _, p in ipairs(b.plan) do if not set[p.quest] then return false end end
+	return true
+end
+
 local function drawList(list)
 	local k = kit()
 	local C = k.C
 	local width = math.max((listScroll:GetWidth() or listWidth()) - 2, 100)
 	listContent:SetWidth(width)
-	local rowH = math.floor(46 * textScale() + 0.5)
-	local iconSize = math.floor(16 * textScale() + 0.5)
-	local GAP = 6
-	local top = 0
+	local rowH = math.floor(64 * textScale() + 0.5)
+	local TEXT = 58
+	local top, chosen, twins = 0, nil, 0
 	for i, entry in ipairs(list or {}) do
 		local row = listRows[i]
 		if not row then
 			row = CreateFrame("Button", nil, listContent)
-			row.bg = k.solid(row, "BACKGROUND", C.ctrlBottom, 1)
-			row.bg:SetAllPoints()
-			row.sel = k.solid(row, "BORDER", { 1, 0.82, 0 }, 0.14)
+			row.sel = row:CreateTexture(nil, "BACKGROUND")
 			row.sel:SetAllPoints()
-			row.edges = k.border(row, C.ctrlEdge) or {}
+			if k.hGradient then k.hGradient(row.sel, C.on, 0.32, 0.08) else row.sel:SetColorTexture(1, 0.82, 0, 0.14) end
+			row.edges = {}
+			for e = 1, 2 do
+				local t = row:CreateTexture(nil, "BORDER")
+				t:SetPoint(e == 1 and "TOPLEFT" or "BOTTOMLEFT")
+				t:SetPoint(e == 1 and "TOPRIGHT" or "BOTTOMRIGHT")
+				t:SetHeight(1)
+				row.edges[e] = t
+			end
 			row.hl = row:CreateTexture(nil, "HIGHLIGHT")
 			row.hl:SetAllPoints()
 			row.hl:SetColorTexture(1, 0.9, 0.6, 0.08)
-			row.icon = row:CreateTexture(nil, "ARTWORK")
-			row.icon:SetTexture(STEP_ICONS.accept)
+			row.node = api.trail.node(row, 34)
+			row.node:SetPoint("CENTER", row, "LEFT", 31, 0)
 			row.name = row:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-			row.name:SetJustifyH("LEFT")
-			row.name:SetWordWrap(false)
-			row.xp = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-			row.xp:SetJustifyH("RIGHT")
+			row.xp = row:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 			row.info = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-			row.info:SetJustifyH("LEFT")
-			row.info:SetWordWrap(false)
+			for _, fs in ipairs({ row.name, row.xp, row.info }) do fs:SetJustifyH("LEFT"); fs:SetWordWrap(false) end
 			row:SetScript("OnClick", function(self)
 				if not self.quest or self.quest == selected then return end
 				selected = self.quest
@@ -733,9 +1086,10 @@ local function drawList(list)
 			listRows[i] = row
 		end
 		styleText(row.name, "GameFontNormal")
-		styleText(row.xp, "GameFontHighlight")
+		styleText(row.xp, "GameFontNormal")
 		styleText(row.info, "GameFontHighlightSmall")
 		local isSel = entry.quest == selected
+		if isSel then chosen = entry end
 		local level = questLevel(entry.quest)
 		local total = entryXP(entry)
 		local missing = missingCount(entry)
@@ -743,34 +1097,168 @@ local function drawList(list)
 		row:ClearAllPoints()
 		row:SetPoint("TOPLEFT", listContent, "TOPLEFT", 0, -top)
 		row:SetSize(width, rowH)
-		row.icon:SetSize(iconSize, iconSize)
-		row.icon:ClearAllPoints()
-		row.icon:SetPoint("LEFT", row, "LEFT", 8, 0)
-		row.xp:ClearAllPoints()
-		row.xp:SetPoint("TOPRIGHT", row, "TOPRIGHT", -8, -7)
+		-- the number: the quests before it
+		row.node:Set({ state = missing > 0 and "todo" or "done", text = tostring(#entry.plan), color = isSel and C.gold or nil })
+		row.node.text:SetTextColor(HEAD[1], HEAD[2], HEAD[3])
+		for n, fs in ipairs({ row.name, row.info, row.xp }) do
+			fs:ClearAllPoints()
+			fs:SetPoint("LEFT", row, "LEFT", TEXT, (2 - n) * 17 * textScale())
+			fs:SetWidth(width - TEXT - 6)
+		end
 		row.xp:SetText(total > 0 and formatXP(total) or "")
-		row.name:ClearAllPoints()
-		row.name:SetPoint("TOPLEFT", row, "TOPLEFT", 16 + iconSize, -7)
-		row.name:SetPoint("RIGHT", row.xp, "LEFT", -6, 0)
+		row.xp:SetTextColor(BIG[1], BIG[2], BIG[3])
 		row.name:SetText(entry.name)
 		if isSel then row.name:SetTextColor(1, 0.82, 0) else row.name:SetTextColor(difficultyColor(level)) end
-		row.info:ClearAllPoints()
-		row.info:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 16 + iconSize, 7)
-		row.info:SetPoint("RIGHT", row, "RIGHT", -8, 0)
-		row.info:SetText((level and ("Level " .. level .. "  -  ") or "") .. "Step " .. entry.step .. "  -  "
-			.. (missing > 0 and (missing .. " missing") or "done on the way"))
-		row.info:SetTextColor(0.847, 0.812, 0.749)
+		row.info:SetText((level and ("Level " .. level .. DOT) or "") .. "guide step " .. entry.step
+			.. (missing == 0 and (DOT .. "done on the way") or missing < #entry.plan and (DOT .. missing .. " missing") or ""))
+		row.info:SetTextColor(QUIET[1], QUIET[2], QUIET[3])
 		row.sel:SetShown(isSel)
-		for _, t in ipairs(row.edges) do
-			if isSel then t:SetColorTexture(1, 0.82, 0, 0.9) else t:SetColorTexture(C.ctrlEdge[1], C.ctrlEdge[2], C.ctrlEdge[3], 1) end
-		end
+		local ec = isSel and C.gold or C.panelEdge
+		for _, t in ipairs(row.edges) do t:SetColorTexture(ec[1], ec[2], ec[3], isSel and 0.6 or 1) end
+		row.edges[1]:SetShown(isSel)
 		row:Show()
-		top = top + rowH + GAP
+		top = top + rowH
 	end
 	for i = #(list or {}) + 1, #listRows do listRows[i]:Hide() end
-	listContent:SetHeight(math.max(top - GAP, 1))
+	for _, entry in ipairs(chosen and list or {}) do
+		if entry ~= chosen and samePlan(entry, chosen) then twins = twins + 1 end
+	end
+	local both = listContent.both
+	if not both then
+		both = listContent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		both:SetJustifyH("LEFT")
+		listContent.both = both
+	end
+	both:SetShown(twins > 0)
+	if twins > 0 then
+		styleText(both, "GameFontHighlightSmall")
+		local n = #chosen.plan
+		both:SetText(("|cfff2e6c8Do the same %s|r\nand you open %s."):format(n == 1 and "quest" or (n .. " quests"),
+			twins == 1 and "both" or ("all " .. (twins + 1))))
+		both:SetTextColor(DIM[1], DIM[2], DIM[3])
+		both:ClearAllPoints()
+		both:SetPoint("TOPLEFT", listContent, "TOPLEFT", 14, -(top + 8))
+		both:SetWidth(width - 20)
+		top = top + 16 + math.ceil(both:GetStringHeight() or 24)
+	end
+	listContent:SetHeight(math.max(top, 1))
 	if listScroll.UpdateScrollChildRect then listScroll:UpdateScrollChildRect() end
 	if listBar then listBar:SetShown((listScroll:GetVerticalScrollRange() or 0) > 0.5) end
+end
+
+-- nothing is missing: a finished trail
+local clearView
+local function drawClear()
+	local width = content:GetWidth()
+	if not clearView then
+		clearView = CreateFrame("Frame", nil, content)
+		clearView.row = api.trail.row(clearView)
+		clearView.row:SetPoint("TOP", 0, -10)
+		clearView.title = clearView:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+		clearView.text = clearView:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	end
+	local v = clearView
+	v:ClearAllPoints()
+	v:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -math.max(((scroll:GetHeight() or 0) - 190) / 2, 10))
+	v:SetSize(width, 190)
+	v.row:Set({ { state = "done", size = 14 }, { state = "done", size = 14 }, { state = "done", size = 64 }, { state = "done", size = 14 },
+		{ state = "done", size = 14 } }, math.min(width - 20, 300), { size = 14, nextSize = 64, thick = 3 })
+	v.row.nodes[3].glow:Show()
+	styleText(v.title, "GameFontNormalLarge", 1.35)
+	v.title:SetTextColor(kit().C.gold[1], kit().C.gold[2], kit().C.gold[3])
+	v.title:SetText("The way is clear")
+	v.title:SetPoint("TOP", 0, -100)
+	styleText(v.text, "GameFontHighlight")
+	v.text:SetTextColor(DIM[1], DIM[2], DIM[3])
+	v.text:SetWidth(math.min(width - 20, 330))
+	v.text:SetText("Every quest still ahead in this guide is open to you, or the guide does the quests before it first.")
+	v.text:SetPoint("TOP", v.title, "BOTTOM", 0, -8)
+	v:Show()
+	y = -(math.max(((scroll:GetHeight() or 0) - 190) / 2, 10) + 190)
+end
+
+-- the chosen quest's page: what it is worth, then the trail
+local function drawPage(entry)
+	local total, _, own = entryXP(entry)
+	local level = questLevel(entry.quest)
+	local missing = missingCount(entry)
+	local parts = doneParts(entry)
+	-- the headline number, at the right
+	local big, bigLabel = content.big, content.bigLabel
+	styleText(big, "GameFontNormalLarge", 2)
+	styleText(bigLabel, "GameFontHighlightSmall")
+	big:SetText(total > 0 and (formatXP(total):gsub(" XP$", "")) or "")
+	bigLabel:SetText(total > 0 and "XP still to earn" or "")
+	local room = total > 0 and math.max(math.ceil(big:GetStringWidth() or 0), math.ceil(bigLabel:GetStringWidth() or 0)) + 20 or 0
+	local n = #entry.plan
+	addLine("kicker", (n == 1 and "1 quest to go" or (n .. " quests to go")) .. (#parts > 0 and (", " .. #parts .. " done") or ""),
+		8, nil, nil, nil, 0, nil, room)
+	addLine("quest", entry.name, 8, nil, nil, nil, 2, nil, room)
+	y = math.min(y, -math.ceil((big:GetStringHeight() or 0) + (bigLabel:GetStringHeight() or 0)) - 4)
+	-- where the guide wants it, and what is missing before it
+	local text = ("The guide picks this quest up in step %d."):format(entry.step)
+	local names, seenName = {}, {}
+	for _, pre in ipairs(entry.plan) do
+		local by = entry.doneBy and entry.doneBy[pre.quest]
+		if by and not seenName[by.guide] then seenName[by.guide] = true; names[#names + 1] = by.guide end
+	end
+	if missing > 0 then
+		text = text .. (" %d %s before it %s not done, and %s does not do %s."):format(missing,
+			missing == 1 and "quest" or "quests", missing == 1 and "is" or "are",
+			entry.doneBy and "no guide before it" or "this guide", missing == 1 and "it" or "them")
+	end
+	if #names > 0 then
+		text = text .. " |cffffd100" .. table.concat(names, "|r, |cffffd100") .. "|r " .. (#names == 1 and "does" or "do")
+			.. (missing > 0 and " the others" or " the quests before it") .. " on the way."
+	elseif missing == 0 then
+		text = text .. " The guide does the quests before it first."
+	end
+	addLine("body", text, 8, nil, nil, nil, 4)
+	y = y - 10
+	content.rule:SetPoint("TOPLEFT", 0, y)
+	content.rule:SetPoint("TOPRIGHT", 0, y)
+	content.rule:Show()
+	y = y - 8
+
+	lastNodeY = nil
+	-- the last three done parts; the ones before them as one stop
+	local from = #parts > 4 and #parts - 2 or 1
+	if from > 1 then addStop("done", { title = (from - 1) .. " quests before these", right = "Done" }) end
+	for i = from, #parts do addStop("done", { title = api.prereqQuestName(parts[i]), right = "Done" }) end
+	for i, pre in ipairs(entry.plan) do
+		local task, kind = taskOf(pre)
+		local pXP = api.questRewardTotals and (api.questRewardTotals({ pre.quest })) or 0
+		local facts = {}
+		local part = "part " .. (#parts + i)
+		if i > 1 then facts[1] = "Part " .. (#parts + i) end
+		if task then facts[#facts + 1] = pre.name end
+		local pLevel = questLevel(pre.quest)
+		if pLevel then facts[#facts + 1] = "Level " .. pLevel end
+		if pre.inLog and i > 1 then facts[#facts + 1] = "in your quest log" end
+		if entry.covered[pre.quest] then facts[#facts + 1] = "the guide does it at step " .. entry.covered[pre.quest] end
+		local by = entry.doneBy and entry.doneBy[pre.quest]
+		if by then facts[#facts + 1] = ("done in %s, step %d"):format(by.guide, by.step) end
+		if pre.alternatives then
+			facts[#facts + 1] = pre.alternatives == 1 and "or 1 other quest" or ("or one of " .. pre.alternatives .. " other quests")
+		end
+		local o = { title = task or pre.name, name = pre.name, info = table.concat(facts, DOT), right = pXP > 0 and formatXP(pXP) or "",
+			icon = STOP_ICONS[kind] or STOP_ICONS.turnin, quest = pre.quest, place = placeOf(pre) }
+		if i == 1 then
+			o.kicker = "Next stop" .. DOT .. part .. (pre.inLog and (DOT .. "in your quest log") or "")
+			if kind == "turnin" then o.icon = "Icons\\Letter" end
+			addNextStop(o, pre.steps)
+		else
+			addStop("todo", o)
+			if opened[pre.quest] then
+				for _, step in ipairs(pre.steps) do
+					addLine("step", step.text, TEXT_X, step.map, step.x, step.y, nil, STEP_ICONS[step.kind], 12)
+				end
+				y = y - 4
+			end
+		end
+	end
+	addStop("goal", { title = entry.name, right = own > 0 and formatXP(own) or "",
+		info = ("Part %d, the guide's quest"):format(#parts + n + 1) .. (level and (DOT .. "Level " .. level) or "") .. DOT .. "guide step " .. entry.step })
 end
 
 -- fresh: build the list again (otherwise the cached one for the same guide and step is drawn)
@@ -778,8 +1266,14 @@ function render(fresh)
 	if not frame then return end
 	for index = 1, used do pool[index]:Hide() end
 	used = 0
+	for index = 1, stopsUsed do stops[index]:Hide(); stops[index].line:Hide() end
+	stopsUsed = 0
 	for index = 1, iconsUsed do iconPool[index]:Hide() end
 	iconsUsed = 0
+	if clearView then clearView:Hide() end
+	content.rule:Hide()
+	content.big:SetText("")
+	content.bigLabel:SetText("")
 	waitingItems = false
 	y = 0
 	content:SetWidth(math.max(scroll:GetWidth() - 4, 100))
@@ -788,8 +1282,10 @@ function render(fresh)
 	-- < > : the guide before / after this one in its Dungeon / Open World list
 	if prevGuideButton then
 		local known = neighboursOf(shownGuide())
-		prevGuideButton:SetEnabled(known.prev)
-		nextGuideButton:SetEnabled(known.nxt)
+		for b, on in pairs({ [prevGuideButton] = known.prev, [nextGuideButton] = known.nxt }) do
+			b:SetEnabled(on)
+			b:SetAlpha(on and 1 or 0.35)
+		end
 		guideMenuButton:SetEnabled(known.menu)
 	end
 	local later = viewGuide ~= nil and isLater(viewGuide)
@@ -797,8 +1293,9 @@ function render(fresh)
 	if not list then
 		subtitle:SetText("")
 		listLabel:SetText("")
+		drawRewards({}, "")
 		drawList(nil)
-		addLine("note", reason, 0)
+		addLine("note", reason, 8, nil, nil, nil, 8)
 	else
 		local addon = rxp()
 		local current = not viewGuide or sameGuide(viewGuide, addon and addon.currentGuide)
@@ -810,84 +1307,29 @@ function render(fresh)
 		for _, e in ipairs(list) do if e.quest == selected then entry = e end end
 		if not entry then entry = list[1]; selected = entry and entry.quest or nil end
 		listLabel:SetText(#list == 0 and "No quests you cannot pick up"
-			or #list == 1 and "1 quest you cannot pick up" or (#list .. " quests you cannot pick up"))
-		drawList(list)
-		if not entry then
-			addLine("note", "Every quest still ahead in this guide has its prerequisites done, or the guide does them first.", 0)
-		else
-			-- what skipping it costs: this quest and every prerequisite in its plan
+			or ("|cfff2e6c8%d %s|r you cannot pick up"):format(#list, #list == 1 and "quest" or "quests"))
+		-- what skipping the chain costs: this quest and every prerequisite in its plan
+		local items, money = {}, ""
+		if entry then
 			local ids = { entry.quest }
 			for _, pre in ipairs(entry.plan) do ids[#ids + 1] = pre.quest end
-			local items, vendorMoney = rewardItemsOf(ids)
-			local rewards = ""
+			local vendorMoney
+			items, vendorMoney = rewardItemsOf(ids)
 			if api.questRewardTotals and api.formatRewardTotals then
-				local xp, money = api.questRewardTotals(ids)
-				rewards = api.formatRewardTotals(xp, money + vendorMoney, true) -- a space before each coin icon
+				local _, own = api.questRewardTotals(ids)
+				money = api.formatRewardTotals(0, own + vendorMoney, true) -- a space before each coin icon
 			end
-			local level = questLevel(entry.quest)
-			local missing = missingCount(entry)
-			addLine("quest", entry.name, 0)
-			-- where the guide wants it, and what is missing before it
-			local text = ("The guide picks this quest up in step %d."):format(entry.step)
-				.. (level and (" It is a level %d quest."):format(level) or "")
-			local names, seenName = {}, {}
-			for _, pre in ipairs(entry.plan) do
-				local by = entry.doneBy and entry.doneBy[pre.quest]
-				if by and not seenName[by.guide] then seenName[by.guide] = true; names[#names + 1] = by.guide end
-			end
-			if missing > 0 then
-				text = text .. (" %d %s before it %s not done, and %s does not do %s."):format(missing,
-					missing == 1 and "quest" or "quests", missing == 1 and "is" or "are",
-					entry.doneBy and "no guide before it" or "this guide", missing == 1 and "it" or "them")
-			end
-			if #names > 0 then
-				text = text .. " |cffffd100" .. table.concat(names, "|r, |cffffd100") .. "|r " .. (#names == 1 and "does" or "do")
-					.. (missing > 0 and " the others" or " the quests before it") .. " on the way."
-			elseif missing == 0 then
-				text = text .. " The guide does the quests before it first."
-			end
-			addLine("body", text, 0, nil, nil, nil, 8)
-			local total, before, own = entryXP(entry)
-			if total > 0 then
-				local n = #entry.plan
-				addLine("body", ("The whole chain is worth %s at your level: %s for the %s before it, %s for it."):format(
-					formatXP(total), formatXP(before), n == 1 and "quest" or (n .. " quests"), formatXP(own)), 0, nil, nil, nil, 8)
-			end
-			if rewards ~= "" or #items > 0 then
-				local line = addLine("info", "Rewards of the chain:" .. (rewards ~= "" and ("  " .. rewards) or ""), 0, nil, nil, nil, 8)
-				addItemIcons(line, items, 0)
-				addLine("info", "Skipping it misses these (gold includes the best-selling reward of each quest).", 0)
-			end
-			addLine("section", "Do these first, in this order", 0, nil, nil, nil, 14)
-			for pIndex, pre in ipairs(entry.plan) do
-				local tags = {}
-				if pre.inLog then tags[#tags + 1] = "in your quest log" end
-				if entry.covered[pre.quest] then tags[#tags + 1] = "the guide does it at step " .. entry.covered[pre.quest] end
-				local by = entry.doneBy and entry.doneBy[pre.quest]
-				if by then tags[#tags + 1] = ("done in %s, step %d"):format(by.guide, by.step) end
-				if pre.alternatives then
-					tags[#tags + 1] = pre.alternatives == 1 and "or 1 other quest" or ("or one of " .. pre.alternatives .. " other quests")
-				end
-				local label = ("%d. %s"):format(pIndex, pre.name) .. (#tags > 0 and ("  |cff9a9285(" .. table.concat(tags, ", ") .. ")|r") or "")
-				addLine("prereq", label, INDENT, nil, nil, nil, 8)
-				local pLevel = questLevel(pre.quest)
-				local pXP = api.questRewardTotals and (api.questRewardTotals({ pre.quest })) or 0
-				local facts = {}
-				if pLevel then facts[#facts + 1] = "Level " .. pLevel end
-				if pXP > 0 then facts[#facts + 1] = formatXP(pXP) end
-				if #facts > 0 then addLine("info", table.concat(facts, "  -  "), INDENT * 2) end
-				for _, step in ipairs(pre.steps) do
-					addLine("step", step.text, INDENT * 2, step.map, step.x, step.y, nil, STEP_ICONS[step.kind])
-				end
-			end
-			addLine("note", ("Then the guide's quest: %s (step %d)."):format(entry.name, entry.step), 0, nil, nil, nil, 14)
 		end
+		drawRewards(items, money)
+		drawList(list)
+		if entry then drawPage(entry) else drawClear() end
 	end
 	content:SetHeight(math.max(-y + 8, 1))
 	if subtitle.fitWidth then subtitle.fitWidth() end
 	-- a later guide (higher level) is slightly greyed out, still readable and clickable
 	content:SetAlpha(later and LATER_ALPHA or 1)
 	listContent:SetAlpha(later and LATER_ALPHA or 1)
+	frame.rewardBox:SetAlpha(later and LATER_ALPHA or 1)
 	-- no scrollbar when everything fits (the template re-checks its range a frame later)
 	if scroll.UpdateScrollChildRect then scroll:UpdateScrollChildRect() end
 	if scrollbar then
@@ -931,7 +1373,7 @@ local function build()
 	local bar = CreateFrame("Frame", nil, f)
 	bar:SetPoint("TOPLEFT", 2, -2)
 	bar:SetPoint("TOPRIGHT", -2, -2)
-	bar:SetHeight(32)
+	bar:SetHeight(BAR_H)
 	local barBg = bar:CreateTexture(nil, "BACKGROUND")
 	barBg:SetAllPoints()
 	k.gradient(barBg, C.titleTop, C.titleBottom)
@@ -940,24 +1382,29 @@ local function build()
 	barLine:SetPoint("BOTTOMRIGHT")
 	barLine:SetHeight(1)
 	local title = bar:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	title:SetPoint("LEFT", PAD, 0) -- left: the opacity slider sits on the right, beside the close button
+	local book = bar:CreateTexture(nil, "ARTWORK")
+	book:SetTexture(TEX .. "Book")
+	book:SetSize(26, 26)
+	book:SetPoint("LEFT", PAD - 2, 0)
+	title:SetPoint("LEFT", book, "RIGHT", 8, 0)
 	title:SetText("Prerequisite Journal")
-	staticTexts[#staticTexts + 1] = { title, "GameFontNormal" }
+	title:SetTextColor(C.gold[1], C.gold[2], C.gold[3])
+	staticTexts[#staticTexts + 1] = { title, "GameFontNormalLarge" }
 	local close = k.create("Button", nil, f, "UIPanelCloseButton")
 	close:SetSize(28, 28)
-	close:SetPoint("TOPRIGHT", -3, -4)
+	close:SetPoint("TOPRIGHT", -5, -8)
 	close:SetFrameLevel(bar:GetFrameLevel() + 5)
 	close:HookScript("OnClick", function() f:Hide() end)
 
-	-- the journal's own opacity (10-100 %), just left of the close button; only this window
+	-- the journal's own opacity (10-100 %), at the left of the bottom row; only this window
 	do
 		local MIN_ALPHA = 0.1
 		local function journalAlpha()
 			local v = tonumber(ns.db and ns.db.journalAlpha) or 1
 			return math.min(math.max(v, MIN_ALPHA), 1)
 		end
-		local holder = CreateFrame("Frame", nil, bar)
-		holder:SetPoint("RIGHT", close, "LEFT", -6, 0)
+		local holder = CreateFrame("Frame", nil, f)
+		holder:SetPoint("BOTTOMLEFT", PAD, 13)
 		holder:SetHeight(20)
 		holder:SetFrameLevel(bar:GetFrameLevel() + 4)
 		local label = holder:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -1008,27 +1455,20 @@ local function build()
 		slider:SetValue(math.floor(journalAlpha() * 100 / 5 + 0.5) * 5)
 		loading = false
 		f:SetAlpha(journalAlpha())
-		f.arrangeOpacity = arrange
+		f.arrangeOpacity, f.opacityHolder = arrange, holder
 		arrange()
 	end
 
-	subtitle = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-	subtitle:SetTextColor(C.label[1], C.label[2], C.label[3])
-	staticTexts[#staticTexts + 1] = { subtitle, "GameFontHighlight" }
-	-- the guide's name on the left and < > Guides fixed at the right, centred on one line
-	local HEADER_Y = -(32 + 21)
-	subtitle:SetPoint("LEFT", f, "TOPLEFT", PAD + 2, HEADER_Y)
-	subtitle:SetJustifyH("LEFT")
-	subtitle:SetWordWrap(false)
-	-- < > at the right, before Guides: browse the previous / next guide's missing prerequisites
-	local function guideArrow(page, delta, tip)
-		local base = "Interface\\Buttons\\UI-SpellbookIcon-" .. page .. "Page-"
-		local b = CreateFrame("Button", nil, f)
-		b:SetSize(22, 22)
-		b:SetNormalTexture(base .. "Up")
-		b:SetPushedTexture(base .. "Down")
-		b:SetDisabledTexture(base .. "Disabled")
-		b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+	-- in the title bar, at the right: < [the shown guide] >. The middle one opens the list of guides
+	local function control(w)
+		local b = CreateFrame("Button", nil, bar)
+		b:SetSize(w, 26)
+		if k.controlBg then k.controlBg(b) end
+		return b
+	end
+	local function guideArrow(delta, tip)
+		local b = control(26)
+		if k.arrow then k.arrow(b, delta < 0, 14):SetPoint("CENTER") end
 		b:SetScript("OnClick", function() stepGuide(delta) end)
 		b:SetScript("OnEnter", function(self)
 			self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -1036,12 +1476,23 @@ local function build()
 			GameTooltip:AddLine("Shows that guide's missing prerequisites here; your RestedXP guide stays as it is.", 1, 1, 1, true)
 			GameTooltip:Show()
 		end)
-		b:SetScript("OnLeave", function(self) if GameTooltip:GetOwner() == self then GameTooltip:Hide() end end)
+		b:SetScript("OnLeave", hideTip)
 		return b
 	end
-	prevGuideButton = guideArrow("Prev", -1, "Previous guide")
-	nextGuideButton = guideArrow("Next", 1, "Next guide")
-	-- placed once Guides exists (below): [<][>] [Guides] against the window's right edge
+	prevGuideButton = guideArrow(-1, "Previous guide")
+	nextGuideButton = guideArrow(1, "Next guide")
+	guideMenuButton = control(240)
+	subtitle = guideMenuButton:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	subtitle:SetTextColor(C.headText[1], C.headText[2], C.headText[3])
+	subtitle:SetPoint("LEFT", 10, 0)
+	subtitle:SetJustifyH("LEFT")
+	subtitle:SetWordWrap(false)
+	staticTexts[#staticTexts + 1] = { subtitle, "GameFontHighlight" }
+	if k.arrow then
+		local down = k.arrow(guideMenuButton, false, 14)
+		down:SetPoint("RIGHT", -8, 0)
+		if down.SetRotation then down:SetRotation(-math.pi / 2) end
+	end
 
 	-- "Guides": a list of the group's guides (RestedXP's guide menu order) to pick the one shown
 	local MENU_ROWS, ROW_H = 14, 20
@@ -1137,7 +1588,7 @@ local function build()
 		local shownId = shown and routeKey(shown.group, shown.name)
 		local currentId = current and routeKey(current.group, current.name)
 		local rowH = math.floor(ROW_H * textScale() + 0.5)
-		local width = math.max(guideMenuButton:GetWidth() + 160, 260)
+		local width = math.max(guideMenuButton:GetWidth(), 260)
 		local top, at = 0, nil
 		for i, entry in ipairs(list) do
 			local row = menuRows[i]
@@ -1213,49 +1664,81 @@ local function build()
 		updateMenuBar()
 		C_Timer.After(0, updateMenuBar) -- once the box has its new size
 	end
-	guideMenuButton = k.makeButton(f, "Guides", 90, function()
+	guideMenuButton:SetScript("OnClick", function()
 		if guideMenu:IsShown() then guideMenu:Hide() else guideMenu.open() end
 	end)
-	guideMenuButton:SetPoint("RIGHT", f, "TOPRIGHT", -PAD, HEADER_Y)
-	nextGuideButton:SetPoint("RIGHT", guideMenuButton, "LEFT", -6, 0)
-	prevGuideButton:SetPoint("RIGHT", nextGuideButton, "LEFT", 0, 0)
-	-- left of <: show or hide the guides before your current one in the Guides list
+	nextGuideButton:SetPoint("RIGHT", close, "LEFT", -6, 0)
+	guideMenuButton:SetPoint("RIGHT", nextGuideButton, "LEFT", -4, 0)
+	prevGuideButton:SetPoint("RIGHT", guideMenuButton, "LEFT", -4, 0)
+	-- in the bottom row: show or hide the guides before your current one in the list of guides
 	local previousSwitch
 	if k.makeSwitch then
 		previousSwitch = k.makeSwitch(f, 16, function() return not (ns.db and ns.db.journalHidePrevious) end, function(on)
 			if ns.db then ns.db.journalHidePrevious = not on end
 			if guideMenu:IsShown() then guideMenu.open() end
 		end)
-		previousSwitch:SetPoint("RIGHT", prevGuideButton, "LEFT", -6, 0)
+		previousSwitch:SetPoint("LEFT", f.opacityHolder, "RIGHT", 14, 0)
+		local label = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		label:SetPoint("LEFT", previousSwitch, "RIGHT", 6, 0)
+		label:SetTextColor(C.label[1], C.label[2], C.label[3])
+		label:SetText("Earlier guides")
+		staticTexts[#staticTexts + 1] = { label, "GameFontHighlightSmall" }
 		previousSwitch:HookScript("OnEnter", function(self)
-			self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-			GameTooltip:SetText("Previous guides", 1, 0.82, 0)
-			GameTooltip:AddLine("On: the Guides list shows the guides before your current one too. Off: only your current guide and those after it.", 1, 1, 1, true)
+			self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_TOP")
+			GameTooltip:SetText("Earlier guides", 1, 0.82, 0)
+			GameTooltip:AddLine("On: the list of guides shows the guides before your current one too. Off: only your current guide and those after it.", 1, 1, 1, true)
 			GameTooltip:Show()
 		end)
 		previousSwitch:HookScript("OnLeave", function(self) if GameTooltip:GetOwner() == self then GameTooltip:Hide() end end)
 	end
 	f:HookScript("OnHide", function() guideMenu:Hide() end)
-	-- the name stops short of the buttons (cut with "..." when it is longer)
+	-- the button is as wide as the guide's name, up to the room beside the title (cut with "..." when it is longer)
 	subtitle.fitWidth = function()
 		subtitle:SetWidth(0)
-		local room = f:GetWidth() - 2 * PAD - 2 - 12 - prevGuideButton:GetWidth() - nextGuideButton:GetWidth() - 6
-			- (guideMenuButton and guideMenuButton:GetWidth() or 0) - (previousSwitch and previousSwitch:GetWidth() + 6 or 0)
-		subtitle:SetWidth(math.max(math.min(math.ceil(subtitle:GetStringWidth() or 0) + 2, room), 40))
+		local most = f:GetWidth() - 2 * PAD - 26 - 8 - math.ceil(title:GetStringWidth() or 150) - 16 - 28 - 2 * 30 - 12
+		local w = math.max(math.min(math.ceil(subtitle:GetStringWidth() or 0) + 44, most, 380), 120)
+		guideMenuButton:SetWidth(w)
+		subtitle:SetWidth(w - 36)
 	end
 
 	-- R106-96: left, the quests you cannot pick up (a row each); right, the chosen quest's page
 	local listPanel = CreateFrame("Frame", nil, f)
-	listPanel:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, -(32 + 36))
-	listPanel:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", PAD, 50)
+	listPanel:SetPoint("TOPLEFT", f, "TOPLEFT", 4, -(BAR_H + 3))
+	listPanel:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 4, FOOT_H)
+	k.solid(listPanel, "BACKGROUND", C.panel):SetAllPoints()
+	local divider = k.solid(listPanel, "BORDER", C.panelEdge)
+	divider:SetPoint("TOPRIGHT")
+	divider:SetPoint("BOTTOMRIGHT")
+	divider:SetWidth(1)
+	local footLine = k.solid(f, "BORDER", C.panelEdge)
+	footLine:SetPoint("BOTTOMLEFT", 4, FOOT_H)
+	footLine:SetPoint("BOTTOMRIGHT", -4, FOOT_H)
+	footLine:SetHeight(1)
 	listPanel:SetWidth(listWidth())
 	f.listPanel = listPanel
-	listLabel = listPanel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	listLabel:SetPoint("TOPLEFT", listPanel, "TOPLEFT", 2, -2)
-	listLabel:SetPoint("RIGHT", listPanel, "RIGHT", 0, 0)
+	listLabel = listPanel:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	listLabel:SetPoint("TOPLEFT", listPanel, "TOPLEFT", 14, -10)
+	listLabel:SetPoint("RIGHT", listPanel, "RIGHT", -4, 0)
+	listLabel:SetWordWrap(false)
 	listLabel:SetJustifyH("LEFT")
-	listLabel:SetTextColor(1, 0.82, 0)
-	staticTexts[#staticTexts + 1] = { listLabel, "GameFontNormal" }
+	listLabel:SetTextColor(C.label[1], C.label[2], C.label[3])
+	staticTexts[#staticTexts + 1] = { listLabel, "GameFontHighlight" }
+	-- under the list: what the chain gives
+	local box = CreateFrame("Frame", nil, listPanel)
+	box:SetPoint("BOTTOMLEFT")
+	box:SetPoint("BOTTOMRIGHT", -1, 0)
+	box:SetHeight(1)
+	local boxLine = k.solid(box, "BORDER", C.panelEdge)
+	boxLine:SetPoint("TOPLEFT", 14, 0)
+	boxLine:SetPoint("TOPRIGHT", -14, 0)
+	boxLine:SetHeight(1)
+	box.title = box:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+	box.title:SetTextColor(C.gold[1], C.gold[2], C.gold[3])
+	box.title:SetText("Rewards of the chain")
+	box.note = box:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	box.note:SetTextColor(C.label[1], C.label[2], C.label[3])
+	box.note:SetJustifyH("LEFT")
+	f.rewardBox = box
 	local listNative
 	listScroll, listNative = k.create("ScrollFrame", "ForeverTrackerPlusPrereqsList", listPanel, "UIPanelScrollFrameTemplate")
 	if listNative then
@@ -1263,8 +1746,8 @@ local function build()
 		listScroll.scrollBarHideable = true
 		if listBar then root.scrollSkin.native(listBar) end
 	end
-	listScroll:SetPoint("TOPLEFT", listPanel, "TOPLEFT", 0, -24)
-	listScroll:SetPoint("BOTTOMRIGHT", listPanel, "BOTTOMRIGHT", -18, 0)
+	listScroll:SetPoint("TOPLEFT", listPanel, "TOPLEFT", 0, -34)
+	listScroll:SetPoint("BOTTOMRIGHT", box, "TOPRIGHT", -16, 4)
 	listScroll:EnableMouseWheel(true)
 	listScroll:SetScript("OnMouseWheel", function(self, delta)
 		local range = self:GetVerticalScrollRange()
@@ -1275,11 +1758,8 @@ local function build()
 	listScroll:SetScrollChild(listContent)
 
 	local panel = CreateFrame("Frame", nil, f)
-	panel:SetPoint("TOPLEFT", listPanel, "TOPRIGHT", 8, 0)
-	panel:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -PAD, 50)
-	local panelBg = k.solid(panel, "BACKGROUND", C.panel)
-	panelBg:SetAllPoints()
-	k.border(panel, C.panelEdge)
+	panel:SetPoint("TOPLEFT", listPanel, "TOPRIGHT", 0, 0)
+	panel:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -4, FOOT_H)
 
 	local native
 	scroll, native = k.create("ScrollFrame", "ForeverTrackerPlusPrereqsScroll", panel, "UIPanelScrollFrameTemplate")
@@ -1303,18 +1783,20 @@ local function build()
 	content = CreateFrame("Frame", nil, scroll)
 	content:SetSize(WIDTH - 2 * PAD - 46, 1)
 	scroll:SetScrollChild(content)
+	content.big = content:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+	content.big:SetPoint("TOPRIGHT", -8, 0)
+	content.big:SetTextColor(BIG[1], BIG[2], BIG[3])
+	content.bigLabel = content:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	content.bigLabel:SetPoint("TOPRIGHT", content.big, "BOTTOMRIGHT", 0, -2)
+	content.bigLabel:SetTextColor(C.label[1], C.label[2], C.label[3])
+	content.rule = k.solid(content, "BORDER", C.inner)
+	content.rule:SetHeight(1)
 
 	local closeButton = k.makeButton(f, "Close", 96, function() f:Hide() end)
-	closeButton:SetPoint("BOTTOMRIGHT", -PAD, 14)
+	closeButton:SetPoint("BOTTOMRIGHT", -PAD - 8, 11)
 	local refresh = k.makeButton(f, "Refresh", 96, function() render(true) end)
 	refresh:SetPoint("RIGHT", closeButton, "LEFT", -8, 0)
-	local hint = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-	hint:SetPoint("BOTTOMLEFT", PAD + 2, 20)
-	hint:SetPoint("RIGHT", refresh, "LEFT", -8, 0)
-	hint:SetJustifyH("LEFT")
-	hint:SetText("Click a step with a pin for a waypoint. Data from Questie.")
-	staticTexts[#staticTexts + 1] = { hint, "GameFontDisableSmall" }
-	f.buttons = { closeButton, refresh, guideMenuButton }
+	f.buttons = { closeButton, refresh }
 
 	local grip = CreateFrame("Button", nil, f)
 	grip:SetSize(16, 16)
@@ -1366,6 +1848,7 @@ local function build()
 	f:SetScript("OnShow", function()
 		viewGuide = nil
 		selected = nil
+		wipe(opened)
 		wipe(history)
 		for _, e in ipairs(EVENTS) do pcall(f.RegisterEvent, f, e) end
 		applyStaticFonts()
@@ -1413,7 +1896,7 @@ end
 
 -- Ctrl+right-click on the RXP Tracker (Core.lua): open, or close when open
 function api.togglePrereqs()
-	if not api.themeKit then return end
+	if not (api.themeKit and api.trail) then return end
 	if not frame then build() end
 	if frame:IsShown() then frame:Hide() else frame:Show() end
 end

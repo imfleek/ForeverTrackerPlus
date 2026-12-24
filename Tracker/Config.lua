@@ -8,6 +8,11 @@
 --   switches, < value > pickers that also open a list, sliders with a diamond thumb and step arrows, colour swatches
 --   with a custom-colour button. 3.1.2: the version, the window's opacity and the search box sit in the title bar;
 --   no bottom bar.
+-- 3.3.4 (user picked the concept art): the category list shows one group open, the others in one line with their number
+--   of sections, and the profile at the bottom. A page's groups are lines that say in words how they are set; one is
+--   open at a time. Beside the quest pages a live preview (ConfigPreview.lua: our own sample list, never the real
+--   tracker) shows each change; the part a setting changes lights up. A changed setting has an arrow that puts it back.
+--   The search shows every match with its own control. The Animations page has a stage that plays an effect.
 -- Artwork is drawn with plain textures (colours from the mock-up); buttons, the close button, the search box and the
 -- scroll frame are Forever's native templates, each with a plain fallback if a template is missing.
 local ADDON, root = ...; local ns = root.tracker
@@ -22,8 +27,8 @@ local glowList, lastGlowQuery = {}, "" -- 3.2: the search's matching names, and 
 local activePage = "questlist"
 local declaringPage = "questlist"
 local MIN_W, MIN_H, MAX_W, MAX_H = 720, 480, 1400, 1100
-local DEFAULT_W, DEFAULT_H = 880, 660
-local SIDEBAR_W = 214
+local DEFAULT_W, DEFAULT_H = 1000, 700 -- (room for the preview)
+local SIDEBAR_W = 190
 
 -- colours from the accepted mock-up
 local C = {
@@ -43,6 +48,7 @@ local C = {
 	track = { 0.082, 0.067, 0.051 }, trackEdge = { 0.302, 0.255, 0.2 }, thumb = { 0.71, 0.58, 0.39 },
 	on = { 0.788, 0.635, 0.29 }, onKnob = { 0.102, 0.071, 0.035 }, off = { 0.22, 0.188, 0.153 },
 	offKnob = { 0.56, 0.525, 0.463 }, ring = { 0.953, 0.875, 0.659 },
+	rowLine = { 0.165, 0.137, 0.11 }, -- 3.3.4: between a page's lines
 	list = { 0.02, 0.016, 0.012 }, listText = { 0.941, 0.902, 0.824 },
 }
 -- preset colours offered next to the custom-colour button
@@ -198,28 +204,45 @@ local function fitButton(button)
 	local textW = fs and fs.GetStringWidth and tonumber(fs:GetStringWidth()) or 0
 	button:SetWidth(math.max(button.qtsBaseWidth or 0, math.ceil(textW + 28)))
 end
--- Forever's red-and-gold panel button (UIPanelButtonTemplate), as "Defaults" and "Close" on the Options window
+-- 3.3.4 (the concept art): a dark button with a bronze edge; button.setGold(true): the gold one, for the main action
+local BUTTON_GOLD = { top = { 0.851, 0.698, 0.353 }, bottom = { 0.663, 0.498, 0.18 }, edge = { 0.941, 0.816, 0.514 }, text = { 0.102, 0.071, 0.035 } }
 local function makeButton(parent, label, width, onClick)
-	local button, templated = create("Button", nil, parent, "UIPanelButtonTemplate")
+	local button = CreateFrame("Button", nil, parent)
 	button:SetSize(width, 24)
 	button.qtsBaseWidth = width
 	allButtons[#allButtons + 1] = button
-	if templated then
-		button:SetText(label)
-	else
-		local bg = button:CreateTexture(nil, "BACKGROUND")
-		bg:SetAllPoints()
-		gradient(bg, { 0.64, 0.094, 0.059 }, { 0.36, 0.043, 0.024 })
-		border(button, { 0.72, 0.57, 0.25 })
-		local highlight = button:CreateTexture(nil, "HIGHLIGHT")
-		highlight:SetAllPoints()
-		highlight:SetColorTexture(1, 1, 1, 0.15)
-		local t = button:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-		t:SetPoint("CENTER")
-		t:SetText(label)
-		button.qtsText = t
+	local bg = button:CreateTexture(nil, "BACKGROUND")
+	bg:SetAllPoints()
+	gradient(bg, C.ctrlTop, C.ctrlBottom)
+	local edges = border(button, C.ctrlEdge, 1, "BORDER")
+	local highlight = button:CreateTexture(nil, "HIGHLIGHT")
+	highlight:SetAllPoints()
+	highlight:SetColorTexture(1, 0.9, 0.6, 0.12)
+	local t = button:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	t:SetPoint("CENTER")
+	t:SetWordWrap(false)
+	button.qtsText = t
+	if button.SetFontString then button:SetFontString(t) end
+	if button.SetPushedTextOffset then button:SetPushedTextOffset(1, -1) end
+	local gold, on = false, true
+	local function colour()
+		local c = gold and BUTTON_GOLD.text or C.headText
+		t:SetTextColor(c[1], c[2], c[3])
+		button:SetAlpha(on and 1 or 0.45)
 	end
+	function button.setGold(v)
+		gold = v and true or false
+		if gold then gradient(bg, BUTTON_GOLD.top, BUTTON_GOLD.bottom) else gradient(bg, C.ctrlTop, C.ctrlBottom) end
+		local e = gold and BUTTON_GOLD.edge or C.ctrlEdge
+		for _, x in ipairs(edges) do x:SetColorTexture(e[1], e[2], e[3], 1) end
+		t:SetShadowColor(0, 0, 0, gold and 0 or 1)
+		colour()
+	end
+	colour()
+	button:SetScript("OnEnable", function() on = true; colour() end)
+	button:SetScript("OnDisable", function() on = false; colour() end)
 	button:SetScript("OnClick", onClick)
+	button:SetText(label)
 	if label ~= "" then fitButton(button) end
 	return button
 end
@@ -323,6 +346,12 @@ local GROUPS = {
 	{ key = "stats", title = "STATISTICS" },
 	{ key = "addon", title = "ADDON" },
 }
+-- 3.3.4: how the category list shows a group: its name and picture
+local GROUP_LOOK = {
+	general = { "General", "Icons\\Gear" }, quests = { "Quests", "Icons\\Scroll" }, instances = { "Instances", "Icons\\Gate" },
+	collections = { "Collections", "Icons\\Armor" }, guide = { "RestedXP", "Book" }, stats = { "Statistics", "Icons\\Hourglass" },
+	addon = { "Profile", "Icons\\Palette" },
+}
 -- 3.2 (user): RESTEDXP goes above QUESTS while RestedXP Guides is loaded, else above ADDON
 local function groupOrder()
 	local rxp = C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded("RXPGuides")
@@ -347,13 +376,13 @@ local SECTIONS = {
 	{ key = "tooltips", group = "general", title = "Tooltips", sub = "Every tooltip setting", icon = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Note" },
 	{ key = "questlist", group = "quests", title = "Quest list", sub = "Scroll, count, headers", icon = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Note" },
 	{ key = "questlines", group = "quests", title = "Quest lines", sub = "Distance, rewards, icons", icon = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Scroll" },
-	{ key = "tracking", group = "quests", title = "Tracking", sub = "What shows, and in which order", icon = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Map" },
+	{ key = "tracking", group = "quests", title = "Tracking", sub = "What shows, which order", icon = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Map" },
 	{ key = "helpers", group = "quests", title = "Helpers", sub = "Bags, items, NPCs, flights", icon = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Bag" },
 	-- 3.2 (user): the old Guides section is the COLLECTIONS group: challenges, and quest chains with their lists
 	-- 3.2.6 (user: "Move the gear finder into /qt under COLLECTIONS, above the Challenges section."; LootWindow.lua)
 	{ key = "gearfinder", group = "collections", title = "Gear Finder", sub = "Upgrades for your spec", icon = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Armor" },
 	{ key = "challenges", group = "collections", title = "Challenges", sub = "Legacy Challenges", icon = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Book" },
-	{ key = "chains", group = "collections", title = "Quest chains", sub = "Attunements, class, 0.5, dungeons, books, writs, secrets", icon = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Note" },
+	{ key = "chains", group = "collections", title = "Quest chains", sub = "Chains, books, writs, secrets", icon = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Note" },
 	-- 3.2 (user): INSTANCES: dungeons (out of Helpers) and the Battleground section of our own tracker
 	{ key = "dungeons", group = "instances", title = "Dungeons", sub = "Cards, bosses, loot", icon = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Key" },
 	{ key = "battleground", group = "instances", title = "Battleground", sub = "Timers, queues, flags", icon = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\BannerBlue" },
@@ -388,6 +417,7 @@ local PAGE_SECTION = {
 	helpers = "helpers", onscreen = "helpers", automation = "helpers", world = "helpers",
 	reminders = "helpers", rewards = "helpers", itembar = "helpers", -- 3.2
 	corpserun = "helpers", -- 3.2 (user idea 31)
+	hardcore = "helpers", -- 3.3.4 (Hardcore.lua)
 	dungeonextras = "dungeons", -- 3.2 (user): INSTANCES
 	gearfinder = "gearfinder", -- 3.2.6 (user): COLLECTIONS > Gear Finder (LootWindow.lua)
 	legacy = "challenges", -- 3.2 (user): COLLECTIONS (Unexplored areas removed, user)
@@ -411,9 +441,23 @@ local function page(key, group, title)
 end
 
 local declared = {}
-local function declare(item) item.page = declaringPage; declared[#declared + 1] = item end
+local settingChanged -- (below: the groups' words, the arrows and the preview follow a change)
+local function declare(item)
+	item.page = declaringPage
+	if type(item.set) == "function" and item.kind ~= "input" then
+		local set = item.set
+		item.set = function(...)
+			set(...)
+			if settingChanged then settingChanged(item) end
+		end
+	end
+	declared[#declared + 1] = item
+end
 -- a card inside a page (e.g. "Upcoming steps"); folded: starts folded (fine-tune settings)
-local function heading(label, folded) declare({ kind = "heading", label = label, full = true, foldDefault = folded and true or nil }) end
+-- words: how a closed group says it is set, fn(rows) -> text (nil: groupWords makes them)
+local function heading(label, folded, words)
+	declare({ kind = "heading", label = label, full = true, foldDefault = folded and true or nil, words = words })
+end
 -- a grey help line under the last row's name
 local function help(text) local item = declared[#declared]; if item then item.sub = text end end
 -- a widget drawn by another file (the statistics): make(holder, kit) -> { draw(width) -> height, refresh() }
@@ -476,17 +520,57 @@ end
 -- 3.2 (user: "no tooltips on anything in /qt"): hover a setting's label: a tooltip with its name and its help line.
 -- One hover area a row, over the label; layout hides them all first, placeRow shows the ones it places.
 local rowHovers = {}
+local previewFrame, stage -- 3.3.4: ConfigPreview.lua's sample list and the Animations page's stage
+local itemPart
+local function rowPointed(item, inside)
+	if api.animRowLight then api.animRowLight(item.light, inside) end
+	if previewFrame and previewFrame:IsShown() then previewFrame:Light(inside and itemPart(item) or nil) end
+	if inside and item.animKind and stage and stage:IsShown() then stage:Play(item.animKind, item.label) end
+end
+-- while searching: the name with the match in gold, and the page it is on under it
+local searching -- the text searched for, or nil
+local function marked(label, q)
+	local low = label:lower()
+	local a, b = low:find(q, 1, true)
+	if not a then return label end
+	return label:sub(1, a - 1) .. "|cfff0c060" .. label:sub(a, b) .. "|r" .. label:sub(b + 1)
+end
+api.searchMarked = marked -- (tests)
+-- the arrow that puts a changed setting back to its default
+local itemChanged, resetItem
+local function rowReset(item, parent)
+	if item.back then return item.back end
+	local b = CreateFrame("Button", nil, parent)
+	local t = tinted(b, "Interface\\AddOns\\" .. ADDON .. "\\Textures\\TrailReset", "ARTWORK")
+	t:SetAllPoints()
+	paint(t, C.gold)
+	b:SetScript("OnEnter", function(self)
+		paint(t, { 1, 0.95, 0.75 })
+		rowPointed(item, true)
+		self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip:SetText("Back to default", 1, 1, 1)
+		GameTooltip:Show()
+	end)
+	b:SetScript("OnLeave", function(self)
+		paint(t, C.gold)
+		rowPointed(item, false)
+		if GameTooltip:GetOwner() == self then GameTooltip:Hide() end
+	end)
+	b:SetScript("OnClick", function() sound(true); resetItem(item) end)
+	item.back = b
+	return b
+end
 local function rowHover(item, parent)
 	if item.hover then return item.hover end
 	local h = CreateFrame("Frame", nil, parent)
 	h:EnableMouse(true)
 	-- 3.2 (user): a soft light behind the whole row while the mouse is on it (Animations.lua animRowLight)
+	-- 3.3.4: and its part of the preview lights up, or its effect plays on the stage (rowPointed)
 	item.light = parent:CreateTexture(nil, "BACKGROUND", nil, -3)
 	item.light:SetColorTexture(1, 0.9, 0.6, 0.06)
 	item.light:Hide()
-	h:HookScript("OnEnter", function() if api.animRowLight then api.animRowLight(item.light, true) end end)
-	h:HookScript("OnLeave", function() if api.animRowLight then api.animRowLight(item.light, false) end end)
 	h:SetScript("OnEnter", function(self)
+		rowPointed(item, true)
 		if not (GameTooltip and item.text and item.text:IsVisible()) then return end
 		self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 		GameTooltip:ClearLines()
@@ -499,7 +583,7 @@ local function rowHover(item, parent)
 	end)
 	h:SetScript("OnLeave", function(self)
 		if GameTooltip and GameTooltip:GetOwner() == self then GameTooltip:Hide() end
-		if api.animRowLight then api.animRowLight(item.light, false) end
+		rowPointed(item, false)
 	end)
 	h:Hide()
 	item.hover = h
@@ -507,31 +591,81 @@ local function rowHover(item, parent)
 	return h
 end
 
--- Places the label and the control (ctrl, ctrlW x ctrlH) of a row at (x, y) in a page of width w; sets item.height.
+-- Places the label (left) and the control (ctrl, ctrlW x ctrlH, on the right) of a row at (x, y) in a page of width w;
+-- sets item.height. item.outdent: its group's switch stands in the group's line, so the rows under it move left.
+local BACK_W = 18
 local function placeRow(item, parent, x, y, w, ctrl, ctrlW, ctrlH)
 	local k = ts()
-	local indent = indentOf(item)
-	local labelW = math.max(math.min(math.floor(w * 0.42), 300 * k), 140)
-	-- 3.2: a switch sharing its line with another (layout's pairs) takes its half: the label, then the switch at the end
-	if item.packed and item.kind == "check" then labelW = math.max(w - ctrlW - 12, 100) end
+	local indent = searching and 0 or math.max(indentOf(item) - (item.outdent or 0), 0)
+	local lead = 0
+	-- the Animations page: a play sign before an effect the stage can play (the others keep its room)
+	if item.animKind and api.animDemos and not searching then
+		indent = 0
+		if api.animDemos[item.animKind] and not item.playSign then
+			item.playSign = tinted(parent, "Interface\\AddOns\\" .. ADDON .. "\\Textures\\TrailPlay", "ARTWORK")
+			paint(item.playSign, C.subLabel)
+		end
+		lead = math.floor(18 * k + 0.5)
+	end
+	local gap = math.floor((BACK_W + 10) * k + 0.5)
+	local labelW = math.max(w - ctrlW - gap, 60)
 	local fs, sub = item.text, item.subText
-	fs:SetWidth(labelW - indent)
+	if searching then
+		fs:SetText(marked(item.label, searching))
+		if not item.whereText then
+			item.whereText = text(parent, "GameFontDisableSmall", 1.05, C.subLabel)
+			item.whereText:SetJustifyH("LEFT")
+			item.whereText:SetWordWrap(false)
+			-- a click on the page's name opens the setting there
+			item.whereButton = CreateFrame("Button", nil, parent)
+			item.whereButton:SetAllPoints(item.whereText)
+			item.whereButton:SetScript("OnEnter", function() item.whereText:SetTextColor(C.hint[1], C.hint[2], C.hint[3]) end)
+			item.whereButton:SetScript("OnLeave", function() item.whereText:SetTextColor(C.subLabel[1], C.subLabel[2], C.subLabel[3]) end)
+			item.whereButton:SetScript("OnClick", function() if api.openSetting then api.openSetting(item) end end)
+		end
+		item.whereText:SetText(item.where or "")
+		item.whereText:Show()
+		item.whereButton:Show()
+		if sub then sub:Hide() end
+		sub = item.whereText
+	else
+		if item.whereText then
+			item.whereText:Hide()
+			item.whereButton:Hide()
+			fs:SetText(item.label)
+		end
+		if item.tipOnly and sub then sub:Hide(); sub = nil elseif sub then sub:Show() end
+	end
+	fs:SetWidth(labelW - indent - lead)
 	fs:SetHeight(0)
 	local textH = fs:GetStringHeight() or 14
 	if sub then
-		sub:SetWidth(labelW - indent)
+		sub:SetWidth(labelW - indent - lead)
 		sub:SetHeight(0)
 		textH = textH + 2 + (sub:GetStringHeight() or 10)
 	end
 	local h = math.max(textH, ctrlH, 22 * k)
 	fs:ClearAllPoints()
-	fs:SetPoint("TOPLEFT", parent, "TOPLEFT", x + indent, -y - math.floor((h - textH) / 2))
+	fs:SetPoint("TOPLEFT", parent, "TOPLEFT", x + indent + lead, -y - math.floor((h - textH) / 2))
 	if sub then
 		sub:ClearAllPoints()
 		sub:SetPoint("TOPLEFT", fs, "BOTTOMLEFT", 0, -2)
 	end
+	if item.playSign then
+		item.playSign:SetShown(lead > 0 and stage ~= nil)
+		item.playSign:SetSize(12 * k, 12 * k)
+		item.playSign:ClearAllPoints()
+		item.playSign:SetPoint("LEFT", parent, "TOPLEFT", x + indent, -y - h / 2)
+	end
 	ctrl:ClearAllPoints()
-	ctrl:SetPoint("TOPLEFT", parent, "TOPLEFT", x + labelW + 12, -y - math.floor((h - ctrlH) / 2))
+	ctrl:SetPoint("TOPRIGHT", parent, "TOPLEFT", x + w, -y - math.floor((h - ctrlH) / 2))
+	if itemChanged and itemChanged(item) then
+		local back = rowReset(item, parent)
+		back:SetSize(14 * k, 14 * k)
+		back:ClearAllPoints()
+		back:SetPoint("RIGHT", ctrl, "LEFT", -6 * k, 0)
+		back:Show()
+	elseif item.back then item.back:Hide() end
 	local hover = rowHover(item, parent)
 	hover:ClearAllPoints()
 	hover:SetPoint("TOPLEFT", parent, "TOPLEFT", x + indent, -y)
@@ -539,17 +673,23 @@ local function placeRow(item, parent, x, y, w, ctrl, ctrlW, ctrlH)
 	hover:Show()
 	if item.light then
 		item.light:ClearAllPoints()
-		item.light:SetPoint("TOPLEFT", parent, "TOPLEFT", x - 6, -y + 3 * k)
-		item.light:SetSize(w + 12, h + 6 * k)
+		item.light:SetPoint("TOPLEFT", parent, "TOPLEFT", x - 10, -y + 4 * k)
+		item.light:SetSize(w + 20, h + 8 * k)
 	end
 	-- the control lights the row too
 	if ctrl.HookScript and not ctrl.qtsLightHook and item.light then
 		ctrl.qtsLightHook = true
-		pcall(ctrl.HookScript, ctrl, "OnEnter", function() if api.animRowLight then api.animRowLight(item.light, true) end end)
-		pcall(ctrl.HookScript, ctrl, "OnLeave", function() if api.animRowLight then api.animRowLight(item.light, false) end end)
+		pcall(ctrl.HookScript, ctrl, "OnEnter", function() rowPointed(item, true) end)
+		pcall(ctrl.HookScript, ctrl, "OnLeave", function() rowPointed(item, false) end)
 	end
 	item.height = h + 8 * k
-	item.ctrlMaxW = w - labelW - 12
+	item.ctrlMaxW = w - math.min(math.max(math.floor(w * 0.42), 110), 300 * k) - 12
+end
+-- what a row shows beside its control goes with it
+local function hideExtras(item)
+	if item.back then item.back:Hide() end
+	if item.playSign then item.playSign:Hide() end
+	if item.whereText then item.whereText:Hide(); item.whereButton:Hide() end
 end
 
 local function rowEnabled(item, on, ...)
@@ -640,7 +780,9 @@ local function buildCheck(item, parent)
 	end
 end
 
--- Slider: thin dark track, diamond thumb, step arrows at both ends, the value (typed in) on the right.
+local SLIDER_THUMB = { 0.86, 0.71, 0.41 }
+-- Slider: a thin track, gold up to a round thumb, the value (it can be typed in) on the right. The step arrows at both
+-- ends show while the mouse is on the slider.
 local function buildSlider(item, parent)
 	rowLabel(item, parent)
 	local holder = CreateFrame("Frame", nil, parent)
@@ -648,6 +790,7 @@ local function buildSlider(item, parent)
 	local plus = CreateFrame("Button", nil, holder)
 	local minusArrow, plusArrow = arrowTexture(minus, true, 12), arrowTexture(plus, false, 12)
 	minusArrow:SetPoint("CENTER"); plusArrow:SetPoint("CENTER")
+	minusArrow:SetAlpha(0); plusArrow:SetAlpha(0)
 	local s = CreateFrame("Slider", nil, holder)
 	s:SetOrientation("HORIZONTAL")
 	local trackBg = s:CreateTexture(nil, "BACKGROUND")
@@ -656,11 +799,18 @@ local function buildSlider(item, parent)
 	local track = s:CreateTexture(nil, "BORDER")
 	track:SetPoint("LEFT", 1, 0); track:SetPoint("RIGHT", -1, 0); track:SetHeight(4)
 	paint(track, C.track)
-	local thumb = s:CreateTexture(nil, "OVERLAY")
-	thumb:SetSize(12, 12)
-	paint(thumb, C.thumb)
-	if thumb.SetRotation then pcall(thumb.SetRotation, thumb, math.rad(45)) end
+	local thumb = circle(s, "OVERLAY", 2)
+	thumb:SetSize(14, 14)
+	paint(thumb, SLIDER_THUMB)
 	s:SetThumbTexture(thumb)
+	local rim = circle(s, "OVERLAY", 1) -- a dark edge round the thumb
+	rim:SetPoint("CENTER", thumb, "CENTER")
+	paint(rim, C.onKnob)
+	local fill = s:CreateTexture(nil, "ARTWORK")
+	fill:SetHeight(4)
+	fill:SetPoint("LEFT", track, "LEFT")
+	fill:SetPoint("RIGHT", thumb, "CENTER")
+	fill:SetColorTexture(C.on[1], C.on[2], C.on[3], 1)
 	s:EnableMouse(true)
 	s:SetMinMaxValues(item.min, item.max)
 	s:SetValueStep(item.step)
@@ -671,18 +821,28 @@ local function buildSlider(item, parent)
 	value:SetAutoFocus(false)
 	value:SetFontObject("GameFontHighlight")
 	reg(value)
-	value:SetTextColor(C.value[1], C.value[2], C.value[3])
-	value:SetJustifyH("LEFT")
-	value:SetTextInsets(4, 2, 0, 0)
-	-- the value box is always shown (dark, thin edge) so it reads as typeable; brighter on hover and while typing
-	local IDLE, ACTIVE = 0.45, 0.7
+	value:SetTextColor(C.gold[1], C.gold[2], C.gold[3])
+	value:SetJustifyH("RIGHT")
+	value:SetTextInsets(2, 3, 0, 0)
+	-- 3.3.4: the value is plain gold text (the concept art); its box shows under the mouse and while typing
+	local IDLE, ACTIVE = 0, 0.7
 	local valueHl = value:CreateTexture(nil, "BACKGROUND")
 	valueHl:SetAllPoints()
 	valueHl:SetColorTexture(0, 0, 0, IDLE)
 	local valueEdge = border(value, C.trackEdge, 1, "BORDER")
-	local function edgeColor(c) for _, t in ipairs(valueEdge) do t:SetColorTexture(c[1], c[2], c[3], 1) end end
-	value:SetScript("OnEnter", function() valueHl:SetColorTexture(0, 0, 0, ACTIVE) end)
-	value:SetScript("OnLeave", function() if not value:HasFocus() then valueHl:SetColorTexture(0, 0, 0, IDLE) end end)
+	local function edgeColor(c) for _, t in ipairs(valueEdge) do t:SetColorTexture(c[1], c[2], c[3], 1); t:SetShown(c ~= C.trackEdge) end end
+	edgeColor(C.trackEdge)
+	local function boxed(on)
+		valueHl:SetColorTexture(0, 0, 0, on and ACTIVE or IDLE)
+		edgeColor(on and C.ctrlEdge or C.trackEdge)
+	end
+	local function arrows(on) minusArrow:SetAlpha(on and 1 or 0); plusArrow:SetAlpha(on and 1 or 0); rowPointed(item, on) end
+	for _, part in ipairs({ s, minus, plus }) do
+		part:HookScript("OnEnter", function() arrows(true) end)
+		part:HookScript("OnLeave", function() arrows(false) end)
+	end
+	value:SetScript("OnEnter", function() boxed(true); rowPointed(item, true) end)
+	value:SetScript("OnLeave", function() if not value:HasFocus() then boxed(false) end; rowPointed(item, false) end)
 
 	local function show(v)
 		if value:HasFocus() then return end
@@ -797,18 +957,36 @@ local function buildSlider(item, parent)
 		value:EnableMouse(on and true or false)
 		holder:SetAlpha(on and 1 or 0.4)
 	end
+	-- the value's room: the widest of the lowest, the highest and the special first value ("Auto", "Game's rule")
+	local ruler = text(holder, "GameFontHighlight", 1)
+	ruler:Hide()
+	local function valueWidth()
+		local widest = 0
+		for _, v in ipairs({ item.min, item.min + item.step, item.max, math.min(math.max(0, item.min), item.max) }) do
+			local f = item.format
+			local ok, str = pcall(function() return type(f) == "function" and f(v) or f:format(v) end)
+			if ok then
+				ruler:SetText(str)
+				widest = math.max(widest, tonumber(ruler:GetStringWidth()) or 0)
+			end
+		end
+		return math.ceil(widest + 10)
+	end
 	item.place = function(x, y, w)
 		local k = ts()
 		local h = math.floor(22 * k + 0.5)
-		placeRow(item, parent, x, y, w, holder, 10, h)
-		local valueW = math.floor(84 * k)
-		local trackW = math.max(math.min(item.ctrlMaxW - valueW - 2 * (14 + 6), 220 * k), 60)
-		holder:SetSize(14 + 6 + trackW + 6 + 14 + 6 + valueW, h)
-		minus:SetSize(14, h); minus:ClearAllPoints(); minus:SetPoint("LEFT")
-		s:SetSize(trackW, h); s:ClearAllPoints(); s:SetPoint("LEFT", minus, "RIGHT", 6, 0)
-		plus:SetSize(14, h); plus:ClearAllPoints(); plus:SetPoint("LEFT", s, "RIGHT", 6, 0)
-		value:SetSize(valueW, h); value:ClearAllPoints(); value:SetPoint("LEFT", plus, "RIGHT", 6, 0)
-		thumb:SetSize(math.floor(12 * k), math.floor(12 * k))
+		local arrowW = math.floor(12 * k + 0.5)
+		local valueW = math.max(valueWidth(), math.floor(44 * k))
+		local trackW = math.floor(math.min(math.max(w * 0.26, 60), 170 * k))
+		local all = arrowW + 2 + trackW + 2 + arrowW + 4 + valueW
+		placeRow(item, parent, x, y, w, holder, all, h)
+		holder:SetSize(all, h)
+		minus:SetSize(arrowW, h); minus:ClearAllPoints(); minus:SetPoint("LEFT")
+		s:SetSize(trackW, h); s:ClearAllPoints(); s:SetPoint("LEFT", minus, "RIGHT", 2, 0)
+		plus:SetSize(arrowW, h); plus:ClearAllPoints(); plus:SetPoint("LEFT", s, "RIGHT", 2, 0)
+		value:SetSize(valueW, h); value:ClearAllPoints(); value:SetPoint("LEFT", plus, "RIGHT", 4, 0)
+		thumb:SetSize(math.floor(14 * k), math.floor(14 * k))
+		rim:SetSize(math.floor(14 * k) + 3, math.floor(14 * k) + 3)
 	end
 	item.setShown = function(on)
 		holder:SetShown(on); item.text:SetShown(on)
@@ -1767,24 +1945,84 @@ local function buildOrphans(item, parent)
 end
 
 ---------------------------------------------------------------------------------------------------------------------
+-- 3.3.4 Pages drawn by another file (the Statistics, the lists of the Collections):
+--   api.pageDrawers = api.pageDrawers or {}      -- each file makes the table itself, load order does not matter
+--   api.pageDrawers[pageKey] = function(parent) return frame end   -- called once, on the page's first show
+--   frame:Refresh(width) -> height               -- when the page shows, its data refreshes or the window changes size
+-- The frame stands at the top of the page, across its width; the page's settings rows come under it. The rows it
+-- stands for are left out: every widget ("custom"), status box and paragraph (note), and a row marked
+-- declared[#declared].drawn = true; .drawn = false keeps one of them. An error in a drawer: the page's plain rows.
+---------------------------------------------------------------------------------------------------------------------
+api.pageDrawers = api.pageDrawers or {}
+local DRAWN_KINDS = { custom = true, status = true, note = true }
+local pageDrawn = {} -- page key -> its frame, or false after an error
+local function drawnFrame(key)
+	if pageDrawn[key] == nil then
+		local make = api.pageDrawers[key]
+		if not make then return nil end
+		local ok, f = pcall(make, content)
+		if not ok then geterrorhandler()(f) end
+		pageDrawn[key] = ok and type(f) == "table" and type(f.Refresh) == "function" and f or false
+	end
+	return pageDrawn[key] or nil
+end
+local PAD = 18 -- the page's left edge: the title, the tabs and the rows
+-- the drawn page's height at this width; nil: no drawer, or it failed (the plain rows show)
+local function drawPage(key, width)
+	local f = drawnFrame(key)
+	if not f then return nil end
+	-- under the page's title, not against the category list (the rows below go from edge to edge)
+	width = math.max(width - PAD - 4, 1)
+	f:ClearAllPoints()
+	f:SetPoint("TOPLEFT", content, "TOPLEFT", PAD - 1, 0)
+	f:SetWidth(width)
+	local ok, h = pcall(f.Refresh, f, width)
+	if not ok then
+		geterrorhandler()(h)
+		f:Hide()
+		pageDrawn[key] = false
+		return nil
+	end
+	h = math.max(tonumber(h) or 1, 1)
+	f:SetHeight(h)
+	f:Show()
+	return h
+end
+local function hideDrawn(except)
+	for key, f in pairs(pageDrawn) do if f and key ~= except then f:Hide() end end
+end
+local function standsFor(item) -- the drawn page shows this row's content itself
+	if item.drawn ~= nil then return item.drawn end
+	return DRAWN_KINDS[item.kind] or false
+end
+
+---------------------------------------------------------------------------------------------------------------------
 -- Layout: the open page, or every matching setting while searching (under its page's name)
 ---------------------------------------------------------------------------------------------------------------------
 local function matches(item, query)
 	return query == "" or (item.label or ""):lower():find(query, 1, true) ~= nil
 end
 
-local nav = {} -- page key -> sidebar button
+local nav = {} -- section key -> its button in the category list
+local selectPage
+-- the pages with the live preview beside them (what they change shows on the sample list)
+local PREVIEW_PAGES = { questlist = true, zoneheaders = true, titles = true, tracking = true, text = true, sizing = true, background = true }
 local sidebarFrame
 local layout
 local function query()
 	return (searchBox and searchBox:GetText() or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
 end
 
--- Cards: drawn on the scroll child itself (its own textures sit under the rows' labels, which are its font strings);
--- the header is a transparent button that folds the card. Folded state: db.configFolded["page:heading"].
-local CARD_PAD, CARD_GAP = 12, 10
+-- 3.3.4 Groups (the concept art): a page's groups are lines: an arrow, the name and, while closed, a few words that say
+-- how it is set. One group of settings is open at a time (db.configOpen[page]; false: none; nil: the first one that is
+-- not a fine-tune group). A group that shows something to read (a list, a status box) folds on its own, as before
+-- (db.configFolded["page:heading"]). When a group's first switch turns the rest of it on and off, that switch stands
+-- in the group's line. Drawn on the scroll child itself; the line is a see-through button.
 local cardPool, cardsUsed = {}, 0
-local unfolding -- 3.2: the card just unfolded by a click (its rows fade in)
+local unfolding -- 3.2: the group just opened by a click (its rows fade in)
+local groupTops = {} -- label -> where its line is on the page now
+local READ_KINDS = { custom = true, status = true, orphans = true }
+local itemDefault, groupWords, changedCount -- (below, by the Defaults)
 local function foldKey(pageKey, label) return tostring(pageKey) .. ":" .. tostring(label) end
 local function isFolded(pageKey, label, default)
 	local saved = ns.db and type(ns.db.configFolded) == "table" and ns.db.configFolded[foldKey(pageKey, label)]
@@ -1796,34 +2034,105 @@ local function setFolded(pageKey, label, on)
 	if type(ns.db.configFolded) ~= "table" then ns.db.configFolded = {} end
 	ns.db.configFolded[foldKey(pageKey, label)] = on and true or false
 end
+local function setOpenGroup(pageKey, label)
+	if not ns.db then return end
+	if type(ns.db.configOpen) ~= "table" then ns.db.configOpen = {} end
+	ns.db.configOpen[pageKey] = label
+end
+-- the open group's label, or nil
+local function openGroupOf(pageKey, groups)
+	local saved = ns.db and type(ns.db.configOpen) == "table" and ns.db.configOpen[pageKey]
+	if ns.db and type(ns.db.configOpen) == "table" and ns.db.configOpen[pageKey] == false then return nil end
+	if type(saved) == "string" then
+		for _, g in ipairs(groups) do if g.label == saved and not g.reads then return saved end end
+	end
+	for _, g in ipairs(groups) do if not g.reads and not g.fineTune then return g.label end end
+	return nil
+end
+-- the page's rows as groups: { label, rows, reads, fineTune, words, master, alone }
+local function groupRows(list, title)
+	local groups, g = {}, nil
+	for _, item in ipairs(list) do
+		if item.kind == "heading" then
+			g = { label = item.label, rows = {}, fineTune = item.foldDefault, words = item.words }
+			groups[#groups + 1] = g
+		else
+			if not g then g = { label = title, rows = {}, implicit = true }; groups[#groups + 1] = g end
+			g.rows[#g.rows + 1] = item
+			if READ_KINDS[item.kind] then g.reads = true end
+		end
+	end
+	for i = #groups, 1, -1 do if #groups[i].rows == 0 then table.remove(groups, i) end end
+	for _, x in ipairs(groups) do
+		local first = x.rows[1]
+		if first.kind == "check" and not first.indent and #x.rows > 1 and not x.implicit then
+			local least
+			for i = 2, #x.rows do
+				local r = x.rows[i]
+				if not (r.indent and r.enabled) then least = nil break end
+				least = math.min(least or r.indent, r.indent)
+			end
+			if least then x.master, x.outdent = first, indentOf({ indent = least }) end
+		end
+	end
+	-- a page of one unnamed group needs no line of its own: the page's title says it
+	if #groups == 1 and groups[1].implicit then groups[1].alone = true end
+	return groups
+end
+api.configGroupRows = groupRows -- (tests)
+
 local function getCard(i)
 	local c = cardPool[i]
 	if c then return c end
 	c = {}
 	c.bg = content:CreateTexture(nil, "BACKGROUND", nil, -6)
-	gradient(c.bg, { 0.09, 0.075, 0.06 }, { 0.055, 0.045, 0.036 })
-	c.edges = {}
-	for e = 1, 4 do c.edges[e] = content:CreateTexture(nil, "BACKGROUND", nil, -5) end
-	for _, t in ipairs(c.edges) do t:SetColorTexture(C.panelEdge[1], C.panelEdge[2], C.panelEdge[3], 1) end
-	c.accent = content:CreateTexture(nil, "BACKGROUND", nil, -4)
-	c.accent:SetColorTexture(C.on[1], C.on[2], C.on[3], 1)
-	c.line = content:CreateTexture(nil, "BACKGROUND", nil, -4)
-	hGradient(c.line, C.on, 0.35, 0)
-	c.title = text(content, "GameFontNormal", 1.05, C.on)
-	c.title:SetJustifyH("LEFT")
+	gradient(c.bg, { 0.165, 0.133, 0.098 }, { 0.11, 0.09, 0.071 })
+	c.top = content:CreateTexture(nil, "BACKGROUND", nil, -5)
+	c.bottom = content:CreateTexture(nil, "BACKGROUND", nil, -5)
+	c.title = text(content, "GameFontNormalLarge", 1, C.label)
+	c.titleOpen = text(content, "GameFontNormalLarge", 1.18, C.gold)
+	for _, fs in ipairs({ c.title, c.titleOpen }) do fs:SetJustifyH("LEFT"); fs:SetWordWrap(false) end
+	c.say = text(content, "GameFontHighlight", 1, C.subLabel)
+	c.say:SetJustifyH("RIGHT")
+	c.say:SetWordWrap(false)
 	c.chevron = arrowTexture(content, false, 14)
 	c.button = CreateFrame("Button", nil, content)
 	local hl = c.button:CreateTexture(nil, "HIGHLIGHT")
 	hl:SetAllPoints()
 	hl:SetColorTexture(1, 0.9, 0.6, 0.05)
-	c.button:SetScript("OnClick", function(self)
-		if not self.pageKey then return end
-		local folded = not isFolded(self.pageKey, self.label, self.default)
-		setFolded(self.pageKey, self.label, folded)
-		-- 3.2: the rows of a card that opens fade in (layout collects them)
-		if not folded then unfolding = { page = self.pageKey, label = self.label } end
-		sound(not folded)
+	c.button:SetScript("OnClick", function()
+		local g = c.group
+		if not g then return end
+		local opens = c.folded
+		if g.reads then setFolded(c.pageKey, g.label, not opens)
+		else setOpenGroup(c.pageKey, opens and g.label or false) end
+		-- 3.2: the rows of a group that opens fade in (layout collects them)
+		if opens then unfolding = { page = c.pageKey, label = g.label } end
+		sound(opens)
 		layout()
+		-- the group that closed above it moved this line up: keep it in view
+		local at = groupTops[g.label]
+		if opens and at and at < (scroll:GetVerticalScroll() or 0) then scroll:SetVerticalScroll(math.max(at, 0)) end
+	end)
+	c.switch = makeSwitch(content, 22, function() return c.group and c.group.master and c.group.master.get() end, function(v)
+		if not (c.group and c.group.master) then return end
+		c.group.master.set(v)
+		api.refreshConfig()
+	end)
+	c.switch:SetFrameLevel((c.button:GetFrameLevel() or 1) + 2)
+	c.switch:HookScript("OnEnter", function(self)
+		local m = c.group and c.group.master
+		if not m then return end
+		rowPointed(m, true)
+		self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip:ClearLines()
+		GameTooltip:AddLine(tostring(m.label), 1, 0.82, 0, true)
+		if type(m.sub) == "string" and m.sub ~= "" then GameTooltip:AddLine(m.sub, 1, 1, 1, true) end
+		GameTooltip:Show()
+	end)
+	c.switch:HookScript("OnLeave", function(self)
+		if c.group and c.group.master then rowPointed(c.group.master, false) end
+		if GameTooltip:GetOwner() == self then GameTooltip:Hide() end
 	end)
 	cardPool[i] = c
 	return c
@@ -1831,184 +2140,307 @@ end
 local function hideCards(from)
 	for i = from, #cardPool do
 		local c = cardPool[i]
-		c.bg:Hide(); c.accent:Hide(); c.line:Hide(); c.title:Hide(); c.chevron:Hide(); c.button:Hide()
-		for _, t in ipairs(c.edges) do t:Hide() end
+		c.group = nil
+		for _, part in ipairs({ c.bg, c.top, c.bottom, c.title, c.titleOpen, c.say, c.chevron, c.button, c.switch }) do part:Hide() end
 	end
 end
--- a card's header at y (its body is sized by closeCard); returns the header's height
-local function openCard(i, pageKey, label, default, y, w)
+-- the words at the right of a group's line: how it is set (closed), or how many settings are changed (open)
+local function sayGroup(c)
+	local g = c.group
+	if not (g and groupWords) then return end
+	local fs = c.folded and c.title or c.titleOpen
+	local room = c.width - PAD - c.nameAt - (tonumber(fs:GetStringWidth()) or 80) - 16
+	if not c.folded then
+		if g.master then room = room - (c.switch:GetWidth() or 40) - 10 end
+		local n = changedCount(g)
+		c.say:SetText(n > 0 and (n .. " changed") or "")
+	else
+		-- the first text that fits: never a cut one
+		c.say:SetText("")
+		for _, str in ipairs(groupWords(g)) do
+			c.say:SetText(str)
+			if (tonumber(c.say:GetStringWidth()) or 0) <= room then return end
+		end
+		c.say:SetText("")
+		return
+	end
+	if (tonumber(c.say:GetStringWidth()) or 0) > room then c.say:SetText("") end
+end
+-- a group's line at y (its body is sized by closeCard); returns the line's height
+local function openCard(i, pageKey, g, folded, y, w)
 	local c = getCard(i)
 	local k = ts()
-	local hh = math.floor(30 * k + 0.5)
-	local folded = isFolded(pageKey, label, default)
-	c.top, c.width, c.headH, c.folded = y, w, hh, folded
-	c.title:SetText(tostring(label or ""):upper())
-	c.title:ClearAllPoints()
-	c.title:SetPoint("LEFT", content, "TOPLEFT", CARD_PAD + 4, -y - hh / 2)
-	c.title:SetPoint("RIGHT", content, "TOPLEFT", w - 30, -y - hh / 2)
+	local hh = math.floor((folded and 34 or 38) * k + 0.5)
+	c.group, c.pageKey, c.at, c.width, c.headH, c.folded = g, pageKey, y, w, hh, folded
+	groupTops[g.label] = y
+	c.nameAt = math.floor(PAD + 20 * k)
+	local fs = folded and c.title or c.titleOpen
+	c.title:SetShown(folded)
+	c.titleOpen:SetShown(not folded)
+	fs:SetText(tostring(g.label or ""))
+	fs:ClearAllPoints()
+	fs:SetPoint("LEFT", content, "TOPLEFT", c.nameAt, -y - hh / 2)
+	c.chevron:SetSize(14 * k, 14 * k)
 	c.chevron:ClearAllPoints()
-	c.chevron:SetPoint("CENTER", content, "TOPLEFT", w - 16, -y - hh / 2)
+	c.chevron:SetPoint("CENTER", content, "TOPLEFT", PAD + 5 * k, -y - hh / 2)
+	local cc = folded and C.subLabel or C.gold
+	c.chevron:SetVertexColor(cc[1], cc[2], cc[3])
 	if api.animRotate then api.animRotate(c.chevron, folded and 0 or -math.pi / 2)
 	elseif c.chevron.SetRotation then pcall(c.chevron.SetRotation, c.chevron, folded and 0 or -math.pi / 2) end
 	c.button:ClearAllPoints()
 	c.button:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -y)
 	c.button:SetSize(w, hh)
-	c.button.pageKey, c.button.label, c.button.default = pageKey, label, default
-	c.title:Show(); c.chevron:Show(); c.button:Show()
-	return hh, folded
+	local withSwitch = not folded and g.master ~= nil
+	c.switch:SetShown(withSwitch)
+	if withSwitch then
+		c.switch:ClearAllPoints()
+		c.switch:SetPoint("RIGHT", content, "TOPLEFT", w - PAD, -y - hh / 2)
+		c.switch.redraw()
+	end
+	c.say:ClearAllPoints()
+	if withSwitch then c.say:SetPoint("RIGHT", c.switch, "LEFT", -10, 0)
+	else c.say:SetPoint("RIGHT", content, "TOPLEFT", w - PAD, -y - hh / 2) end
+	c.say:Show()
+	sayGroup(c)
+	c.chevron:Show(); c.button:Show()
+	return hh
 end
 local function closeCard(i, bottom)
 	local c = cardPool[i]
-	local top, w = c.top, c.width
-	local h = bottom - top
+	local open = not c.folded
 	c.bg:ClearAllPoints()
-	c.bg:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -top)
-	c.bg:SetSize(w, h)
-	local e = c.edges
-	e[1]:ClearAllPoints(); e[1]:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -top); e[1]:SetSize(w, 1)
-	e[2]:ClearAllPoints(); e[2]:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -bottom + 1); e[2]:SetSize(w, 1)
-	e[3]:ClearAllPoints(); e[3]:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -top); e[3]:SetSize(1, h)
-	e[4]:ClearAllPoints(); e[4]:SetPoint("TOPLEFT", content, "TOPLEFT", w - 1, -top); e[4]:SetSize(1, h)
-	c.accent:ClearAllPoints()
-	c.accent:SetPoint("TOPLEFT", content, "TOPLEFT", 1, -top - 7)
-	c.accent:SetSize(3, math.max(c.headH - 14, 4))
-	c.line:ClearAllPoints()
-	c.line:SetPoint("TOPLEFT", content, "TOPLEFT", 1, -top - c.headH)
-	c.line:SetSize(w - 2, 1)
-	c.line:SetShown(not c.folded)
-	c.bg:Show(); c.accent:Show()
-	for _, t in ipairs(e) do t:Show() end
+	c.bg:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -c.at)
+	c.bg:SetSize(c.width, math.max(bottom - c.at, 1))
+	c.bg:SetShown(open)
+	local t = open and C.edge or C.rowLine
+	c.top:SetColorTexture(t[1], t[2], t[3], 1)
+	c.top:ClearAllPoints()
+	c.top:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -c.at)
+	c.top:SetSize(c.width, 1)
+	c.top:Show()
+	c.bottom:SetColorTexture(C.titleLine[1], C.titleLine[2], C.titleLine[3], 1)
+	c.bottom:ClearAllPoints()
+	c.bottom:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -bottom + 1)
+	c.bottom:SetSize(c.width, 1)
+	c.bottom:SetShown(open)
+end
+
+-- the search's lines that open a page or a group (a list has no control to show here)
+local linkPool, linksUsed = {}, 0
+local function placeLink(y, w, name, where, go)
+	linksUsed = linksUsed + 1
+	local b = linkPool[linksUsed]
+	if not b then
+		b = CreateFrame("Button", nil, content)
+		local hl = b:CreateTexture(nil, "HIGHLIGHT")
+		hl:SetAllPoints()
+		hl:SetColorTexture(1, 0.9, 0.6, 0.06)
+		b.name = text(b, "GameFontHighlight", 1.15, C.rowLabel)
+		b.name:SetJustifyH("LEFT")
+		b.name:SetWordWrap(false)
+		b.where = text(b, "GameFontDisableSmall", 1.05, C.subLabel)
+		b.where:SetJustifyH("LEFT")
+		b.where:SetWordWrap(false)
+		b.chevron = arrowTexture(b, false, 14)
+		b:SetScript("OnClick", function(self) if self.go then self.go() end end)
+		linkPool[linksUsed] = b
+	end
+	local k = ts()
+	b.go = go
+	b.name:SetText(marked(name, searching or ""))
+	b.where:SetText(where or "")
+	b.name:ClearAllPoints()
+	b.name:SetPoint("TOPLEFT", PAD, -4)
+	b.name:SetPoint("RIGHT", -PAD - 20, 0)
+	b.where:ClearAllPoints()
+	b.where:SetPoint("TOPLEFT", b.name, "BOTTOMLEFT", 0, -2)
+	b.where:SetPoint("RIGHT", -PAD - 20, 0)
+	b.chevron:ClearAllPoints()
+	b.chevron:SetPoint("RIGHT", -PAD, 0)
+	local h = math.ceil((b.name:GetStringHeight() or 14) + (b.where:GetStringHeight() or 10) + 10 + 2 * k)
+	b:ClearAllPoints()
+	b:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -y)
+	b:SetSize(w, h)
+	b:Show()
+	return h
+end
+-- thin lines between the search's rows
+local rulePool, rulesUsed = {}, 0
+local function placeRule(y, w)
+	rulesUsed = rulesUsed + 1
+	local t = rulePool[rulesUsed]
+	if not t then
+		t = content:CreateTexture(nil, "BACKGROUND", nil, -5)
+		t:SetColorTexture(C.rowLine[1], C.rowLine[2], C.rowLine[3], 1)
+		rulePool[rulesUsed] = t
+	end
+	t:ClearAllPoints()
+	t:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -y)
+	t:SetSize(w, 1)
+	t:Show()
 end
 
 layout = function()
 	if not frame or not content then return end
 	for _, h in ipairs(rowHovers) do h:Hide() end
 	local q = query()
-	local width = math.max((scroll:GetWidth() or 400) - 6, 200)
+	searching = q ~= "" and q or nil
+	linksUsed, rulesUsed = 0, 0
+	wipe(groupTops)
+	if frame.qtsArrangeTabs then frame.qtsArrangeTabs(q == "") end -- (first: it says how wide the page is)
+	local width = math.max((scroll:GetWidth() or 400) - 2, 200)
 	local y = 0
 	local cardsShown = 0
 	-- hide only what leaves the view (hiding a shown picker would close its open list)
 	local visible = {}
+	local drawnH = q == "" and drawPage(activePage, width) or nil
+	hideDrawn(drawnH and activePage or nil)
+	local links = {} -- the search's lines that open something: { page, name, group or nil }
 	if q == "" then
+		local head -- a heading whose rows are all in the drawn page goes too
 		for _, item in ipairs(items) do
-			if item.page == activePage and not item.pageHead then visible[item] = true end
-		end
-	else
-		for _, p in ipairs(pages) do
-			local any = false
-			for _, item in ipairs(items) do
-				if item.page == p.key and not item.pageHead and item.kind ~= "heading" and
-					(matches(item, q) or p.title:lower():find(q, 1, true)) then
+			if item.page == activePage and not item.pageHead then
+				if not drawnH then visible[item] = true
+				elseif item.kind == "heading" then head = item
+				elseif not standsFor(item) then
 					visible[item] = true
-					any = true
+					if head then visible[head] = true; head = nil end
 				end
 			end
-			if any then visible[p.headItem] = true end
+		end
+		if drawnH then y = drawnH + 12 end
+	else
+		for _, p in ipairs(pages) do
+			local whole = p.title:lower():find(q, 1, true) ~= nil
+			local listed = false
+			for _, item in ipairs(items) do
+				if item.page == p.key and not item.pageHead and (whole or matches(item, q)) then
+					if READ_KINDS[item.kind] then
+						if not listed then links[#links + 1] = { page = p, name = p.title } end
+						listed = true
+					elseif item.kind == "heading" then
+						if matches(item, q) then links[#links + 1] = { page = p, name = item.label, group = item.label } end
+					else visible[item] = true end
+				end
+			end
 		end
 	end
-	for _, item in ipairs(items) do if not visible[item] then item.setShown(false) end end
+	for _, item in ipairs(items) do if not visible[item] then item.setShown(false); hideExtras(item) end end
 	if q == "" then
 		local p = pageByKey[activePage]
 		local s = p and sectionByKey[p.section]
 		pageTitle:SetText(s and s.title or (p and p.title) or "")
-		if frame.qtsPageSub then frame.qtsPageSub:SetText(s and s.sub or "") end
-		-- every row sits in a card: the page's first card is named after the page, each heading starts another
-		local inner = width - 2 * CARD_PAD
-		local folded = false
-		local fadeIn, inOpened = {}, false
-		local function startCard(label, default)
-			inOpened = unfolding ~= nil and unfolding.page == activePage and unfolding.label == label
-			if cardsShown > 0 then
-				local pad = folded and 0 or CARD_PAD / 2
-				closeCard(cardsShown, y + pad)
-				y = y + pad + CARD_GAP
-			end
-			cardsShown = cardsShown + 1
-			local hh
-			hh, folded = openCard(cardsShown, activePage, label, default, y, width)
-			y = y + hh + (folded and 0 or 6)
-		end
+		if frame.qtsPageSub then frame.qtsPageSub:SetText("") end
+		local k = ts()
+		local fadeIn = {}
 		-- 3.2 (user: "use space better ... these options could go right beside each other"): two switches (or two
 		-- sliders on a wide page) one after the other, at the same indent, share a line, half the width each. Not when
-		-- the second has its own sub-options under it (they belong right under it), nor across a heading.
-		local k = ts()
+		-- the second has its own sub-options under it (they belong right under it), nor across a heading. 3.3.4: also on
+		-- a narrow page, when both are switches whose names fit their half in one line and have no grey line
 		local PAIR_MIN = { check = 600 * k, slider = 820 * k }
 		local GAP = math.floor(24 * k + 0.5)
-		local function canPair(a, b, c)
+		local function fitsHalf(item, colW)
+			if item.kind ~= "check" or (item.subText and not item.tipOnly) then return false end
+			local fs = item.text
+			local wide = fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth() or fs:GetStringWidth()
+			return (tonumber(wide) or 999) + (76 * k) <= colW
+		end
+		local function canPair(a, b, c, inner)
 			local min = PAIR_MIN[a.kind]
-			if not (min and b and b.kind == a.kind and inner >= min) then return false end
+			if not (min and b and b.kind == a.kind) then return false end
 			local ia, ib = a.indent or 0, b.indent or 0
-			if ia ~= ib then return false end
-			return not (c and c.kind ~= "heading" and (c.indent or 0) > ib)
+			if ia ~= ib or a.animKind then return false end
+			if c and (c.indent or 0) > ib then return false end
+			if inner >= min then return true end
+			local colW = math.floor((inner - GAP) / 2)
+			return fitsHalf(a, colW) and fitsHalf(b, colW)
 		end
 		local list = {}
 		for _, item in ipairs(items) do if visible[item] then list[#list + 1] = item end end
-		local i = 1
-		while i <= #list do
-			local item = list[i]
-			if item.kind == "heading" then
-				item.setShown(false)
-				startCard(item.label, item.foldDefault)
-				i = i + 1
-			else
-				if cardsShown == 0 then startCard(p and (p.cardTitle or p.title) or "") end
-				local nextItem = list[i + 1]
-				if folded then
+		local groups = groupRows(list, p and (p.cardTitle or p.title) or "")
+		local openLabel = openGroupOf(activePage, groups)
+		for _, item in ipairs(list) do if item.kind == "heading" then item.setShown(false) end end
+		for _, g in ipairs(groups) do
+			local folded = not g.alone and g.label ~= openLabel
+			if g.reads and not g.alone then folded = isFolded(activePage, g.label, g.fineTune) end
+			local fades = unfolding ~= nil and unfolding.page == activePage and unfolding.label == g.label
+			if g.alone then y = y + math.floor(6 * k) else
+				cardsShown = cardsShown + 1
+				y = y + openCard(cardsShown, activePage, g, folded, y, width)
+				if not folded then y = y + 2 end
+			end
+			local left = g.alone and PAD or cardPool[cardsShown].nameAt
+			local inner = width - left - PAD
+			local i = 1
+			while i <= #g.rows do
+				local item, nextItem = g.rows[i], g.rows[i + 1]
+				item.outdent = g.outdent
+				if folded or item == g.master then
 					item.setShown(false)
+					hideExtras(item)
 					i = i + 1
-				elseif canPair(item, nextItem, list[i + 2]) then
+				elseif canPair(item, nextItem, g.rows[i + 2], inner) then
+					nextItem.outdent = g.outdent
 					local colW = math.floor((inner - GAP) / 2)
-					item.packed, nextItem.packed = true, true
 					item.setShown(true); nextItem.setShown(true)
-					if inOpened then fadeIn[#fadeIn + 1] = item.frame; fadeIn[#fadeIn + 1] = nextItem.frame end
-					item.place(CARD_PAD, y, colW)
-					nextItem.place(CARD_PAD + colW + GAP, y, colW)
+					if fades then fadeIn[#fadeIn + 1] = item.frame; fadeIn[#fadeIn + 1] = nextItem.frame end
+					item.place(left, y, colW)
+					nextItem.place(left + colW + GAP, y, colW)
 					y = y + math.max(item.height, nextItem.height)
 					i = i + 2
 				else
-					item.packed = false
 					item.setShown(true)
-					if inOpened then fadeIn[#fadeIn + 1] = item.frame end
-					item.place(CARD_PAD, y, inner)
+					if fades then fadeIn[#fadeIn + 1] = item.frame end
+					item.place(left, y, inner)
 					y = y + item.height
 					i = i + 1
 				end
 			end
-		end
-		if cardsShown > 0 then
-			closeCard(cardsShown, y + (folded and 0 or CARD_PAD / 2))
-			y = y + (folded and 0 or CARD_PAD / 2)
+			if not g.alone then
+				if not folded then y = y + 6 end
+				closeCard(cardsShown, y)
+			end
 		end
 		if unfolding then
 			unfolding = nil
-			local list = {}
-			for _, f in pairs(fadeIn) do if type(f) == "table" and f.SetAlpha then list[#list + 1] = f end end
-			if api.animFadeIn then api.animFadeIn("cardfade", list) end
+			local shown = {}
+			for _, f in pairs(fadeIn) do if type(f) == "table" and f.SetAlpha then shown[#shown + 1] = f end end
+			if api.animFadeIn then api.animFadeIn("cardfade", shown) end
 		end
 	else
+		-- 3.3.4: one line a match: the name with the match in gold, its page under it, and its own control
 		glowList = {}
 		pageTitle:SetText("Search results")
-		if frame.qtsPageSub then frame.qtsPageSub:SetText("Every setting whose name matches") end
+		local n = 0
 		for _, p in ipairs(pages) do
-			local list = {}
-			for _, item in ipairs(items) do
-				if item.page == p.key and not item.pageHead and visible[item] then list[#list + 1] = item end
+			local s = sectionByKey[p.section]
+			local where = s and s.title ~= p.title and (s.title .. " > " .. p.title) or p.title
+			for _, l in ipairs(links) do
+				if l.page == p then
+					placeRule(y, width)
+					y = y + placeLink(y, width, l.name, l.group and where or (s and s.title or p.title), function()
+						if l.group then setOpenGroup(p.key, l.group); setFolded(p.key, l.group, false) end
+						selectPage(p.key)
+					end)
+					n = n + 1
+				end
 			end
-			if #list > 0 then
-				local head = p.headItem
-				head.setShown(true)
-				head.place(0, y, width)
-				y = y + head.height
-				for _, item in ipairs(list) do
-					item.packed = false
+			for _, item in ipairs(items) do
+				if item.page == p.key and visible[item] then
+					item.where = where
+					item.outdent = nil
+					placeRule(y, width)
+					y = y + 4
 					item.setShown(true)
-					item.place(0, y, width)
+					item.place(PAD, y, width - 2 * PAD)
 					y = y + item.height
+					n = n + 1
 					if item.text then glowList[#glowList + 1] = item.text end
 				end
 			end
 		end
-		if y == 0 then pageTitle:SetText("No settings match") end
+		if n == 0 then pageTitle:SetText("No settings match") end
+		if frame.qtsPageSub then frame.qtsPageSub:SetText(n > 0 and "Change a setting right here, or click its page's name to go there" or "") end
 		-- 3.2 (user): the matches flash once for each new search (Animations.lua animSearchGlow)
 		if q ~= lastGlowQuery and api.animSearchGlow then
 			for _, fs in ipairs(glowList) do api.animSearchGlow(fs) end
@@ -2016,9 +2448,11 @@ layout = function()
 		lastGlowQuery = q
 	end
 	hideCards(cardsShown + 1)
-	if frame.qtsArrangeTabs then frame.qtsArrangeTabs(q == "") end
+	cardsUsed = cardsShown
+	for i = linksUsed + 1, #linkPool do linkPool[i]:Hide() end
+	for i = rulesUsed + 1, #rulePool do rulePool[i]:Hide() end
 	content:SetSize(width, math.max(y + 8, 10))
-	local range = math.max(y - scroll:GetHeight(), 0)
+	local range = math.max(y + 8 - scroll:GetHeight(), 0)
 	if scrollbar and scrollbar.qtsOwn then
 		scrollbar:SetMinMaxValues(0, range)
 		scrollbar:SetShown(range > 0)
@@ -2105,6 +2539,171 @@ local function pageKeys(key)
 	return questKeys, guideKeys
 end
 api.pageKeys = pageKeys
+
+-- 3.3.4: one row's default: its control is read once more while its own settings hold their defaults (put right back).
+-- nil: not one of our settings (a Questie or RestedXP switch, a picked profile).
+local SETTING_KINDS = { check = true, slider = true, choice = true, color = true }
+local function copyValue(v)
+	if type(v) ~= "table" then return v end
+	local out = {}
+	for k, x in pairs(v) do out[k] = copyValue(x) end
+	return out
+end
+local function sameValue(a, b)
+	if type(a) == "number" and type(b) == "number" then return math.abs(a - b) < 0.0005 end
+	if type(a) == "table" and type(b) == "table" then
+		for i = 1, 4 do
+			local x, y = tonumber(a[i]) or 1, tonumber(b[i]) or 1
+			if math.abs(x - y) > 0.004 then return false end
+		end
+		return true
+	end
+	if type(a) == "boolean" or a == nil or type(b) == "boolean" or b == nil then return (a and true or false) == (b and true or false) end
+	return a == b
+end
+api.sameSetting = sameValue -- (tests)
+local function itemKeys(item)
+	if item.keys then return item.keys end
+	local keys = { quest = {}, guide = {} }
+	item.keys = keys
+	if not SETTING_KINDS[item.kind] or type(item.get) ~= "function" then return keys end
+	local guideDb = root.objectives and root.objectives.db
+	keys.quest = recordReads(questDb, function()
+		keys.guide = recordReads(guideDb, function() pcall(item.get) end)
+	end)
+	return keys
+end
+itemDefault = function(item)
+	if item.default ~= nil then return item.default ~= false and item.default or nil end
+	item.default = false
+	local keys = itemKeys(item)
+	if not (next(keys.quest) or next(keys.guide)) then return nil end
+	for k in pairs(keys.quest) do if api.notASetting and api.notASetting(k) then return nil end end
+	local saved, n = {}, 0
+	local function swap(tbl, list, defaults)
+		for k in pairs(list) do
+			n = n + 1
+			saved[n] = { tbl, k, rawget(tbl, k) }
+			rawset(tbl, k, copyValue(defaults and defaults[k]))
+		end
+	end
+	swap(questDb, keys.quest, api.DEFAULTS)
+	if next(keys.guide) then swap(root.objectives.db, keys.guide, root.objectives.DEFAULTS) end
+	local ok, value = pcall(item.get)
+	value = copyValue(value)
+	for i = n, 1, -1 do rawset(saved[i][1], saved[i][2], saved[i][3]) end
+	if not ok then return nil end
+	item.default = { value }
+	return item.default
+end
+itemChanged = function(item)
+	local d = itemDefault(item)
+	if not d then return false end
+	local ok, now = pcall(item.get)
+	return ok and not sameValue(now, d[1])
+end
+resetItem = function(item)
+	local d = itemDefault(item)
+	if not d then return end
+	local v = copyValue(d[1])
+	if item.kind == "check" then v = v and true or false end
+	item.set(v)
+	api.refreshConfig()
+	layout()
+end
+api.configItemDefault, api.configItemChanged = itemDefault, itemChanged -- (tests)
+changedCount = function(g)
+	local n = 0
+	for _, item in ipairs(g.rows) do if itemChanged(item) then n = n + 1 end end
+	return n
+end
+
+-- the preview's part a row's settings belong to
+itemPart = function(item)
+	if item.part == nil then
+		item.part = false
+		for k in pairs(itemKeys(item).quest) do
+			item.part = api.previewPart and api.previewPart(k) or item.part
+		end
+		-- a colour or a switch may read its group's main switch too: its own setting says more
+		for k in pairs(itemKeys(item).quest) do
+			if k ~= "questDistance" and k ~= "progressBars" and api.previewPart and api.previewPart(k) then item.part = api.previewPart(k) end
+		end
+	end
+	return item.part or nil
+end
+
+-- How a closed group says it is set: texts from the longest to the shortest (the line shows the first that fits).
+-- Switches: "Both on", "All on", "Off", else the names of those that are on, or "3 of 5 on".
+local SHORT = {
+	["Word wrap titles and objectives"] = "Word wrap", ["Outline quest titles"] = "Outlined titles",
+	["Outline quest objectives"] = "Outlined objectives", ["Dungeon card at the top"] = "Dungeon card",
+	["Tracked reputation at the top"] = "Reputation", ["Extra length"] = "Length",
+	["Quest count on the header (N/40)"] = "Quest count", ["Ctrl+click a quest: find a group"] = "Group finder",
+	["Hover an objective: show its 3D model"] = "3D models", ["Rares near your quests"] = "Rares",
+}
+groupWords = function(g)
+	if g.words then
+		local ok, str = pcall(g.words, g.rows)
+		if ok and type(str) == "string" then return { str } end
+	end
+	local on, names, checks, choice, controls = 0, {}, 0, nil, 0
+	for _, item in ipairs(g.rows) do
+		if SETTING_KINDS[item.kind] then
+			controls = controls + 1
+			local ok, v = pcall(item.get)
+			v = ok and v
+			if item.kind == "check" then
+				if item == g.rows[1] and g.master and not v then return { "Off" } end
+				if not (item.enabled and not item.enabled()) and item ~= g.master then
+					checks = checks + 1
+					if v then on = on + 1; names[#names + 1] = SHORT[item.label] or item.label end
+				end
+			elseif item.kind == "choice" and choice == nil then
+				choice = false
+				for _, o in ipairs(item.options() or {}) do if o[1] == v then choice = tostring(o[2]) end end
+			end
+		end
+	end
+	if controls == 0 then return {} end
+	local changed = changedCount(g)
+	local plain = changed == 0 and "Default" or (changed .. " changed")
+	if g.fineTune then return { plain } end
+	if checks > 0 then
+		if on == checks then return { checks == 1 and "On" or checks == 2 and "Both on" or "All on" } end
+		if on == 0 and g.master then return { "On" } end
+		if on == 0 then return { checks == 1 and "Off" or "All off" } end
+		local out = {}
+		if on <= 2 then out[1] = table.concat(names, ", ") end
+		out[#out + 1] = on .. " of " .. checks .. " on"
+		return out
+	end
+	if choice then return { choice, plain } end
+	return { plain }
+end
+api.configGroupWords = groupWords -- (tests)
+
+-- a setting changed: the preview, the groups' words and the row's arrow follow (once a frame, also while dragging)
+local changePending
+settingChanged = function(item)
+	if not (frame and frame:IsShown()) or loading then return end
+	if item then
+		local now = itemChanged(item)
+		if now ~= item.wasChanged then item.wasChanged = now; scheduleLayout() end
+	end
+	if changePending then return end
+	changePending = true
+	C_Timer.After(0, function()
+		changePending = nil
+		if not frame:IsShown() then return end
+		if previewFrame and previewFrame:IsShown() then previewFrame:Refresh() end
+		for i = 1, cardsUsed do
+			local c = cardPool[i]
+			sayGroup(c)
+			if c.group and c.group.master and not c.folded then c.switch.redraw() end
+		end
+	end)
+end
 -- 3.3.4: a page's Defaults: the settings without an entry in DEFAULTS too (Core.lua isUnlisted). Those have nothing that
 -- applies them all, so each row whose value changed is set once to its default, as if you had clicked it.
 function api.resetPage(key, title)
@@ -2256,6 +2855,7 @@ local function declareItems(db)
 				if api.minimapPinsAnimChanged then api.minimapPinsAnimChanged() end -- 3.2.2: the minimap rare pulse
 				if api.dungeonBossesRepaint then api.dungeonBossesRepaint() end -- 3.2.6: the 3D boss portraits stand still
 			end, animsOn, 16, k.sub)
+			declared[#declared].animKind = kind -- (pointed at: it plays on the stage)
 		end
 		if k.area == "Statistics" then
 			-- the banner has its own setting (also on Statistics > Options); it is not cut by the switch above
@@ -2372,7 +2972,7 @@ local function declareItems(db)
 	-- 3.2 (user idea 34)
 	check("Turn-ins on the zone's header", function() return db.turnInBundle ~= false end,
 		function(v) db.turnInBundle = v and true or false; if api.applyLayout then api.applyLayout() end end)
-	help("\"(3 turn-ins)\" when two or more of your finished quests are taken in in that zone (needs Questie)")
+	help("\"3 turn-ins\" when two or more of your finished quests are taken in in that zone (needs Questie)")
 	pageByKey.zoneheaders.reset = resetQuests
 
 	page("titles", "quests", "Lines")
@@ -2386,7 +2986,16 @@ local function declareItems(db)
 	check("Outline quest objectives", function() return db.objectiveOutline end,
 		function(v) db.objectiveOutline = v and true or false; if api.applyFont then api.applyFont() end end, nil, nil,
 		"a thin dark edge around the objective lines")
-	heading("Distance")
+	-- (words: how the closed group says it is set)
+	heading("Distance", nil, function()
+		if db.questDistance == false then return "Off" end
+		local list = {}
+		if db.distanceText ~= false then list[1] = "yards" end
+		if db.distanceArrow ~= false then list[#list + 1] = "arrow" end
+		if db.distanceEta == true then list[#list + 1] = "time" end
+		local str = table.concat(list, ", ")
+		return str == "" and "Off" or str:sub(1, 1):upper() .. str:sub(2)
+	end)
 	check("Distance and direction after quest titles", function() return db.questDistance ~= false end,
 		function(v) db.questDistance = v; if api.applyQuestDistance then api.applyQuestDistance() end
 			if api.refreshQuests then api.refreshQuests() end end, nil, nil,
@@ -2399,8 +3008,10 @@ local function declareItems(db)
 	-- R106-63: the yards and the arrow each on or off
 	check("Show distance", function() return db.distanceText ~= false end,
 		function(v) db.distanceText = v and true or false; applyDistance() end, distanceOn, 24, "how far away, like \"120 yds\"")
+	declared[#declared].tipOnly = true -- (the preview shows it: the grey line is only in the tooltip)
 	check("Show arrow", function() return db.distanceArrow ~= false end,
 		function(v) db.distanceArrow = v and true or false; applyDistance() end, distanceOn, 24, "points to the quest")
+	declared[#declared].tipOnly = true
 	percent("Arrow size", 50, 200, function() return db.distArrowScale or 1 end,
 		function(v) db.distArrowScale = v; applyDistance() end, distanceOn, 24)
 	percent("Arrow opacity", 10, 100, function() return db.distArrowAlpha or 1 end,
@@ -2437,7 +3048,10 @@ local function declareItems(db)
 	check("Tracked reputation at the top", function() return db.repTrack ~= false end,
 		function(v) if api.setRepTrack then api.setRepTrack(v) end end, nil, nil,
 		"the faction you watch, with its bar, above the quests; the game's reputation bar hides while it shows")
-	heading("Progress bars")
+	heading("Progress bars", nil, function()
+		if db.progressBars == false then return "Off" end
+		return (db.progressBarBlue and "Blue" or "Gold") .. ", " .. (db.progressBarUnder and "under the text" or "on the card")
+	end)
 	-- 3.2
 	check("Hide done objectives", function() return db.hideDoneObjectives == true end,
 		function(v) db.hideDoneObjectives = v and true or false; if api.applyProgressBars then api.applyProgressBars() end end,
@@ -2445,17 +3059,22 @@ local function declareItems(db)
 	check("Progress bars on objectives", function() return db.progressBars ~= false end,
 		function(v) db.progressBars = v; if api.applyProgressBars then api.applyProgressBars() end
 			if api.refreshQuests then api.refreshQuests() end end, nil, nil,
-		"a small bar with the count right of each objective, like \"Khaz Modan Iron [26/30]\"")
+		"a small bar for each objective of the nearest quest, on its card")
 	check("Blue bars", function() return db.progressBarBlue end,
 		function(v) db.progressBarBlue = v; if api.applyProgressBars then api.applyProgressBars() end
 			if api.refreshQuests then api.refreshQuests() end end,
 		function() return db.progressBars ~= false end, 24,
-		"always blue; off: red, orange, yellow, then green when done")
+		"always blue; off: gold, then green when done")
+	check("Card for the nearest quest", function() return db.nearCard ~= false end,
+		function(v) db.nearCard = v and true or false; if api.applyExtras then api.applyExtras() end end, nil, nil,
+		"the closest quest stands on a card with its bars; off: a plain quest like the others")
 	check("Under the objective", function() return db.progressBarUnder end,
 		function(v) db.progressBarUnder = v; if api.applyProgressBars then api.applyProgressBars() end
 			if api.refreshQuests then api.refreshQuests() end end,
-		function() return db.progressBars ~= false end, 24, "on its own line under the text, not to its right")
-	heading("Rewards")
+		function() return db.progressBars ~= false end, 24, "the other quests get their bars too, under each objective")
+	heading("Rewards", nil, function()
+		return db.showXP and db.showGold and "Experience, gold" or db.showXP and "Experience" or db.showGold and "Gold" or "Off"
+	end)
 	check("Experience reward after titles", function() return db.showXP end, function(v) api.setReward("xp", v) end)
 	help("the quest's experience, after its title")
 	color("Experience colour", function() return db.xpColor or { 0.69, 0.53, 1 } end,
@@ -2472,10 +3091,13 @@ local function declareItems(db)
 			if api.refreshQuests then api.refreshQuests() end end, function() return db.showGold and db.goldCoins end, 24)
 	-- the green check left of a finished quest's title (Extras.lua placeCheck)
 	local function checksOn() return db.completeCheck ~= false end
-	heading("Finished quests")
+	heading("Finished quests", nil, function()
+		if not checksOn() then return "Off" end
+		return type(db.completeCheckColor) == "table" and "Check in your colour" or "Orange check"
+	end)
 	check("Checks on finished quests", checksOn,
 		function(v) db.completeCheck = v; if api.applyExtras then api.applyExtras() end
-			if api.refreshQuests then api.refreshQuests() end end, nil, nil, "a green tick left of the title")
+			if api.refreshQuests then api.refreshQuests() end end, nil, nil, "an orange check left of the title; big on the nearest quest's card")
 	percent("Check scale", 50, 250, function() return db.completeCheckScale or 1 end,
 		function(v) db.completeCheckScale = v; if api.applyExtras then api.applyExtras() end
 			if api.refreshQuests then api.refreshQuests() end end, checksOn, 24)
@@ -2489,7 +3111,12 @@ local function declareItems(db)
 	end, function(v) db.completeCheckColor = v; applyChecks() end, checksOn, 24, 1)
 	check("Outline the check", function() return db.completeCheckOutline end,
 		function(v) db.completeCheckOutline = v; applyChecks() end, checksOn, 24, "a thin dark edge, like the zone header outline")
-	heading("Icons")
+	heading("Icons", nil, function(rows)
+		if not db.condense then return "Off" end
+		local all = true
+		for _, item in ipairs(rows) do if item.kind == "check" and not item.get() then all = false end end
+		return ("%s, %d%%"):format(all and "All on" or "Some on", math.floor((db.iconScale or 1) * 100 + 0.5))
+	end)
 	check("Icon Classifications", function() return db.condense end,
 		function(v) db.condense = v; if api.applyExtras then api.applyExtras() end end, nil, nil,
 		"elite, group, dungeon, raid, PvP and new in WoW Forever")
@@ -2656,6 +3283,7 @@ local function declareItems(db)
 			function(v) g.setFlag("targetPing", v) end, function() return g.get("enabled") end, 24,
 			"the step's target buttons /ping their unit for your group: Attack for enemies, Assist for friends")
 		note("Keys for the first four target buttons, top to bottom: Key Bindings > AddOns > RXP Tracker: target unit 1 to 4.")
+		note("Keys for the guide: Key Bindings > AddOns > RXP guide: next step, previous step, mark the step done.")
 		check("Own window", function() return db.guideDetached end,
 			function(v) if api.setGuideDetached then api.setGuideDetached(v) end end,
 			function() return g.get("enabled") end, 24, "outside the quest tracker; drag its bar to move it")
@@ -2996,7 +3624,6 @@ end
 ---------------------------------------------------------------------------------------------------------------------
 -- Window
 ---------------------------------------------------------------------------------------------------------------------
-local selectPage
 local function groupOf(key) local p = pageByKey[key]; return p and p.group end
 
 -- the category list grows with the text size (above 100 %), so its names don't crowd into extra lines
@@ -3004,21 +3631,66 @@ local function sidebarWidth() return math.floor(SIDEBAR_W * math.max(ts(), 1) + 
 
 local function buildSidebar(f, top)
 	local sidebar = CreateFrame("Frame", nil, f)
-	sidebar:SetPoint("TOPLEFT", f, "TOPLEFT", 14, top)
-	sidebar:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 14, 20)
+	sidebar:SetPoint("TOPLEFT", f, "TOPLEFT", 2, top)
+	sidebar:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 2, 2)
 	sidebar:SetWidth(sidebarWidth())
+	solid(sidebar, "BACKGROUND", { 0.071, 0.055, 0.043 }):SetAllPoints()
+	local side = solid(sidebar, "BORDER", C.panelEdge)
+	side:SetPoint("TOPRIGHT"); side:SetPoint("BOTTOMRIGHT"); side:SetWidth(1)
 	-- When the window is too short for the whole list it scrolls with the mouse wheel or its thin scrollbar (in the
 	-- gap right of the list, shown only while the list does not fit), and a row that does not fit in full is hidden
 	-- until it does. That is checked when the window is resized (and when the
 	-- list scrolls or is laid out again), never every frame.
 	local scroller = CreateFrame("ScrollFrame", nil, sidebar)
-	scroller:SetAllPoints()
+	scroller:SetPoint("TOPLEFT", 0, -6)
+	scroller:SetPoint("BOTTOMRIGHT", 0, 6) -- (arrange: above the profile)
 	local content = CreateFrame("Frame", nil, scroller)
 	content:SetSize(sidebarWidth(), 1)
 	scroller:SetScrollChild(content)
 	sidebar.scroller, sidebar.content = scroller, content
+	-- 3.3.4 (the concept art): the groups are lines with a picture; the open page's group shows its sections under it,
+	-- the others the number of theirs. The profile (group "addon") has its own place at the bottom.
 	local headers, entries = {}, {}
-	local rows = {} -- every header and entry, with its place in the list: { frame, top, bottom }
+	local rows = {} -- every line that shows, with its place in the list: { frame, top, bottom }
+	local openGroup
+	local footer
+	local FILES = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\"
+	local function click()
+		if PlaySound and SOUNDKIT and SOUNDKIT.IG_CHARACTER_INFO_TAB then (root.playSound or pcall)(PlaySound, SOUNDKIT.IG_CHARACTER_INFO_TAB) end
+	end
+	-- a line of the list: the light of the open one, its gold bar, the light under the mouse
+	local function lineButton(parent)
+		local b = CreateFrame("Button", nil, parent)
+		b.sel = b:CreateTexture(nil, "BACKGROUND")
+		b.sel:SetAllPoints()
+		hGradient(b.sel, { 1, 0.78, 0.3 }, 0.26, 0)
+		b.bar = b:CreateTexture(nil, "ARTWORK")
+		b.bar:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], 1)
+		b.bar:SetPoint("TOPLEFT")
+		b.bar:SetPoint("BOTTOMLEFT")
+		b.bar:SetWidth(3)
+		b.sel:Hide(); b.bar:Hide()
+		local hl = b:CreateTexture(nil, "HIGHLIGHT")
+		hl:SetAllPoints()
+		hGradient(hl, { 1, 0.9, 0.6 }, 0.1, 0.0)
+		b.icon = b:CreateTexture(nil, "ARTWORK")
+		-- 3.2 (user): the icon tilts a little under the mouse (Animations.lua animTilt)
+		b:HookScript("OnEnter", function(self) if api.animTilt then api.animTilt(self.icon) end end)
+		return b
+	end
+	-- a section's picture: a picture of our own, an atlas when the game has it, or RestedXP's own logo when it is loaded
+	local function sectionIcon(icon, s)
+		icon:SetTexture(s.icon)
+		icon:SetTexCoord(0, 1, 0, 1)
+		if s.atlas and icon.SetAtlas and C_Texture and C_Texture.GetAtlasInfo then
+			local okA, info = pcall(C_Texture.GetAtlasInfo, s.atlas)
+			if okA and info then pcall(icon.SetAtlas, icon, s.atlas) end
+		end
+		if s.rxpIcon and C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded("RXPGuides") then
+			icon:SetTexture(s.rxpIcon)
+			icon:SetTexCoord(0, 1, 0, 1)
+		end
+	end
 	for _, group in ipairs(groupOrder()) do
 		local list = {}
 		for _, s in ipairs(SECTIONS) do
@@ -3029,97 +3701,97 @@ local function buildSidebar(f, top)
 			end
 		end
 		if #list > 0 then
-			-- a group: its name in small gold capitals
-			local head = CreateFrame("Frame", nil, content)
-			local t = text(head, "GameFontNormalSmall", 1.05, C.on)
-			t:SetJustifyH("LEFT")
-			t:SetText(group.title)
-			headers[#headers + 1] = { frame = head, text = t, group = group }
-			for _, s in ipairs(list) do
-				local b = CreateFrame("Button", nil, content)
-				b.sel = b:CreateTexture(nil, "BACKGROUND")
-				b.sel:SetAllPoints()
-				hGradient(b.sel, { 1, 0.82, 0 }, 0.2, 0.02)
-				b.bar = b:CreateTexture(nil, "ARTWORK")
-				b.bar:SetColorTexture(C.on[1], C.on[2], C.on[3], 1)
-				b.bar:SetPoint("TOPLEFT", 0, -3)
-				b.bar:SetPoint("BOTTOMLEFT", 0, 3)
-				b.bar:SetWidth(3)
-				local hl = b:CreateTexture(nil, "HIGHLIGHT")
-				hl:SetAllPoints()
-				hGradient(hl, { 1, 0.9, 0.6 }, 0.1, 0.0)
-				b.icon = b:CreateTexture(nil, "ARTWORK")
-				b.icon:SetTexture(s.icon)
-				b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-				local iconLayers = { b.icon }
-				-- 3.2: a picture of our own (its whole image), or an atlas when the game has it
-				if s.whole then b.icon:SetTexCoord(0, 1, 0, 1) end
-				if s.atlas and b.icon.SetAtlas and C_Texture and C_Texture.GetAtlasInfo then
-					local okA, info = pcall(C_Texture.GetAtlasInfo, s.atlas)
-					if okA and info then pcall(b.icon.SetAtlas, b.icon, s.atlas) end
+			local look = GROUP_LOOK[group.key]
+			local atBottom = group.key == "addon"
+			local head = lineButton(atBottom and sidebar or content)
+			head.group = group.key
+			if look then head.icon:SetTexture(FILES .. look[2]) end
+			head.text = text(head, "GameFontNormal", atBottom and 1.1 or 1.3, C.label)
+			head.text:SetJustifyH("LEFT")
+			head.text:SetWordWrap(false)
+			head.text:SetText(look and look[1] or group.title)
+			head.chevron = arrowTexture(head, false, 14)
+			if atBottom then
+				-- the profile in use; a click opens the Profiles page
+				footer = head
+				local s = list[1]
+				head.section = s
+				head.sub = text(head, "GameFontDisableSmall", 1.0, C.subLabel)
+				head.sub:SetText(look[1])
+				local line = solid(head, "BORDER", C.panelEdge)
+				line:SetPoint("TOPLEFT"); line:SetPoint("TOPRIGHT"); line:SetHeight(1)
+				head:SetScript("OnClick", function() click(); selectPage(s.key) end)
+				head.isDim = function() return false end
+				head.setSelected = function(on)
+					head.selected = on
+					head.sel:SetShown(on)
+					head.bar:SetShown(on)
+					head.text:SetText(tostring(api.activeProfile and api.activeProfile() or "Default"))
 				end
-				-- RestedXP's own logo when RestedXP is loaded (its whole image, no icon crop)
-				if s.rxpIcon and C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded("RXPGuides") then
-					b.icon:SetTexture(s.rxpIcon)
-					b.icon:SetTexCoord(0, 1, 0, 1)
-				end
-				-- a picture in layers (the arrow): the first layer is the icon, the others lie on it
-				if s.layers then
-					b.icon:SetTexture(s.layers[1][1])
-					b.icon:SetTexCoord(0, 1, 0, 1)
-					local c = s.layers[1][2]
-					if c then b.icon:SetVertexColor(c[1], c[2], c[3]) end
-					for i = 2, #s.layers do
-						local t = b:CreateTexture(nil, "ARTWORK", nil, i)
-						t:SetTexture(s.layers[i][1])
-						t:SetAllPoints(b.icon)
-						local lc = s.layers[i][2]
-						if lc then t:SetVertexColor(lc[1], lc[2], lc[3]) end
-						iconLayers[#iconLayers + 1] = t
-					end
-				end
-				b.text = text(b, "GameFontNormal", 1.12)
-				b.text:SetJustifyH("LEFT")
-				b.text:SetWordWrap(false)
-				b.text:SetText(s.title)
-				b.sub = text(b, "GameFontDisableSmall", 1.0)
-				b.sub:SetJustifyH("LEFT")
-				b.sub:SetWordWrap(false)
-				b.sub:SetText(s.sub or "")
-				b:SetScript("OnClick", function()
-					if PlaySound and SOUNDKIT and SOUNDKIT.IG_CHARACTER_INFO_TAB then (root.playSound or pcall)(PlaySound, SOUNDKIT.IG_CHARACTER_INFO_TAB) end
-					selectPage(s.key)
+				nav[s.key] = head
+			else
+				head.count = text(head, "GameFontHighlightSmall", 1.1, C.subLabel)
+				head.count:SetText(tostring(#list))
+				-- a click opens the group on the page you saw last there; on the open group it folds or unfolds it
+				head:SetScript("OnClick", function()
+					click()
+					if openGroup == group.key then
+						head.shut = not head.shut
+						sidebar.arrange()
+					else selectPage(sidebar.lastIn[group.key] or list[1].key) end
 				end)
-				-- 3.2 (user): the icon tilts a little under the mouse (Animations.lua animTilt)
-				b:HookScript("OnEnter", function(self) if api.animTilt then api.animTilt(self.icon) end end)
-				-- greyed (still clickable) when none of its pages applies now (p.dimmed())
-				b.isDim = function()
-					local any, all = false, true
-					for _, p in ipairs(pages) do
-						if p.section == s.key then
-							any = true
-							if not (p.dimmed and p.dimmed()) then all = false end
+				headers[#headers + 1] = head
+				for _, s in ipairs(list) do
+					local b = lineButton(content)
+					sectionIcon(b.icon, s)
+					b.text = text(b, "GameFontNormal", 1.15)
+					b.text:SetJustifyH("LEFT")
+					b.text:SetWordWrap(false)
+					b.text:SetText(s.title)
+					b.sub = text(b, "GameFontDisableSmall", 1.0)
+					b.sub:SetJustifyH("LEFT")
+					b.sub:SetWordWrap(false)
+					b.sub:SetText(s.sub or "")
+					b:SetScript("OnClick", function() click(); selectPage(s.key) end)
+					-- greyed (still clickable) when none of its pages applies now (p.dimmed())
+					b.isDim = function()
+						local any, all = false, true
+						for _, p in ipairs(pages) do
+							if p.section == s.key then
+								any = true
+								if not (p.dimmed and p.dimmed()) then all = false end
+							end
 						end
+						return any and all
 					end
-					return any and all
-				end
-				b.setSelected = function(on)
-					b.selected = on
-					b.sel:SetShown(on)
-					b.bar:SetShown(on)
-					local dim = b.isDim()
-					if dim then b.text:SetTextColor(0.5, 0.5, 0.5)
-					elseif on then b.text:SetTextColor(1, 1, 1) else b.text:SetTextColor(C.headText[1], C.headText[2], C.headText[3]) end
-					for _, t in ipairs(iconLayers) do
-						if t.SetDesaturated then t:SetDesaturated(dim and true or false) end
-						t:SetAlpha(dim and 0.5 or 1)
+					b.setSelected = function(on)
+						b.selected = on
+						b.sel:SetShown(on)
+						b.bar:SetShown(on)
+						local dim = b.isDim()
+						if dim then b.text:SetTextColor(0.5, 0.5, 0.5)
+						elseif on then b.text:SetTextColor(1, 1, 1) else b.text:SetTextColor(C.label[1], C.label[2], C.label[3]) end
+						if b.icon.SetDesaturated then b.icon:SetDesaturated(dim and true or false) end
+						b.icon:SetAlpha(dim and 0.5 or 1)
 					end
+					b.section = s
+					nav[s.key] = b
+					entries[#entries + 1] = { frame = b, head = head }
 				end
-				b.section = s
-				nav[s.key] = b
-				entries[#entries + 1] = { frame = b, head = head }
 			end
 		end
+	end
+	sidebar.lastIn = {} -- group -> the section you saw last there
+	-- the open page's group unfolds (selectPage)
+	sidebar.show = function(sectionKey)
+		local s = sectionByKey[sectionKey]
+		if not s then return end
+		if s.group ~= "addon" then sidebar.lastIn[s.group] = sectionKey end
+		if openGroup ~= s.group then
+			openGroup = s.group
+			for _, h in ipairs(headers) do h.shut = nil end
+		end
+		sidebar.arrange()
 	end
 	sidebar.arrange = function()
 		wipe(rows)
@@ -3127,45 +3799,79 @@ local function buildSidebar(f, top)
 		local sw = sidebarWidth()
 		sidebar:SetWidth(sw)
 		local y = 0
-		local lastHead
-		for _, e in ipairs(entries) do
-			if e.head ~= lastHead then
-				if lastHead then y = y + 8 end
-				for _, h in ipairs(headers) do
-					if h.frame == e.head then
-						local hh = math.floor(20 * k + 0.5)
-						h.frame:ClearAllPoints()
-						h.frame:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -y)
-						h.frame:SetSize(sw, hh)
-						h.text:ClearAllPoints()
-						h.text:SetPoint("BOTTOMLEFT", 10, 2)
-						h.text:SetPoint("RIGHT", -6, 0)
-						rows[#rows + 1] = { h.frame, y, y + hh }
-						y = y + hh
-					end
-				end
-				lastHead = e.head
-			end
-			local b = e.frame
-			local iconSize = math.floor(20 * k + 0.5)
-			b:SetWidth(sw)
-			b.icon:SetSize(iconSize, iconSize)
+		local iconSize = math.floor(20 * k + 0.5)
+		local function line(b, x, size, h)
+			b:SetSize(sw, h)
+			b.icon:SetSize(size, size)
 			b.icon:ClearAllPoints()
-			b.icon:SetPoint("LEFT", 10, 0)
-			local textH = (b.text:GetStringHeight() or 14) + 1 + (b.sub:GetStringHeight() or 10)
-			local bh = math.max(math.floor(38 * k + 0.5), math.ceil(textH + 10))
-			b:SetHeight(bh)
-			b.text:ClearAllPoints()
-			b.text:SetPoint("TOPLEFT", b, "TOPLEFT", 10 + iconSize + 8, -math.floor((bh - textH) / 2))
-			b.text:SetPoint("RIGHT", -4, 0)
-			b.sub:ClearAllPoints()
-			b.sub:SetPoint("TOPLEFT", b.text, "BOTTOMLEFT", 0, -1)
-			b.sub:SetPoint("RIGHT", -4, 0)
-			b:ClearAllPoints()
-			b:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -y)
-			rows[#rows + 1] = { b, y, y + bh }
-			y = y + bh
+			b.icon:SetPoint("LEFT", x, 0)
 		end
+		for _, head in ipairs(headers) do
+			local open = head.group == openGroup and not head.shut
+			local hh = math.floor(36 * k + 0.5)
+			line(head, 12, iconSize, hh)
+			head:ClearAllPoints()
+			head:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -y)
+			head.text:ClearAllPoints()
+			head.text:SetPoint("LEFT", 12 + iconSize + 9, 0)
+			head.text:SetPoint("RIGHT", -28 * k, 0)
+			local c = head.group == openGroup and C.gold or C.label
+			head.text:SetTextColor(c[1], c[2], c[3])
+			head.count:ClearAllPoints()
+			head.count:SetPoint("RIGHT", -14, 0)
+			head.count:SetShown(not open)
+			head.chevron:SetSize(14 * k, 14 * k)
+			head.chevron:ClearAllPoints()
+			head.chevron:SetPoint("RIGHT", -11, 0)
+			if head.chevron.SetRotation then pcall(head.chevron.SetRotation, head.chevron, -math.pi / 2) end
+			head.chevron:SetShown(open)
+			rows[#rows + 1] = { head, y, y + hh }
+			y = y + hh
+			for _, e in ipairs(entries) do
+				if e.head == head then
+					local b = e.frame
+					if open then
+						local small = math.floor(15 * k + 0.5)
+						local textH = (b.text:GetStringHeight() or 14) + 1 + (b.sub:GetStringHeight() or 10)
+						local bh = math.ceil(textH + 9 * k)
+						line(b, 15, small, bh)
+						local x = 12 + iconSize + 9
+						b.text:ClearAllPoints()
+						b.text:SetPoint("TOPLEFT", b, "TOPLEFT", x, -math.floor((bh - textH) / 2))
+						b.text:SetPoint("RIGHT", -6, 0)
+						b.sub:ClearAllPoints()
+						b.sub:SetPoint("TOPLEFT", b.text, "BOTTOMLEFT", 0, -1)
+						b.sub:SetPoint("RIGHT", -6, 0)
+						b:ClearAllPoints()
+						b:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -y)
+						rows[#rows + 1] = { b, y, y + bh }
+						y = y + bh
+					else b:Hide() end
+				end
+			end
+			if open then y = y + 6 end
+		end
+		local bottom = 6
+		if footer then
+			local fh = math.floor(42 * k + 0.5)
+			line(footer, 12, iconSize, fh)
+			footer:ClearAllPoints()
+			footer:SetPoint("BOTTOMLEFT", 0, 0)
+			footer:SetWidth(sw - 1)
+			local x = 12 + iconSize + 9
+			footer.sub:ClearAllPoints()
+			footer.sub:SetPoint("BOTTOMLEFT", footer, "LEFT", x, 1)
+			footer.text:ClearAllPoints()
+			footer.text:SetPoint("TOPLEFT", footer, "LEFT", x, -1)
+			footer.text:SetPoint("RIGHT", -26 * k, 0)
+			footer.chevron:SetSize(14 * k, 14 * k)
+			footer.chevron:ClearAllPoints()
+			footer.chevron:SetPoint("RIGHT", -11, 0)
+			bottom = fh + 4
+		end
+		scroller:ClearAllPoints()
+		scroller:SetPoint("TOPLEFT", 0, -6)
+		scroller:SetPoint("BOTTOMRIGHT", 0, bottom)
 		content:SetSize(sw, math.max(y, 1))
 		sidebar.fit()
 	end
@@ -3175,6 +3881,7 @@ local function buildSidebar(f, top)
 			local b = e.frame
 			if b.setSelected then b.setSelected(b.selected and true or false) end
 		end
+		if footer then footer.setSelected(footer.selected and true or false) end
 	end
 	-- keep the scroll within the list, and show only the rows that fit in full
 	sidebar.fit = function()
@@ -3199,8 +3906,9 @@ local function buildSidebar(f, top)
 	local BAR_W = 6
 	local bar = CreateFrame("Frame", nil, sidebar)
 	-- (Forever look, ScrollSkin.lua; inset so its arrows fit above and below)
-	bar:SetPoint("TOPLEFT", sidebar, "TOPRIGHT", 4, -8)
-	bar:SetPoint("BOTTOMLEFT", sidebar, "BOTTOMRIGHT", 4, 8)
+	bar:SetPoint("TOPRIGHT", scroller, "TOPRIGHT", -3, -8)
+	bar:SetPoint("BOTTOMRIGHT", scroller, "BOTTOMRIGHT", -3, 8)
+	bar:SetFrameLevel((content:GetFrameLevel() or 1) + 5)
 	bar:SetWidth(BAR_W)
 	bar:Hide()
 	local thumb = CreateFrame("Frame", nil, bar)
@@ -3315,18 +4023,7 @@ local function build()
 	barLine:SetPoint("BOTTOMLEFT")
 	barLine:SetPoint("BOTTOMRIGHT")
 	barLine:SetHeight(1)
-	-- the title: a two-tone wordmark ("RXP" cream, "Forever" gold, "Tracker" pale gold) in the game font at a fixed
-	-- size with a shadow, RestedXP's logo before it, a soft gold glow behind it and a fading gold rule with a small
-	-- diamond on either side, in the window's bronze-and-gold palette
-	local GOLD = { 1, 0.82, 0.25 }
-	local glowL = bar:CreateTexture(nil, "ARTWORK")
-	glowL:SetPoint("TOPRIGHT", bar, "TOP", 0, -3)
-	glowL:SetPoint("BOTTOMLEFT", bar, "BOTTOM", -170, 3)
-	hGradient(glowL, GOLD, 0, 0.16)
-	local glowR = bar:CreateTexture(nil, "ARTWORK")
-	glowR:SetPoint("TOPLEFT", bar, "TOP", 0, -3)
-	glowR:SetPoint("BOTTOMRIGHT", bar, "BOTTOM", 170, 3)
-	hGradient(glowR, GOLD, 0.16, 0)
+	-- the title: the wordmark in the game font at a fixed size with a shadow, the addon's logo before it
 	local title = bar:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 	local titleFont = GameFontNormal and GameFontNormal:GetFont() or STANDARD_TEXT_FONT
 	if titleFont then title:SetFont(titleFont, 17, "") end
@@ -3342,53 +4039,6 @@ local function build()
 	local logoW = hasLogo and (22 + 6) or 0
 	title:SetPoint("CENTER", bar, "CENTER", logoW / 2, 0)
 	logo:SetPoint("RIGHT", title, "LEFT", -6, 0)
-	local rules = {}
-	local function rule(side)
-		local line = bar:CreateTexture(nil, "ARTWORK")
-		rules[#rules + 1] = line
-		line:SetHeight(1)
-		local gem = bar:CreateTexture(nil, "OVERLAY")
-		gem:SetSize(5, 5)
-		gem:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 0.9)
-		if gem.SetRotation then gem:SetRotation(math.rad(45)) end
-		if side == "left" then
-			gem:SetPoint("RIGHT", hasLogo and logo or title, "LEFT", -10, 0)
-			line:SetPoint("RIGHT", gem, "LEFT", -3, 0)
-			line:SetWidth(110)
-			hGradient(line, GOLD, 0, 0.75)
-		else
-			gem:SetPoint("LEFT", title, "RIGHT", 10, 0)
-			line:SetPoint("LEFT", gem, "RIGHT", 3, 0)
-			line:SetWidth(110)
-			hGradient(line, GOLD, 0.75, 0)
-		end
-	end
-	rule("left")
-	rule("right")
-	-- the rules and glow shorten (down to nothing) so they never run under the version and opacity slider (left) or
-	-- the search box and close button (right)
-	f.qtsFitTitle = function(leftTaken, rightTaken)
-		local taken = math.max(leftTaken or 0, rightTaken or 0)
-		local half = (bar:GetWidth() or 0) / 2
-		local textHalf = ((title:GetStringWidth() or 150) + logoW) / 2
-		local room = half - textHalf - 18 - taken - 12
-		local len = math.max(math.min(room, 110), 0)
-		for _, line in ipairs(rules) do line:SetWidth(math.max(len, 1)); line:SetShown(len >= 12) end
-		local glow = math.max(math.min(half - taken - 8, 170), textHalf)
-		glowL:SetPoint("BOTTOMLEFT", bar, "BOTTOM", -glow, 3)
-		glowR:SetPoint("BOTTOMRIGHT", bar, "BOTTOM", glow, 3)
-	end
-	-- a thin gold edge under the bar, brightest in the middle
-	local underL = bar:CreateTexture(nil, "OVERLAY")
-	underL:SetHeight(1)
-	underL:SetPoint("BOTTOMLEFT", bar, "BOTTOMLEFT", 0, 0)
-	underL:SetPoint("BOTTOMRIGHT", bar, "BOTTOM", 0, 0)
-	hGradient(underL, GOLD, 0, 0.45)
-	local underR = bar:CreateTexture(nil, "OVERLAY")
-	underR:SetHeight(1)
-	underR:SetPoint("BOTTOMLEFT", bar, "BOTTOM", 0, 0)
-	underR:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", 0, 0)
-	hGradient(underR, GOLD, 0.45, 0)
 	local close = create("Button", nil, f, "UIPanelCloseButton")
 	close:SetSize(28, 28)
 	close:SetPoint("TOPRIGHT", -3, -4)
@@ -3405,7 +4055,7 @@ local function build()
 
 	-- 3.1.2: the version, the window's opacity and the search box are in the title bar, so the list and the page start
 	-- right under it
-	local top = -(32 + 12)
+	local top = -(32 + 2)
 	sidebarFrame = buildSidebar(f, top)
 	sidebarFrame.arrange()
 	f.qtsArrangeSidebar = function() sidebarFrame.arrange(); scheduleLayout() end
@@ -3487,9 +4137,6 @@ local function build()
 			value:SetPoint("LEFT", slider, "RIGHT", 8, 0)
 			value:SetWidth(math.ceil(40 * ts()))
 			holder:SetWidth(labelW + 8 + slider:GetWidth() + 8 + value:GetWidth())
-			-- left: the version and this slider; right: the search box and the close button
-			local leftW = 12 + math.ceil(versionText:GetStringWidth() or 40) + 14 + holder:GetWidth()
-			if f.qtsFitTitle then f.qtsFitTitle(leftW, 3 + 28 + 6 + SEARCH_W) end
 		end
 		local setting = false
 		slider:SetScript("OnValueChanged", function(_, v)
@@ -3506,8 +4153,6 @@ local function build()
 		f:SetAlpha(windowAlpha())
 		arrange()
 		f.qtsArrangeOpacity = arrange -- the text size changes the label's width
-		f:HookScript("OnSizeChanged", arrange) -- a narrower window shortens the title's rules
-		bar:HookScript("OnSizeChanged", arrange) -- and again once the title bar itself has its new width
 		f:HookScript("OnSizeChanged", function()
 			-- once more on the next frame, when every size inside the window has followed
 			C_Timer.After(0, function() if sidebarFrame and sidebarFrame.fit then sidebarFrame.fit() end end)
@@ -3521,123 +4166,89 @@ local function build()
 	-- page panel
 	panel = CreateFrame("Frame", nil, f)
 	-- beside the category list, whatever its width
-	panel:SetPoint("TOPLEFT", sidebarFrame, "TOPRIGHT", 14, 0)
-	panel:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -16, 20)
-	local panelBg = solid(panel, "BACKGROUND", C.panel)
-	panelBg:SetAllPoints()
-	border(panel, C.panelEdge)
+	panel:SetPoint("TOPLEFT", sidebarFrame, "TOPRIGHT", 0, 0)
+	panel:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -2, 2)
+	-- 3.3.4: the live preview, right of the quest pages (ConfigPreview.lua; without that file: no preview)
+	local side
+	if api.configPreview then
+		side = CreateFrame("Frame", nil, panel)
+		side:SetPoint("TOPRIGHT")
+		side:SetPoint("BOTTOMRIGHT")
+		side:Hide()
+		solid(side, "BACKGROUND", { 0.043, 0.035, 0.027 }, 1, -8):SetAllPoints()
+		if api.trail then
+			-- a dungeon's picture stands in for the world behind the list
+			side.art = api.trail.picture(side)
+			side.art:SetAllPoints()
+			side.art:SetAlpha(0.5)
+		end
+		local edge = solid(side, "ARTWORK", C.edge)
+		edge:SetPoint("TOPLEFT"); edge:SetPoint("BOTTOMLEFT"); edge:SetWidth(1)
+		-- the words stand above the picture's own frame
+		local over = CreateFrame("Frame", nil, side)
+		over:SetAllPoints()
+		over:SetFrameLevel((side:GetFrameLevel() or 1) + 5)
+		local dot = circle(over, "ARTWORK")
+		dot:SetSize(8, 8)
+		dot:SetPoint("LEFT", side, "TOPLEFT", 16, -26)
+		paint(dot, { 0.45, 0.95, 0.45 })
+		local name = text(over, "GameFontNormalLarge", 1, C.headText)
+		name:SetPoint("LEFT", dot, "RIGHT", 8, 0)
+		name:SetText("Live preview")
+		side.hint = text(over, "GameFontHighlightSmall", 1.1, C.label)
+		side.hint:SetPoint("BOTTOMLEFT", 16, 14)
+		side.hint:SetPoint("BOTTOMRIGHT", -18, 14)
+		side.hint:SetJustifyH("LEFT")
+		side.hint:SetWordWrap(true)
+		side.hint:SetText("Sample quests. Point at a setting and its part lights up. Click a part to open its settings.")
+		previewFrame = api.configPreview(side, { click = function(part)
+			local at = api.PREVIEW_PARTS[part]
+			if at then api.openSettingGroup(at[1], at[2]) end
+		end })
+		previewFrame:SetPoint("TOPLEFT", 8, -44)
+		previewFrame:SetFrameLevel((side:GetFrameLevel() or 1) + 5)
+	end
 	pageTitle = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
 	do
 		local font, sz, flags = pageTitle:GetFont()
-		if font and sz then pageTitle:SetFont(font, math.max(sz, 22), flags) end
+		if font and sz then pageTitle:SetFont(font, math.max(sz, 23), flags) end
 	end
 	reg(pageTitle)
 	pageTitle:SetTextColor(C.pageTitle[1], C.pageTitle[2], C.pageTitle[3])
-	pageTitle:SetPoint("TOPLEFT", 22, -12)
-	pageTitle:SetPoint("RIGHT", panel, "RIGHT", -150, 0)
+	pageTitle:SetPoint("TOPLEFT", PAD, -13)
 	pageTitle:SetJustifyH("LEFT")
-	-- the section's grey line under its name
+	pageTitle:SetWordWrap(false)
+	-- a grey line under the title, while searching
 	local pageSub = text(panel, "GameFontHighlightSmall", 1.1, C.subLabel)
-	pageSub:SetPoint("TOPLEFT", pageTitle, "BOTTOMLEFT", 0, -3)
-	pageSub:SetPoint("RIGHT", panel, "RIGHT", -150, 0)
+	pageSub:SetPoint("TOPLEFT", pageTitle, "BOTTOMLEFT", 0, -4)
+	pageSub:SetPoint("RIGHT", panel, "RIGHT", -PAD, 0)
 	pageSub:SetJustifyH("LEFT")
 	pageSub:SetWordWrap(false)
 	f.qtsPageSub = pageSub
-	-- the section's pages as tabs: gold pills, the open one filled.
-	-- 3.2 (user: "beautify the way you have headings selected within our Forever artstyle"): the open tab is a gold
-	-- bar lit from above (a light-to-deep gold gradient, a bright edge, a shine line along its top and a soft gold glow
-	-- around it) with dark engraved text; the others are dark gradient pills whose edge and text turn gold under the
-	-- mouse. A thin gold line, fading to the right, runs under the row.
+	-- the section's pages as tabs: their names, the open one gold with a gold line under it.
+	-- 3.3.4 (user picked the concept art): this replaces the gold pills of 3.2
 	local tabs = {}
 	local tabRow = CreateFrame("Frame", nil, panel)
-	tabRow:SetPoint("TOPLEFT", panel, "TOPLEFT", 20, -60)
-	tabRow:SetPoint("RIGHT", panel, "RIGHT", -20, 0)
+	tabRow:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD, -48)
+	tabRow:SetWidth(100)
 	tabRow:SetHeight(24)
-	local lastRowW, lastShowArg
-	tabRow:SetScript("OnSizeChanged", function(self, w)
-		w = math.floor(w or 0)
-		if w == lastRowW then return end
-		lastRowW = w
-		if frame.qtsArrangeTabs and frame:IsShown() then frame.qtsArrangeTabs(lastShowArg) end
-	end)
-	local tabLine = tabRow:CreateTexture(nil, "BACKGROUND")
-	tabLine:SetHeight(1)
-	tabLine:SetPoint("TOPLEFT", tabRow, "BOTTOMLEFT", 0, -5)
-	tabLine:SetPoint("TOPRIGHT", tabRow, "BOTTOMRIGHT", 0, -5)
-	hGradient(tabLine, C.on, 0.55, 0)
-	tabLine:Hide()
-	-- 3.2: a short bright gold mark on the line, under the open tab; it glides to a newly picked tab (Animations.lua)
+	-- 3.2: a gold line under the open tab; it glides to a newly picked tab (Animations.lua)
 	local tabMark = tabRow:CreateTexture(nil, "ARTWORK")
-	tabMark:SetHeight(2)
-	tabMark:SetColorTexture(1, 0.86, 0.45, 1)
+	tabMark:SetHeight(3)
+	tabMark:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], 1)
 	tabMark:Hide()
 	local tabMarkSection
-	local TAB = {
-		activeEdgeTop = { 1, 0.9, 0.6 }, activeEdgeBottom = { 0.5, 0.34, 0.1 },
-		activeTop = { 0.98, 0.82, 0.44 }, activeBottom = { 0.68, 0.48, 0.16 },
-		activeText = { 0.16, 0.09, 0.02 }, glow = { 1, 0.78, 0.3 },
-		edgeHover = { 0.7, 0.56, 0.3 }, fillHoverTop = { 0.25, 0.21, 0.16 }, textHover = { 1, 0.88, 0.6 },
-	}
-	-- a vertical gradient on a tinted circle or a plain texture (flat where gradients are missing)
-	local function shade(t, top, bottom, a)
-		if t.qtsTinted then t:SetVertexColor(1, 1, 1, 1) else t:SetColorTexture(1, 1, 1, 1) end
-		local ok = t.SetGradient and CreateColor and pcall(t.SetGradient, t, "VERTICAL",
-			CreateColor(bottom[1], bottom[2], bottom[3], a or 1), CreateColor(top[1], top[2], top[3], a or 1))
-		if not ok then paint(t, { (top[1] + bottom[1]) / 2, (top[2] + bottom[2]) / 2, (top[3] + bottom[3]) / 2 }, a) end
-	end
 	local function tabButton(i)
 		if tabs[i] then return tabs[i] end
 		local b = CreateFrame("Button", nil, tabRow)
-		local function pill(layer, sub)
-			return { left = circle(b, layer, sub), right = circle(b, layer, sub), mid = b:CreateTexture(nil, layer, nil, sub) }
-		end
-		b.edge, b.fill = pill("BORDER", 0), pill("ARTWORK", 0)
-		-- the glow: three thin added rings, fainter outward, so it fades softly
-		b.glows = { pill("BACKGROUND", 0), pill("BACKGROUND", 1), pill("BACKGROUND", 2) }
-		for _, g in ipairs(b.glows) do for _, t in pairs(g) do t:SetBlendMode("ADD") end end
-		b.shine = b:CreateTexture(nil, "ARTWORK", nil, 2)
-		b.shine:SetHeight(1)
-		b.label = text(b, "GameFontNormal", 1.05)
+		b.label = text(b, "GameFontNormal", 1.12)
 		b.label:SetPoint("CENTER", 0, 0)
-		b.place = function(h, active)
-			local function placePill(p, inset, top, bottom, a)
-				local d = h - 2 * inset
-				p.left:SetSize(d, d); p.left:ClearAllPoints(); p.left:SetPoint("LEFT", inset, 0)
-				p.right:SetSize(d, d); p.right:ClearAllPoints(); p.right:SetPoint("RIGHT", -inset, 0)
-				p.mid:ClearAllPoints()
-				p.mid:SetPoint("TOPLEFT", inset + d / 2, -inset)
-				p.mid:SetPoint("BOTTOMRIGHT", -(inset + d / 2), inset)
-				shade(p.left, top, bottom, a); shade(p.right, top, bottom, a); shade(p.mid, top, bottom, a)
-			end
-			local hover = b.hover and not active
-			for j, g in ipairs(b.glows) do
-				for _, t in pairs(g) do t:SetShown(active) end
-				if active then placePill(g, -(4 - j), TAB.glow, TAB.glow, ({ 0.05, 0.07, 0.12 })[j]) end
-			end
-			if active then
-				placePill(b.edge, 0, TAB.activeEdgeTop, TAB.activeEdgeBottom)
-				placePill(b.fill, 1, TAB.activeTop, TAB.activeBottom)
-			else
-				local e = hover and TAB.edgeHover or C.ctrlEdge
-				placePill(b.edge, 0, e, e)
-				placePill(b.fill, 1, hover and TAB.fillHoverTop or C.ctrlTop, C.ctrlBottom)
-			end
-			-- the shine: a light line along the top of the open tab, between its round ends
-			b.shine:ClearAllPoints()
-			b.shine:SetPoint("TOPLEFT", h / 2, -2)
-			b.shine:SetPoint("TOPRIGHT", -h / 2, -2)
-			b.shine:SetColorTexture(1, 0.97, 0.85, 0.55)
-			b.shine:SetShown(active)
-			local c = active and TAB.activeText or (hover and TAB.textHover or C.value)
+		b.paint = function()
+			local c = b.active and C.gold or (b.hover and C.headText or C.subLabel)
 			b.label:SetTextColor(c[1], c[2], c[3])
-			if active then
-				b.label:SetShadowColor(1, 0.92, 0.7, 0.45); b.label:SetShadowOffset(0, -1) -- engraved
-			else
-				b.label:SetShadowColor(0, 0, 0, 1); b.label:SetShadowOffset(1, -1)
-			end
 		end
-		b:SetScript("OnEnter", function(self) self.hover = true; if frame.qtsArrangeTabs then frame.qtsArrangeTabs(true) end end)
-		b:SetScript("OnLeave", function(self) self.hover = false; if frame.qtsArrangeTabs then frame.qtsArrangeTabs(true) end end)
+		b:SetScript("OnEnter", function(self) self.hover = true; self.paint() end)
+		b:SetScript("OnLeave", function(self) self.hover = false; self.paint() end)
 		b:SetScript("OnClick", function(self)
 			if PlaySound and SOUNDKIT and SOUNDKIT.IG_CHARACTER_INFO_TAB then (root.playSound or pcall)(PlaySound, SOUNDKIT.IG_CHARACTER_INFO_TAB) end
 			if self.pageKey then selectPage(self.pageKey) end
@@ -3645,59 +4256,105 @@ local function build()
 		tabs[i] = b
 		return b
 	end
-	local lastTabsShown
-	-- 3.2.6 (user: "header pills go out of window"): tabs that do not fit wrap to a new row; the page moves down
+	-- 3.2.6 (user: "header pills go out of window"): tabs that do not fit wrap to a new row; the page moves down.
+	-- 3.3.4: this also gives the page, the preview and the Animations page's stage their places
+	local lastPlace
 	f.qtsArrangeTabs = function(show)
-		lastShowArg = show
 		local p = pageByKey[activePage]
+		local k = ts()
+		local panelW, panelH = panel:GetWidth() or 0, panel:GetHeight() or 0
+		-- the preview: beside the quest pages, when there is room for both
+		local sideW = 0
+		if side and show and p and PREVIEW_PAGES[p.key] and panelW >= 610 * math.max(k, 0.95) then
+			sideW = math.floor(math.min(math.max(panelW * 0.43, 280), 340 * k) + 0.5)
+		end
+		local pageW = panelW - sideW
+		pageTitle:SetWidth(math.max(pageW - 2 * PAD - (defaultsButton and defaultsButton:GetWidth() or 110) - 10, 60))
+		if defaultsButton then
+			defaultsButton:ClearAllPoints()
+			defaultsButton:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -sideW - PAD, -14)
+		end
 		local list = {}
 		if show and p then
 			for _, other in ipairs(pages) do if other.section == p.section then list[#list + 1] = other end end
 		end
 		local shown = #list > 1
-		local k = ts()
-		local h = math.floor(22 * k + 0.5)
-		local rowW = tabRow:GetWidth() or 0
+		local rowW = pageW - 2 * PAD
+		tabRow:SetWidth(math.max(rowW, 1))
 		if rowW < 50 then rowW = math.huge end
+		local titleH = math.ceil(tonumber(pageTitle:GetStringHeight()) or 23)
+		tabRow:ClearAllPoints()
+		tabRow:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD, -(13 + titleH + 6))
+		local h = math.floor(20 * k + 0.5)
+		local gap, between = math.floor(4 * k + 0.5), math.floor(20 * k + 0.5)
 		local x, y, rowsN = 0, 0, 1
-		local gap = math.floor(6 * k + 0.5)
 		for i, other in ipairs(list) do
 			local b = tabButton(i)
 			b.pageKey = other.key
 			b.label:SetText(other.title)
-			local w = math.ceil((b.label:GetStringWidth() or 60) + 26 * k)
+			local w = math.ceil(b.label:GetStringWidth() or 60)
 			if x > 0 and x + w > rowW then x, y, rowsN = 0, y - h - gap, rowsN + 1 end
 			b:SetSize(w, h)
 			b:ClearAllPoints()
 			b:SetPoint("TOPLEFT", tabRow, "TOPLEFT", x, y)
-			b.place(h, other.key == activePage)
+			b.x = x
+			b.active = other.key == activePage
+			b.paint()
 			b:SetShown(shown)
-			x = x + w + 8
+			x = x + w + between
 		end
 		local rowH = rowsN * h + (rowsN - 1) * gap
 		tabRow:SetHeight(rowH)
 		for i = #list + 1, #tabs do tabs[i]:Hide() end
-		tabLine:SetShown(shown)
-		tabMark:SetShown(shown and rowsN == 1) -- (wrapped: the gold fill alone shows the open tab)
+		tabMark:SetShown(shown and rowsN == 1) -- (wrapped: the gold name alone shows the open tab)
 		if shown and rowsN == 1 then
 			if tabMarkSection ~= p.section then tabMarkSection, tabMark.qtsAt = p.section, nil end
-			for i, other in ipairs(list) do
-				if other.key == activePage then
-					local b = tabs[i]
-					local _, _, _, bx = b:GetPoint(1)
-					local inset = math.floor(h / 2)
-					if api.animTabMark then api.animTabMark(tabMark, (bx or 0) + inset, math.max(b:GetWidth() - 2 * inset, 4))
-					else tabMark:SetPoint("BOTTOMLEFT", tabRow, "BOTTOMLEFT", (bx or 0) + inset, -6); tabMark:SetWidth(math.max(b:GetWidth() - 2 * inset, 4)) end
+			for i in ipairs(list) do
+				local b = tabs[i]
+				if b.active then
+					if api.animTabMark then api.animTabMark(tabMark, b.x, math.max(b:GetWidth(), 4))
+					else tabMark:SetPoint("BOTTOMLEFT", tabRow, "BOTTOMLEFT", b.x, -6); tabMark:SetWidth(math.max(b:GetWidth(), 4)) end
 				end
 			end
 		end
 		-- the page starts under the tabs, or right under the title without them
-		local top = shown and -(60 + rowH + 10) or -60
-		if lastTabsShown ~= top then
-			lastTabsShown = top
+		local top = 13 + titleH + (shown and 6 + rowH + 12 or 12)
+		if not show then top = 13 + titleH + 4 + math.ceil(12 * k) + 10 end -- (the search's grey line)
+		-- the Animations page: its stage stays at the top while the list scrolls
+		local staged = show and p and p.key == "animations" and api.configStage
+		if staged and not stage then
+			local ok, made = pcall(api.configStage, panel)
+			if not ok then geterrorhandler()(made) end
+			stage = ok and made or nil
+		end
+		if stage then
+			stage:SetShown(staged and true or false)
+			if staged then
+				stage:ClearAllPoints()
+				stage:SetPoint("TOPLEFT", panel, "TOPLEFT", 1, -top)
+				stage:SetPoint("TOPRIGHT", panel, "TOPRIGHT", 0, -top)
+				top = top + stage:GetHeight()
+			end
+		end
+		if side then
+			side:SetShown(sideW > 0)
+			if sideW > 0 then
+				side:SetWidth(sideW)
+				local hintH = math.ceil(tonumber(side.hint:GetStringHeight()) or 24) + 24
+				local size = sideW .. "x" .. math.floor(panelH)
+				if side.size ~= size then
+					side.size = size
+					if side.art then side.art:SetPlace("TheBlackmawHold") end
+				end
+				previewFrame:Refresh(sideW - 18, math.max(panelH - 44 - hintH, 60))
+			end
+		end
+		local place = top .. ":" .. sideW
+		if lastPlace ~= place then
+			lastPlace = place
 			scroll:ClearAllPoints()
-			scroll:SetPoint("TOPLEFT", panel, "TOPLEFT", 16, top)
-			scroll:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -30, 10)
+			scroll:SetPoint("TOPLEFT", panel, "TOPLEFT", 1, -top)
+			scroll:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -sideW - 18, 6)
 			scheduleLayout()
 		end
 	end
@@ -3712,7 +4369,7 @@ local function build()
 		sweepReset = false
 		scheduleLayout()
 	end)
-	defaultsButton:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -18, -14)
+	defaultsButton:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -PAD, -14)
 	-- what it does, naming the open section (HookScript: the button's own hover look stays)
 	defaultsButton:HookScript("OnEnter", function(self)
 		local p = pageByKey[activePage]
@@ -3730,8 +4387,8 @@ local function build()
 	-- scroll area: Forever's UIPanelScrollFrameTemplate (its scroll bar sits just right of the frame)
 	local nativeScroll
 	scroll, nativeScroll = create("ScrollFrame", "ForeverTrackerPlusConfigScroll", panel, "UIPanelScrollFrameTemplate")
-	scroll:SetPoint("TOPLEFT", panel, "TOPLEFT", 16, -60)
-	scroll:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -30, 10)
+	scroll:SetPoint("TOPLEFT", panel, "TOPLEFT", 1, -60)
+	scroll:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -18, 6)
 	content = CreateFrame("Frame", nil, scroll)
 	content:SetSize(10, 10)
 	scroll:SetScrollChild(content)
@@ -3866,12 +4523,13 @@ local function build()
 		items[#items + 1] = item
 	end
 	applyFonts()
-	-- the guide status box follows the guide while its page is open
+	-- the guide status box follows the guide while its page is open (a drawn page is asked again by the layout)
 	local sinceStatus = 0
 	f:HookScript("OnUpdate", function(_, elapsed)
 		sinceStatus = sinceStatus + elapsed
 		if sinceStatus < 1 then return end
 		sinceStatus = 0
+		if pageDrawn[activePage] and query() == "" then scheduleLayout() return end
 		for _, item in ipairs(items) do
 			if (item.kind == "status" or item.kind == "orphans" or (item.kind == "custom" and item.live)) and item.page == activePage then
 				item.refresh(); scheduleLayout()
@@ -3933,6 +4591,7 @@ selectPage = function(key)
 	local section = pageByKey[key] and pageByKey[key].section
 	if section then lastInSection[section] = key end
 	for sectionKey, b in pairs(nav) do b.setSelected(sectionKey == section) end
+	if section and sidebarFrame and sidebarFrame.show then sidebarFrame.show(section) end
 	if searchBox and searchBox:GetText() ~= "" then searchBox:SetText("") end
 	if frame and frame.qtsStopGlide then frame.qtsStopGlide() end
 	if scroll then scroll:SetVerticalScroll(0) end
@@ -3956,6 +4615,10 @@ function api.refreshConfig()
 		end
 	end
 	loading = false
+	if frame:IsShown() then
+		if pageDrawn[activePage] then scheduleLayout() end
+		if settingChanged then settingChanged() end -- (the groups' words and the preview)
+	end
 	if sidebarFrame and sidebarFrame.refreshDim then sidebarFrame.refreshDim() end
 end
 
@@ -3970,6 +4633,31 @@ function api.toggleConfig()
 		layout()
 		scheduleLayout() -- the scroll area has its real size one frame after showing
 	end
+end
+
+-- opens a page with one group of it open, and brings that group into view (a click on a part of the preview, or on the
+-- page's name in the search)
+function api.openSettingGroup(pageKey, label)
+	if not pageByKey[pageKey] then return end
+	if label then
+		setOpenGroup(pageKey, label)
+		setFolded(pageKey, label, false)
+	end
+	selectPage(pageKey)
+	local at = label and groupTops[label]
+	if at and scroll then
+		local most = math.max((content:GetHeight() or 0) - (scroll:GetHeight() or 0), 0)
+		if at + 60 > (scroll:GetHeight() or 0) then scroll:SetVerticalScroll(math.min(at, most)) end
+	end
+end
+function api.openSetting(item)
+	local group
+	for _, other in ipairs(items) do
+		if other == item then break end
+		if other.page == item.page and other.kind == "heading" and not other.pageHead then group = other.label end
+	end
+	local p = pageByKey[item.page]
+	api.openSettingGroup(item.page, group or (p and (p.cardTitle or p.title)))
 end
 
 -- /qt guide: open the window on a group ("quests", "guide", "window") or a page

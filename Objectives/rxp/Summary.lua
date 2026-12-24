@@ -114,6 +114,25 @@ local function summarize(step)
 end
 ns.summarizeStep = summarize -- (tests)
 
+-- One line for a step that is not on screen (behind you): its own first text. Not from its frame: RestedXP uses the
+-- frames again for the steps after it.
+local words = setmetatable({}, { __mode = "k" })
+function ns.stepWords(step)
+	if type(step) ~= "table" then return nil end
+	if words[step] then return words[step] end
+	for _, element in ipairs(type(step.elements) == "table" and step.elements or {}) do
+		local text = type(element) == "table" and element.text
+		local first = type(text) == "string" and not text:find("*quest*", 1, true) and partsOf(text)[1]
+		first = first and trim((first:gsub("^[%s>%+]+", "")))
+		if first and first ~= "" then
+			first = fit(sentence(first)):gsub("\n", " ")
+			words[step] = first
+			return first
+		end
+	end
+	return nil
+end
+
 local function world(map, x, y)
 	local api = root.tracker and root.tracker.api
 	if not (api and api.mapToWorld and type(map) == "number" and type(x) == "number" and type(y) == "number") then return nil end

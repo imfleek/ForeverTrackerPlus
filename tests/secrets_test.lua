@@ -121,6 +121,7 @@ ns.db.secretsShowFound = true
 local bedRow
 for _, r in ipairs(api.guideSecretRows()) do if r[2] == "Cozy Sleeping Bag" then bedRow = r end end
 check("Secrets lists the Cozy Sleeping Bag chain", bedRow ~= nil)
+check("Cozy Sleeping Bag: the picture of its item", bedRow[1] == "icon211527")
 do
 	local list, names = api.guideSecretRows(), {}
 	for _, r in ipairs(list) do if not r.header and r.split ~= nil or r[2] == "Cozy Sleeping Bag" then names[#names + 1] = r[2] end end

@@ -375,4 +375,45 @@ do
 	check("back to the new look", not p1.edges[1].shown and p1.ring.shown and p1.cover.shown and hNew > hOld)
 	api.cardClassic = nil
 end
+-- 3.3.4: the boss card (BossNotes.lua) in place of the tooltip; the tooltip when the card cannot show
+do
+	local owner, got, calls, works = nil, nil, 0, true
+	api.showBossCard = function(o, b, how)
+		calls = calls + 1
+		if not works then return false end
+		owner, got = o, { b = b, how = how }
+		return true
+	end
+	api.hideBossCard = function() owner = nil end
+	api.bossCardOwner = function() return owner end
+	api.lootHere = function() return "deadmines", entry end
+	api.dungeonBossesLayout(body, 30, 240, "font", 12, "")
+	local boss = entry.bosses[1]
+	local was = boss.name
+	boss.name = "Fel Steed / Shadow Charger"
+	ns.db.bossUnitPick = nil
+	killed[boss.name] = true
+	tipLines = {}
+	rb.scripts.OnEnter(rb)
+	check("the boss card: shown for the portrait, with the unit, the other one and the kill, no tooltip", owner == rb and got.b == boss
+		and got.how.unit == "Fel Steed" and got.how.other == "Shadow Charger" and got.how.killed and not got.how.trash and #tipLines == 0)
+	killed[boss.name] = nil
+	rb.hooks.OnClick(rb, "RightButton", false)
+	check("right-click with the card up: drawn again with the other unit", owner == rb and got.how.unit == "Shadow Charger" and not got.how.killed)
+	local n = calls
+	api.dungeonBossShift("LSHIFT")
+	check("Shift: the card is drawn again, once", calls == n + 1)
+	rb.scripts.OnLeave(rb)
+	check("leaving the portrait hides the card", owner == nil)
+	tooltip.IsShown = function() return false end
+	n = calls
+	rb.hooks.OnClick(rb, "RightButton", false)
+	api.dungeonBossShift("LSHIFT")
+	check("no card and no tooltip up: nothing is opened", calls == n)
+	works = false
+	rb.scripts.OnEnter(rb)
+	check("the card cannot show: the old tooltip", tipLines[1] == "Fel Steed / Shadow Charger")
+	boss.name, ns.db.bossUnitPick, tooltip.IsShown = was, nil, nil
+	api.showBossCard, api.hideBossCard, api.bossCardOwner = nil, nil, nil
+end
 print(pass and "PASS" or "FAILED")

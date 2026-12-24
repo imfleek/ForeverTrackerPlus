@@ -48,6 +48,7 @@ check("a kill: the nearest pin of that unit is grey", api.nodeDead(a) and not ap
 check("not known yet: a guess of 5 minutes", api.nodeTimeText(a) == "~5:00")
 clock = clock + 61
 check("it counts down", api.nodeTimeText(a) == "~3:59" and api.nodeTip(a):find("Killed 1:01 ago", 1, true))
+check("the tooltip: the time first, then the kill", api.nodeBackText(a) == "~3:59 until it is back (a guess)" and api.nodeTip(a, true) == "Killed 1:01 ago")
 api.nodeKill(guid(7, 832, clock - 900), 832)
 check("a second kill there: the next pin", api.nodeDead(b) ~= nil)
 me.x = 500
@@ -79,6 +80,7 @@ me.x = 0
 api.nodeKill(guid(7, 99, clock), 99)
 clock = clock + 3661
 check("a rare: counts up", api.nodeTimeText(wolf) == "+1:01:01" and api.nodeTip(wolf):find("not known", 1, true))
+check("a rare: no guess of its time", api.nodeBackText(wolf) == nil)
 local before = glowed
 units.target = { guid(7, 99, 0) }
 api.nodeTick()

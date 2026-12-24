@@ -123,6 +123,29 @@ local heads, best = {}, 0
 for _, r in ipairs(rows) do if r.kind == "head" then heads[r.text] = true elseif r.rank then best = best + 1 end end
 check("a slot's list: quest rewards, and auction house and vendors", heads["Quest rewards"] and heads["Auction house and vendors"])
 check("one item is the best now", best == 1)
+-- 3.3.4: the same as one trail: now (the best first), then what opens later, level by level
+do
+	local tr = api.levelTrail(5, function() return true end)
+	local okNow, okLater, nowN, laterN, bestN, last = true, true, 0, 0, 0, nil
+	local score = {}
+	for _, x in ipairs(api.levelGearFor(5)) do score[x.id] = x.score end
+	for i, x in ipairs(tr) do
+		if x.best then bestN = bestN + 1; if i ~= 1 then okNow = false end end
+		if x.now then
+			nowN = nowN + 1
+			if x.lv > level or laterN > 0 or (last and score[x.id] > last) then okNow = false end
+			last = score[x.id]
+		else
+			laterN = laterN + 1
+			if x.lv <= level or (tr[i - 1] and not tr[i - 1].now and tr[i - 1].lv > x.lv) then okLater = false end
+		end
+	end
+	check("the trail: what you can get now first, the best on top, one \"Best now\"", nowN > 0 and okNow and bestN == 1)
+	check("the trail: later items by the level that opens them, 8 at most", okLater and laterN > 0 and laterN <= 8)
+	check("the trail: the search counts", #api.levelTrail(5, function() return false end) == 0)
+	local line, pct = api.levelLine({ kind = "i", id = 1, boss = "Boss", lv = level + 2 })
+	check("the sheet's line: a later item says its level", line:find("Level " .. (level + 2), 1, true) and line:find("Boss", 1, true) and pct == nil)
+end
 -- random greens: the suffix your spec wants
 level = 20; spec = "Fire"
 local sfx
@@ -203,6 +226,27 @@ do
 	side = was
 	check("no dungeon in the other side's capital", bad == 0)
 	check("your own side's capital dungeons still show", own.TheStockade and own.TheHallOfThanes and own.Ragefire)
+end
+-- 3.3.4: Self-Found: nothing from the auction house, only your own crafts
+do
+	local mine = {}
+	api.haveProfession = function(n) return mine[n] == true end
+	local function count()
+		api.levelPicksForget()
+		local n = { q = 0, i = 0, v = 0, c = 0, w = 0 }
+		for slot = 1, 18 do for _, x in ipairs(api.levelGearFor(slot)) do n[x.kind] = n[x.kind] + 1 end end
+		return n
+	end
+	class, level = "MAGE", 25
+	local before = count()
+	api.selfFound = function() return true end
+	local none = count()
+	mine.Tailoring = true
+	local tailor = count()
+	check("Self-Found: no world drops or crafts, quests and dungeons stay", before.w > 0 and before.c > 0 and none.w == 0 and none.c == 0
+		and none.q >= before.q and none.i >= before.i and none.q + none.i > 0)
+	check("Self-Found tailor: tailoring only", tailor.c > 0 and tailor.w == 0)
+	api.selfFound = nil
 end
 print(pass and "ALL OK" or "SOME FAILED")
 if not pass then os.exit(1) end

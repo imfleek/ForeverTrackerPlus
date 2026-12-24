@@ -72,11 +72,34 @@ local alpha
 made.icon.SetAlpha = function(_, a) alpha = a end
 made.scripts.OnUpdate(made, 0.6)
 check("LayerSwap's button off: our icon goes grey", made.off == true and alpha == 0.5)
+check("3.3.4: a wait with a time: the ring is blue, no glow", made.look == "wait" and not made.halo.shown)
+env.LayerSwapPanel.swapButton.text = "Swap layer"
+made.scripts.OnUpdate(made, 0.6)
+check("blocked without a time: grey", made.look == "off")
+env.LayerSwapPanel.swapButton.text = "Wait 0:30"
 env.LayerSwapPanel.swapButton.enabled = true
 made.scripts.OnUpdate(made, 0.2)
 check("read only twice a second", made.off == true)
 made.scripts.OnUpdate(made, 0.4)
 check("LayerSwap's button on again: full colour", made.off == false and alpha == 1)
+check("ready: the ring glows", made.look == "ready" and made.halo.shown)
+do
+	-- the wait's ring: started once for the time the addon says, not again each time it is read
+	local runs, t, arcShown = {}, 500, nil
+	local oldTime = env.GetTime
+	env.GetTime = function() return t end
+	made.arc = { Run = function(_, start, dur) runs[#runs + 1] = { start, dur } end, SetShown = function(_, v) arcShown = v end }
+	env.LayerSwapPanel.swapButton.enabled, env.LayerSwapPanel.swapButton.text = false, "Wait 4:10"
+	made.scripts.OnUpdate(made, 0.6)
+	t, env.LayerSwapPanel.swapButton.text = 501, "Wait 4:09"
+	made.scripts.OnUpdate(made, 0.6)
+	check("the ring runs once, for 4:10", #runs == 1 and runs[1][1] == 500 and runs[1][2] == 250 and arcShown == true)
+	env.LayerSwapPanel.swapButton.enabled, env.LayerSwapPanel.swapButton.text = true, "Swap layer"
+	made.scripts.OnUpdate(made, 0.6)
+	check("the wait is over: the filling ring goes", arcShown == false and made.look == "ready")
+	made.arc, env.GetTime = nil, oldTime
+	env.LayerSwapPanel.swapButton.text = "Wait 0:30"
+end
 -- a click while blocked waits; the sign comes when LayerSwap's button is on; then a click swaps
 local said, sounds = {}, 0
 env.DEFAULT_CHAT_FRAME = { AddMessage = function(_, s) said[#said + 1] = s end }

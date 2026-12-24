@@ -295,25 +295,39 @@ local function entries()
 		local n = api.unspentTalents()
 		if n > 0 then
 			out[#out + 1] = { ("|cff66ccff%d talent point%s|r to spend"):format(n, n == 1 and "" or "s"), openTalents,
+				num = n, title = ("%d talent point%s to spend"):format(n, n == 1 and "" or "s"), hint = "Click: the talent window",
 				tip = { "Click: the talent window" } }
 		end
 	end
+	-- 3.3.4: the experience your finished quests wait with (Leveling.lua)
+	local bank = api.xpBankEntry and api.xpBankEntry()
+	if bank then out[#out + 1] = bank end
+	-- 3.3.4: the quest your hand-in opened (WhatNext.lua)
+	local nextQuest = api.nextQuestEntry and api.nextQuestEntry()
+	if nextQuest then out[#out + 1] = nextQuest end
 	return out
 end
 api.remindersEntries = entries -- (tests)
 local function line(i)
 	if lines[i] then return lines[i] end
 	local b = CreateFrame("Button", nil, row)
-	b.text = b:CreateFontString(nil, "OVERLAY")
+	b.text = b:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont")
 	b.text:SetJustifyH("LEFT")
 	b.text:SetWordWrap(false)
 	b.text:SetShadowOffset(1, -1)
 	b.text:SetShadowColor(0, 0, 0, 1)
 	b.text:SetPoint("TOPLEFT")
 	b.text:SetPoint("BOTTOMRIGHT")
+	-- 3.3.4 (the "Trail" look): a slim strip of the alerts family (LevelBanner.lua api.alertStrip): the number in the seal
+	if api.alertStrip then
+		api.alertStrip(b, { width = 240, height = 44, rows = 2, sealText = 18 })
+		b.sub:SetTextColor(api.trail.C.hint[1], api.trail.C.hint[2], api.trail.C.hint[3])
+		b.text:Hide()
+	end
 	b:SetScript("OnClick", function(self) if self.data and self.data[2] then pcall(self.data[2]) end end)
 	b:SetScript("OnEnter", function(self)
 		local d = self.data
+		if self.over then self.over:Show() end
 		if not (d and d.tip) then return end
 		self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_LEFT")
 		for i2, t in ipairs(d.tip) do
@@ -321,7 +335,7 @@ local function line(i)
 		end
 		GameTooltip:Show()
 	end)
-	b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	b:SetScript("OnLeave", function(self) if self.over then self.over:Hide() end; GameTooltip:Hide() end)
 	lines[i] = b
 	return b
 end
@@ -343,7 +357,8 @@ function api.layoutReminders(anchor, base, alpha)
 	local mLeft, aLeft = module and module.GetLeft and module:GetLeft(), anchor:GetLeft()
 	local dx = (mLeft and aLeft) and ((mLeft * module:GetEffectiveScale() - aLeft * anchor:GetEffectiveScale()) / ui) or 0
 	local file, size, flags = fontOf("ObjectiveTrackerLineFont", 12)
-	local lh = math.ceil(size + 4)
+	local strip = api.alertStrip ~= nil
+	local lh = strip and math.max(44, math.ceil(size * 2 + 16)) + 4 or math.ceil(size + 4)
 	row:SetScale(s)
 	row:SetFrameStrata(anchor:GetFrameStrata())
 	row:SetFrameLevel(anchor:GetFrameLevel() + 5)
@@ -359,7 +374,20 @@ function api.layoutReminders(anchor, base, alpha)
 		b.text:SetText(d[1])
 		b:ClearAllPoints()
 		b:SetPoint("TOPLEFT", row, "TOPLEFT", 0, -(i - 1) * lh)
-		b:SetSize(width, lh)
+		if strip then
+			-- the tracker's own font and size, as its other lines
+			b.title:SetFont(file, size, flags)
+			b.sub:SetFont(file, math.max(size - 2, 8), flags)
+			b:Dress(width, lh - 4)
+			b.seal:Look({ text = tostring(d.num or ""), color = api.trail.C.gold })
+			api.alertPut(b.title, d.title or d[1])
+			api.alertPut(b.sub, d.hint)
+			local room = math.max(width - b.textLeft - 8, 1)
+			b.title:SetWidth(room)
+			b.sub:SetWidth(room)
+		else
+			b:SetSize(width, lh)
+		end
 		b:Show()
 	end
 	for i = #list + 1, #lines do lines[i]:Hide() end
@@ -453,6 +481,15 @@ api.pageDeclarers[#api.pageDeclarers + 1] = function(k)
 	k.check("Unspent talent points", function() return db.talentReminder ~= false end,
 		function(v) db.talentReminder = v and true or false; relayout() end)
 	k.help("a line while you have talent points to spend; click it to open the talent window")
+	k.check("Experience of your turn-ins", function() return db.xpBank ~= false end,
+		function(v) db.xpBank = v and true or false; relayout() end)
+	k.help("a line with the experience your finished quests wait with, and whether that is a new level. It shows with two or more finished quests, or when one gives you the level")
+	k.check("The next quest after a hand-in", function() return db.nextQuest ~= false end,
+		function(v) db.nextQuest = v and true or false; relayout() end)
+	k.help("a line with the quest your hand-in opened and who gives it, for 90 seconds. Click it for a marker on the map (needs Questie)")
+	k.check("Race your other characters", function() return db.ghostLine ~= false end,
+		function(v) db.ghostLine = v and true or false end)
+	k.help("at a new level, a line in chat: how far you are ahead of or behind another character of yours, in time played")
 	k.heading("Bags")
 	k.check("Alert for items that start a quest", function() return db.questItemAlert ~= false end,
 		function(v) db.questItemAlert = v and true or false end)

@@ -15,6 +15,7 @@ local function mock(kind)
 		if k == "GetText" then return function(s) return s.text end end
 		if k == "SetTextColor" then return function(s, r, g, b) s.color = { r, g, b } end end
 		if k == "SetScript" then return function(s, n, fn) s.scripts[n] = fn end end
+		if k == "SetSize" then return function(s, w, h) s.w, s.h = w, h end end
 		if k == "SetWidth" then return function(s, v) s.w = v end end
 		if k == "SetHeight" then return function(s, v) s.h = v end end
 		if k == "GetWidth" then return function(s) return s.w end end
@@ -49,26 +50,34 @@ local env = setmetatable({
 	C_Timer = { After = function(_, fn) fn() end },
 }, { __index = _G })
 env._G = env
+for _, f in ipairs({ "Trail", "LevelBanner" }) do assert(loadfile(dir .. "/Tracker/" .. f .. ".lua", "t", env))("ForeverTrackerPlus", { tracker = ns }) end
 assert(loadfile(dir .. "/Tracker/CorpseRun.lua", "t", env))("ForeverTrackerPlus", { tracker = ns })
 local api = ns.api
 api.turnTexture = function() end
-api.themeKit = nil -- (the fallback colours; the kit's own colours are checked in game)
 for _, fn in ipairs(ns.onLogin) do fn() end
 
 check("a ghost outside a battleground: the window shows", made and made.shown)
 made.scripts.OnUpdate(made, 1)
-check("the yards large, the time apart", made.yards.text == "100 yd" and made.eta.text:find("15 s", 1, true) ~= nil)
+check("the yards large, the time apart", made.yards.text == "100 yds" and made.eta.text:find("15 s", 1, true) ~= nil)
 check("far: run to your corpse", made.line2.text:find("Run to your corpse", 1, true) ~= nil)
 check("the spirit healer line", made.line3.text:find("Spirit healer", 1, true) ~= nil)
+check("the trail starts empty: the farthest you were", made.trail.share == 0)
+env.C_DeathInfo.GetCorpseMapPosition = function() return { x = 0.5, y = 0.425 } end
+made.scripts.OnUpdate(made, 1)
+check("a quarter of the way: the trail follows", math.abs(made.trail.share - 0.25) < 0.001 and made.yards.text == "75 yds")
+check("as wide as its texts need, not under 340", made.w >= 340 and made.w >= 72 + #made.line3.text * 6 + #made.eta.text * 6)
 delay = 20; made.scripts.OnUpdate(made, 1)
 check("waiting: the countdown in orange, the gold bar shows", made.line2.text:find("20 s", 1, true) and made.line2.color[1] == 1
-	and made.bar.shown and made.h == 106)
+	and made.bar.shown and made.h == 64)
 delay = 10; made.scripts.OnUpdate(made, 1)
-check("the bar runs down (half of the longest wait)", math.abs(made.fill.w - made.bar.w / 2) < 0.01)
+check("the bar runs down (half of the longest wait)", made.bar.share == 0.5 and math.abs(made.fill.w - made.bar.w / 2) < 0.01)
 delay = 0
 env.C_DeathInfo.GetCorpseMapPosition = function() return { x = 0.5, y = 0.49 } end
 made.scripts.OnUpdate(made, 1)
 check("close: green, no bar", made.line2.text:find("Close enough", 1, true) and made.line2.color[2] > 0.8 and not made.bar.shown)
+env.C_DeathInfo.GetCorpseMapPosition = function() end
+made.scripts.OnUpdate(made, 1)
+check("no corpse on this map: no arrow, no way known", not made.arrow.shown and made.eta.text:find("not on this map", 1, true) and made.trail.share == nil and not made.trail.dot.shown)
 where = "pvp"; api.updateCorpseRun()
 check("in a battleground: hidden", made.shown == false)
 where = "arena"; api.updateCorpseRun()

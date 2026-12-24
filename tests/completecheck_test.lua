@@ -1,4 +1,6 @@
--- 3.5.74: a finished quest gets a green tick on its own, left of the title (never moving it), with its own switch,
+-- 3.3.4: the check is an orange disc with a tick (Trail.lua's), a small one on the corner of the icon next to the title;
+-- a colour of your own draws the plain tick
+-- 3.5.74: a finished quest gets a tick on its own, left of the title (never moving it), with its own switch,
 -- scale and opacity; title icons have an opacity
 local src = io.open(arg[1] .. "/Tracker/Extras.lua"):read("a")
 local block = src:match("(local function applyIcon%(tex, desc%).-\napi.placeTitleIcons = placeTitleIcons)")
@@ -12,6 +14,7 @@ local function tex()
 	function t:SetAllPoints() end
 	function t:SetPoint(...) self.point = { ... } end
 	function t:ClearAllPoints() end
+	function t:SetShown(v) self.shown = v and true or false end
 	function t:Show() self.shown = true end
 	function t:Hide() self.shown = false end
 	function t:SetTexture(f) self.file = f end
@@ -31,7 +34,7 @@ local parent = frame()
 local fs = { GetParent = function() return parent end, GetFont = function() return "f", 12, "" end }
 local api = {}
 local db = { iconScale = 1, completeCheck = true, completeCheckScale = 1, completeCheckAlpha = 1, iconAlpha = 0.5 }
-local env = setmetatable({ api = api, db = db, iconSize = function() return 14 end, SLOT = 14, SLOT_GAP = 3,
+local env = setmetatable({ api = api, ADDON = "ForeverTrackerPlus", db = db, iconSize = function() return 14 end, SLOT = 14, SLOT_GAP = 3,
 	CreateFrame = function() return frame() end }, { __index = _G })
 local place = load(block .. "\nreturn placeTitleIcons", "x", "t", env)()
 local pass = true
@@ -41,10 +44,10 @@ local indent = place(fs, { skull }, 0)
 api.placeCheck(fs, true)
 local w = fs.qtsCheck
 check("a finished quest gets a check", w and w.shown)
-check("only a green tick: two strokes, no box or edge", #w.strokes == 2 and w.strokes[1].vertex[2] > 0.8
-	and not w.outlines[1].shown)
-check("on top of the Elite+ icon next to the title (same centre)", w.point[1] == "CENTER" and w.point[3] == "TOPLEFT"
-	and w.point[4] == fs.qtsIcons[1].point[4])
+check("the orange disc with its tick, no strokes, no edge", w.disc.shown and w.disc.file:find("TrailCheck", 1, true)
+	and not w.strokes[1].shown and not w.outlines[1].shown and not w.back.shown)
+check("a small badge on the lower right corner of the Elite+ icon next to the title", w.point[1] == "CENTER" and w.point[3] == "TOPLEFT"
+	and w.point[4] > fs.qtsIcons[1].point[4] and w.point[4] < fs.qtsIcons[1].point[4] + 7 and w.point[5] < fs.qtsIcons[1].point[5] and w.w < 14)
 check("a finished quest's icon fades to 87 % (Icon opacity 50 % stays lower)", fs.qtsIcons[1].alpha == 0.5)
 check("the title makes no room: icons and check sit outside it", indent == "")
 check("the Elite+ icon sits right next to the title, outside it", fs.qtsIcons[1].point[4] == -(2 + 7))
@@ -53,20 +56,24 @@ api.placeCheck(fs, false)
 check("title icons use Icon opacity (50 %) when not finished", fs.qtsIcons[1].alpha == 0.5)
 place(fs, {})
 api.placeCheck(fs, true)
-check("no icon: the check sits on its own left of the title", w.point[1] == "RIGHT" and w.point[4] == -2)
+check("no icon: the check sits on its own left of the title", w.point[1] == "RIGHT" and w.point[4] == -2 and w.w == 18)
 place(fs, { skull })
 db.completeCheckScale, db.completeCheckAlpha = 2, 0.4
 api.placeCheck(fs, true)
-check("Check scale and Check opacity apply", w.w == 28 and w.alpha == 0.4)
+check("Check scale and Check opacity apply", w.w == math.floor(36 * 0.62 + 0.5) and w.alpha == 0.4)
 db.completeCheckColor = { 1, 0.5, 0, 0.6 }
 db.completeCheckOutline = true
 api.placeCheck(fs, true)
-check("Check colour and opacity apply", w.strokes[1].vertex[1] == 1 and w.strokes[2].vertex[2] == 0.5 and w.alpha == 0.6)
+check("Check colour and opacity apply", not w.disc.shown and w.strokes[1].shown and w.strokes[1].vertex[1] == 1 and w.strokes[2].vertex[2] == 0.5 and w.alpha == 0.6)
 check("Outline the check: dark, slightly larger strokes behind", w.outlines[1].shown and w.outlines[1].color[1] == 0
 	and w.outlines[1].w > w.strokes[1].w)
 db.completeCheckOutline = false
 api.placeCheck(fs, true)
 check("outline off: hidden", not w.outlines[1].shown)
+db.completeCheckColor, db.completeCheckOutline = nil, true
+api.placeCheck(fs, true)
+check("Outline the check on the disc: a black disc behind, slightly larger", w.back.shown and w.back.w > w.w and not w.outlines[1].shown)
+db.completeCheckOutline = false
 db.completeCheck = false
 api.placeCheck(fs, true)
 check("switched off: no check", not w.shown)
@@ -79,7 +86,7 @@ db.completeCheck, db.completeCheckScale = true, 1
 place(fs, { star, skull })
 api.placeCheck(fs, true)
 check("star further out, Elite+ icon next to the title", fs.qtsIcons[2].file == "skull" and fs.qtsIcons[2].point[4] > fs.qtsIcons[1].point[4])
-check("the check sits on the Elite+ icon", w.point[4] == fs.qtsIcons[2].point[4])
+check("the check sits on the Elite+ icon, not the star", math.abs(w.point[4] - fs.qtsIcons[2].point[4]) < 7)
 local src2 = io.open(arg[1] .. "/Tracker/Own/Frame.lua"):read("a")
 check("our tracker puts the attunement star before the Elite+ icon", src2:find("if star then icons%[#icons %+ 1%] = star end%s+if db.condense") ~= nil)
 print(pass and "PASS" or "FAILED")

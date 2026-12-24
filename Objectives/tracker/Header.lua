@@ -23,6 +23,9 @@ local JOURNAL_ATLAS = "UI-HUD-MicroMenu-AdventureGuide-"
 local JOURNAL_ICON, JOURNAL_SIZE, JOURNAL_GAP = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Book", 16, 4
 local JOURNAL_HEIGHT = 22
 local journal, journalForeverPoint
+local trailLook -- the header was built in the Trail look (SkipBox.lua ns.trail)
+local BOOK = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Book"
+local GEAR = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Gear"
 
 local function showTooltip(owner, text, heading)
 	local tooltip = ns.getTooltip()
@@ -93,7 +96,14 @@ end
 -- RXP Style: the book after the logo, the name after the book; Forever Style: the book where the header text began
 local function placeJournal(header, forever)
 	journal:ClearAllPoints()
-	if forever then
+	if forever and trailLook then
+		-- left to right: book, the guide name, the arrow that opens the guide list, < restart >, settings, collapse
+		local p = journalForeverPoint
+		journal:SetPoint("LEFT", p[2], p[3], math.max(p[4], 4), p[5])
+		header.Text:ClearAllPoints()
+		header.Text:SetPoint("LEFT", journal, "RIGHT", JOURNAL_GAP, 0)
+		header.Text:SetPoint("RIGHT", prevButton, "LEFT", -(browseButton:GetWidth() + 4), 0)
+	elseif forever then
 		-- left to right: ! ? book, the guide name (smaller, on two lines when long), 4/73, < > and the collapse button
 		local p = journalForeverPoint
 		browseButton:ClearAllPoints()
@@ -121,7 +131,7 @@ local function buildModuleHeader(module)
 	badge:SetPoint("BOTTOMRIGHT", logo, "BOTTOMRIGHT", 2, 1)
 	badge:SetSize(BADGE_SIZE, BADGE_SIZE)
 	-- "Step X of Y" on the guide name's line, at the right (before the collapse button); the name ends before it
-	stepText = header:CreateFontString(nil, "OVERLAY")
+	stepText = header:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont")
 	stepText:SetPoint("TOPRIGHT", header.MinimizeButton, "TOPLEFT", -4, HEADER_LIFT)
 	stepText:SetJustifyH("RIGHT")
 	stepText:SetWordWrap(false)
@@ -242,7 +252,7 @@ local function fitName(header)
 		and math.abs(nameFit.width - width) < 0.5 and nameFit.height == height then return end
 	nameFit.name, nameFit.font, nameFit.size, nameFit.flags, nameFit.width, nameFit.height = name, font, size, flags, width, height
 	if not nameMeasure then
-		nameMeasure = header:CreateFontString(nil, "OVERLAY")
+		nameMeasure = header:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont")
 		nameMeasure:Hide()
 	end
 	nameMeasure:SetFont(font, size, flags)
@@ -264,28 +274,178 @@ local function fitName(header)
 	text:SetTextScale(math.min(scale, 1))
 end
 
-local function buildForeverButtons(header)
+-- 3.3.4, the Trail look: round dark buttons with a gold edge. The same actions and tooltips as before: the arrow after
+-- the name was "!", the gear was "?".
+local function trailButton(header, size, sign, onClick, tip, heading)
+	local button = CreateFrame("Button", nil, header)
+	button:SetSize(size, size)
+	if sign then ns.dressRound(button, size, sign) end
+	button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+	button:SetScript("OnClick", onClick)
+	button:SetScript("OnEnter", function(self) showTooltip(self, type(tip) == "function" and tip() or tip, heading) end)
+	button:SetScript("OnLeave", ns.hideTooltip)
+	return button
+end
+
+-- the game's collapse button keeps its click; its art gives way to a round - or + (showForeverHeader sets the sign)
+local function dressMinimize(header)
+	local button = header.MinimizeButton
+	for _, kind in ipairs({ "Normal", "Pushed", "Highlight" }) do
+		local texture = button["Get" .. kind .. "Texture"](button)
+		if texture then texture:SetAlpha(0) end
+	end
+	header.ftpFold = CreateFrame("Frame", nil, header)
+	header.ftpFold:SetAllPoints(button)
+	header.ftpFold:SetFrameLevel(button:GetFrameLevel() + 1)
+	local size = math.max(14, math.floor(button:GetHeight() + 0.5))
+	local host = header.ftpFold
+	host.back = CreateFrame("Button", nil, host)
+	host.back:SetPoint("CENTER")
+	host.back:SetSize(size, size)
+	host.back:EnableMouse(false)
+	ns.dressRound(host.back, size, "minus")
+end
+
+local function buildTrailButtons(header)
+	trailLook = true
 	local size = math.max(14, math.floor(header.MinimizeButton:GetHeight() + 0.5))
-	nextButton = pageButton(header, size + 4, "Next", function() ns.stepForward() end, function() return ns.stepForwardTip() end)
-	prevButton = pageButton(header, size + 4, "Prev", function() ns.stepBack() end, function() return ns.stepBackTip() end)
-	local help = foreverButton(header, size, "Interface\\GossipFrame\\ActiveQuestIcon", function(_, mouseButton)
+	if header.Background then header.Background:SetAlpha(0) end
+	dressMinimize(header)
+	helpButton = trailButton(header, size, nil, function(_, mouseButton)
 		if mouseButton == "RightButton" then openSettings() else openTrackerSettings() end
 	end, FOREVER_HELP, "RXP Tracker")
-	local browse = foreverButton(header, size, "Interface\\GossipFrame\\AvailableQuestIcon", function() openGuides() end,
-		"Left-click: " .. L("Browse Guides"), "RestedXP Guides")
-	-- between < and >: the guide's first step, and back again
-	restartButton = restartButtonFor(header, size + 4, function() ns.restartToggle() end, function() return ns.restartTip() end)
-	nextButton:SetPoint("RIGHT", header.MinimizeButton, "LEFT", -BUTTON_GAP, 0)
-	restartButton:SetPoint("RIGHT", nextButton, "LEFT", 2, 0)
-	prevButton:SetPoint("RIGHT", restartButton, "LEFT", 2, 0)
+	helpButton:SetNormalTexture(GEAR)
+	helpButton:SetHighlightTexture(GEAR, "ADD")
+	helpButton:SetPoint("RIGHT", header.MinimizeButton, "LEFT", -BUTTON_GAP, 0)
+	nextButton = trailButton(header, size + 2, "next", function() ns.stepForward() end, function() return ns.stepForwardTip() end, "RestedXP Guides")
+	nextButton:SetPoint("RIGHT", helpButton, "LEFT", -BUTTON_GAP - 1, 0)
+	restartButton = trailButton(header, size + 2, "restart", function() ns.restartToggle() end, function() return ns.restartTip() end, "RestedXP Guides")
+	restartButton:SetPoint("RIGHT", nextButton, "LEFT", -BUTTON_GAP, 0)
+	prevButton = trailButton(header, size + 2, "prev", function() ns.stepBack() end, function() return ns.stepBackTip() end, "RestedXP Guides")
+	prevButton:SetPoint("RIGHT", restartButton, "LEFT", -BUTTON_GAP, 0)
+	browseButton = trailButton(header, size - 2, nil, function() openGuides() end, "Left-click: " .. L("Browse Guides"), "RestedXP Guides")
+	local down = browseButton:CreateTexture(nil, "ARTWORK")
+	down:SetAllPoints()
+	ns.guideSign(down, "down")
+	local gold = ns.trail().C.gold
+	down:SetVertexColor(gold[1], gold[2], gold[3], 1)
+	local light = browseButton:CreateTexture(nil, "HIGHLIGHT")
+	light:SetAllPoints()
+	ns.guideSign(light, "down")
+	journal:SetSize(size + 2, size + 2)
+	journal:SetNormalTexture(BOOK)
+	journal:SetPushedTexture(BOOK)
+	journal:SetHighlightTexture(BOOK, "ADD")
+	for _, kind in ipairs({ "Normal", "Pushed", "Highlight" }) do
+		local texture = journal["Get" .. kind .. "Texture"](journal)
+		if texture then texture:SetTexCoord(0, 1, 0, 1) end
+	end
+end
+
+-- The arrow stands right after the name, and stays in the room kept for it
+local function placeBrowse(header)
+	local text = header.Text
+	local shown = text.GetStringWidth and text:GetStringWidth() or 0
+	browseButton:ClearAllPoints()
+	browseButton:SetPoint("LEFT", text, "LEFT", math.min(shown, text:GetWidth() or shown) + 2, 0)
+end
+
+-- Under the header (Rows.lua placeHead): "74 of 132", the way through the guide as a line, and the next guide where it
+-- fits whole. Returns its height. The step counter settings (shown, size, colour) are for the number.
+local strip
+function ns.placeStepStrip(parent, width, snapshot)
+	local T = ns.trail and ns.trail()
+	local progress, total = snapshot and snapshot.progress, snapshot and snapshot.total
+	if not (T and progress and total and total > 0) then
+		if strip then strip:Hide() end
+		return 0
+	end
+	if not strip then
+		strip = CreateFrame("Frame", nil, parent)
+		strip.number = strip:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+		strip.of = strip:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+		strip.next = strip:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+		for _, fs in ipairs({ strip.number, strip.of, strip.next }) do fs:SetWordWrap(false) end
+		strip.next:SetWordWrap(true)
+		strip.next:SetJustifyH("RIGHT")
+		strip.number:SetPoint("LEFT", 6, 0)
+		strip.of:SetPoint("BOTTOMLEFT", strip.number, "BOTTOMRIGHT", 3, 2)
+		strip.next:SetPoint("RIGHT", -4, 0)
+		strip.bar = T.bar(strip, 3)
+		strip.goal = T.node(strip.bar, 8)
+		strip.goal:SetPoint("CENTER", strip.bar, "RIGHT")
+		strip.at = T.node(strip.bar, 12)
+	end
+	strip:SetParent(parent)
+	strip:ClearAllPoints()
+	strip:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, 0)
+	local font, size, flags = guideModule.Header.Text:GetFont()
+	local wanted = tonumber(db.stepCountSize) or 0
+	local big = wanted > 0 and wanted or size * 1.8
+	local shown = db.stepCountShown ~= false
+	local c = type(db.stepCountColor) == "table" and db.stepCountColor or T.C.big
+	local label, quiet = T.C.label, T.C.quiet
+	strip.number:SetFont(font, big, flags)
+	strip.of:SetFont(font, size * 0.9, flags)
+	strip.next:SetFont(font, size * 0.8, flags)
+	strip.number:SetTextColor(c[1], c[2], c[3], c[4] or 1)
+	strip.of:SetTextColor(label[1], label[2], label[3])
+	strip.next:SetTextColor(quiet[1], quiet[2], quiet[3])
+	strip.number:SetText(shown and tostring(progress) or "")
+	strip.of:SetText(shown and ("of " .. total) or "")
+	local left = shown and 6 + strip.number:GetStringWidth() + 3 + strip.of:GetStringWidth() + 12 or 12
+	local name = ns.nextGuideName and ns.nextGuideName()
+	local right = 12
+	strip.next:SetText(name and ("Next guide\n|cffdbd4c4" .. name .. "|r") or "")
+	if name then
+		local need = strip.next:GetStringWidth() + 16
+		-- (no room for the whole name: the > button's tooltip names it)
+		if width - left - need >= 50 then right = need else strip.next:SetText("") end
+	end
+	local length = math.max(width - left - right, 10)
+	local height = math.max(big, size * 1.7) + 4
+	strip:SetSize(width, height)
+	strip.bar:ClearAllPoints()
+	strip.bar:SetPoint("LEFT", strip, "LEFT", left, 0)
+	strip.bar:SetWidth(length)
+	local share = math.min(math.max(progress / total, 0), 1)
+	strip.bar:Set(share)
+	strip.at:Set({ state = "next", color = T.C.big })
+	strip.at:ClearAllPoints()
+	strip.at:SetPoint("CENTER", strip.bar, "LEFT", length * share, 0)
+	strip.goal:Set({ state = "todo", color = T.C.quiet })
+	strip.goal:SetShown(share < 1)
+	strip:Show()
+	return height
+end
+
+local function buildForeverButtons(header)
+	local trail = ns.trail and ns.trail() and true or false
+	local size = math.max(14, math.floor(header.MinimizeButton:GetHeight() + 0.5))
+	if trail then
+		buildTrailButtons(header)
+	else
+		nextButton = pageButton(header, size + 4, "Next", function() ns.stepForward() end, function() return ns.stepForwardTip() end)
+		prevButton = pageButton(header, size + 4, "Prev", function() ns.stepBack() end, function() return ns.stepBackTip() end)
+		local help = foreverButton(header, size, "Interface\\GossipFrame\\ActiveQuestIcon", function(_, mouseButton)
+			if mouseButton == "RightButton" then openSettings() else openTrackerSettings() end
+		end, FOREVER_HELP, "RXP Tracker")
+		local browse = foreverButton(header, size, "Interface\\GossipFrame\\AvailableQuestIcon", function() openGuides() end,
+			"Left-click: " .. L("Browse Guides"), "RestedXP Guides")
+		-- between < and >: the guide's first step, and back again
+		restartButton = restartButtonFor(header, size + 4, function() ns.restartToggle() end, function() return ns.restartTip() end)
+		nextButton:SetPoint("RIGHT", header.MinimizeButton, "LEFT", -BUTTON_GAP, 0)
+		restartButton:SetPoint("RIGHT", nextButton, "LEFT", 2, 0)
+		prevButton:SetPoint("RIGHT", restartButton, "LEFT", 2, 0)
+		-- ! and ? go to the left end, before the journal book (placed in placeJournal)
+		browseButton, helpButton = browse, help
+	end
 	-- "4/73" (current step of the guide's steps) before the arrows, as RXP Style's "Step X of Y"
-	stepCount = header:CreateFontString(nil, "OVERLAY")
+	stepCount = header:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont")
 	stepCount:SetFontObject(header.Text:GetFontObject() or "ObjectiveTrackerHeaderFont")
 	stepCount:SetJustifyH("RIGHT")
 	stepCount:SetWordWrap(false)
 	stepCount:SetPoint("RIGHT", prevButton, "LEFT", -4, 0)
-	-- ! and ? go to the left end, before the journal book (placed in placeJournal)
-	browseButton, helpButton = browse, help
 	-- clicking the guide name opens or closes RestedXP's own guide window, as the logo does in RXP Style
 	local nameToggle = CreateFrame("Button", nil, header)
 	nameToggle:SetPoint("TOPLEFT", header.Text, "TOPLEFT", -2, 3)
@@ -302,13 +462,16 @@ local function buildForeverButtons(header)
 	-- right-clicks (guide menu, Shift: /qt, Ctrl: Prerequisite Journal) still reach the guide underneath
 	nameToggle:RegisterForClicks("LeftButtonUp")
 	nameButton = nameToggle
-	foreverButtons = {browse, help, prevButton, restartButton, nextButton, stepCount, nameToggle}
+	foreverButtons = {browseButton, helpButton, prevButton, restartButton, nextButton, stepCount, nameToggle}
 	-- two lines need wrapping on and no fixed height (fitName picks the break and the size)
 	header.Text:SetWordWrap(true)
 	header.Text:SetMaxLines(2)
 	header.Text:SetHeight(0)
 	header.Text:SetJustifyH("LEFT")
-	header:HookScript("OnSizeChanged", function() fitName(header) end)
+	header:HookScript("OnSizeChanged", function()
+		fitName(header)
+		if trailLook then placeBrowse(header) end
+	end)
 end
 
 local function showForeverHeader(module, snapshot, forever)
@@ -348,9 +511,13 @@ local function showForeverHeader(module, snapshot, forever)
 		if c then stepCount:SetTextColor(c[1], c[2], c[3], c[4] or 1) else stepCount:SetTextColor(0.85, 0.85, 0.85) end
 	end
 	-- hidden: no text, so the guide name gets the room
-	local count = (db.stepCountShown ~= false and progress and total and total > 0) and (progress .. "/" .. total) or ""
+	local count = (not trailLook and db.stepCountShown ~= false and progress and total and total > 0) and (progress .. "/" .. total) or ""
 	if stepCount:GetText() ~= count then stepCount:SetText(count) end
 	fitName(header) -- after the step count: its width decides the room
+	if trailLook then
+		placeBrowse(header)
+		ns.guideSign(header.ftpFold.back.icon, db.currentCollapsed and "plus" or "minus")
+	end
 	prevButton:SetEnabled(ns.canStepBack())
 	nextButton:SetEnabled(ns.canStepForward())
 	if restartButton then

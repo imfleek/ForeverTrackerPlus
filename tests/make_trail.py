@@ -20,7 +20,7 @@ def save(name, w, h, fn):
                     c = fn(x + (sx + .5) / SS, y + (sy + .5) / SS)
                     if c: r += c[0] * c[3]; g += c[1] * c[3]; b += c[2] * c[3]; a += c[3]
             if a: r, g, b = r / a, g / a, b / a
-            else: r = g = b = 1.0 if name not in ("TrailCard", "TrailCover", "TrailCheck") else 0.05
+            else: r = g = b = 1.0 if name not in ("TrailCard", "TrailCover", "TrailCheck", "TrailLock") else 0.05
             out += bytes(int(round(v * 255)) for v in (b, g, r, a / SS ** 2))
     open("Textures/%s.tga" % name, "wb").write(out)
 
@@ -81,4 +81,15 @@ def players(x, y):
     if math.hypot(u - 12, v - 7.2) <= 4.6: return (1, 1, 1, 1)
     if v <= 21.5 and v >= 13.2 and ((u - 12) / 8.6) ** 2 + ((v - 21.5) / 8.3) ** 2 <= 1: return (1, 1, 1, 1)
 save("TrailPlayers", 64, 64, players)
+# a boss that is dead in your raid lock: a light disc with a dark padlock
+def lock(x, y):
+    u, v = x * 24 / 64, y * 24 / 64
+    r = math.hypot(u - 12, v - 12)
+    if r > 12: return None
+    if r > 10.6: return INSIDE + (1,)
+    if 7.4 <= u <= 16.6 and 11 <= v <= 17.6: return (0.10, 0.10, 0.12, 1)
+    if v <= 11 and 2.3 <= math.hypot(u - 12, v - 10) <= 4.0: return (0.10, 0.10, 0.12, 1)
+    if 10.4 <= v <= 11 and 2.3 <= abs(u - 12) <= 4.0: return (0.10, 0.10, 0.12, 1)
+    return (0.82, 0.83, 0.86, 1)
+save("TrailLock", 64, 64, lock)
 print("wrote Textures/Trail*.tga")

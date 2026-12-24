@@ -15,7 +15,10 @@
 -- sends chat messages, which the game sends only from a real click or key press.
 -- Right of the icon: the addon's two lines on top of each other, read twice a second from its own frame. Both draw
 -- that text only while their frame is shown, so with "Hide ... window" on we keep it shown but invisible (alpha 0,
--- no mouse) and copy its text here. Options (old names kept): db.layerSwapButton, db.layerSwapText, db.layerSwapHideMini.
+-- no mouse) and copy its text here.
+-- 3.3.4 (the Trail look, user picked the concept art): a round button. Its ring says it all: orange with a glow = you can
+-- swap, blue and filling = the wait (as long as the addon says "4:10"), grey = blocked.
+-- Options (old names kept): db.layerSwapButton, db.layerSwapText, db.layerSwapHideMini.
 local ADDON, root = ...; local ns = root.tracker
 if not ns or ns.disabled then return end
 local api = ns.api
@@ -366,9 +369,50 @@ local function setReady(b, ready)
 	b.ready = ready and true or nil
 	if api.animLayerSwapReady then api.animLayerSwapReady(b.glow, ready) elseif b.glow then b.glow:SetShown(ready) end
 end
+-- the seconds the addon says you must wait ("Wait 0:30", "Next 4:10"), or nil
+local function waitLeft(swapText)
+	local function read(t, pattern)
+		if type(t) ~= "string" or (issecretvalue and issecretvalue(t)) then return nil end
+		local m, sec = t:match(pattern)
+		return m and tonumber(m) * 60 + tonumber(sec) or nil
+	end
+	local left = read(swapText, "(%d+):(%d%d)")
+	for _, t in ipairs(not left and miniText() or {}) do left = left or read(t, "Next%D*(%d+):(%d%d)") end
+	return left and left > 0 and left or nil
+end
+-- the ring, the glow and the status line's colour; drawn only when the state changes. The ring fills from the moment
+-- we first saw this wait to its end: the game's own cooldown swipe draws it, no timer of ours
+local LOOK = { ready = { 1, 0.616, 0.27 }, wait = { 0.561, 0.753, 0.941 }, off = { 0.42, 0.435, 0.47 }, open = { 0.788, 0.635, 0.29 } }
+local TEXT_LOOK = { ready = { 1, 0.69, 0.416 }, wait = LOOK.wait, off = { 0.765, 0.776, 0.804 }, open = { 1, 1, 1 } }
+local function paintState(b, on, swapText)
+	if not b.ring then return end
+	local left = on == false and waitLeft(swapText) or nil
+	local state = on == true and "ready" or on == nil and "open" or (left or type(rawget(b, "waiting")) == "number") and "wait" or "off"
+	local arc = rawget(b, "arc")
+	if arc then
+		if left then
+			local stop = clock() + left
+			if not rawget(b, "waitEnd") or math.abs(stop - b.waitEnd) > 3 then
+				b.waitEnd = stop
+				arc:Run(clock(), left, LOOK.wait)
+			end
+		else
+			b.waitEnd = nil
+		end
+		arc:SetShown(left ~= nil)
+	end
+	local key = state .. (left and arc and "+" or "")
+	if rawget(b, "look") == key then return end
+	b.look = key
+	local c = left and arc and LOOK.off or LOOK[state] -- (under a filling ring: grey)
+	b.ring:SetVertexColor(c[1], c[2], c[3])
+	b.halo:SetShown(state == "ready")
+	local t = TEXT_LOOK[state]
+	if b.label2 then b.label2:SetTextColor(t[1], t[2], t[3]) end
+end
 local function shade(b)
 	local addon = active()
-	local _, on = api.layerSwapState()
+	local swapText, on = api.layerSwapState()
 	local off = on == false
 	local waiting = type(b.waiting) == "number"
 	if waiting and on == true then
@@ -380,6 +424,7 @@ local function shade(b)
 		b.waiting = nil
 	end
 	if b.ready == true and off then setReady(b, false) end -- blocked again before you clicked
+	paintState(b, on, swapText)
 	if rawget(b, "off") == off then return end
 	b.off = off
 	if b.icon.SetDesaturated then b.icon:SetDesaturated(off) end
@@ -398,6 +443,27 @@ end
 function api.layerSwapOpenWindow() local b = active(); return b and b.textClick() or false end
 function api.layerSwapClick() local b = active(); if b then b.click() end end
 
+-- a card with a sign for each click (Menu.lua), or the game's tooltip with the same words
+function api.plainTip(owner, title, status, rows, feet)
+	if not GameTooltip then return end
+	owner.ftpTip = true; GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+	GameTooltip:AddLine(title, 1, 0.82, 0)
+	for _, l in ipairs(rows) do
+		local c = l[4] or { 1, 1, 1 }
+		GameTooltip:AddLine(l[2] .. ": " .. l[3], c[1], c[2], c[3])
+	end
+	if status then GameTooltip:AddLine(status, 1, 1, 1) end
+	for _, t in ipairs(feet or {}) do GameTooltip:AddLine(t, 0.6, 0.6, 0.6) end
+	GameTooltip:Show()
+end
+local function showTip(...) return (api.tools and api.tools.tip or api.plainTip)(...) end
+local function hideTip(self)
+	if api.tools and api.tools.hideTip then api.tools.hideTip(self) end
+	if GameTooltip then GameTooltip:Hide() end
+end
+
+local SIZE = 20 -- (the Quests header is 24 high)
+local TEX = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\"
 local function place()
 	local header = api.ownQuestsHeaderFrame and api.ownQuestsHeaderFrame()
 	local addon = active()
@@ -410,19 +476,37 @@ local function place()
 	end
 	if not button then
 		button = CreateFrame("Button", "ForeverTrackerPlusLayerSwap", header)
-		button:SetSize(16, 16)
+		button:SetSize(SIZE, SIZE)
+		local function art(layer, file, size, sub)
+			local t = button:CreateTexture(nil, layer, nil, sub)
+			t:SetTexture(TEX .. file)
+			t:SetPoint("CENTER")
+			t:SetSize(size, size)
+			return t
+		end
+		button.halo = art("BACKGROUND", "TrailGlow", SIZE * 1.6, -2)
+		button.halo:SetVertexColor(1, 0.616, 0.27)
+		button.halo:SetAlpha(0.75)
+		button.halo:Hide()
+		art("BACKGROUND", "CircleHD", SIZE):SetVertexColor(0.11, 0.115, 0.14)
 		button.icon = button:CreateTexture(nil, "ARTWORK")
-		button.icon:SetAllPoints()
+		button.icon:SetPoint("CENTER")
+		button.icon:SetSize(SIZE * 0.66, SIZE * 0.66)
+		button.ring = art("OVERLAY", "TrailRing", SIZE)
 		button.hl = button:CreateTexture(nil, "HIGHLIGHT")
-		button.hl:SetAllPoints()
+		button.hl:SetAllPoints(button.icon)
 		button.hl:SetBlendMode("ADD")
 		button.hl:SetAlpha(0.4)
-		local glow = button:CreateTexture(nil, "OVERLAY")
-		glow:SetPoint("CENTER")
-		glow:SetSize(30, 30)
-		glow:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
+		local T = api.trail
+		if T and T.arc then
+			button.arc = T.arc(button, SIZE)
+			button.arc:SetPoint("CENTER")
+			button.arc:Hide()
+		end
+		-- the sign after a click you made while it was blocked: a stronger light that pulses
+		local glow = art("OVERLAY", "TrailGlow", SIZE * 1.9, 1)
 		glow:SetBlendMode("ADD")
-		glow:SetVertexColor(1, 0.85, 0.3)
+		glow:SetVertexColor(1, 0.75, 0.35)
 		glow:Hide()
 		button.glow = glow
 		button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
@@ -454,27 +538,27 @@ local function place()
 		end)
 		button:SetScript("OnEnter", function(self)
 			local b = active()
-			if not GameTooltip or not b then return end
-			self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-			GameTooltip:AddLine(b.name, 1, 0.82, 0)
+			if not b then return end
 			local text, on = b.swapState()
-			local grey = on == false and 0.6 or 1
-			GameTooltip:AddLine("Click: " .. (text or "Swap layer"), grey, grey, grey)
-			if type(self.waiting) == "number" then
-				GameTooltip:AddLine("Waiting: you get a sign when you can swap. Click to stop.", 0.6, 0.85, 1)
-			elseif on == false then
-				GameTooltip:AddLine("Click: get a sign when you can swap", 0.6, 0.85, 1)
+			if issecretvalue and issecretvalue(text) then text = nil end
+			local rows, feet = {}, {}
+			if on == false then
+				local waits = type(self.waiting) == "number"
+				rows[1] = { "left", "Click", waits and "stop waiting" or "get a sign when you can swap" }
+				feet[1] = waits and "You get a sign when you can swap." or "You can't swap now" .. (text and " (" .. text .. ")" or "") .. "."
+			else
+				rows[1] = { "left", "Click", text or "Swap layer" }
 			end
-			local host = b.hosting()
+			local host, status = b.hosting(), nil
 			if host ~= nil then
-				GameTooltip:AddLine("Host: " .. (host and "|cff40ff40on|r" or "|cff999999off|r"), 1, 1, 1)
-				GameTooltip:AddLine("Right-click: turn Host " .. (host and "off" or "on"), 0.6, 0.85, 1)
+				status = "Host: " .. (host and "|cff40ff40on|r" or "|cff999999off|r")
+				rows[#rows + 1] = { "right", "Right-click", "turn Host " .. (host and "off" or "on") }
 			end
-			GameTooltip:AddLine("Shift-right-click: " .. b.textTip():gsub("^Right%-click: ", ""), 0.6, 0.85, 1)
-			GameTooltip:AddLine(b.uses, 0.6, 0.6, 0.6)
-			GameTooltip:Show()
+			rows[#rows + 1] = { "right", "Shift-right-click", (b.textTip():gsub("^Right%-click: ", "")) }
+			feet[#feet + 1] = b.uses
+			showTip(self, b.name, status, rows, feet)
 		end)
-		button:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+		button:SetScript("OnLeave", hideTip)
 		-- the addon's frames are read twice a second while ours shows
 		local since = 0
 		button:SetScript("OnUpdate", function(self, elapsed)
@@ -494,6 +578,7 @@ local function place()
 		label2:SetJustifyH("LEFT")
 		label2:SetWordWrap(false)
 		button.label2 = label2
+		button.look = false -- (the state is drawn once the texts are there)
 		-- over the two lines: a right-click opens the addon's window (the header has no click of its own there)
 		local hit = CreateFrame("Button", nil, button)
 		hit:RegisterForClicks("RightButtonUp")
@@ -504,13 +589,10 @@ local function place()
 		end)
 		hit:SetScript("OnEnter", function(self)
 			local b = active()
-			if not GameTooltip or not b then return end
-			self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-			GameTooltip:AddLine(b.name, 1, 0.82, 0)
-			GameTooltip:AddLine(b.textTip(), 0.6, 0.85, 1)
-			GameTooltip:Show()
+			if not b then return end
+			showTip(self, b.name, nil, { { "right", "Right-click", (b.textTip():gsub("^Right%-click: ", "")) } })
 		end)
-		hit:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+		hit:SetScript("OnLeave", hideTip)
 		button.textHit = hit
 	end
 	-- the addon's own logo (a stock icon when its file is missing)

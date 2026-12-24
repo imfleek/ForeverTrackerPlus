@@ -32,6 +32,33 @@ local TEXTURES = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\"
 local BANNER_W, BANNER_H = 24, 36 -- DelveBanner.tga is 32x48
 function api.cardClassic() return ns.db ~= nil and ns.db.cardTheme == "classic" end
 local function cardArt() return api.cardClassic() and TEXTURES .. "DelveCard" or CARD end
+-- the Trail look (3.3.4, the user's pictures): with the toolkit (Trail.lua) and not the original look
+function api.dungeonTrailLook() return api.trail ~= nil and not api.cardClassic() end
+local trailLook = api.dungeonTrailLook
+-- a pill (round ends) of plain textures: :Set(x, y, w, h) in the frame, :Color(r, g, b, a). No overlap, so it can be see-through
+function api.dungeonPill(frame, layer, sub)
+	local p = {}
+	local ends = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\CircleHD"
+	for i = 1, 3 do
+		p[i] = frame:CreateTexture(nil, layer, nil, sub)
+		if i ~= 2 then p[i]:SetTexture(ends) end
+	end
+	p[1]:SetTexCoord(0, 0.5, 0, 1)
+	p[3]:SetTexCoord(0.5, 1, 0, 1)
+	function p:Set(x, y, w, h)
+		local r = h / 2
+		for i, d in ipairs({ { x, r }, { x + r, w - h }, { x + w - r, r } }) do
+			self[i]:ClearAllPoints()
+			self[i]:SetPoint("TOPLEFT", frame, "TOPLEFT", d[1], -y)
+			self[i]:SetSize(math.max(d[2], 0.01), h)
+		end
+	end
+	function p:Color(cr, cg, cb, ca)
+		self[1]:SetVertexColor(cr, cg, cb, ca); self[3]:SetVertexColor(cr, cg, cb, ca)
+		self[2]:SetColorTexture(cr, cg, cb, ca)
+	end
+	return p
+end
 function api.setCardTheme(classic)
 	if not ns.db then return end
 	ns.db.cardTheme = classic and "classic" or nil
@@ -166,9 +193,18 @@ end
 -- the card ---------------------------------------------------------------------------------------------------------
 local card, header, body, title, playersIcon, playersText, skull, deathText, banner, bannerText
 local slices = {}
+local back, picture -- the Trail look: the card's art and the place's picture, on frames under the texts
 
 -- the card's art in nine slices: the corners keep their size, the edges and the middle stretch
 local function layoutSlices(w, h)
+	-- (the Trail look: the toolkit's card on a frame of its own, so the place's picture lies between it and the texts)
+	if back then
+		local new = trailLook()
+		back:SetShown(new)
+		picture:SetShown(new and picture.ftpOk or false)
+		for _, tex in ipairs(slices) do tex:SetShown(not new) end
+		if new then back.place(w, h) return end
+	end
 	local c = math.min(CARD_CORNER, w / 2, h / 2)
 	local t = CARD_CORNER / CARD_TEX
 	local cols = { { 0, c, 0, t }, { c, w - 2 * c, t, 1 - t }, { w - c, c, 1 - t, 1 } }
@@ -217,7 +253,10 @@ local function buttonArt(tex, collapsed)
 end
 
 local function setCollapsed(on)
+	-- (folded by a click on the card: the header's button unfolds it)
+	if on and trailLook() and bossesHidden() then on = false end
 	db.dungeonCollapsed = on and true or nil
+	if not on and trailLook() then setBossesHidden(false) end
 	if api.applyLayout then api.applyLayout() end
 end
 
@@ -265,9 +304,54 @@ local function mirrorHeaderArt(h)
 	return #sources > 0
 end
 
+-- 3.3.4: in the new look the header is one of the tracker's own section headers (Own/Frame.lua): a larger name, a gold line
+-- that fades out, a round button. Its colours are the Quests header's, as before. Drawn with the fold's state at each
+-- layout, so the "Original card look" switch works at once
+local dressed = {} -- [header] = { plain = fn that gives its text the old look, back = its line without the Quests art, ... }
+local function dressHeader(h, collapsed)
+	local db = ns.db or {}
+	local own = api.trail and api.ownRoundButton and api.ownFadeLine and api.ownFont and not api.cardClassic() and true or false
+	local b = h.MinimizeButton
+	local d = dressed[h]
+	if own and not d.round then
+		d.round, d.line = api.ownRoundButton(b, 16), h:CreateTexture(nil, "ARTWORK")
+		d.w, d.h = b:GetSize()
+		d.line:SetHeight(1)
+		d.line:SetPoint("LEFT", h.Text, "RIGHT", 8, 0)
+		d.line:SetPoint("RIGHT", b, "LEFT", -8, 0)
+	end
+	if not d.round then return end
+	if own then
+		local textColor = type(db.questsHeaderColor) == "table" and db.questsHeaderColor or nil
+		h.Text:SetFontObject(api.ownFont("section"))
+		local c = textColor or { 0.95, 0.9, 0.78 }
+		h.Text:SetTextColor(c[1], c[2], c[3], c[4] or 1)
+		api.ownFadeLine(d.line, type(db.questsLineColor) == "table" and db.questsLineColor or nil)
+		d.round:Look(collapsed, textColor)
+		b:SetSize(16, 16)
+		-- (the copied art: mirrorHeaderArt showed it again just before)
+		for _, t in ipairs(type(h.art) == "table" and h.art or {}) do t:Hide() end
+	elseif d.own then
+		if (tonumber(d.w) or 0) > 0 then b:SetSize(d.w, d.h) end
+		d.plain()
+	end
+	if d.own ~= own then
+		d.own = own
+		d.line:SetShown(own)
+		if d.back then d.back:SetShown(not own) end
+		for _, key in ipairs({ "disc", "ring", "flat", "light" }) do d.round[key]:SetShown(own) end
+		if not own then d.round.up:Hide() end
+	end
+	-- (the button's own pictures: set anew with each state)
+	for _, get in ipairs({ "GetNormalTexture", "GetPushedTexture", "GetHighlightTexture" }) do
+		local t = b[get](b)
+		if t then t:SetAlpha(own and 0 or 1) end
+	end
+end
 local function createHeader(parent, toggle)
 	toggle = toggle or function() setCollapsed(not db.dungeonCollapsed) end
 	local h = CreateFrame("Frame", nil, parent)
+	dressed[h] = {}
 	local quests = _G.QuestObjectiveTracker and _G.QuestObjectiveTracker.Header
 	if not mirrorHeaderArt(h) then
 		h.Background = h:CreateTexture(nil, "BACKGROUND")
@@ -275,13 +359,18 @@ local function createHeader(parent, toggle)
 		h.Background:SetHeight(1)
 		h.Background:SetPoint("BOTTOMLEFT", 0, 0)
 		h.Background:SetPoint("BOTTOMRIGHT", 0, 0)
+		dressed[h].back = h.Background
 	end
-	h.Text = h:CreateFontString(nil, "OVERLAY")
+	h.Text = h:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont")
 	local qText = quests and quests.Text
 	local file, size, flags = fontOf("ObjectiveTrackerHeaderFont", 14)
 	if qText and qText.GetFont and qText:GetFont() then file, size, flags = qText:GetFont() end
-	h.Text:SetFont(file, size, flags)
-	if qText and qText.GetTextColor then h.Text:SetTextColor(qText:GetTextColor()) else h.Text:SetTextColor(1, 0.82, 0) end
+	local function plain()
+		h.Text:SetFont(file, size, flags)
+		if qText and qText.GetTextColor then h.Text:SetTextColor(qText:GetTextColor()) else h.Text:SetTextColor(1, 0.82, 0) end
+	end
+	plain()
+	dressed[h].plain = plain
 	h.Text:SetShadowOffset(1, -1)
 	h.Text:SetShadowColor(0, 0, 0, 1)
 	h.Text:SetPoint("LEFT", h, "LEFT", 4, 1)
@@ -321,6 +410,7 @@ local function createHeader(parent, toggle)
 			b:SetNormalTexture("Interface\\Buttons\\UI-" .. state .. "Button-Up")
 			b:SetPushedTexture("Interface\\Buttons\\UI-" .. state .. "Button-Down")
 		end
+		dressHeader(h, collapsed)
 	end
 	h:EnableMouse(true)
 	h:SetScript("OnMouseUp", function(_, mouse) if mouse == "LeftButton" then toggle() end end)
@@ -337,7 +427,7 @@ api.cardArt = CARD
 local CLASSIC_ART = { Book = TEXTURES .. "Book", Reset = "Interface\\Buttons\\UI-RefreshButton",
 	Pause = "Interface\\TimeManager\\PauseButton", Play = "Interface\\Buttons\\UI-SpellbookIcon-NextPage-Up",
 	Goal = "Interface\\Buttons\\UI-GroupLoot-Coin-Up" }
-function api.trailButton(b, name)
+local function trailButton(b, name)
 	local classic = api.cardClassic()
 	if b.ftpLook == name and b.ftpClassic == classic then return end
 	b.ftpLook, b.ftpClassic = name, classic
@@ -367,6 +457,7 @@ function api.trailButton(b, name)
 		if classic then hl:SetAllPoints(b.icon) else hl:SetAllPoints(b) end
 	end
 end
+api.trailButton = trailButton -- (GoldFarm.lua)
 -- nine slices of the card art on a frame; returns a function(w, h) that places them
 function api.cardSlices(frame)
 	local own = {}
@@ -403,9 +494,21 @@ local function createCard()
 		tex:SetTexture(CARD)
 		slices[i] = tex
 	end
+	if api.trail then
+		body:SetFrameLevel((card:GetFrameLevel() or 1) + 4)
+		back = CreateFrame("Frame", nil, card)
+		back:SetFrameLevel((card:GetFrameLevel() or 1) + 1)
+		back:SetAllPoints(body)
+		back.place = api.trail.card(back)
+		picture = api.trail.picture(card)
+		picture:SetFrameLevel((card:GetFrameLevel() or 1) + 2)
+		-- (3 px in: its square corners stay inside the card's round ones)
+		picture:SetPoint("TOPLEFT", body, "TOPLEFT", 3, -3)
+		picture:Hide()
+	end
 	-- 3.2.6 (user: "Remove the second square box border outline."): no gold edge of our own any more; the card's art
 	-- has its own frame
-	title = body:CreateFontString(nil, "OVERLAY")
+	title = body:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont")
 	title:SetJustifyH("LEFT")
 	title:SetWordWrap(false)
 	title:SetTextColor(0.95, 0.92, 0.85)
@@ -415,7 +518,7 @@ local function createCard()
 	playersIcon = body:CreateTexture(nil, "ARTWORK")
 	playersIcon:SetTexture(TRAIL .. "Players")
 	playersIcon:SetVertexColor(0.81, 0.79, 0.75)
-	playersText = body:CreateFontString(nil, "OVERLAY")
+	playersText = body:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont")
 	playersText:SetTextColor(1, 1, 1)
 	playersText:SetShadowOffset(1, -1)
 	playersText:SetShadowColor(0, 0, 0, 1)
@@ -424,7 +527,7 @@ local function createCard()
 	banner:SetTexture(TEXTURES .. "DelveBanner")
 	banner:SetSize(BANNER_W, BANNER_H)
 	banner:SetPoint("TOPRIGHT", body, "TOPRIGHT", -PAD, 1)
-	bannerText = body:CreateFontString(nil, "OVERLAY")
+	bannerText = body:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont")
 	bannerText:SetTextColor(1, 0.86, 0.45)
 	bannerText:SetShadowOffset(0, 0)
 	bannerText:SetWidth(BANNER_W)
@@ -433,7 +536,7 @@ local function createCard()
 	-- R106-88: the book after the name (3.2.6: our loot window), the reset button after the book
 	body.book = CreateFrame("Button", nil, body)
 	body.book:SetSize(ICON_SIZE, ICON_SIZE)
-	api.trailButton(body.book, "Book")
+	trailButton(body.book, "Book")
 	body.book:SetScript("OnClick", function()
 		if api.openLootWindow then api.openLootWindow() end
 	end)
@@ -446,7 +549,7 @@ local function createCard()
 	-- 3.2.6: the reset button: the run starts again (time, gold and kills from zero)
 	body.reset = CreateFrame("Button", nil, body)
 	body.reset:SetSize(ICON_SIZE, ICON_SIZE)
-	api.trailButton(body.reset, "Reset")
+	trailButton(body.reset, "Reset")
 	body.reset:SetScript("OnClick", function() if api.dungeonRunReset then api.dungeonRunReset() end end)
 	body.reset:SetScript("OnEnter", function(self)
 		self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_LEFT")
@@ -493,8 +596,13 @@ local function createCard()
 		elseif group == "sm" then GameTooltip:AddLine("Click: change the run (Graveyard, Library, Armory, Cathedral or Full Run).", 0.56, 0.75, 0.94)
 		elseif group == "dm" then GameTooltip:AddLine("Click: change the run (East, West, North or Full Run).", 0.56, 0.75, 0.94)
 		elseif list and #list > 1 then GameTooltip:AddLine("Click: the next wing.", 0.56, 0.75, 0.94) end
-		GameTooltip:AddLine(bossesHidden() and "Click the card: show the bosses, time and gold."
-			or "Click the card: hide the bosses, time and gold.", 0.56, 0.75, 0.94)
+		if trailLook() then
+			GameTooltip:AddLine((bossesHidden() or db.dungeonCollapsed) and "Click the card: unfold it." or "Click the card: fold it.",
+				0.56, 0.75, 0.94)
+		else
+			GameTooltip:AddLine(bossesHidden() and "Click the card: show the bosses, time and gold."
+				or "Click the card: hide the bosses, time and gold.", 0.56, 0.75, 0.94)
+		end
 		GameTooltip:AddLine("Right-click the card: more", 0.56, 0.75, 0.94)
 		GameTooltip:Show()
 	end)
@@ -510,7 +618,9 @@ local function createCard()
 		if mouse == "RightButton" then api.dungeonCardMenu(self); return end
 		if mouse ~= "LeftButton" then return end
 		db.dungeonJournalHidden = nil -- (R106-89's own setting, no longer used)
-		setBossesHidden(not bossesHidden())
+		-- (the Trail look: folded is a small strip, whoever folded it: the header's button or a click here)
+		if trailLook() and db.dungeonCollapsed then db.dungeonCollapsed = nil; setBossesHidden(false)
+		else setBossesHidden(not bossesHidden()) end
 		if api.applyLayout then api.applyLayout() end
 	end)
 	skull = body:CreateTexture(nil, "ARTWORK")
@@ -524,7 +634,7 @@ local function createCard()
 	-- 3.2.6 (user: "Move the blinding red dot to left of timer, replacing the clock icon."): DungeonBosses.lua puts it
 	-- left of the time
 	api.dungeonRunDot = body.runLight
-	deathText = body:CreateFontString(nil, "OVERLAY")
+	deathText = body:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont")
 	deathText:SetTextColor(1, 1, 1)
 	deathText:SetShadowOffset(1, -1)
 	deathText:SetShadowColor(0, 0, 0, 1)
@@ -645,6 +755,11 @@ function api.dungeonCardAsk(q)
 	return true
 end
 api.dungeonCardAskShown = function() return askQ end -- (tests)
+local function dropAsk()
+	local q = askQ
+	askQ = nil
+	if q and q.fallback then pcall(q.fallback) end
+end
 local function askPick(answer)
 	local q = askQ
 	askQ = nil
@@ -660,7 +775,7 @@ local function layoutAsk(top, width, lFile, lSize, lFlags)
 		return 0
 	end
 	if not askText then
-		askText = body:CreateFontString(nil, "OVERLAY")
+		askText = body:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont")
 		askText:SetJustifyH("LEFT")
 		askText:SetShadowOffset(1, -1)
 		askText:SetShadowColor(0, 0, 0, 1)
@@ -721,8 +836,335 @@ function api.dungeonGoldOpen()
 	if body and body:IsShown() and goldPart.h > 0 and api.animGoldOpen then api.animGoldOpen(placeGold) end
 end
 
+-- the Trail look -----------------------------------------------------------------------------------------------------
+local function strW(fs)
+	return tonumber((fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth()) or (fs.GetStringWidth and fs:GetStringWidth())) or 0
+end
+-- a smaller font until the text fits (user: "Resize the dungeon name text to make it fit."), 9 at least; its size
+local function fitFont(fs, file, size, flags, room)
+	fs:SetFont(file, size, flags)
+	while size > 9 and strW(fs) > room do size = size - 1; fs:SetFont(file, size, flags) end
+	return size
+end
+-- the place's picture at the top of the card; nothing changes when it is the same
+local function setPicture(key, w, h)
+	local p = picture
+	local want = tostring(key) .. ":" .. math.floor(w) .. "x" .. math.floor(h)
+	if p.ftpWant == want then return end
+	p.ftpWant = want
+	p:SetSize(math.max(w - 6, 1), math.max(h, 1))
+	p.ftpOk = p:SetPlace(key) and true or false
+end
+-- the pill at the top left: the instances of this hour, or your raid lock (room: its widest)
+local pill
+local pillAt -- { x, y, room, name, raid }: drawn again now and then while the card shows (the wait counts down)
+local function drawPill(at)
+	pillAt = at
+	local p = pill
+	if at and not p then
+		p = CreateFrame("Frame", nil, body)
+		p.back = api.dungeonPill(p, "BACKGROUND")
+		p.back:Color(0.04, 0.04, 0.05, 0.72)
+		p.bars = {}
+		for i = 1, 5 do p.bars[i] = p:CreateTexture(nil, "ARTWORK") end
+		p.lock = p:CreateTexture(nil, "ARTWORK")
+		p.lock:SetTexture(TRAIL .. "Lock")
+		p.lock:SetVertexColor(1, 0.83, 0.42)
+		p.text = p:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont")
+		p.text:SetTextColor(0.95, 0.92, 0.85)
+		p.text:SetShadowOffset(1, -1)
+		p.text:SetShadowColor(0, 0, 0, 1)
+		p:EnableMouse(true)
+		p:SetScript("OnEnter", function(self)
+			self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+			GameTooltip:SetText(pillAt and pillAt.name or "")
+			if api.instanceCapTooltip then api.instanceCapTooltip(GameTooltip) end
+			GameTooltip:Show()
+		end)
+		p:SetScript("OnLeave", function() GameTooltip:Hide() end)
+		p:SetScript("OnMouseUp", function(_, mouse) body:GetScript("OnMouseUp")(body, mouse) end)
+		pill = p
+	end
+	if not at then if p then p:Hide() end return end
+	local on = api.instanceCapOn and api.instanceCapOn()
+	-- (3.3.4: a Hardcore character's dungeons lock too)
+	local saved = on and (at.raid or api.hardcore and api.hardcore()) and api.savedLockout and api.savedLockout(at.name) or nil
+	local count, limit, wait
+	if on and not saved and api.instanceCap then
+		local ok, c, l, w = pcall(api.instanceCap)
+		if ok and type(c) == "number" and type(l) == "number" then count, limit, wait = c, l, w end
+	end
+	if not (saved or count) then p:Hide() return end
+	local file, size, flags = fontOf("ObjectiveTrackerLineFont", 12)
+	p.text:SetFont(file, math.max(size - 2, 8), flags)
+	local h = math.max(size + 4, 16)
+	local left = 7
+	local full = count and count >= limit
+	for i, b in ipairs(p.bars) do
+		b:SetShown(count ~= nil and i <= limit)
+		if count then
+			local c = full and { 1, 0.35, 0.29 } or i <= count and { 0.957, 0.776, 0.329 } or { 0.42, 0.435, 0.47 }
+			b:SetColorTexture(c[1], c[2], c[3], 1)
+			b:SetSize(8, 4)
+			b:ClearAllPoints()
+			b:SetPoint("LEFT", left + (i - 1) * 10, 0)
+		end
+	end
+	p.lock:SetShown(saved ~= nil)
+	if saved then
+		p.lock:SetSize(12, 12)
+		p.lock:ClearAllPoints()
+		p.lock:SetPoint("LEFT", left, 0)
+		left = left + 17
+	else
+		left = left + math.min(limit, 5) * 10 + 3
+	end
+	local texts
+	if saved then
+		local t = api.instanceTimeShort and api.instanceTimeShort(saved.reset) or ""
+		texts = { "Saved, resets in " .. t, "Resets in " .. t }
+	elseif full and wait then
+		local t = api.instanceTimeShort and api.instanceTimeShort(wait) or ""
+		texts = { ("%d of %d, next in %s"):format(count, limit, t), "next in " .. t }
+	else
+		texts = { ("%d of %d this hour"):format(count, limit), ("%d of %d"):format(count, limit) }
+	end
+	for i, t in ipairs(texts) do
+		p.text:SetText(t)
+		if left + strW(p.text) + 8 <= at.room or i == #texts then break end
+	end
+	p.text:ClearAllPoints()
+	p.text:SetPoint("LEFT", left, 0)
+	local w = left + strW(p.text) + 8
+	p:SetSize(w, h)
+	p:ClearAllPoints()
+	p:SetPoint("TOPLEFT", body, "TOPLEFT", at.x, -at.y)
+	p.back:Set(0, 0, w, h)
+	p:Show()
+end
+-- the card's body in the Trail look (folded: a strip); returns its height
+local function layoutTrail(kind, name, width, folded)
+	local key, e = (api.lootHere or function() end)()
+	local run = api.dungeonRunInfo and api.dungeonRunInfo()
+	local hFile, hSize, hFlags = fontOf("ObjectiveTrackerHeaderFont", 14)
+	local lFile, lSize, lFlags = fontOf("ObjectiveTrackerLineFont", 12)
+	banner:Hide(); bannerText:Hide(); body.bannerHit:Hide()
+	playersIcon:SetSize(lSize, lSize)
+	local tomb = math.max(lSize + 2, 14)
+	skull:SetSize(tomb, tomb)
+	local o = { file = lFile, size = lSize, flags = lFlags, head = hFile, headFlags = hFlags, name = name, raid = kind == "raid" }
+	-- the hourly limit just reached: the name shakes (Animations.lua animCapShake)
+	if api.instanceCapOn and api.instanceCapOn() and api.instanceCap then
+		local okC, count, limit = pcall(api.instanceCap)
+		local full = okC and type(count) == "number" and type(limit) == "number" and count >= limit or false
+		if full and body.qtsCapFull == false and api.animCapShake then api.animCapShake(title) end
+		body.qtsCapFull = full
+	end
+	title:ClearAllPoints()
+	title:SetWidth(0)
+	local cardH
+	if folded then
+		if api.hideDungeonExtras then api.hideDungeonExtras() end
+		dropAsk()
+		layoutAsk(0, width, lFile, lSize, lFlags)
+		if api.dungeonGoldHide then api.dungeonGoldHide() end
+		goldPart.h = 0
+		body.book:Hide(); body.reset:Hide()
+		drawPill(nil)
+		local size = fitFont(title, hFile, hSize + 1, hFlags, width - 2 * PAD - 56)
+		local timeH = math.floor(lSize * 1.5 + 0.5)
+		local nameY = 9 + (hSize + 1) / 2
+		title:SetPoint("LEFT", body, "TOPLEFT", PAD, -nameY)
+		title:SetWidth(math.max(math.min(strW(title) + 1, width - 2 * PAD - 56), 20))
+		o.timeY = nameY + size / 2 + 4 + timeH / 2
+		o.dotsY = o.timeY + timeH / 2 + 9
+		cardH = o.dotsY + 12
+		setPicture(key, width, cardH - 6)
+		if api.dungeonStripLayout then api.dungeonStripLayout(body, width, cardH, o) end
+	else
+		local dead = api.dungeonAllDead and api.dungeonAllDead() or false
+		-- the buttons at the top right, the pill at the top left
+		trailButton(body.book, "Book")
+		trailButton(body.reset, "Reset")
+		body.book:SetShown(ns.lootData ~= nil)
+		body.reset:SetShown(key ~= nil and run ~= nil)
+		-- (dark discs: they lie on the place's picture)
+		for _, b in ipairs({ body.book, body.reset }) do b.ftpDisc:SetVertexColor(0.05, 0.05, 0.06, 0.75) end
+		body.book:ClearAllPoints(); body.reset:ClearAllPoints()
+		body.book:SetPoint("TOPRIGHT", body, "TOPRIGHT", -PAD + 2, -8)
+		body.reset:SetPoint("RIGHT", body.book, "LEFT", -4, 0)
+		drawPill({ x = 8, y = 8, room = width - PAD - 8 - 2 * ICON_SIZE - 12, name = name, raid = kind == "raid" })
+		-- the name, big; the time under it
+		local room = width - 2 * PAD
+		local size = fitFont(title, hFile, math.floor(hSize * 1.3 + 0.5), hFlags, room)
+		local nameY = 8 + ICON_SIZE + 6 + size / 2
+		title:SetPoint(dead and "CENTER" or "LEFT", body, "TOPLEFT", dead and width / 2 or PAD, -nameY)
+		title:SetWidth(math.max(math.min(strW(title) + 1, room), 20))
+		local timeH = math.floor(lSize * (dead and 2.7 or 1.75) + 0.5)
+		o.timeY = nameY + size / 2 + 5 + timeH / 2
+		local top = o.timeY + timeH / 2 + 6
+		if dead then
+			o.paceY = top + lSize / 2 - 2
+			top = o.paceY + lSize / 2 + 8
+		end
+		setPicture(key, width, top + 2)
+		-- the questions: which run, gold per hour (GoldFarm.lua)
+		local gq = api.goldDungeonQuestion and api.goldDungeonQuestion()
+		if askQ and askQ.gold and not gq then askQ = nil end
+		askQ = askQ or gq or nil
+		top = top + layoutAsk(top, width, lFile, lSize, lFlags)
+		local okB, h = false, nil
+		if api.dungeonTrailLayout then
+			okB, h = pcall(api.dungeonTrailLayout, body, top, width, o)
+			if not okB and api.dungeonCardError then api.dungeonCardError(h) end
+		end
+		cardH = okB and type(h) == "number" and h or top + PAD
+		goldPart.h = 0
+		if api.dungeonGoldLayout then
+			local okG, gh = pcall(api.dungeonGoldLayout, body, cardH, width)
+			if okG and type(gh) == "number" and gh > 0 then
+				goldPart.width, goldPart.base, goldPart.h = width, cardH, gh
+				cardH = cardH + gh + PAD - 4
+			end
+		end
+	end
+	body:ClearAllPoints()
+	body:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, -4)
+	body:SetSize(width, cardH)
+	layoutSlices(width, cardH)
+	if goldPart.h > 0 and goldPart.k < 1 then placeGold(goldPart.k) end
+	if api.animRunLight then
+		api.animRunLight(body.runLight, not folded and api.dungeonRunActive and api.dungeonRunActive() or false)
+	end
+	body.skullHit:ClearAllPoints()
+	body.skullHit:SetPoint("TOPLEFT", skull, "TOPLEFT")
+	body.skullHit:SetPoint("BOTTOMRIGHT", deathText, "BOTTOMRIGHT")
+	body.nameHit:ClearAllPoints()
+	body.nameHit:SetAllPoints(title)
+	body.qtsBossesOn = not folded
+	body:Show()
+	return cardH
+end
+
+-- 3.3.4 (the user's picture "Hour limit reached"): out in the world while the game's hourly limit holds you back: the
+-- last place, how long to wait and the five bars. Its menu's "Hide card" hides it until you are under the limit again.
+local limitCard, limitHidden
+local function capFull()
+	if not (enabled() and trailLook() and api.instanceCapOn and api.instanceCapOn() and api.instanceCap) then return nil end
+	local ok, count, limit, wait, _, runs = pcall(api.instanceCap)
+	if not (ok and type(count) == "number" and type(limit) == "number" and count >= limit and tonumber(wait) and wait > 0) then
+		limitHidden = nil
+		return nil
+	end
+	return wait, count, limit, type(runs) == "table" and runs[1] or nil
+end
+local function limitText()
+	local wait, count, limit = capFull()
+	if not wait then return false end
+	limitCard.wait:SetText("Next instance in " .. (api.instanceTimeShort and api.instanceTimeShort(wait) or ""))
+	limitCard.count:SetText(("%d of %d this hour"):format(count, limit))
+	return true
+end
+-- returns the room it takes in the tracker (0: not shown)
+local function layoutLimit(anchor, base, alpha)
+	local wait, _, limit, last = capFull()
+	local f = limitCard
+	if not wait or limitHidden or not (anchor and anchor.IsShown and anchor:IsShown()) then
+		if f then f:Hide() end
+		return 0
+	end
+	if not f then
+		f = CreateFrame("Frame", "ForeverTrackerPlusLimitCard", UIParent)
+		f.back = CreateFrame("Frame", nil, f)
+		f.back:SetAllPoints()
+		f.place = api.trail.card(f.back)
+		f.picture = api.trail.picture(f)
+		f.picture:SetPoint("TOPLEFT", 3, -3)
+		f.front = CreateFrame("Frame", nil, f)
+		f.front:SetAllPoints()
+		local function fs(r, g, b)
+			local t = f.front:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont")
+			t:SetTextColor(r, g, b)
+			t:SetShadowOffset(1, -1)
+			t:SetShadowColor(0, 0, 0, 1)
+			t:SetJustifyH("LEFT")
+			t:SetWordWrap(false)
+			return t
+		end
+		f.name, f.wait, f.count = fs(0.95, 0.92, 0.85), fs(1, 0.54, 0.49), fs(0.86, 0.83, 0.77)
+		f.bars = {}
+		f.glass = f.front:CreateTexture(nil, "ARTWORK")
+		f.glass:SetTexture(TEXTURES .. "Icons\\Hourglass")
+		f.glass:SetPoint("RIGHT", -14, 0)
+		f:EnableMouse(true)
+		f:SetScript("OnEnter", function(self)
+			self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+			GameTooltip:SetText("The hourly instance limit")
+			if api.instanceCapTooltip then api.instanceCapTooltip(GameTooltip) end
+			GameTooltip:AddLine("Right-click: more", 0.56, 0.75, 0.94)
+			GameTooltip:Show()
+		end)
+		f:SetScript("OnLeave", function() GameTooltip:Hide() end)
+		f:SetScript("OnMouseUp", function(self, mouse)
+			if mouse ~= "RightButton" or not api.contextMenu then return end
+			api.contextMenu(self, function(_, menuRoot)
+				menuRoot:CreateTitle("Instance limit")
+				menuRoot:CreateButton("Card settings", function() if api.openConfigTab then api.openConfigTab("dungeonextras") end end)
+				menuRoot:CreateDivider()
+				menuRoot:CreateButton("Hide card", function()
+					limitHidden = true
+					if api.applyLayout then api.applyLayout() end
+				end)
+			end)
+		end)
+		limitCard = f
+	end
+	local s = anchor:GetEffectiveScale() / UIParent:GetEffectiveScale()
+	local width = anchor:GetWidth() or 260
+	f:SetScale(s)
+	f:SetFrameStrata(anchor:GetFrameStrata())
+	f:SetFrameLevel(anchor:GetFrameLevel() + 5)
+	f.back:SetFrameLevel(f:GetFrameLevel() + 1)
+	f.picture:SetFrameLevel(f:GetFrameLevel() + 2)
+	f.front:SetFrameLevel(f:GetFrameLevel() + 3)
+	f:SetAlpha(api.cardAlpha and api.cardAlpha() or alpha or 1)
+	local hFile, hSize, hFlags = fontOf("ObjectiveTrackerHeaderFont", 14)
+	local lFile, lSize, lFlags = fontOf("ObjectiveTrackerLineFont", 12)
+	local glass = 34
+	local room = width - 2 * PAD - glass - 10
+	f.name:SetText(last and last.name or "Instance limit")
+	local size = fitFont(f.name, hFile, hSize + 2, hFlags, room)
+	f.name:SetWidth(room)
+	f.name:SetPoint("TOPLEFT", PAD, -9)
+	f.wait:SetFont(lFile, lSize, lFlags)
+	f.wait:SetPoint("TOPLEFT", PAD, -(9 + size + 5))
+	f.wait:SetWidth(room)
+	f.count:SetFont(lFile, math.max(lSize - 1, 8), lFlags)
+	local barsY = 9 + size + 5 + lSize + 7 + lSize / 2
+	for i = 1, math.max(limit, #f.bars) do
+		local b = f.bars[i]
+		if not b then b = f.front:CreateTexture(nil, "ARTWORK"); b:SetColorTexture(1, 0.35, 0.29, 1); b:SetSize(12, 4); f.bars[i] = b end
+		b:SetPoint("LEFT", f, "TOPLEFT", PAD + (i - 1) * 15, -barsY)
+		b:SetShown(i <= limit)
+	end
+	f.count:SetPoint("LEFT", f, "TOPLEFT", PAD + limit * 15 + 4, -barsY)
+	f.glass:SetSize(glass, glass)
+	local h = barsY + lSize / 2 + 10
+	f:SetSize(width, h)
+	f.place(width, h)
+	f.picture:SetSize(width - 6, h - 6)
+	f.picture:SetPlace(last and api.runPlace and api.runPlace({ name = last.name }) or nil)
+	limitText()
+	f:ClearAllPoints()
+	f:SetPoint("TOPLEFT", anchor, "TOPLEFT", 0, -base / s - 4)
+	f:Show()
+	return (h + 12) * s
+end
+api.dungeonLimitCard = function() return limitCard end -- (tests)
+
 function api.layoutDungeonCard(anchor, base, alpha)
 	local kind, name, instID = instance()
+	local inWorld = kind == nil
 	-- (hidden with the menu's "Hide card" until you leave this instance)
 	if not kind then hiddenIn = nil; askQ = nil
 	elseif hiddenIn ~= nil and hiddenIn == (instID or name or true) then kind = nil end
@@ -730,8 +1172,9 @@ function api.layoutDungeonCard(anchor, base, alpha)
 	if not on then
 		if card then card:Hide() end
 		if api.dungeonBossesHide then api.dungeonBossesHide() end
-		return 0
+		return inWorld and layoutLimit(anchor, base, alpha) or 0
 	end
+	if limitCard then limitCard:Hide() end
 	if not card then createCard() end
 	-- our tracker's top slot (Own/Frame.lua api.ownCardHost) and its Quests header: width, scale, left edge and header
 	-- height come from them
@@ -770,19 +1213,19 @@ function api.layoutDungeonCard(anchor, base, alpha)
 	local qh = questsHeader and questsHeader.GetHeight and questsHeader:GetHeight()
 	if qh and qh > 0 then header:SetHeight(qh * questsHeader:GetEffectiveScale() / ui / s) end
 	if type(header.art) == "table" then pcall(mirrorHeaderArt, header) end
-	if header.SetCollapsed then pcall(header.SetCollapsed, header, db.dungeonCollapsed and true or false) end
+	if header.SetCollapsed then
+		pcall(header.SetCollapsed, header, (db.dungeonCollapsed or trailLook() and bossesHidden()) and true or false)
+	end
 	local hSize, lSize = fill(kind, name)
 	local headerH = header:GetHeight() or 26
 	local height = headerH + 4
 	local collapsed = headerOn and db.dungeonCollapsed
-	if collapsed then
+	if trailLook() then
+		height = height + layoutTrail(kind, name, width, collapsed or bossesHidden()) + 8
+	elseif collapsed then
 		if api.hideDungeonExtras then api.hideDungeonExtras() end
 		-- (a question waiting on the collapsed card: asked again in its own window)
-		if askQ then
-			local q = askQ
-			askQ = nil
-			if q.fallback then pcall(q.fallback) end
-		end
+		dropAsk()
 		if api.dungeonGoldHide then api.dungeonGoldHide() end
 		body:Hide()
 		if api.dungeonBossesHide then api.dungeonBossesHide() end
@@ -793,6 +1236,8 @@ function api.layoutDungeonCard(anchor, base, alpha)
 		local classic = api.cardClassic()
 		local iconSize = classic and 18 or ICON_SIZE
 		local bannerRoom = classic and BANNER_W + 6 or 0
+		drawPill(nil)
+		skull:Show(); deathText:Show(); body.skullHit:Show()
 		banner:SetShown(classic); bannerText:SetShown(classic); body.bannerHit:SetShown(classic)
 		playersIcon:SetShown(not classic); playersText:SetShown(not classic); body.playersHit:SetShown(not classic)
 		local nameH = math.max(hSize + 3, iconSize)
@@ -910,8 +1355,8 @@ function api.layoutDungeonCard(anchor, base, alpha)
 		local titleW = math.max(math.min(full + 1, room), 20)
 		title:SetWidth(titleW)
 		-- the buttons at the right edge (or left of the deaths, while the bosses are hidden), level with the name
-		api.trailButton(body.book, "Book")
-		api.trailButton(body.reset, "Reset")
+		trailButton(body.book, "Book")
+		trailButton(body.reset, "Reset")
 		body.book:SetShown(ns.lootData ~= nil)
 		body.reset:SetShown(resetShown and true or false)
 		body.book:ClearAllPoints()
@@ -962,7 +1407,7 @@ function api.dungeonCardReport(say)
 	elseif hiddenIn ~= nil and hiddenIn == (id or name or true) then why = "hidden with Hide card (until you leave or reload)"
 	elseif db.ownAllCollapsed then why = "All Objectives is folded"
 	elseif not (slot and slot:IsVisible()) then why = "the tracker is hidden"
-	elseif db.dungeonHeader ~= false and db.dungeonCollapsed then why = "folded: click the Dungeon header"
+	elseif db.dungeonHeader ~= false and db.dungeonCollapsed and not trailLook() then why = "folded: click the Dungeon header"
 	elseif lastError then why = "an error"
 	elseif not (card and card:IsVisible() and body:IsVisible()) then why = "not drawn"
 	else why = "it shows" end
@@ -1008,11 +1453,18 @@ ns.onLogin[#ns.onLogin + 1] = function()
 	end))
 	-- twice a second while inside: the party's deaths
 	local ticker = CreateFrame("Frame")
-	local acc = 0
+	local acc, slow = 0, 0
 	ticker:SetScript("OnUpdate", function(_, elapsed)
 		acc = acc + elapsed
 		if acc < 0.5 then return end
 		acc = 0
+		-- each 15 seconds: the wait for the next instance (it is shown in minutes)
+		slow = slow + 1
+		if slow >= 30 then
+			slow = 0
+			if pillAt and card and card:IsShown() then drawPill(pillAt) end
+			if limitCard and limitCard:IsShown() and not limitText() and api.applyLayout then api.applyLayout() end
+		end
 		if not (enabled() and instance()) then return end
 		if countDeaths() and deathText then deathText:SetText(tostring(api.dungeonDeaths())) end
 	end)

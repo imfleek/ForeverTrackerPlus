@@ -141,6 +141,7 @@ check("experience counted over a level-up: 3800 + 200 + 300", run.xp == 4300)
 money = 80000
 run.kills = { { "Rhahk'Zor", 60 }, { "VanCleef", 900 } }
 run.cleared, run.deaths, run.bosses = true, 2, 2
+run.money = 25000 -- (looted: the Discord line says this, as the card does, not the purse's change of 3g)
 now = now + 1000
 run.left = now
 api.dungeonAuctionValue = function() return 4200, "TSM" end
@@ -155,7 +156,10 @@ api.dungeonRunLeft(run)
 check("a resumed run updates its record", #ns.db.dungeonRuns == 1 and ns.db.dungeonRuns[1].dur == 1100)
 local text = api.runDiscordText(ns.db.dungeonRuns[1])
 check("Discord line: one line with time, bosses, deaths, gold", not text:find("\n") and text:find("Deadmines cleared", 1, true)
-	and text:find("15:00", 1, true) and text:find("2/2 bosses", 1, true) and text:find("2 deaths", 1, true) and text:find("3g 0s", 1, true))
+	and text:find("15:00", 1, true) and text:find("2/2 bosses", 1, true) and text:find("2 deaths", 1, true) and text:find("2g 50s", 1, true)
+	and not text:find("3g 0s", 1, true))
+check("Discord line: an old record without looted gold says the purse's change", api.runDiscordText({ name = "Deadmines", dur = 60, kills = 1, bosses = 2,
+	deaths = 0, xp = 0, money = 30000 }):find("3g 0s", 1, true) ~= nil)
 local rows = api.dungeonRunRows()
 check("per dungeon: best time and run count", rows[1] and rows[1][1] == "15:00" and rows[1][2] == "Deadmines" and rows[1][3]:find("1 run,", 1, true))
 check("last runs list", #api.dungeonLastRunRows() == 1)
@@ -186,7 +190,7 @@ load("CorpseRun.lua")
 check("spirit healer below 11: no sickness", api.corpseHealerText(9):find("no sickness", 1, true))
 check("spirit healer at 15: 5 min", api.corpseHealerText(15):find("5 min", 1, true))
 check("spirit healer at 60: 10 min", api.corpseHealerText(60):find("10 min", 1, true))
-check("run text: yards and seconds", api.corpseRunText(140, 7):find("140 yd", 1, true) and api.corpseRunText(140, 7):find("20 s", 1, true))
+check("run text: yards and seconds", api.corpseRunText(140, 7):find("140 yds", 1, true) and api.corpseRunText(140, 7):find("20 s", 1, true))
 -- (user: Warsong Gulch) measured on your map with its size in yards
 env.C_Map = { GetBestMapForUnit = function() return 1460 end, GetPlayerMapPosition = function() return { x = 0.5, y = 0.5 } end,
 	GetMapWorldSize = function() return 1000, 1000 end }

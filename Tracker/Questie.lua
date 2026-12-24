@@ -209,6 +209,19 @@ function api.questieFinisher(id)
 	return kind, who, get(kind, who, "name"), zoneName(zone)
 end
 
+-- 3.3.4: who takes a finished quest in, for its line in the tracker: name, zone name (nil: not known). Kept once found
+local turnInPlace = {}
+function api.turnInPlace(id)
+	local t = turnInPlace[id]
+	if not t then
+		local ok, _, _, name, zone = pcall(api.questieFinisher, id)
+		if not ok or type(name) ~= "string" or name == "" then return nil end
+		t = { name, zone }
+		turnInPlace[id] = t
+	end
+	return t[1], t[2]
+end
+
 -- Where each objective is found: creatures and objects by their spawn zones, items by what drops them.
 -- The entries of one kind of a quest's Questie objectives (1 creatures, 2 objects, 3 items, 5 kill credit): only
 -- table entries, so an unexpected shape (reputation is a single {faction, value} pair) is skipped, not an error.
@@ -566,7 +579,21 @@ local function addChainLines(tip, id)
 		if items == nil then
 			tip:AddLine("  reward items: loading...", 0.5, 0.5, 0.5)
 		else
-			for _, item in ipairs(items) do tip:AddLine("  " .. itemText(item), 1, 1, 1, true) end
+			-- 3.3.4 (user: "Give the chain item rewards item pictures"): round pictures, as the quest's own rewards (Extras.lua)
+			local decor = api.tipDecor and api.tipDecor(tip)
+			local getIcon = C_Item and C_Item.GetItemIconByID or rawget(_G, "GetItemIcon")
+			for _, item in ipairs(items) do
+				local ok, icon = pcall(getIcon or function() end, item)
+				icon = ok and not (issecretvalue and issecretvalue(icon)) and icon or nil
+				if icon and decor then
+					tip:AddLine(decor:room(28, 24) .. itemText(item), 1, 1, 1)
+					local q = api.itemQuality and api.itemQuality(item, nil, nil)
+					local c = type(q) == "number" and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[q]
+					decor:icon(icon, 22, c and c.r and { c.r, c.g, c.b } or nil, 0)
+				else
+					tip:AddLine((icon and "|T" .. icon .. ":16:16|t " or "  ") .. itemText(item), 1, 1, 1, true)
+				end
+			end
 		end
 		local finalMoney = questMoney(final)
 		if finalMoney > 0 and api.tipGold then tip:AddLine("  " .. api.tipGold(finalMoney), 1, 1, 1) end
@@ -1092,6 +1119,7 @@ function api.questieNextQuests(id)
 	return out
 end
 api.questieForPlayer = function(id) return forPlayer(id) end
+api.questieUnlocks = function(id) return unlocksOf(id) end -- (3.3.4: WhatNext.lua)
 
 -- the first spawn of an NPC or object: map, x, y (0-1), zone name
 function api.questieSpot(kind, id)

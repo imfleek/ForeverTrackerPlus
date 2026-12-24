@@ -94,7 +94,7 @@ function api.dungeonLootEntry(name)
 	local run = api.dungeonRunForTests and api.dungeonRunForTests()
 	local key = tostring(name) .. ":" .. tostring(run and run.start or 0)
 	local more = #list > 1 and ("  +%d"):format(#list - 1) or ""
-	return { sparkle = not sparkled[key] and key or nil, text = ("Loot you want: %s|cffaaaaaa%s|r"):format(first, more), tip = function()
+	return { loot = list, sparkle = not sparkled[key] and key or nil, text = ("Loot you want: %s|cffaaaaaa%s|r"):format(first, more), tip = function()
 		local tip = { { "Loot you want here", 1, 0.82, 0 } }
 		for _, it in ipairs(list) do
 			tip[#tip + 1] = { ("%s  |cffaaaaaa%s, %s|r"):format(colourOf(it.id) or it.name, it.boss, it.why), 1, 1, 1 }

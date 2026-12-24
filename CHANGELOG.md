@@ -4,6 +4,61 @@ All notable changes to ForeverTrackerPlus (called RXP ForeverTracker before 3.1.
 
 ## 3.3.5
 
+### Added
+- **Hardcore helpers.** They turn on by themselves for a Hardcore character. You can also turn them on for one character yourself: Helpers > Hardcore.
+  - **Danger warnings:** a red strip with a sound when you see a hostile elite, a rare or a creature far above your level, and when you come close to the spot of a dangerous rare. It also says when an attack turns PvP on.
+  - **Locked dungeons:** the instance tooltip, the Gear Finder and `/ftp hardcore` show how long a dungeon stays locked.
+  - **No corpse run helper:** a Hardcore character cannot come back.
+- **XP in the bank.** A line in the tracker adds up the experience of your finished quests: "3 turn-ins: 8,400 XP. That is level 24". Point at it for the list. Switch: "Experience of your turn-ins".
+- **Live dungeon pace.** The time against your best now runs between bosses too: once you are past the time your best needed for the next boss, the card counts how far behind you are.
+- **Was it worth it?** The run summary shows the experience an hour of the run, next to what questing gives you.
+- **Keys for the guide.** Next step, previous step and mark the step done: Key Bindings > AddOns.
+- **What next.** A new window with two lists.
+  - **Next dungeon** (`/ftp next`): the dungeons for your level, the best one first. It looks at better gear for you, quests of you and your group, your past experience an hour, and lockouts.
+  - **Bring list** (`/ftp bring`): the items the next 20 steps of your RestedXP guide need and you do not have.
+- **A star on quests with your best item.** Below level 60, a gold star marks a quest whose reward is the best item you can get now for a slot.
+- **The next quest after a hand-in.** A line in the tracker says which quest it opened and who gives it. Click it for a marker on the map (needs Questie).
+- **Luck meter.** The tooltip of a boss drop says how lucky you are: "6 kills at 15%. 62% of players would have it by now". `/ftp luck` lists your favourites and the Gear Finder's suggestions.
+- **Gold Journal: Show on map.** A button on a farm's page shows the mob's spawns on the world map with a route through them.
+- **Buy the materials.** At the auction house, click a craft in the Gold Journal: the materials you miss are searched in Auctionator. The bring list has a button for this too.
+- **My characters** (`/ftp chars`): a new window over all your characters.
+  - **Lockouts:** who is locked to which raid or dungeon, and until when.
+  - **Crafters:** everyone's professions. An item's tooltip says who of you can craft it.
+  - **Legacy:** each character's Legacy points, the best next challenges, and the ones another character of yours can do better.
+  - **Race:** your time played against your other characters at the same level. A line in chat at each new level says who is ahead.
+- **Pick your own gear in the Gear Finder.** Click a slot, then click any item in its list: your sheet shows that item. The suggested dungeon and "Still to do & buy" follow your pick. Click it again, or "Back to automatic", to undo it. Main hand: a link switches between one-hand and two-hand weapons.
+- **Pick your own enchants.** Click the gem on a slot, then an enchant. Enchants that also fit are in the list now. Your pick also goes into the WoWSims export.
+- **Self-Found Gear Finder.** For a Self-Found character it leaves out auction house gear and crafts of professions you do not have. Items show no auction prices.
+
+### Changed
+- **Shorter best in slot tooltips.** A gear tooltip shows only the item's place on your list and who drops it. Hold Shift for the rest. Want it all, always? Tooltips > Items > "Show the whole best in slot card without Shift".
+- **Your character in the Gear Finder** stands on the floor now, in warm light, with a shadow under the feet. Before, it floated above a gold ring.
+- **The Cozy Sleeping Bag secret** shows the picture of the item itself.
+- **Pictures on a chain's final rewards.** Hold Ctrl on a quest: the items under "Chain ends with" now have their item pictures, like the quest's own rewards.
+- **The whole addon has the new "trail" look.** Things with an order or a goal stand on one line: orange behind you, the next stop bigger with a glow, grey ahead.
+  - **Quest tracker:** the nearest quest has a card with a bar for each goal (switch: "Card for the nearest quest"). Each distance stands inside its gold arrow. Finished quests have an orange check and say who takes them in. Click a zone header to fold the zone.
+  - **RestedXP guide:** the steps are one trail, with "74 of 132" and a progress line. The step circles stand in the step's card. "Why did guide skip?" shows each passed step with its reason.
+  - **Arrow, world marker and item button:** the arrow's ring fills as you come closer, next to big yards. The next steps are numbered gems, also on the minimap. The quest item button is round, with its name, key and cooldown.
+  - **Battleground, reputation, professions and Legacy sections:** the time to win in big numbers, bases as rings with their timers, standings and challenges as trails.
+  - **Dungeon card:** a picture of the place, the pace against your best, a panel for the next boss, party quests and a small folded form.
+  - **Run summary and run log:** new runs save when each boss died, so the summary shows your run against your best. The run log and loot history are one window with two tabs.
+  - **Alerts and tooltips:** one style for all banners and strips. The best in slot card and the boss card stand next to the tooltip.
+  - **Gear Finder:** "7 of 16" with marks, round slots, the bosses of the suggested dungeon in their order, and a large card for the best item. The ranged slot is in the bottom strip now.
+  - **Gold per Hour card and Gold Journal:** a graph with your best here, a goal trail, and one page for each farm with drops that add up.
+  - **Statistics, talents, guides, Prerequisite Journal and Database:** new pages. Guides has "Carry on", and the Database searches units, objects, items and quests at once.
+  - **Settings, setup and What's New:** one group open at a time, a live preview, and search results with their own switch.
+  - **Small windows and the quest menu:** one frame for all, with a sign for each mouse click. The layer button shows ready, waiting or blocked.
+
+### Fixed
+- **No more giant gold boxes over the guide card.** The small box in front of a step's goal could be drawn far too big, over the card and the quest list.
+- **Distance and arrow on more quests.** A quest Questie has no place for (many new Forever quests) had no distance or arrow when it was in another zone. The place now comes from the quest's marker on its own zone's map.
+- **Library rewards count level 60 books too.** The last reward was out of reach before.
+- **The battleground result shows once**, not again after a loading screen.
+- **Statistics:** "Copy for Discord" and the experience numbers follow the character you look at.
+- **Gold Journal:** "Best for you now" no longer changes when you sort the list.
+- **Run log:** only your fastest run has "Best time". The Discord line of a run shows the gold you looted.
+- **Setup:** the "3D model on hover" switch shows. **Tooltips:** a line like "Alterac Mountains" is no longer blue.
+
 ## 3.3.4
 
 ### Added

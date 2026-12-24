@@ -111,7 +111,11 @@ do
 	ns.db.minimapPins = false; api.refreshMinimapPins()
 	check("line: the minimap switch hides them", not at(1))
 	ns.db.minimapPins = true; api.refreshMinimapPins()
+	api.minimapLinesSet({ { c = 0, x1 = 0, y1 = 0, x2 = 20, y2 = 0, soft = true } }, "steps")
+	check("line: the steps' line beside the route's", at(1) and at(2) and at(3))
 	api.minimapLinesSet(nil)
+	check("line: the route off, the steps' line stays", at(1) and not at(2))
+	api.minimapLinesSet({}, "steps")
 	check("line: no route, no lines", not at(1) and not at(2))
 end
 

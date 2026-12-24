@@ -36,7 +36,10 @@ local TEX = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\"
 local GOLD, BLUE = { 1, 0.80, 0.35 }, { 0.55, 0.78, 1 }
 -- 3.2.2 (user: "this one is silver, with a star icon"): the rare marker (Rares.lua)
 local SILVER = { 0.84, 0.88, 0.95 }
-local ICON = 34 -- the diamond's size at scale 1
+local ICON, SMALL = 44, 34 -- the diamond's size at scale 1: the main marker's, and a rare's or another step's
+-- 3.3.4 the Trail look: the yards are the big line, then the name and what to do; on the way to a RestedXP step its
+-- number stands in the diamond (the arrow, the minimap and the other steps' diamonds show the same numbers)
+local BIG = 2.1 -- the yards, times the small text
 
 -- an animation, set up only where the client has the calls (each one in pcall)
 local function call(obj, method, ...)
@@ -50,7 +53,8 @@ end
 
 local marker
 -- one marker frame (name: its global name, or nil); the world marker and the rare markers (Rares.lua) use it
-local function make(name)
+local function make(name, size)
+	local ICON = size or ICON
 	local m = CreateFrame("Frame", name, UIParent)
 	m:SetSize(ICON, ICON)
 	m:SetFrameStrata("BACKGROUND")
@@ -90,6 +94,12 @@ local function make(name)
 	m.mark:SetTexture(TEX .. "MarkerQuestion")
 	m.mark:SetSize(ICON * 0.55, ICON * 0.55)
 	m.mark:SetPoint("CENTER", m.diamond, "CENTER", 0, 0)
+	m.number = body:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	m.number:SetPoint("CENTER", m.diamond, "CENTER", 0, 0)
+	m.number:SetTextColor(1, 0.94, 0.77)
+	m.number:SetShadowOffset(1, -1)
+	m.number:Hide()
+	m.size = ICON
 	m.star = body:CreateTexture(nil, "OVERLAY")
 	m.star:SetTexture(TEX .. "SilverStar")
 	m.star:SetSize(ICON * 0.56, ICON * 0.56)
@@ -97,7 +107,7 @@ local function make(name)
 	m.star:Hide()
 
 	m.title = body:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	m.title:SetPoint("TOP", m.diamond, "BOTTOM", 0, -6)
+	m.title:SetPoint("TOP", m.diamond, "BOTTOM", 0, -4)
 	m.title:SetTextColor(1, 0.82, 0.25)
 	m.title:SetShadowOffset(1, -1)
 	m.goal = body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -150,6 +160,12 @@ end
 local function build()
 	if marker then return marker end
 	marker = make("RXPFTWorldMarker")
+	local m = marker
+	if api.trail then api.trail.big(m.dist, BIG) end
+	m.dist:ClearAllPoints()
+	m.dist:SetPoint("TOP", m.diamond, "BOTTOM", 0, -2)
+	m.title:ClearAllPoints()
+	m.title:SetPoint("TOP", m.dist, "BOTTOM", 0, -1)
 	return marker
 end
 
@@ -166,7 +182,7 @@ local function setKindOn(m, kind)
 	-- the gold diamond made silver: no colour, then a cool light tint
 	if m.diamond.SetDesaturated then m.diamond:SetDesaturated(rare) end
 	if rare then m.diamond:SetVertexColor(1, 1, 1.08) else m.diamond:SetVertexColor(1, 1, 1) end
-	m.gem:SetShown(kind ~= "turnin" and not rare)
+	m.gem:SetShown(kind ~= "turnin" and not rare and not m.numbered)
 	m.mark:SetShown(kind == "turnin")
 	m.star:SetShown(rare)
 	if kind == "waypoint" then m.title:SetTextColor(0.7, 0.88, 1)
@@ -174,12 +190,25 @@ local function setKindOn(m, kind)
 	else m.title:SetTextColor(1, 0.82, 0.25) end
 end
 local function setKind(kind) setKindOn(marker, kind) end
+-- a step's number in the diamond, in place of the gem (nil: the gem again); a turn-in keeps its "?"
+local function setNumberOn(m, n)
+	if m.kind == "turnin" or m.kind == "rare" then n = nil end
+	if m.numbered == n then return end
+	m.numbered = n
+	m.number:SetShown(n ~= nil)
+	m.gem:SetShown(n == nil and m.kind ~= "turnin" and m.kind ~= "rare")
+	if not n then return end
+	local text = tostring(n)
+	local file = m.number:GetFont()
+	if file then m.number:SetFont(file, m.size * (#text > 2 and 0.25 or #text > 1 and 0.32 or 0.38), "") end
+	m.number:SetText(text)
+end
 api.worldMarkerKind = function() return marker and marker.kind end -- (tests)
 
 -- 3.2.2 (user: "Can it be a fake waypoint?", picked A): a marker in the silver rare look, for Rares.lua to put on a
 -- rare's nameplate. Only the diamond, its star, the glow and the beam: the nameplate already shows the name.
 function api.newRareMarker()
-	local m = make(nil)
+	local m = make(nil, SMALL)
 	setKindOn(m, "rare")
 	m.title:Hide(); m.goal:Hide(); m.dist:Hide()
 	m:SetScale(0.8)
@@ -190,9 +219,17 @@ end
 -- 3.3.2 (StepMarkers.lua): a smaller gold marker for a RestedXP step that is not the tracked one. With its light beam
 -- (user, image: "It isn't that noticeable like the main game one is"), shorter than the main one's.
 function api.newStepMarker()
-	local m = make(nil)
+	local m = make(nil, SMALL)
 	setKindOn(m, "quest")
 	m.goal:SetText("")
+	-- its name and yards stand right of it: the trail to the next one runs under it
+	m.title:ClearAllPoints()
+	m.title:SetPoint("BOTTOMLEFT", m.diamond, "RIGHT", 5, 0)
+	m.title:SetJustifyH("LEFT")
+	m.dist:ClearAllPoints()
+	m.dist:SetPoint("TOPLEFT", m.diamond, "RIGHT", 5, -1)
+	m.dist:SetTextColor(0.949, 0.902, 0.784)
+	m.SetNumber = setNumberOn
 	m.beam:SetSize(22, 170)
 	m.spark:Hide() -- (it runs as high as the main beam)
 	call(m.run, "Stop")
@@ -259,9 +296,18 @@ local function target()
 		-- 3.3.2: on the way to a RestedXP step, what the step wants (Objectives/rxp/Summary.lua)
 		-- late: the pin still stands at the step before
 		local title, goal, late = try(root.objectives and root.objectives.waypointSummary)
-		return title or "Waypoint", goal or "", "waypoint", nil, not title and late == true
+		return title or "Waypoint", goal or "", title and "step" or "waypoint", nil, not title and late == true
 	end
 	return nil
+end
+
+-- the number of the RestedXP step the marker stands for (StepMarkers.lua finds the step of a super-tracked quest)
+local function stepNumber(quest)
+	local step
+	if quest then step = api.stepMarkerMain and api.stepMarkerMain(quest)
+	else step = try(root.objectives and root.objectives.waypointStep) end
+	local n = type(step) == "table" and step.index
+	return type(n) == "number" and n or nil
 end
 
 -- bigger when close: 1.15 at 20 yards and under, down to 0.7 at 420 yards and more
@@ -335,7 +381,7 @@ api.worldMarkerPlate = function() return platePick end
 -- the text's height under the diamond, in the marker's own units
 local function textDrop()
 	local h = 6
-	for _, fs in ipairs({ marker.title, marker.goal, marker.dist }) do
+	for _, fs in ipairs({ marker.dist, marker.title, marker.goal }) do
 		local ok, v = pcall(fs.GetStringHeight, fs)
 		if ok and type(v) == "number" and not isSecret(v) and v > 0 then h = h + v + 2 end
 	end
@@ -387,6 +433,7 @@ local function update(self, elapsed)
 			setText(marker.title, "title", title)
 			setText(marker.goal, "goal", goal or "")
 			setKind(kind)
+			setNumberOn(marker, stepNumber(quest))
 			if shownTitle ~= title then -- a new target: the pop in
 				shownTitle = title
 				-- 3.3.2 (user): it had a small marker: that one grows into this one, in place of the pop
@@ -439,7 +486,7 @@ local function update(self, elapsed)
 	if marker:GetAlpha() ~= 1 then marker:SetAlpha(1) end
 	gameParts(true)
 	local eta = yards and api.distanceEta and api.distanceEta(yards) -- 3.2 time to arrive
-	setText(marker.dist, "dist", yards and (math.floor(yards + 0.5) .. " yd" .. (eta and ("  \194\183  " .. eta) or "")) or "")
+	setText(marker.dist, "dist", yards and (math.floor(yards + 0.5) .. " yds" .. (eta and ("  \194\183  " .. eta) or "")) or "")
 	local scale = scaleFor(yards)
 	if not marker.scale or math.abs(marker.scale - scale) > 0.01 then marker.scale = scale; marker:SetScale(scale) end
 	local beam = yards and yards < 12 and 0.35 or 1 -- you are there: the beam dims
@@ -452,7 +499,7 @@ local function update(self, elapsed)
 	if marker.grow then
 		local g = marker.grow
 		marker.grow = nil
-		api.animStepGrow(marker.body, marker, g[1], g[2], g[3] / scale)
+		api.animStepGrow(marker.body, marker, g[1], g[2], g[3] / scale * SMALL / ICON)
 	end
 	if marker.beamAlpha ~= beam then marker.beamAlpha = beam; marker.beam:SetAlpha(beam); marker.spark:SetShown(beam == 1) end
 	-- the body's alpha: up to 1 after a pop, 0.3 while the mouse is over it (it never blocks what you look at)

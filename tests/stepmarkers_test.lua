@@ -4,13 +4,15 @@ local dir = arg[1]
 local pass = true
 local function check(l, c, got) print((c and "ok   " or "FAIL ") .. l .. (c and "" or "  got: " .. tostring(got))); pass = pass and c end
 local noop = function() end
-local function frame(t)
+local frame
+function frame(t)
 	t = t or {}
 	t.shown = t.shown ~= false
 	return setmetatable(t, { __index = {
 		Show = function(s) s.shown = true end, Hide = function(s) s.shown = false end, IsShown = function(s) return s.shown end,
 		SetShown = function(s, v) s.shown = v end, SetText = function(s, v) s.text = v end, SetScale = function(s, v) s.scale = v end,
-		SetPoint = function(s, ...) s.point = { ... } end, ClearAllPoints = noop, SetScript = function(s, k, fn) s[k] = fn end,
+		SetPoint = function(s, ...) s.point = { ... } end, ClearAllPoints = noop, SetFrameStrata = noop, SetFrameLevel = noop, SetTexture = noop, SetVertexColor = noop, SetSize = noop,
+		CreateTexture = function() return frame({ shown = false }) end, SetNumber = function(s, n) s.number = n end, SetScript = function(s, k, fn) s[k] = fn end,
 		GetCenter = function(s) return s.cx, s.cy end, GetEffectiveScale = function(s) return s.scale or 1 end,
 		GetWidth = function(s) return s.w end, GetHeight = function(s) return s.h end } })
 end
@@ -20,6 +22,7 @@ local F = H / 2 / math.tan(math.rad(54) / 2)
 local px, py = 100, 50
 local nav = frame({ cx = 0, cy = 0 })
 local way = { uiMapID = 1, position = { x = 0, y = 0 } }
+local pins, lines, pinSets
 local events, facing, button, stepChanged
 local kind = "party"
 local SECRET = {}
@@ -28,7 +31,7 @@ local plates, clamped, clock, ticker, inside, yardsOff = {}, false, nil, nil, fa
 local points, asked = { { 7, 20, 30 } }, nil
 local env = setmetatable({
 	UIParent = frame(), WorldFrame = frame({ cx = W / 2, cy = H / 2, w = W, h = H }),
-	CreateFrame = function() local f = frame({ RegisterEvent = noop }); if not clock then clock = f else events = f end return f end,
+	CreateFrame = function() local f = frame(); f.RegisterEvent = function() events = f end; if not clock then clock = f end return f end,
 	UnitPosition = function() return px, py, 0, 0 end, UnitName = function(u) return plates[u] and plates[u].name end,
 	UnitIsTapDenied = function(u) return plates[u] and plates[u].taken end,
 	UnitIsDead = function(u) return plates[u] and plates[u].dead end, GetTime = function() return now end,
@@ -54,6 +57,8 @@ local api = {
 	mapToWorld = function(m, x, y) if m == 1 then return 0, x * 1000, y * 1000 end return 0, y * 1000, x * 1000 end, -- (7: a zone map)
 	questieUiMap = function(a) return a end, questieActionPoints = function(q, want) asked = { q, want }; asks = asks + 1 return points end,
 	worldMarkerScale = function() return 1 end,
+	minimapPinsSet = function(owner, l) assert(owner == "steps"); pins = l; pinSets = (pinSets or 0) + 1 end,
+	minimapLinesSet = function(l, owner) assert(owner == "steps"); lines = l end,
 	newStepMarker = function() local f = frame({ shown = false }); f.title, f.dist, f.beam = frame(), frame(), frame() return f end,
 }
 local ns = { api = api, db = {}, onLogin = {} }
@@ -94,13 +99,23 @@ look(0, -0.2)
 tick()
 local f = slots[1].frame
 local eu, ev = api.stepMarkerProject(300 - px, 200 - py, 0, -0.2, 15)
-check("step 23: one small marker, named and with its yards", count == 1 and f.shown and f.title.text == "Loot the Gloom Weed" and f.dist.text == "250 yd", f.dist.text)
+check("step 23: one small marker, named and with its yards", count == 1 and f.shown and f.title.text == "Loot the Gloom Weed" and f.dist.text == "250 yds", f.dist.text)
+local function dots() local n = 0; for _, p in ipairs(api.stepMarkerTrail()) do for _, d in ipairs(p) do if d.shown then n = n + 1 end end end return n end
+check("its step's number is in it", f.number == 23, f.number)
+check("the minimap has both steps' places, the main one with a light, and the way between them", #pins == 2 and pins[1].x == 300 and pins[1].y == 200
+	and pins[1].tip == "Step 23: Loot the Gloom Weed" and not pins[1].glow and pins[2].glow and math.abs(pins[2].y - 50) < 0.01 and #lines == 1 and lines[1].soft, #pins)
+do
+	local first = api.stepMarkerTrail()[1][1]
+	check("dots join the two on the screen", dots() > 1 and dots() <= 8 and first.point[4] < math.max(nav.cx, f.point[4] * f.scale) and first.point[4] > math.min(nav.cx, f.point[4] * f.scale), dots())
+end
+do local before = pinSets; tick(); check("nothing changed: the minimap is not told again", pinSets == before) end
 check("it asks only for the step's objective", asked[1] == 5481 and asked[2][1] == true and asked[2][2] == nil)
 check("it stands where the spot is", math.abs(f.point[4] * f.scale - (W / 2 + eu * F)) < 1 and math.abs(f.point[5] * f.scale - (H / 2 + ev * F)) < 1, f.point[4] * f.scale)
 yardsOff = 100; tick()
 check("the game's yards say another place: hidden", not f.shown)
 yardsOff = 0; clamped = true; tick()
 check("the main marker off the screen: hidden", not f.shown)
+check("and no dots", dots() == 0)
 local np = frame({ namePlateUnitToken = "nameplate1" })
 plates.nameplate1 = { np = np, name = "Weed Guard" }; tick()
 check("a nameplate of the step's unit: on it, also then", f.shown and f.point[2] == np)
@@ -111,13 +126,14 @@ plates.nameplate1 = nil; clamped = false; tick()
 check("back on its spot, with its text", f.title.shown and f.dist.shown and f.shown and f.point[1] == "CENTER")
 ns.db.stepMarkers = false; tick()
 check("switched off: hidden", not f.shown and not clock.shown)
+check("switched off: no dots, nothing on the minimap", dots() == 0 and #pins == 0 and #lines == 0)
 ns.db.stepMarkers = nil; inside = true; tick()
 check("in a dungeon: hidden", not f.shown)
 inside = false; weed.elements[1].completed = true; tick()
 check("the step is done: hidden", not f.shown and count == 0)
 weed.elements[1].completed = nil; points = { { 7, 90, 90 } }; weed.elements[3] = { zone = 1, x = 15, y = 5, textOnly = true }
 weed.elements[4] = { textOnly = true, skip = true }; tick()
-check("the guide's own place comes first", f.shown and f.dist.text == "50 yd", f.dist.text)
+check("the guide's own place comes first", f.shown and f.dist.text == "50 yds", f.dist.text)
 weed.elements[3] = nil; weed.elements[4] = nil; weed.elements[2].skip = true; tick()
 check("more than 400 yards away: hidden", not f.shown)
 -- its step becomes the main one: the main marker asks where the small one was
@@ -194,7 +210,7 @@ events.OnEvent(); clock.OnUpdate(clock, 1)
 check("a new waypoint: no wrong place in between", f.shown and math.abs(f.point[4] * f.scale - shownX) < 1)
 local said = {}
 api.stepMarkerReport(function(t) said[#said + 1] = t end)
-check("/ftp marker tells about each step", said[2]:find("step 23: 1 places, the nearest 250 yd, shown", 1, true) and said[3]:find("the main marker", 1, true) and true, table.concat(said, " | "))
+check("/ftp marker tells about each step", said[2]:find("step 23: 1 places, the nearest 250 yds, shown", 1, true) and said[3]:find("the main marker", 1, true) and true, table.concat(said, " | "))
 -- every mob of the step
 local function marked() local n = 0; for _, m in pairs(api.stepMarkerMarks()) do if m.frame.shown then n = n + 1 end end return n end
 local function mob(i, name) plates["nameplate" .. i] = { np = frame({ namePlateUnitToken = "nameplate" .. i }), name = name } end

@@ -11,7 +11,7 @@ local function frame(name)
 		Show = function(self) self.shown = true end, Hide = function(self) self.shown = false end,
 		IsShown = function(self) return self.shown end,
 		SetText = function(self, t) self.text = t end, GetText = function(self) return self.text end,
-		CreateFontString = function() return frame("fs") end,
+		CreateFontString = function() return frame("fs") end, CreateTexture = function() return frame("tex") end,
 	}
 	return setmetatable(f, { __index = function(_, k) return m[k] or function() end end })
 end
@@ -96,6 +96,8 @@ local env = setmetatable({
 }, { __index = _G })
 env._G = env
 _G_env = env
+assert(loadfile(dir .. "/Tracker/Menu.lua", "t", env))("ForeverTrackerPlus", { tracker = ns }) -- the window it uses
+ns.onLogin = {}
 assert(loadfile(dir .. "/Tracker/GroupFinder.lua", "t", env))("ForeverTrackerPlus", { tracker = ns })
 local api = ns.api
 ns.onLogin[1]()
@@ -111,12 +113,15 @@ end
 api.findGroupForQuest(214)
 check("the click: the prompt, nothing posted yet", prompt() and prompt().shown and #sent == 0 and created == nil
 	and prompt().buttons.chat and prompt().buttons.lfg and prompt().buttons.both)
+local shown = prompt().line.text
+check("3.3.4: the window shows where it goes", prompt().where.text == "This goes to General chat:")
 check("Escape closes it", env.UISpecialFrames[1] == "ForeverTrackerPlusGroupPrompt")
 prompt().buttons.both.scripts.OnClick(prompt().buttons.both)
 check("a button closes the prompt", not prompt().shown)
 check("General: \"LFM [quest] - whisper 'inv' to join.\" on its channel number",
 	sent[1] and sent[1].kind == "CHANNEL" and sent[1].number == 1
 	and sent[1].text == "LFM |cffffff00|Hquest:214:20|h[Red Silk Bandanas]|h|r - whisper 'inv' to join.")
+check("3.3.4: the line shown before the click is the line sent", shown == sent[1].text)
 check("told: posted, then searching for the quest", said[1]:find("Recruitment posted to General.", 1, true)
 	and said[#said]:find("Searching for players for |cffffff00|Hquest:214", 1, true))
 check("listed under its dungeon (its quest-log header)", created and created.activityIDs[1] == 1)

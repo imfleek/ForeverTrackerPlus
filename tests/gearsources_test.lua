@@ -22,7 +22,7 @@ tip = {
 	AddDoubleLine = function(_, a, b) lines[#lines + 1] = a .. " | " .. b end,
 	Show = function() end, GetOwner = function(self) return self.owner end,
 }
-local db = {}
+local db = { gearTipFull = true } -- (the whole lines; the short ones: "short:" below)
 local ns = { api = {}, onLogin = {}, db = db }
 local api = ns.api
 ns.lootData = { instances = {
@@ -288,6 +288,12 @@ do
 	check("no Shift: other specs and classes hidden, with a hint", t:find("Hold Shift: other specs and classes", 1, true)
 		and not t:find("Other specs that use this", 1, true) and not t:find("Upgrade", 1, true) ~= nil)
 	check("the item hovered: a star on its line, no \"this\"", t:find("[Item50] |TInterface", 1, true) ~= nil and not t:find("this|r", 1, true))
+	db.gearTipFull = nil -- short: (user: "the bis tooltips are abit "too much"")
+	lines = {}
+	api.gearSourcesLines(tip, 13, 50)
+	local st = table.concat(lines, "|")
+	check("short: the place on your list and the Shift hint only", st:find("Your spec:", 1, true) and st:find("Hold Shift: more", 1, true) and not st:find("Best in slot for", 1, true))
+	db.gearTipFull = true
 	env.IsShiftKeyDown = function() return true end
 	api.lootOwned = function(id) return id == 50 end
 	api.gearBisOwnedForget()

@@ -16,7 +16,7 @@ local MAX_NAME = 40
 local EXCLUDE_TRACKER = { profiles = true, activeProfile = true, ahValue = true, conflictKept = true,
 	savedAutoWatch = true, zoneHidden = true, configPage = true, configTab = true, extra = true, guideScrolls = true,
 	showRep = true, instanceRuns = true, npcTypes = true, itemObjects = true,
-	statsRuns = true, statsCompare = true, flightLog = true, setupDone = true, configFolded = true,
+	statsRuns = true, statsCompare = true, flightLog = true, setupDone = true, configFolded = true, configOpen = true,
 	secretsFound = true, legacyClosed = true,
 	killLog = true, pathLog = true, trainerLog = true, splitLog = true, itemBarIgnore = true, itemBarAlways = true,
 	whatsNewSeen = true, whatsNewOff = true, whatsNewRead = true, dungeonRuns = true, runSummaryLast = true,
@@ -28,7 +28,7 @@ local DATA = { lootHistory = { "at", false, 500 }, goldLog = { "t", true, 100 },
 	vendorCosts = "map", goldOwn = "map", goldRecipes = "map", goldSessions = "map", goldGoals = "map",
 	goldGoalBase = "map", farmSkip = "map", lootFavourites = "map", lootPins = "map",
 	dbFavorites = "map", secretsProgress = "map", nodeKills = "map", npcDisplays = "map", flightPathFix = "map",
-	legacyTracked = "map", questHidden = "map", levelCapAsked = "map", gearGlowLevel = "map", errorJournal = true, errorSession = true,
+	legacyTracked = "map", charBook = "map", questHidden = "map", hardcoreChars = "map", selfFoundChars = "map", levelCapAsked = "map", gearGlowLevel = "map", gearPicks = "map", errorJournal = true, errorSession = true,
 	flightFix32 = true }
 for key in pairs(DATA) do EXCLUDE_TRACKER[key] = true end
 -- of the moment, or from an old version: never copied, nothing to rescue

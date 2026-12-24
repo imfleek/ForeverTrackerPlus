@@ -5,6 +5,7 @@ local function obj(t) return setmetatable(t or {}, MT) end
 local fontsSet = {}
 MT.__index = function(t, k)
 	if k == "ScrollBar" or k == "UpdateScrollChildRect" then return nil end
+	if type(k) ~= "string" or k:match("^%l") then return nil end -- a field nobody set is nil, as in the game
 	if k == "GetFont" then return function(self) return rawget(self, "_font") or "Fonts\\FRIZQT__.TTF", rawget(self, "_size") or 12, "" end end
 	if k == "SetFont" then return function(self, f, s) rawset(self, "_font", f); rawset(self, "_size", s); fontsSet[#fontsSet + 1] = { f, s } end end
 	-- as in the game: a font string keeps a size set with SetFont even when its font object is set again
@@ -98,6 +99,7 @@ api.themeKit = { C = setmetatable({}, { __index = function() return { 0, 0, 0 } 
 	makeButton = function() return obj() end }
 local root = { tracker = { api = api, db = db } }
 assert(loadfile(A .. "/ScrollSkin.lua"))("x", root)
+assert(loadfile(A .. "/Tracker/Trail.lua"))("x", root)
 assert(loadfile(A .. "/Tracker/Prereqs.lua"))("x", root)
 local pass = true
 local function check(l, c) print((c and "ok   " or "FAIL ") .. l); pass = pass and c end
@@ -129,13 +131,18 @@ pcall(api.refreshPrereqsFonts)
 check("an item not loaded yet is requested", requested[1] == 11)
 -- redraws must not grow the text (the 3.4.0 screenshot)
 db.configTextSize = 1.25
-local biggest = 0
-for _ = 1, 4 do
+local sizes = {}
+for i = 1, 4 do
 	fontsSet = {}
 	pcall(api.refreshPrereqsFonts)
-	for _, f in ipairs(fontsSet) do if f[2] > biggest then biggest = f[2] end end
+	local t = {}
+	for _, f in ipairs(fontsSet) do t[#t + 1] = f[2] end
+	table.sort(t)
+	sizes[i] = table.concat(t, " ")
 end
-check("four redraws at 125 %: text stays 15 (was growing)", biggest == 15)
+for i = 1, 4 do print("  sizes at 125 %: " .. sizes[i]) end
+check("four redraws at 125 %: every text keeps its size (was growing)", sizes[1] ~= "" and sizes[2] == sizes[1] and sizes[3] == sizes[1] and sizes[4] == sizes[1])
+check("the normal text is 15", (" " .. sizes[4] .. " "):find(" 15 ", 1, true) ~= nil or (" " .. sizes[4] .. " "):find(" 15.0 ", 1, true) ~= nil)
 -- < > browse the guide chain
 local build = up(api.togglePrereqs, "build")
 local render = up(build, "render")
@@ -225,16 +232,47 @@ do
 	for _, r in ipairs(rows or {}) do if r._shown then shownRows[#shownRows + 1] = r end end
 	check("one row per quest you cannot pick up", #shownRows == 1 and shownRows[1].quest ~= nil)
 	local r = shownRows[1]
-	check("the row: name, the chain's experience, step and missing", r and r.name._text == "Gahz'rilla"
-		and r.xp._text == "7000 XP" and r.info._text:find("Step 1", 1, true) ~= nil)
+	check("the row: name, the chain's experience, step and how many quests come first", r and r.name._text == "Gahz'rilla"
+		and r.xp._text == "7000 XP" and r.info._text:find("guide step 1", 1, true) ~= nil and r.node.text._text == "1")
 	check("the first quest chosen, its name gold", r and r.name._color[1] == 1 and r.name._color[2] == 0.82)
 	local pool = up(up(render, "addLine"), "acquire") and up(up(up(render, "addLine"), "acquire"), "pool")
-	local title, section
+	local title, togo
 	for _, line in ipairs(pool or {}) do
 		local t = line.text and rawget(line.text, "_text")
 		if line._shown ~= false and t == "Gahz'rilla" then title = true end
-		if line._shown ~= false and t == "Do these first, in this order" then section = true end
+		if line._shown ~= false and t == "1 quest to go" then togo = true end
 	end
-	check("the page: the chosen quest's title and \"Do these first, in this order\"", title and section)
+	check("the page: the chosen quest's title and how many quests are left", title and togo)
+	-- 3.3.4: the trail: the next stop with every step and its waypoint, then the guide's own quest
+	local stops = up(up(up(render, "drawPage"), "addNextStop"), "acquireStop")
+	stops = stops and up(stops, "stops")
+	local s1, s2 = stops and stops[1], stops and stops[2]
+	check("the next stop: its task, glowing, with a waypoint button", s1 and s1._shown and s1.title._text == "Kill Sandfury"
+		and s1.node.ftpState == "next" and s1.way.map == 1 and s1.way.x == 0.5)
+	check("the last stop is the guide's quest", s2 and s2._shown and s2.title._text == "Gahz'rilla" and s2.info._text:find("the guide's quest", 1, true) and not stops[3])
+	local steps = 0
+	for _, line in ipairs(pool) do local t = line.text and rawget(line.text, "_text"); if line._shown ~= false and (t == "Kill Sandfury" or t == "Turn in") then steps = steps + 1 end end
+	check("every step of the next stop is there to click", steps == 2)
+	local T = api.prereqTask
+	local function step(kind, text) return { kind = kind, text = text } end
+	check("a stop's words: the tasks", T({ name = "Q", steps = { step("accept", "Accept Q"), step("kill", "Kill Sandfury slain (Tanaris)"), step("use", "Use X"), step("turnin", "Turn in Q") } }) == "Kill Sandfury, and 1 more")
+	check("only a talk: who to talk to, without the place", T({ name = "Letter to Gryan", steps = { step("turnin", "Turn in Letter to Gryan to Gryan Stoutmantle (Westfall 56.3, 47.5)") } }) == "Talk to Gryan Stoutmantle")
+	check("nothing known: no words of our own", T({ name = "Q", steps = { step("turnin", "Turn in Q") } }) == nil and T({ name = "Q", steps = { step("turnin", "Turn in Q to ?") } }) == nil)
+	-- the parts you have done, walked back through Questie's data
+	local doneSet = { [98] = true, [97] = true }
+	C_QuestLog.IsQuestFlaggedCompleted = function(id) return doneSet[id] or false end
+	api.questieGet = function(_, id, field)
+		if field == "preQuestSingle" then return ({ [99] = { 98, 50 }, [97] = nil })[id] end
+		if field == "preQuestGroup" then return ({ [98] = { 97 } })[id] end
+	end
+	pcall(api.refreshPrereqsFonts)
+	check("done parts stand before the next stop", stops[1].node.ftpState == "done" and stops[2].node.ftpState == "done" and stops[3].node.ftpState == "next"
+		and stops[4].info._text:find("Part 4", 1, true))
+	-- nothing missing: the way is clear
+	api.prereqPlan = function() return {}, {} end
+	local refresh = up(build, "render")
+	refresh(true)
+	local clear = up(up(render, "drawClear"), "clearView")
+	check("nothing missing: the way is clear", clear and clear._shown and clear.title._text == "The way is clear" and stops[1]._shown == false)
 end
 print(pass and "PASS" or "FAILED")

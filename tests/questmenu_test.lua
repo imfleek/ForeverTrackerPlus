@@ -14,7 +14,7 @@ local function frame(name)
 		SetText = function(self, t) self.text = t end, GetText = function(self) return self.text end,
 		HighlightText = function(self) self.highlighted = true end,
 		SetFocus = function(self) self.focused = true end, ClearFocus = function(self) self.focused = false end,
-		CreateFontString = function() return frame("text") end,
+		CreateFontString = function() return frame("text") end, CreateTexture = function() return frame("tex") end,
 	}
 	all[#all + 1] = f
 	return setmetatable(f, { __index = function(_, k) return methods[k] or function() end end })
@@ -31,6 +31,8 @@ local env = setmetatable({
 	issecretvalue = function() return false end, ChatFontNormal = {},
 }, { __index = _G })
 env._G = env
+assert(loadfile(dir .. "/Tracker/Menu.lua", "t", env))("ForeverTrackerPlus", { tracker = ns }) -- the window it uses
+ns.onLogin = {}
 assert(loadfile(dir .. "/Tracker/QuestMenu.lua", "t", env))("ForeverTrackerPlus", { tracker = ns })
 local api = ns.api
 ns.onLogin[1]()
@@ -57,6 +59,40 @@ edit.scripts.OnTextChanged(edit, true)
 check("typing puts the link back", edit.text == "https://www.wowhead.com/forever/quest=5212")
 edit.scripts.OnKeyDown(edit, "C")
 check("Ctrl+C: copied, the box closes by itself", box.shown == false)
+-- 3.3.4: our own menu: "Find a group" first, the order and the signs of the concept art, abandon last and red
+do
+	local ran
+	api.findGroupForQuest = function(id) ran = id end
+	api.questGroupFinderOn = function() return ns.db.groups ~= false end
+	env.C_QuestLog = { GetLogIndexForQuestID = function() return 1 end, GetInfo = function() return { level = 17 } end,
+		GetQuestObjectives = function() return { { numFulfilled = 4, numRequired = 10, finished = false } } end }
+	local function fill(_, root)
+		root:CreateTitle("Red Silk Bandanas")
+		for _, t in ipairs({ "Focus", "Stop tracking", "Open in quest log", "Show on map", "Share quest", "Abandon quest", "Another line" }) do
+			root:CreateButton(t, function() ran = t end)
+		end
+		api.addWowheadMenuLine(nil, root, 214)
+	end
+	local function words()
+		local out = {}
+		for _, r in ipairs(api.contextMenuRows()) do if r.shown then out[#out + 1] = r.text.text end end
+		return table.concat(out, ",")
+	end
+	api.contextMenu(frame("row"), fill)
+	check("our menu's order: " .. words(), words() == "Red Silk Bandanas,Find a group,Focus,Show on map,Open in quest log,"
+		.. "Share quest,Wowhead URL,Another line,,Stop tracking,Abandon quest")
+	local r = api.contextMenuRows()
+	check("under the title: level and progress", r[1].sub.text == "Level 17 \194\183 4 of 10")
+	check("its short cut is told", r[2].note.text == "Ctrl+click")
+	r[2].scripts.OnClick(r[2])
+	check("Find a group asks for this quest", ran == 214)
+	api.contextMenu(frame("row"), fill)
+	r[11].scripts.OnClick(r[11])
+	check("each line still does its own thing", ran == "Abandon quest")
+	ns.db.groups = false
+	api.contextMenu(frame("row"), fill)
+	check("the group finder switched off: no line for it", not words():find("Find a group", 1, true))
+end
 -- an old press (not this menu's): no line without a quest under the mouse
 button = nil
 now = 200

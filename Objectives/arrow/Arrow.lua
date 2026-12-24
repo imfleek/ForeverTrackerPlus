@@ -119,6 +119,7 @@ local function place(x, y, size)
 	state.placedX, state.placedY, state.placedSize = x, y, size
 	state.dimmed = false
 	if badge then badge:SetAlpha(1) end
+	arrow.labelMoons(closed and 0 or state.count)
 	arrow.syncTimer()
 end
 
@@ -136,6 +137,7 @@ local function syncArrow()
 		return
 	end
 	pending = nil
+	arrow.textChanged()
 	local step, shown = arrowView()
 	state.step, state.shown = step, shown
 	local uses = step and ns.activeUses(step) or NONE

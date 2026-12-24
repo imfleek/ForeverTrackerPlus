@@ -3,7 +3,7 @@
 local dir = arg[1]
 local pass = true
 local function check(l, c) print((c and "ok   " or "FAIL ") .. l); pass = pass and c and true or false end
-local function read(path) local f = assert(io.open(dir .. "/" .. path, "rb")); local s = f:read("*a"); f:close(); return s end
+local function read(path) local f = assert(io.open(dir .. "/" .. path, "rb")); local s = f:read("*a"):gsub("\r\n", "\n"); f:close(); return s end
 
 ---------------------------------------------------------------------------------------------------------------------
 -- The rule: on Blizzard's tracker (and its modules, blocks, headers) only SetAlpha, EnableMouse, hooks and reads.
@@ -41,12 +41,12 @@ end
 -- Wiring
 ---------------------------------------------------------------------------------------------------------------------
 local core, toc, config, pkg = read("Tracker/Core.lua"), read("ForeverTrackerPlus.toc"), read("Tracker/Config.lua"), read(".pkgmeta")
-check("toc: Own/Data, Look, Rows, Recipes, Legacy, Battleground and Frame right after Core.lua", toc:find("Tracker/Core.lua%s+Tracker/Own/Data.lua%s+Tracker/Own/Look.lua%s+Tracker/Own/Rows.lua%s+Tracker/Own/Recipes.lua%s+Tracker/Own/Legacy.lua%s+Tracker/Own/Battleground.lua%s+Tracker/Own/Frame.lua") ~= nil)
+check("toc: Own/Data, Look, Rows, Recipes, Legacy, Battleground and Frame right after Core.lua and the shared Trail.lua", toc:find("Tracker/Core.lua%s+Tracker/Trail.lua%s+Tracker/Own/Data.lua%s+Tracker/Own/Look.lua%s+Tracker/Own/Rows.lua%s+Tracker/Own/Recipes.lua%s+Tracker/Own/Legacy.lua%s+Tracker/Own/Battleground.lua%s+Tracker/Own/Frame.lua") ~= nil)
 check("core: no step aside left (the fades always work)", not core:find("steppedAside", 1, true))
 check("phase 5: ZoneSort's zone header lookup asks our tracker", read("Tracker/ZoneSort.lua"):find(
 	"return api.ownZoneLabelFor and api.ownZoneLabelFor(zone) or nil", 1, true) ~= nil)
 check("phase 5: the rare tag sits at our list's right edge, the NPC panel beside our frame",
-	read("Tracker/Rares.lua"):find('tag:SetPoint("RIGHT", label:GetParent(), "RIGHT", -4, 0)', 1, true) ~= nil
+	read("Tracker/Rares.lua"):find('tag:SetPoint("RIGHT", label:GetParent(), "RIGHT", -4 - (tonumber(fold) or 0), 0)', 1, true) ~= nil
 	and read("Tracker/NpcPanel.lua"):find("api.ownTrackerFrame and api.ownTrackerFrame()", 1, true) ~= nil)
 check("phase 5: the zone header tags follow each rebuild", read("Tracker/Own/Frame.lua"):find(
 	"if api.refreshExploredTag then pcall(api.refreshExploredTag) end", 1, true) ~= nil)
@@ -316,7 +316,7 @@ do
 	check("data: objectives with have and need", #wolves.objectives == 2 and wolves.objectives[2].have == 1
 		and wolves.objectives[2].need == 4)
 	local kobolds = d.groups[1].quests[3]
-	check("data: complete is green and progress 1", kobolds.complete and kobolds.g == 1 and kobolds.progress == 1)
+	check("data: complete is green and progress 1", kobolds.complete and kobolds.g == 0.95 and kobolds.progress == 1)
 	check("data: the classifier marker", d.groups[1].quests[1].marker == "SKULL")
 	-- in game the marker is often an icon table (user: "attempt to concatenate field 'marker' (a table value)")
 	local icon = { file = "Interface\\Minimap\\Dungeon", atlas = "Dungeon", scale = 1.32 }

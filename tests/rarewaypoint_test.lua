@@ -84,14 +84,14 @@ fire("VIGNETTES_UPDATED")
 local arrow = api.rareArrow()
 check("a rare on the map: the silver star arrow shows", arrow and arrow.shown and arrow.name.text == "Thuros Lightfingers")
 arrow.scripts.OnUpdate(arrow, 1)
-check("it shows the yards", arrow.dist.text == "300 yd")
+check("it shows the yards", arrow.dist.text == "300 yds")
 check("it points west (to your left): a quarter turn", turned and math.abs(turned - math.pi / 2) < 0.001)
 check("the game's waypoint and super-track are never touched", touched == false)
 
 -- (user: "point to the rare's unit location") it walks: the arrow follows with no event from the game
 vignettes.v1.pos = { x = 0.1, y = 0 }
 arrow.scripts.OnUpdate(arrow, 1)
-check("the rare walks: the arrow follows it", arrow.dist.text == "100 yd" and math.abs(turned) < 0.001)
+check("the rare walks: the arrow follows it", arrow.dist.text == "100 yds" and math.abs(turned) < 0.001)
 vignettes.v1.pos = { x = 0, y = 0.3 }
 
 -- close: its nameplate shows, the marker sits on it, the arrow hides
@@ -174,11 +174,11 @@ units.target = nil
 me.x = 360
 api.refreshRares()
 arrow.scripts.OnUpdate(arrow, 1)
-check("out of sight: the arrow to where you last saw it", arrow.shown and arrow.dist.text == "100 yd" and arrow.name.text:find("(last seen)", 1, true) ~= nil)
+check("out of sight: the arrow to where you last saw it", arrow.shown and arrow.dist.text == "100 yds" and arrow.name.text:find("(last seen)", 1, true) ~= nil)
 vignettes.v7 = { atlasName = "VignetteKill", objectGUID = "Creature-0-1-0-5-777-1", name = "Test Rare", pos = { x = 0.56, y = 0.21 } }
 fire("VIGNETTES_UPDATED")
 arrow.scripts.OnUpdate(arrow, 1)
-check("its vignette comes: its true place", arrow.dist.text == "200 yd" and arrow.name.text == "Test Rare")
+check("its vignette comes: its true place", arrow.dist.text == "200 yds" and arrow.name.text == "Test Rare")
 vignettes.v7 = nil
 fire("VIGNETTES_UPDATED")
 check("the vignette goes: the arrow goes", not arrow.shown)

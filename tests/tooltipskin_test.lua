@@ -44,6 +44,13 @@ check("edge turns gold", border and border[1] > 0.5 and border[3] < 0.2)
 check("gold top line shows", tex.shown == true)
 check("click hint turns blue", line2.col and line2.col[3] > 0.9)
 check("plain line stays", line3.col == nil)
+-- 3.3.4: whole words only
+for _, t in ipairs({ "Alterac Mountains", "Alterac Valley", "Dragonkin", "Dragonmaw Dispatch", "Holds the top of the ship",
+	"Alternative", "Clickable list", "Shifting Sands", "Click\195\169" }) do check("no hint: " .. t, not api.tooltipIsHint(t)) end
+for _, t in ipairs({ "Click: open", "Click the card: more", "Alt-click: pin", "Alt", "Ctrl+drag: move", "Shift: all",
+	"Drag to move.", "Hold Shift: more", "Right-click: menu", "Middle-click: close" }) do check("a hint: " .. t, api.tooltipIsHint(t)) end
+line3.t = "Alterac Mountains"; hooks.Show(tip)
+check("a zone's name keeps its colour", line3.col == nil)
 
 hooks.SetOwner(tip, frame("PlayerFrame")); hooks.Show(tip)
 check("other owners get the game look back", restored == 1 and tex.shown == false)

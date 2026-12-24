@@ -303,6 +303,8 @@ local function circleSize()
 	return math.min(math.max(tonumber(ns.db.circleScale) or 1, MIN_SIZE), MAX_SIZE)
 end
 
+ns.circleFactor = circleSize
+
 local function cursor()
 	local scale = UIParent:GetEffectiveScale()
 	local x, y = GetCursorPosition()
@@ -314,6 +316,7 @@ dragger:Hide()
 dragger:SetScript("OnUpdate", function(self)
 	if InCombatLockdown() or not IsMouseButtonDown(self.mouseButton) then
 		self:Hide()
+		ns.relayout() -- (the step's card keeps room for the buttons' size, or none once they were moved: Rows.lua)
 		return
 	end
 	local x, y = cursor()
@@ -321,6 +324,9 @@ dragger:SetScript("OnUpdate", function(self)
 		local size = self.startSize * (1 + (y - self.cursorY) * SIZE_PER_PIXEL)
 		ns.db.circleScale = math.min(math.max(size, MIN_SIZE), MAX_SIZE)
 	else
+		-- counted from the place in the step's card (Rows.lua circlesInCard); a place saved before 3.3.4 counts from the
+		-- tracker's left side and stays true
+		if type(ns.db.circleOffset) ~= "table" and ns.trail and ns.trail() then ns.db.circleHome = "card" end
 		ns.db.circleOffset = {self.startX + x - self.cursorX, self.startY + y - self.cursorY}
 	end
 	ns.sync()
@@ -342,8 +348,9 @@ end
 
 -- /qt: back to their place beside the steps and their normal size
 function ns.resetCircleOffset()
-	ns.db.circleOffset, ns.db.circleScale = nil, nil
+	ns.db.circleOffset, ns.db.circleScale, ns.db.circleHome = nil, nil, nil
 	ns.sync()
+	ns.relayout()
 end
 
 -- CONSTRAINT: created out of combat (onSync returns in combat). With Ctrl held the secure click does nothing: the
@@ -450,6 +457,7 @@ local function placeButtons(slots, count)
 		local button = buttons[count] or newButton()
 		buttons[count] = button
 		setAction(button, use)
+		if ns.tintCircle then ns.tintCircle(button, use) end
 		attachPortrait(button, use)
 		local column, line = (index - 1) % slots.columns, math.floor((index - 1) / slots.columns)
 		local x = (right - column * step - size / 2) * scale + offsetX

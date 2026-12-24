@@ -20,6 +20,8 @@ local PAD, SIZE, CELL_MIN, CELL_MAX, NEXT_MORE, ROW_GAP = 10, 38, 40, 60, 8, 6
 local TRAIL = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\Trail"
 -- the original look (Dungeon.lua api.cardClassic): square portraits with a gold edge, 5 a row
 local PER_ROW, GAP, GOLD = 5, 6, { 0.541, 0.416, 0.184 }
+-- 3.3.4: the Trail look as in the user's picture (Dungeon.lua api.dungeonTrailLook); without the toolkit the plain rows
+local function trailLook() return api.dungeonTrailLook ~= nil and api.dungeonTrailLook() end
 local function classicLook() return api.cardClassic ~= nil and api.cardClassic() end
 local EMBER, GREY = { 1, 0.616, 0.27 }, { 0.36, 0.37, 0.4 }
 local SKULL = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\Skull"
@@ -214,8 +216,18 @@ end
 local function dropText(b, id)
 	return api.lootDropText and api.lootDropText(b.npc, id, b.drop) or ""
 end
+-- 3.3.4: the boss card (BossNotes.lua) or the tooltip is up for this portrait
+local function tipOn(owner)
+	if api.bossCardOwner and api.bossCardOwner() == owner then return true end
+	return GameTooltip:IsShown() and GameTooltip:GetOwner() == owner or false
+end
 bossTooltip = function(owner, b)
 	if not b then return end
+	-- 3.3.4 (the "Trail" look): our own card beside the portrait; the tooltip below only when the card cannot show
+	if api.showBossCard then
+		local unit, other = unitOf(b)
+		if api.showBossCard(owner, b, { unit = unit, other = other, killed = killedNow(b), trash = isTrash(b) }) then return end
+	end
 	local abil = api.bossAbilities and api.bossAbilities(b.npc, b.name)
 	local hasAbil = false
 	for _, a in ipairs(abil or {}) do if not a.tactic then hasAbil = true end end
@@ -376,7 +388,7 @@ local function clickButton(i)
 				if portraits[i] then paint(portraits[i], b) end
 				if viewer and viewer:IsShown() and viewer.boss == b then showModel(b) end
 				if not inCombat() then self:SetAttribute("macrotext1", "/targetexact " .. (unitOf(b))) end
-				if GameTooltip:GetOwner() == self then bossTooltip(self, b) end
+				if tipOn(self) then bossTooltip(self, b) end
 			end
 			return
 		end
@@ -402,6 +414,7 @@ local function clickButton(i)
 	btn:SetScript("OnLeave", function()
 		local p = portraits[i]
 		if p and p.hl then p.hl:Hide() end
+		if api.hideBossCard then api.hideBossCard() end
 		GameTooltip:Hide()
 	end)
 	btn:Hide()
@@ -413,10 +426,8 @@ local shiftWatch = CreateFrame("Frame")
 pcall(shiftWatch.RegisterEvent, shiftWatch, "MODIFIER_STATE_CHANGED")
 local function onShift(_, _, key)
 	if key ~= "LSHIFT" and key ~= "RSHIFT" then return end
-	if not GameTooltip:IsShown() then return end
-	local owner = GameTooltip:GetOwner()
 	for i, btn in pairs(clicks) do
-		if owner == btn and placed[i] then waits = 0; bossTooltip(btn, placed[i]) return end
+		if placed[i] and tipOn(btn) then waits = 0; bossTooltip(btn, placed[i]) return end
 	end
 end
 shiftWatch:SetScript("OnEvent", onShift)
@@ -463,6 +474,8 @@ local function noticeUnit(unit)
 		if b.rare and b.npc == npc and not seenRares[runKey() .. ":" .. npc] then
 			seenRares[runKey() .. ":" .. npc] = true
 			if portraits[i] then paint(portraits[i], b) end
+			-- (the Trail look: a rare that is up gets a bigger place and its name)
+			if trailLook() and api.applyLayout then api.applyLayout() end
 		end
 	end
 end
@@ -495,6 +508,7 @@ local function portrait(i)
 	local bg = p:CreateTexture(nil, "BACKGROUND")
 	bg:SetAllPoints()
 	bg:SetColorTexture(0.05, 0.04, 0.03, 1)
+	p.bg = bg
 	p.model = CreateFrame("PlayerModel", nil, p)
 	p.model:SetPoint("TOPLEFT", 1, -1)
 	p.model:SetPoint("BOTTOMRIGHT", -1, 1)
@@ -564,6 +578,7 @@ local function dress(p)
 	for _, t in ipairs(p.edges) do t:SetShown(classic) end
 	p.cover:SetShown(not classic)
 	p.ring:SetShown(not classic)
+	p.bg:Show()
 	p.check:ClearAllPoints()
 	p.star:ClearAllPoints()
 	if classic then
@@ -584,7 +599,8 @@ paint = function(p, b)
 	local npc = not d and npcOf(b) or nil
 	local dead = killedNow(b)
 	local size = p.ftpSize or SIZE
-	local flat = ns.db and ns.db.bossPortrait2D == true and SetPortraitTextureFromCreatureDisplayID ~= nil
+	-- (ftpFlat: the folded card's portrait lies on a picture: the flat one is round by itself, a model's corners are not)
+	local flat = (ns.db and ns.db.bossPortrait2D == true or p.ftpFlat) and SetPortraitTextureFromCreatureDisplayID ~= nil
 	if d and flat then
 		-- the 2D look: the game's flat portrait of the boss (as on unit frames)
 		p.skull:Hide()
@@ -637,6 +653,21 @@ paint = function(p, b)
 	p.skull:SetAlpha(faded and 0.5 or 1)
 	p.flat:SetAlpha(faded and 0.5 or 1)
 	p.qtsDead = dead
+	if trailLook() then
+		-- a boss dead in your raid lock: a lock, not a check; the Trash is no stop: no ring; a rare: its star when it is up
+		local locked = dead and api.dungeonRunSaved ~= nil and api.dungeonRunSaved(b.name, b.npc)
+		p.check:SetTexture(TRAIL .. (locked and "Lock" or "Check"))
+		local badge = math.max(math.floor(size * 0.4), 9)
+		p.check:SetSize(badge, badge)
+		p.ring:SetShown(not isTrash(b))
+		local up = b.rare and rareSeen(b) and not dead
+		p.star:SetShown(up and true or false)
+		if up then p.ring:SetVertexColor(0.88, 0.89, 0.93, 1) end
+		if isNext then p.ring:SetVertexColor(1, 0.75, 0.44, 1) end
+		local round = p.ftpFlat and p.flat:IsShown()
+		p.cover:SetShown(not round)
+		p.bg:SetShown(not round and not isTrash(b))
+	end
 end
 
 -- the layout ------------------------------------------------------------------------------------------------------
@@ -749,22 +780,21 @@ local function placeTrail(list, width, y)
 	end
 end
 local trail -- the last placeTrail's { list, width, y }
-function api.dungeonBossesLayout(body, top, width, fontFile, fontSize, fontFlags)
-	local key, e = (api.lootHere or function() end)()
-	if not e then api.dungeonBossesHide(); return 0 end
+local hideTrail -- (the Trail look's own parts, below)
+local function makeHolder(body)
 	if not holder then
 		holder = CreateFrame("Frame", nil, body)
-		statLine = holder:CreateFontString(nil, "OVERLAY")
+		statLine = holder:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont")
 		statLine:SetJustifyH("LEFT")
 		statLine:SetShadowOffset(1, -1)
 		statLine:SetShadowColor(0, 0, 0, 1)
 		statLine:SetTextColor(EMBER[1], EMBER[2], EMBER[3])
 		foot = CreateFrame("Frame", nil, holder)
-		foot.text = foot:CreateFontString(nil, "OVERLAY")
+		foot.text = foot:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont")
 		foot.text:SetJustifyH("LEFT")
 		foot.text:SetWordWrap(false)
 		foot.text:SetTextColor(EMBER[1], EMBER[2], EMBER[3])
-		foot.count = foot:CreateFontString(nil, "OVERLAY")
+		foot.count = foot:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont")
 		foot.count:SetJustifyH("RIGHT")
 		foot.count:SetTextColor(0.71, 0.69, 0.66)
 		for _, fs in ipairs({ foot.text, foot.count }) do fs:SetShadowOffset(1, -1); fs:SetShadowColor(0, 0, 0, 1) end
@@ -800,6 +830,12 @@ function api.dungeonBossesLayout(body, top, width, fontFile, fontSize, fontFlags
 		statHover:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	end
 	if holder:GetParent() ~= body then holder:SetParent(body) end
+end
+function api.dungeonBossesLayout(body, top, width, fontFile, fontSize, fontFlags)
+	local key, e = (api.lootHere or function() end)()
+	if not e then api.dungeonBossesHide(); return 0 end
+	makeHolder(body)
+	hideTrail()
 	holder:ClearAllPoints()
 	holder:SetPoint("TOPLEFT", body, "TOPLEFT", 0, -top)
 	holder:SetWidth(width)
@@ -842,6 +878,737 @@ function api.dungeonBossesLayout(body, top, width, fontFile, fontSize, fontFlags
 	return h
 end
 
+---------------------------------------------------------------------------------------------------------------------
+-- 3.3.4: the Trail look (the user's picture): the time and pace on the place's picture, the bosses on one path that
+-- bends at each row's end, the next boss's own panel, your party's quests, the rares. All in one holder over the body.
+---------------------------------------------------------------------------------------------------------------------
+local TEX = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\"
+local PANEL_TOP, PANEL_BOTTOM, PANEL_EDGE = { 0.165, 0.114, 0.071 }, { 0.09, 0.075, 0.059 }, { 0.541, 0.353, 0.173 }
+local FACE, RARE, RARE_UP, ITEM_H = 46, 22, 30, 22
+local tr -- the parts, made once
+local mode -- "card", "dead" (all bosses dead) or "strip" (folded); nil: the original look
+local now -- the last layout: { width, body, timeY, size, ... }
+local function strW(fs)
+	return tonumber((fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth()) or (fs.GetStringWidth and fs:GetStringWidth())) or 0
+end
+-- the first text that fits the room (the last one when none does)
+local function fitText(fs, texts, room)
+	for i, t in ipairs(texts) do
+		fs:SetText(t)
+		if strW(fs) <= room or i == #texts then return t end
+	end
+end
+-- a smaller font until the text fits (lowest: 9)
+local function fitFont(fs, file, size, flags, room)
+	fs:SetFont(file, size, flags)
+	while size > 9 and strW(fs) > room do size = size - 1; fs:SetFont(file, size, flags) end
+	return size
+end
+local function str(parent, color, justify)
+	local fs = parent:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont")
+	fs:SetShadowOffset(1, -1)
+	fs:SetShadowColor(0, 0, 0, 1)
+	fs:SetTextColor(color[1], color[2], color[3])
+	fs:SetJustifyH(justify or "LEFT")
+	fs:SetWordWrap(false)
+	return fs
+end
+local function flat(parent, layer, c, sub)
+	local t = parent:CreateTexture(nil, layer, nil, sub)
+	t:SetColorTexture(c[1], c[2], c[3], 1)
+	return t
+end
+local function vertical(t, top, bottom)
+	if not (t.SetGradient and CreateColor and pcall(t.SetGradient, t, "VERTICAL", CreateColor(bottom[1], bottom[2], bottom[3], 1),
+		CreateColor(top[1], top[2], top[3], 1))) then t:SetVertexColor((top[1] + bottom[1]) / 2, (top[2] + bottom[2]) / 2, (top[3] + bottom[3]) / 2) end
+end
+local function mix(a, b, k) return { a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k, a[3] + (b[3] - a[3]) * k } end
+-- a click on a part of ours that has a tooltip is still a click on the card (fold, right-click menu)
+local function passClick(f)
+	f:SetScript("OnMouseUp", function(_, mouse)
+		local body = holder and holder:GetParent()
+		local fn = body and body.GetScript and body:GetScript("OnMouseUp")
+		if fn then fn(body, mouse) end
+	end)
+end
+local function itemTip(self)
+	if not self.id then return end
+	self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+	if GameTooltip.SetItemByID then pcall(GameTooltip.SetItemByID, GameTooltip, self.id)
+	else pcall(GameTooltip.SetHyperlink, GameTooltip, "item:" .. self.id) end
+	GameTooltip:Show()
+end
+-- a line with a round picture, a name and a short note at the right (loot you want, your quest, you won)
+local function itemRow(parent)
+	local r = CreateFrame("Frame", nil, parent)
+	r:SetHeight(ITEM_H)
+	r.icon = api.trail.icon(r, 18)
+	r.icon:SetPoint("LEFT")
+	r.text = str(r, { 1, 1, 1 })
+	r.note = str(r, api.trail.C.quiet, "RIGHT")
+	r.note:SetPoint("RIGHT")
+	r.text:SetPoint("LEFT", r.icon, "RIGHT", 6, 0)
+	r.text:SetPoint("RIGHT", r.note, "LEFT", -6, 0)
+	r:EnableMouse(true)
+	r:SetScript("OnEnter", itemTip)
+	r:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	passClick(r)
+	return r
+end
+local function makeTrail()
+	if tr then return end
+	local T = api.trail
+	tr = { segs = {}, bends = {}, won = {} }
+	passClick(statHover)
+	tr.pace = str(holder, T.C.good)
+	tr.count = str(holder, T.C.big, "CENTER")
+	tr.countSub = str(holder, T.C.quiet, "CENTER")
+	tr.countSub:SetText("bosses dead")
+	-- the next boss's panel, with a point up to it on the trail
+	local p = CreateFrame("Frame", nil, holder)
+	p.bg = flat(p, "BACKGROUND", { 1, 1, 1 })
+	p.bg:SetAllPoints()
+	vertical(p.bg, PANEL_TOP, PANEL_BOTTOM)
+	for _, e in ipairs({ { "TOPLEFT", "TOPRIGHT", nil, 1 }, { "BOTTOMLEFT", "BOTTOMRIGHT", nil, 1 },
+		{ "TOPLEFT", "BOTTOMLEFT", 1, nil }, { "TOPRIGHT", "BOTTOMRIGHT", 1, nil } }) do
+		local t = flat(p, "BORDER", PANEL_EDGE)
+		t:SetPoint(e[1]); t:SetPoint(e[2])
+		if e[3] then t:SetWidth(e[3]) end
+		if e[4] then t:SetHeight(e[4]) end
+	end
+	p.point = p:CreateTexture(nil, "ARTWORK", nil, 1)
+	p.point:SetTexture(TRAIL .. "Point")
+	p.point:SetVertexColor(PANEL_EDGE[1], PANEL_EDGE[2], PANEL_EDGE[3])
+	p.point:SetSize(14, 7)
+	p.pointIn = p:CreateTexture(nil, "ARTWORK", nil, 2)
+	p.pointIn:SetTexture(TRAIL .. "Point")
+	p.pointIn:SetVertexColor(PANEL_TOP[1], PANEL_TOP[2], PANEL_TOP[3])
+	p.pointIn:SetSize(12, 6)
+	p.pointIn:SetPoint("BOTTOM", p.point, "BOTTOM", 0, -1)
+	p.label = str(p, EMBER)
+	p.label:SetText("Next")
+	p.count = str(p, T.C.quiet, "RIGHT")
+	p.text = str(p, T.C.head) -- (.text: Animations.lua animStrike draws its line over it)
+	p.line = str(p, T.C.label)
+	p.line:SetWordWrap(true)
+	p.rows = {}
+	p:SetScript("OnEnter", function(self)
+		if not self.tip then return end
+		self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+		for i, t in ipairs(self.tip()) do
+			if type(t) ~= "table" then t = { t, 0.85, 0.85, 0.85 } end
+			if i == 1 then GameTooltip:SetText(t[1], t[2], t[3], t[4]) else GameTooltip:AddLine(t[1], t[2], t[3], t[4], true) end
+		end
+		GameTooltip:Show()
+	end)
+	p:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	passClick(p)
+	tr.panel = p
+	tr.rule = flat(holder, "ARTWORK", T.C.line)
+	tr.rule:SetHeight(1)
+	-- a rare that is up: its name, and an item of it you want
+	tr.up = str(holder, T.C.label)
+	tr.upItem = str(holder, T.C.label)
+	-- what the check and the lock mean (a raid you are saved to)
+	tr.legend = {}
+	for i, l in ipairs({ { "Check", "Killed today" }, { "Lock", "Dead in your raid lock" } }) do
+		local t = holder:CreateTexture(nil, "ARTWORK")
+		t:SetTexture(TRAIL .. l[1])
+		t:SetSize(13, 13)
+		local fs = str(holder, T.C.label)
+		tr.legend[i] = { t, fs, l[2] } -- (its words in legend(): text before a font is an error)
+	end
+	tr.dead = str(holder, T.C.quiet) -- "7 of 7 bosses"
+	-- the folded card's dots
+	local s = CreateFrame("Frame", nil, holder)
+	s.back = flat(s, "BACKGROUND", T.C.todo)
+	s.back:SetHeight(2)
+	s.front = flat(s, "BORDER", EMBER)
+	s.front:SetHeight(2)
+	s.dots = T.dots(s)
+	s.dots:SetPoint("LEFT")
+	s.glow = s:CreateTexture(nil, "ARTWORK")
+	s.glow:SetTexture(TEX .. "MarkerGlow")
+	s.glow:SetVertexColor(EMBER[1], EMBER[2], EMBER[3])
+	s.glow:SetSize(26, 26)
+	s.big = CreateFrame("Frame", nil, s)
+	s.big:SetSize(12, 12)
+	s.big.t = s.big:CreateTexture(nil, "OVERLAY")
+	s.big.t:SetAllPoints()
+	s.big.t:SetTexture(TEX .. "CircleHD")
+	s.big.t:SetVertexColor(1, 0.86, 0.68)
+	tr.strip = s
+end
+hideTrail = function()
+	mode = nil
+	if not tr then return end
+	for _, t in pairs(tr.segs) do t:Hide() end
+	for _, t in pairs(tr.bends) do t:Hide() end
+	for _, r in ipairs(tr.won) do r:Hide() end
+	for _, l in ipairs(tr.legend) do l[1]:Hide(); l[2]:Hide() end
+	for _, k in ipairs({ "pace", "count", "countSub", "panel", "rule", "up", "upItem", "dead", "strip" }) do tr[k]:Hide() end
+	if portraits[0] then portraits[0]:Hide() end
+	placed[0] = nil
+	if api.hidePartyQuests then api.hidePartyQuests() end
+end
+
+-- a short line that says what to do against this boss: a tactic sentence that is advice and short; nil: none
+local ADVICE = { "interrupt", "dispel", "bring ", "kill ", "clear ", "stay ", "spread", "don't", "keep ", "pull ", "move ",
+	"save ", "get out", "cleave", "purge", "resistance helps", "pace your" }
+local function isAdvice(s)
+	s = s:lower()
+	if s:find("cannot be interrupted", 1, true) then return true end
+	for _, w in ipairs(ADVICE) do if s:find(w, 1, true) then return true end end
+	return false
+end
+local function advice(name)
+	local t = api.bossTactics and api.bossTactics(name)
+	for _, note in ipairs(t and t.notes or {}) do
+		for s in (note .. " "):gmatch("(.-[%.!])%s") do
+			if #s <= 75 and isAdvice(s) then
+				-- "The clan's elder shaman, a caster: bring interrupts.": the advice is what stands after the colon
+				local head, tail = s:match("^(.-): (.+)$")
+				if tail and isAdvice(tail) and not isAdvice(head) then
+					return head .. ".", tail:sub(1, 1):upper() .. tail:sub(2)
+				end
+				return nil, s
+			end
+		end
+	end
+end
+api.dungeonBossAdvice = advice -- (tests)
+local lineOf = {} -- [boss name] = its line, once its abilities have names
+local function bossLine(b)
+	if ns.db and ns.db.dungeonAbilities == false then return "" end
+	if lineOf[b.name] then return lineOf[b.name] end
+	local unit = unitOf(b)
+	local head, tail = advice(b.name)
+	if not tail and unit ~= b.name then head, tail = advice(unit) end
+	local level = b.lvl and ("Level %d"):format(b.lvl) or nil
+	local out
+	if tail then
+		-- (long: the advice alone, so it keeps to two lines)
+		local first = head and #head + #tail <= 58 and head or level and #tail <= 45 and level .. "." or nil
+		out = (first and first .. " " or "") .. "|cffffc070" .. tail .. "|r"
+	else
+		local names = {}
+		for _, a in ipairs(api.bossAbilities and api.bossAbilities(b.npc, b.name) or {}) do
+			if not a.tactic and #names < 3 then
+				names[#names + 1] = a.tags and a.tags:find("Deadly", 1, true) and ("|cffff8a7c%s|r"):format(a.name) or a.name
+			end
+		end
+		out = table.concat(names, ", ")
+		if out == "" then return level or "" end -- (asked again: the names may come later)
+	end
+	lineOf[b.name] = out
+	return out
+end
+api.dungeonBossLine = bossLine -- (tests)
+
+-- the place's stops: the rares apart (they have their own row), the Trash last
+local function split(list)
+	local main, rares = {}, {}
+	for i, b in ipairs(list) do local t = b.rare and rares or main; t[#t + 1] = i end
+	return main, rares
+end
+-- a stop's place: rows run left to right, then back (one path)
+local function spot(k, perRow, cell, left)
+	local row, col = math.floor((k - 1) / perRow), (k - 1) % perRow
+	if row % 2 == 1 then col = perRow - 1 - col end
+	return left + (col + 0.5) * cell, row
+end
+api.dungeonTrailSpot = spot -- (tests)
+local function put(p, b, cx, cy, size, level)
+	p.ftpSize = size
+	p:SetSize(size, size)
+	p:SetFrameLevel((holder:GetFrameLevel() or 1) + level)
+	p.glow:SetSize(size * 1.5, size * 1.5)
+	p:ClearAllPoints()
+	p:SetPoint("CENTER", holder, "TOPLEFT", cx, -cy)
+	paint(p, b)
+	p:Show()
+end
+-- the path; returns its height, the next boss's x, and whether the count stands in the last row
+local function placePath(list, main, width, y, small)
+	local n = #main
+	if n == 0 then return 0 end
+	local rows, perRow, cell, size = grid(n, width)
+	if small then -- (all dead: a small path, one row when it can be)
+		cell = math.min((width - 2 * PAD) / n, 40)
+		if cell >= 24 then rows, perRow = 1, n else cell = (width - 2 * PAD) / perRow end
+		size = math.min(math.floor(cell - 3), 30)
+	end
+	local big = small and size or size + NEXT_MORE
+	local pitch = big + ROW_GAP
+	local left = (width - perRow * cell) / 2
+	local nextI, done, total = progress(list)
+	local nextX
+	for k, i in ipairs(main) do
+		local p, b = portraits[i], list[i]
+		local cx, row = spot(k, perRow, cell, left)
+		local cy = y + row * pitch + big / 2
+		p.ftpNext = i == nextI
+		if p.ftpNext then nextX = cx end
+		put(p, b, cx, cy, p.ftpNext and big or size, p.ftpNext and 8 or 2)
+		-- (user: "Trash shouldnt be connected to the last boss.")
+		local after = main[k + 1]
+		local seg, bend = tr.segs[k], tr.bends[k]
+		if after and not isTrash(list[after]) then
+			local nx, nrow = spot(k + 1, perRow, cell, left)
+			local c = killedNow(b) and EMBER or GREY
+			if nrow == row then
+				if not seg then seg = holder:CreateTexture(nil, "ARTWORK"); seg:SetHeight(3); tr.segs[k] = seg end
+				seg:SetColorTexture(c[1], c[2], c[3], 1)
+				seg:ClearAllPoints()
+				seg:SetPoint("LEFT", holder, "TOPLEFT", math.min(cx, nx), -cy)
+				seg:SetWidth(cell)
+				seg:Show()
+			else
+				-- the bend: half a ring from this row's end to the next row's start (the texture's line is 0.926 of its half)
+				if not bend then bend = holder:CreateTexture(nil, "ARTWORK"); bend:SetTexture(TRAIL .. "Bend"); tr.bends[k] = bend end
+				local right = row % 2 == 0
+				local out = math.min(size / 2 + 9, right and width - 3 - cx or cx - 3)
+				bend:SetVertexColor(c[1], c[2], c[3], 1)
+				bend:SetSize(out, pitch / 0.926)
+				bend:ClearAllPoints()
+				if right then bend:SetTexCoord(0, 1, 0, 1); bend:SetPoint("LEFT", holder, "TOPLEFT", cx, -(cy + pitch / 2))
+				else bend:SetTexCoord(1, 0, 0, 1); bend:SetPoint("RIGHT", holder, "TOPLEFT", cx, -(cy + pitch / 2)) end
+				bend:Show()
+			end
+		end
+	end
+	-- the count in the free places of the last row, when they are wide enough
+	local used = n - (rows - 1) * perRow
+	local free = (perRow - used) * cell
+	local counted = false
+	if not small and rows > 1 and free >= 66 and total > 0 then
+		counted = true
+		local toRight = (rows - 1) % 2 == 0
+		local mid = toRight and left + used * cell + free / 2 or left + free / 2
+		local cy = y + (rows - 1) * pitch + big / 2
+		tr.count:SetText(("%d of %d"):format(done, total))
+		fitFont(tr.count, now.head, math.floor(now.size * 1.6 + 0.5), now.headFlags, free - 4)
+		tr.count:ClearAllPoints()
+		tr.count:SetPoint("BOTTOM", holder, "TOPLEFT", mid, -(cy + 4))
+		tr.countSub:SetFont(now.file, math.max(now.size - 2, 8), now.flags)
+		tr.countSub:ClearAllPoints()
+		tr.countSub:SetPoint("TOP", holder, "TOPLEFT", mid, -(cy + 5))
+		tr.count:Show(); tr.countSub:Show()
+	end
+	return rows * pitch, nextX, counted
+end
+
+-- the next boss's panel at y; b: the boss, struck: it just died (its name is struck through for a moment)
+local function placePanel(b, y, width, atX, loot, count)
+	local T, p, L = api.trail, tr.panel, now
+	local w = width - 12
+	local foot = api.dungeonFootEntry
+	p:ClearAllPoints()
+	p:SetPoint("TOPLEFT", holder, "TOPLEFT", 6, -y)
+	p:SetFrameLevel((holder:GetFrameLevel() or 1) + 1)
+	p.point:ClearAllPoints()
+	p.point:SetPoint("BOTTOM", p, "TOPLEFT", math.min(math.max((atX or width / 2) - 6, 14), w - 14), -1)
+	local tx = 8 + FACE + 10
+	local tw = w - tx - 8
+	p.label:SetFont(L.file, math.max(L.size - 1, 8), L.flags)
+	p.label:ClearAllPoints()
+	p.label:SetPoint("TOPLEFT", tx, -7)
+	p.count:SetFont(L.file, math.max(L.size - 1, 8), L.flags)
+	p.count:SetText(count or "")
+	p.count:ClearAllPoints()
+	p.count:SetPoint("TOPRIGHT", -8, -7)
+	p.text:SetText((unitOf(b)))
+	local ns1 = fitFont(p.text, L.head, L.size + 3, L.headFlags, tw)
+	p.text:ClearAllPoints()
+	p.text:SetPoint("TOPLEFT", tx, -(7 + L.size + 2))
+	p.text:SetWidth(tw)
+	p.line:SetFont(L.file, math.max(L.size - 1, 8), L.flags)
+	p.line:ClearAllPoints()
+	p.line:SetPoint("TOPLEFT", tx, -(7 + L.size + 2 + ns1 + 4))
+	p.line:SetWidth(tw)
+	local line = bossLine(b)
+	p.line:SetText(line)
+	local lh = line ~= "" and math.max(tonumber(p.line.GetStringHeight and p.line:GetStringHeight()) or 0, L.size) or 0
+	local h = math.max(7 + L.size + 2 + ns1 + 4 + lh + 7, 7 + FACE + 7)
+	-- what it means for you: the loot you want from it (3 at most), your quest that names it
+	local lines = {}
+	for _, it in ipairs(loot or {}) do
+		if it.boss == b.name and #lines < 3 then lines[#lines + 1] = { id = it.id, note = "loot you want" } end
+	end
+	local questID, quest
+	if api.dungeonBossQuest then questID, quest = api.dungeonBossQuest((unitOf(b))) end
+	if questID then lines[#lines + 1] = { quest = quest, note = "your quest" } end
+	for i = 1, math.max(#lines, #p.rows) do
+		local d, r = lines[i], p.rows[i]
+		if d and not r then r = itemRow(p); p.rows[i] = r end
+		if d then
+			r:ClearAllPoints()
+			r:SetPoint("TOPLEFT", 9, -(h - 2))
+			r:SetWidth(w - 18)
+			r.text:SetFont(L.file, L.size, L.flags)
+			r.note:SetFont(L.file, math.max(L.size - 2, 8), L.flags)
+			r.note:SetText(d.note)
+			r.id = d.id
+			if d.id then
+				local name, _, q, icon = d.id, nil, nil, nil
+				if api.lootHistoryItem then name, _, q, icon = api.lootHistoryItem(d.id) end
+				local col = q and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[q]
+				r.text:SetText(tostring(name))
+				r.icon:Set(icon or TEX .. "Icons\\Chest", col and { col.r, col.g, col.b } or T.C.todo)
+			else
+				r.text:SetText("|cffffd100" .. tostring(d.quest) .. "|r")
+				r.icon:Set(TEX .. "Icons\\Scroll", { 1, 0.82, 0 })
+			end
+			-- (a narrow tracker: a shorter note, so the name keeps its room)
+			if strW(r.text) + strW(r.note) + 30 > w - 18 then r.note:SetText(d.id and "wanted" or "quest") end
+			r:Show()
+			h = h + ITEM_H
+		elseif r then
+			r:Hide()
+		end
+	end
+	if #lines > 0 then h = h + 3 end
+	p:SetSize(w, h)
+	p.tip = foot and foot.tip or nil
+	p:EnableMouse(p.tip ~= nil) -- (else a click there goes to the card)
+	p:Show()
+	-- its portrait: the corners in the panel's own colour at that height
+	local face = portrait(0)
+	face.ftpNext, face.ftpFlat = true, nil
+	face.cover:SetTexture(TRAIL .. "Hole")
+	vertical(face.cover, mix(PANEL_TOP, PANEL_BOTTOM, 7 / h), mix(PANEL_TOP, PANEL_BOTTOM, (7 + FACE) / h))
+	put(face, b, 6 + 8 + FACE / 2, y + 7 + FACE / 2, FACE, 5)
+	placed[0] = b
+	if not inCombat() then clickButton(0) end
+	if foot and foot.strike then
+		if p.struck ~= foot.strike and api.animStrike then p.struck = foot.strike; api.animStrike(p) end
+	elseif api.animStrikeClear then
+		p.struck = nil
+		api.animStrikeClear(p)
+	end
+	return h
+end
+
+-- the rares: small and grey; one that is up is bigger, with its name
+local function placeRares(list, rares, y, width, loot)
+	if #rares == 0 then return 0 end
+	local L = now
+	local x, rowH, up = PAD, RARE + 6, nil
+	for _, i in ipairs(rares) do if rareSeen(list[i]) and not killedNow(list[i]) then up = up or i; rowH = RARE_UP + 6 end end
+	local cy = y + rowH / 2
+	for _, i in ipairs(rares) do
+		local b = list[i]
+		local size = (rareSeen(b) and not killedNow(b)) and RARE_UP or RARE
+		if x + size > width - PAD then x = PAD; cy = cy + rowH end
+		portraits[i].ftpNext = false
+		put(portraits[i], b, x + size / 2, cy, size, 2)
+		x = x + size + 5
+	end
+	local bottom = cy + rowH / 2
+	if up then
+		local b = list[up]
+		local item
+		for _, it in ipairs(loot or {}) do if it.boss == b.name and not item then item = it.id end end
+		tr.up:SetFont(L.file, L.size, L.flags)
+		tr.upItem:SetFont(L.file, math.max(L.size - 1, 8), L.flags)
+		tr.up:SetWidth(0)
+		tr.up:SetText(("|cffffffff%s|r is up"):format((unitOf(b))))
+		tr.upItem:SetText(item and api.lootHistoryItem and (api.lootHistoryItem(item)) or "")
+		-- beside the portraits when there is room, else under them
+		local beside = strW(tr.up) <= width - PAD - x - 4
+		local tx, ty = beside and x + 4 or PAD, beside and cy - (item and L.size + 1 or L.size / 2) or bottom
+		tr.up:ClearAllPoints()
+		tr.up:SetPoint("TOPLEFT", holder, "TOPLEFT", tx, -ty)
+		fitFont(tr.up, L.file, L.size, L.flags, width - PAD - tx)
+		tr.up:SetWidth(width - PAD - tx)
+		tr.upItem:ClearAllPoints()
+		tr.upItem:SetPoint("TOPLEFT", holder, "TOPLEFT", tx, -(ty + L.size + 2))
+		tr.upItem:SetWidth(width - PAD - tx)
+		tr.up:Show()
+		tr.upItem:SetShown(item ~= nil)
+		if not beside then bottom = bottom + (item and 2 or 1) * (L.size + 3) end
+	end
+	return bottom - y
+end
+local function rule(y, width)
+	tr.rule:ClearAllPoints()
+	tr.rule:SetPoint("TOPLEFT", holder, "TOPLEFT", PAD, -y)
+	tr.rule:SetWidth(width - 2 * PAD)
+	tr.rule:Show()
+end
+local function legend(y, width)
+	local L, x, h = now, PAD, 16
+	for _, l in ipairs(tr.legend) do
+		l[2]:SetFont(L.file, math.max(L.size - 1, 8), L.flags)
+		l[2]:SetText(l[3])
+		local w = 13 + 5 + strW(l[2])
+		if x > PAD and x + w > width - PAD then x = PAD; h = h + 16 end
+		l[1]:ClearAllPoints()
+		l[1]:SetPoint("TOPLEFT", holder, "TOPLEFT", x, -(y + h - 15))
+		l[2]:ClearAllPoints()
+		l[2]:SetPoint("LEFT", l[1], "RIGHT", 5, 0)
+		l[1]:Show(); l[2]:Show()
+		x = x + w + 14
+	end
+	return h + 4
+end
+-- all bosses dead: what you won this run (3 at most), then the count
+local function placeWon(y, width, done, total)
+	local L, run = now, api.dungeonRunInfo and api.dungeonRunInfo()
+	local n, at = 0, run and (run.epoch or run.wall)
+	if at and time and api.lootHistoryForRun then
+		local me = api.playerName and api.playerName() or UnitName and UnitName("player")
+		for _, x in ipairs(api.lootHistoryForRun({ char = me, at = at, dur = time() - at })) do
+			if x.mine and n < 3 then
+				n = n + 1
+				local r = tr.won[n]
+				if not r then r = itemRow(holder); tr.won[n] = r end
+				local name, _, q, icon = api.lootHistoryItem(x.id)
+				local col = q and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[q]
+				r.id = x.id
+				r.text:SetFont(L.file, L.size, L.flags)
+				r.note:SetFont(L.file, L.size, L.flags)
+				r.text:SetText(name)
+				r.icon:Set(icon or TEX .. "Icons\\Chest", col and { col.r, col.g, col.b } or api.trail.C.todo)
+				r.note:SetText("|cff73f273you won|r")
+				r:ClearAllPoints()
+				r:SetPoint("TOPLEFT", holder, "TOPLEFT", PAD, -(y + 5 + (n - 1) * ITEM_H))
+				r:SetWidth(width - 2 * PAD)
+				r:Show()
+			end
+		end
+	end
+	rule(y, width)
+	local h = 5 + n * ITEM_H + 2
+	tr.dead:SetFont(L.file, L.size, L.flags)
+	tr.dead:SetText(("%d of %d bosses"):format(done, total))
+	tr.dead:ClearAllPoints()
+	tr.dead:SetPoint("LEFT", holder, "TOPLEFT", PAD, -(y + h + L.size / 2 + 2))
+	tr.dead:Show()
+	L.marksY = y + h + L.size / 2 + 2
+	return h + L.size + 6
+end
+
+-- all bosses that count are dead
+function api.dungeonAllDead()
+	if not (api.lootHere and select(2, api.lootHere())) then return false end
+	local _, done, total = progress(api.dungeonBossList and api.dungeonBossList() or {})
+	return total > 0 and done == total
+end
+-- the fonts and places of this layout. o: { file, size, flags (the lines), head, headFlags (names, numbers), timeY (the
+-- time's middle under the body's top), paceY (all dead: the pace's middle), name (the instance), raid }
+local function begin(body, width, o, how)
+	makeHolder(body)
+	makeTrail()
+	hideTrail()
+	foot:Hide()
+	for _, seg in pairs(segs) do seg:Hide() end
+	mode, now = how, o
+	o.width, o.marksY = width, o.timeY
+	trail = nil
+	holder:ClearAllPoints()
+	holder:SetPoint("TOPLEFT", body, "TOPLEFT", 0, 0)
+	holder:SetWidth(width)
+	holder:Show()
+	statLine:SetFont(o.head, math.floor(o.size * (how == "dead" and 2.7 or how == "strip" and 1.5 or 1.75) + 0.5), o.headFlags)
+	statLine:SetTextColor(0.957, 0.776, 0.329)
+	tr.pace:SetFont(o.file, how == "dead" and o.size + 1 or o.size, o.flags)
+	tr.pace:Show()
+end
+function api.dungeonTrailLayout(body, top, width, o)
+	local key, e = (api.lootHere or function() end)()
+	local list = e and (api.dungeonBossList and api.dungeonBossList() or e.bosses) or {}
+	local nextI, done, total = progress(list)
+	local allDead = total > 0 and done == total
+	begin(body, width, o, allDead and "dead" or "card")
+	local fresh = {}
+	for i, b in ipairs(list) do
+		local p = portrait(i)
+		if p.SetAlpha then p:SetAlpha(1) end -- (after the Stratholme side fade)
+		if not p:IsShown() or key ~= lastKey then fresh[#fresh + 1] = p end
+		placed[i] = b
+		if not inCombat() then clickButton(i) end
+	end
+	for i = #list + 1, #portraits do portraits[i]:Hide(); placed[i] = nil end
+	lastKey = key
+	local lines = api.dungeonTrailEntries and api.dungeonTrailEntries(o.name) or {}
+	local loot
+	for i = #lines, 1, -1 do
+		if lines[i].loot then
+			loot = lines[i].loot
+			-- (all of it is on the next boss's panel: no line for it too)
+			local there, b = 0, nextI and list[nextI]
+			for _, it in ipairs(loot) do if b and it.boss == b.name then there = there + 1 end end
+			-- (nor when nothing is left to kill)
+			if allDead or there == #loot and there <= 3 then table.remove(lines, i) end
+		end
+	end
+	local main, rares = split(list)
+	local y = top
+	local h, nextX, counted = placePath(list, main, width, y, allDead)
+	y = y + h
+	if not allDead and nextI then
+		-- (the boss just killed: struck through for a moment, DungeonPlus.lua)
+		local b, struck = list[nextI], api.dungeonFootEntry and api.dungeonFootEntry.strike
+		for _, x in ipairs(struck and list or {}) do if x.name == struck.name then b = x end end
+		y = y + 4
+		y = y + placePanel(b, y, width, nextX, loot, not counted and ("%d of %d"):format(done, total) or nil) + 6
+	end
+	if api.layoutDungeonExtras then
+		local okX, xh = pcall(api.layoutDungeonExtras, body, PAD, y, width - 2 * PAD, o.size, o.name, lines)
+		if okX and type(xh) == "number" and xh > 0 then y = y + xh + 4 end
+	end
+	if allDead then
+		for _, i in ipairs(rares) do portraits[i]:Hide(); placed[i] = nil end
+		y = y + placeWon(y + 2, width, done, total) + 2
+	else
+		if api.layoutPartyQuests then
+			local okQ, qh = pcall(api.layoutPartyQuests, holder, PAD, y, width - 2 * PAD, o)
+			if okQ and type(qh) == "number" and qh > 0 then y = y + qh + 4 end
+			if not okQ and api.dungeonCardError then api.dungeonCardError(qh, "draw the party quests") end
+		end
+		if #rares > 0 then
+			rule(y, width)
+			y = y + 4 + placeRares(list, rares, y + 4, width, loot)
+		end
+		local saved = false
+		for _, b in ipairs(o.raid and list or {}) do if api.dungeonRunSaved and api.dungeonRunSaved(b.name, b.npc) then saved = true end end
+		if saved then y = y + 3 + legend(y + 3, width) end
+	end
+	if #fresh > 0 and api.animDropIn then pcall(api.animDropIn, fresh) end
+	y = y + 4
+	holder:SetHeight(y)
+	api.dungeonBossesTick()
+	placeClicks()
+	return y
+end
+-- folded: the time, the pace, a dot for each boss and the next one's face
+function api.dungeonStripLayout(body, width, height, o)
+	local _, e = (api.lootHere or function() end)()
+	local list = e and (api.dungeonBossList and api.dungeonBossList() or e.bosses) or {}
+	begin(body, width, o, "strip")
+	for i = 1, #portraits do portraits[i]:Hide(); placed[i] = nil end
+	local nextI, done, total = progress(list)
+	local s = tr.strip
+	local right = PAD
+	if nextI then
+		local face = portrait(0)
+		face.ftpNext, face.ftpFlat = true, true
+		face.cover:SetTexture(TRAIL .. "Cover")
+		face.cover:SetVertexColor(1, 1, 1, 1)
+		local size = math.min(height - 22, 44)
+		put(face, list[nextI], width - PAD - 3 - size / 2, height / 2, size, 5)
+		placed[0] = list[nextI]
+		if not inCombat() then clickButton(0) end
+		right = PAD + size + 12
+	end
+	o.right = right
+	if total > 0 then
+		local w = math.min(width - PAD - right, total * 18)
+		s:ClearAllPoints()
+		s:SetPoint("LEFT", holder, "TOPLEFT", PAD, -o.dotsY)
+		s:SetSize(w, 12)
+		s.dots:Set(done, total, w)
+		local size = math.min(8, w / total * 0.8)
+		local step = total > 1 and (w - size) / (total - 1) or 0
+		s.back:ClearAllPoints()
+		s.back:SetPoint("LEFT", s, "LEFT", size / 2, 0)
+		s.back:SetWidth(math.max(w - size, 0.01))
+		s.front:ClearAllPoints()
+		s.front:SetPoint("LEFT", s, "LEFT", size / 2, 0)
+		s.front:SetWidth(math.max(step * math.min(done, total - 1), 0.01))
+		s.front:SetShown(done > 0)
+		local at = done < total and size / 2 + done * step or nil
+		s.big:SetShown(at ~= nil); s.glow:SetShown(at ~= nil)
+		if at then
+			s.big:ClearAllPoints(); s.big:SetPoint("CENTER", s, "LEFT", at, 0)
+			s.glow:ClearAllPoints(); s.glow:SetPoint("CENTER", s, "LEFT", at, 0)
+		end
+		s:Show()
+	end
+	holder:SetHeight(height)
+	api.dungeonBossesTick()
+	placeClicks()
+	return height
+end
+-- the time, the pace, the deaths and the players in the Trail look; false: the original look places them
+local function paceTexts(sec, dead)
+	local t = clock(math.abs(sec) + 0.5)
+	if dead then return { sec < 0 and ("New best, %s faster"):format(t) or ("%s slower than your best"):format(t) } end
+	if sec <= 0 then return { t .. " ahead of your best", t .. " ahead", "-" .. t } end
+	return { t .. " behind your best", t .. " behind", "+" .. t }
+end
+api.dungeonPaceTexts = paceTexts -- (tests)
+function api.dungeonTrailTick()
+	if not (mode and now and tr) then return false end
+	local T, width = api.trail, now.width
+	local run = api.dungeonRunInfo and api.dungeonRunInfo()
+	local dead = mode == "dead"
+	local last = run and run.kills and run.kills[#run.kills]
+	local at = run and (run.left or GetTime()) - (run.start or GetTime()) or 0
+	-- (cleared: the time of the last boss, it stands still)
+	local over = run and last and (dead or run.cleared) and last[2] or nil
+	statLine:SetText(run and clock(math.max(over or at, 0)) or "")
+	local pace = run and api.dungeonPace and api.dungeonPace() or nil
+	if over and run.cleared and api.dungeonBestBefore then
+		if now.bestRun ~= run then now.bestRun, now.best = run, api.dungeonBestBefore(run) end
+		if now.best then pace = over - now.best end
+	end
+	local mark, people = api.dungeonDeathMark, api.dungeonPlayersMark
+	local marks = mode ~= "strip"
+	for _, m in ipairs({ mark or {}, people or {} }) do
+		if m.icon then m.icon:SetShown(marks) end
+		if m.text then m.text:SetShown(marks) end
+		if m.hit then
+			m.hit:SetShown(marks)
+			if m.hit.SetFrameLevel then m.hit:SetFrameLevel((holder:GetFrameLevel() or 1) + 10) end
+		end
+	end
+	local rightW = now.right or PAD
+	if marks and mark and people then
+		local y = -now.marksY
+		people.text:ClearAllPoints()
+		people.text:SetPoint("RIGHT", holder, "TOPLEFT", width - PAD, y)
+		people.icon:ClearAllPoints()
+		people.icon:SetPoint("RIGHT", people.text, "LEFT", -3, 0)
+		mark.text:ClearAllPoints()
+		mark.text:SetPoint("RIGHT", people.icon, "LEFT", -8, 0)
+		mark.icon:ClearAllPoints()
+		mark.icon:SetPoint("RIGHT", mark.text, "LEFT", -3, mark.icon.ftpBumpY or 0)
+		rightW = PAD + strW(people.text) + strW(mark.text) + 14 + 2 * now.size + 4
+	end
+	statLine:ClearAllPoints()
+	tr.pace:ClearAllPoints()
+	if dead then
+		statLine:SetPoint("CENTER", holder, "TOPLEFT", width / 2, -now.timeY)
+		tr.pace:SetPoint("CENTER", holder, "TOPLEFT", width / 2, -now.paceY)
+	else
+		statLine:SetPoint("LEFT", holder, "TOPLEFT", PAD + (mode == "strip" and 0 or 13), -now.timeY)
+		tr.pace:SetPoint("LEFT", statLine, "RIGHT", 7, -1)
+	end
+	if pace then
+		local c = pace <= 0 and T.C.good or { 1, 0.48, 0.42 }
+		tr.pace:SetTextColor(c[1], c[2], c[3])
+		local texts = paceTexts(pace, dead)
+		if mode == "strip" then texts = { texts[#texts] } end
+		if not dead then texts[#texts + 1] = "" end -- (no room at all: the time's tooltip has it)
+		fitText(tr.pace, texts, dead and width - 2 * PAD or width - (PAD + 13) - strW(statLine) - 7 - rightW - 4)
+	else
+		tr.pace:SetText("")
+	end
+	if statHover then
+		statHover:ClearAllPoints()
+		statHover:SetPoint("TOPLEFT", statLine, "TOPLEFT", -4, 2)
+		statHover:SetPoint("BOTTOMRIGHT", dead and statLine or tr.pace, "BOTTOMRIGHT", 6, -2)
+	end
+	local dot = api.dungeonRunDot
+	if dot then
+		dot:ClearAllPoints()
+		dot:SetPoint("CENTER", statLine, "LEFT", -8, 0)
+	end
+	return true
+end
+
 -- the portraits painted again (the 2D / 3D setting changed)
 function api.dungeonBossesRepaint()
 	for i, b in pairs(placed) do
@@ -858,6 +1625,7 @@ end
 -- the time line (once a second; text only)
 function api.dungeonBossesTick()
 	if not (statLine and holder and holder:IsShown()) then return end
+	if api.dungeonTrailTick and api.dungeonTrailTick() then return end
 	local run = api.dungeonRunInfo and api.dungeonRunInfo()
 	-- 3.2.6 (user: "Move the blinding red dot to left of timer, replacing the clock icon."): no clock icon; the run's
 	-- red dot (Dungeon.lua, api.dungeonRunDot) sits just left of the text
@@ -916,7 +1684,8 @@ end
 
 -- a boss killed (DungeonPlus.lua): its portrait shows the check at once, with the kill animation
 function api.dungeonBossesKill(bossName)
-	if trail and holder and holder:IsShown() and #trail[1] > 0 and placed[1] == trail[1][1] then
+	-- (the Trail look lays the whole card out again right after, DungeonPlus.lua onEncounterEnd)
+	if not trailLook() and trail and holder and holder:IsShown() and #trail[1] > 0 and placed[1] == trail[1][1] then
 		placeTrail(trail[1], trail[2], trail[3])
 		placeClicks()
 	end

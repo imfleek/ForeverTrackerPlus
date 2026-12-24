@@ -4,6 +4,7 @@
 -- log's place: a search box and the matches of every kind (api.dbSearch, the /ftp db search). 3.2.3: it replaces the
 -- search bar on the map (MapSearch.lua, removed: user "Get rid of the database searchbar now that we have tab").
 -- Click a match: it goes on the map (api.dbShowOnMap). The last row: the database window with the text.
+-- The bar with what is on the map is here too (api.dbBarPaint).
 -- With ForeverCore loaded, the tab joins its shared column (ForeverCore.QuestLogTabs.Register), so it stacks with the
 -- other Forever addons' tabs. Without it, our own tab does the same, the way of ForeverCore's UI/QuestLogTabs.lua
 -- (GPL-3.0-or-later, cjber; adapted): a LargeSideTabButtonTemplate Button under the stock tabs; selecting it hides the
@@ -17,12 +18,12 @@ local api = ns.api
 local db
 
 local KEY = "ForeverTrackerPlusDatabase"
-local ROW_H, MAX_ROWS = 22, 18
+local ROW_H, HEAD_H, DETAIL_H, TOP, MAX_ROWS = 38, 22, 17, 32, 18 -- (TOP: from the box to the list: the tabs)
 local FALLBACK = { on = { 0.788, 0.635, 0.29 }, subLabel = { 0.6, 0.573, 0.522 }, rowLabel = { 0.95, 0.92, 0.85 },
 	edge = { 0.29, 0.243, 0.184 } }
 local function colours() return api.themeKit and api.themeKit.C or FALLBACK end
 
-local tab, panel, box, note
+local tab, panel, box, note, allRow
 local questsTab -- 3.2.5: our own Quests tab (no ForeverCore, and Forever hides the stock one)
 local questsBaseY = -40 -- the client's Quests tab offset from the map's top
 local rows = {}
@@ -45,23 +46,26 @@ api.mapTabCore = coreTabs -- (tests)
 -- the search (3.2.3, user: "Get rid of the database searchbar now that we have tab": moved here from MapSearch.lua)
 ---------------------------------------------------------------------------------------------------------------------
 local TEX = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\"
-local iconShift = root.iconShift or function() return 0, 0 end -- (Bootstrap.lua; 3.2.2: the "!" centred)
--- each kind's mark, as its pins on the map: units red, objects blue dots, quests a "!"
-local DOT = { units = { 0.95, 0.35, 0.25 }, objects = { 0.35, 0.7, 1 } }
-local KINDS = { { "units", "Unit" }, { "objects", "Object" }, { "items", "Item" }, { "quests", "Quest" } }
+-- each kind's mark, as its pins on the map (api.dbTint): units orange, objects blue dots, quests a "!"
+local function tintOf(key) return api.dbTint and api.dbTint[key] or key == "units" and { 1, 0.616, 0.27 } or { 0.35, 0.7, 1 } end
+local KINDS = { { "units", "Unit", "Units" }, { "objects", "Object", "Objects" }, { "items", "Item", "Items" }, { "quests", "Quest", "Quests" } }
+local ORDER = { 1, 3, 4, 2 } -- the groups in the list
 
--- the matches: the best of each kind in turn (1st unit, 1st object, 1st item, 1st quest, 2nd unit...)
--- -> { { key, id, kind label } }, and a note when there are none yet ("wait": the names are read; "short": type more)
-local function matches(text, max)
-	max = max or MAX_ROWS
+-- every kind's matches: { [1..4] = ids, more = { }, note = "wait" (the names are read) | "short" (type more) | "empty" }
+local function searchAll(text)
+	local per = { more = {} }
 	text = trim(text)
-	if text == "" or not api.dbSearch then return {}, "empty" end
-	local per, note = {}, nil
 	for i, k in ipairs(KINDS) do
-		local r = api.dbSearch(k[1], text)
+		local r = text ~= "" and api.dbSearch and api.dbSearch(k[1], text)
 		per[i] = r and r.ids or {}
-		if r and (r.mode == "wait" or r.mode == "short") then note = r.mode end
+		per.more[i] = r and r.more or false
+		if r and (r.mode == "wait" or r.mode == "short") then per.note = r.mode end
 	end
+	if text == "" or not api.dbSearch then per.note = "empty" end
+	return per
+end
+-- the best of each kind in turn (1st unit, 1st object, 1st item, 1st quest, 2nd unit...) -> { { key, id, kind label } }
+local function pick(per, max)
 	local out = {}
 	for n = 1, max do
 		for i, k in ipairs(KINDS) do
@@ -70,131 +74,280 @@ local function matches(text, max)
 		end
 		if #out >= max then break end
 	end
-	return out, note
+	return out
 end
-api.mapTabMatches = matches -- (tests)
+api.mapTabMatches = function(text, max) -- (tests)
+	local per = searchAll(text)
+	return pick(per, max or MAX_ROWS), per.note
+end
 
 -- a row's mark: the item's own icon, an object's round icon (herbs, ores...), else the kind's dot or "!"
 local function markOf(key, id)
-	if key == "items" then
-		local f = C_Item and C_Item.GetItemIconByID or rawget(_G, "GetItemIcon")
-		local ok, icon = false, nil
-		if f then ok, icon = pcall(f, id) end
-		return ok and icon or "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Question", "square"
-	elseif key == "quests" then
-		return "Interface\\GossipFrame\\AvailableQuestIcon", "plain"
-	elseif key == "objects" and api.dbObjectIcon and api.questieGet and api.dbKindQ then
-		local ok, name = pcall(api.questieGet, api.dbKindQ("objects"), id, "name")
-		local icon = ok and type(name) == "string" and api.dbObjectIcon(name)
-		if icon then return icon, "square" end
-	end
-	return TEX .. "CircleHD", "dot", DOT[key] or DOT.objects
+	if key == "quests" then return "Interface\\GossipFrame\\AvailableQuestIcon", "plain" end
+	local file, face
+	if api.dbLook then file, face = api.dbLook(key, id) end
+	if face then return face, "face" end
+	if file then return file, "square" end
+	return TEX .. "CircleHD", "dot", tintOf(key)
 end
 api.mapTabMark = markOf -- (tests)
 
 ---------------------------------------------------------------------------------------------------------------------
--- the panel
+-- the panel (3.3.4, the picture "Database and map tab"): the search box with the number found, a tab for each kind,
+-- the matches in groups, each with a round picture, a second line and a + that puts it on the map. A clicked item
+-- opens: where it comes from.
 ---------------------------------------------------------------------------------------------------------------------
+local kindTabs, heads, details = {}, {}, {}
+local onlyKind, offset, openKey = nil, 0, nil -- the kind of the open tab (nil: all), the scrolled rows, the open item
+local last = nil -- the last search: { text =, per = }
+local paint
+
+local function line(parent, font, colour)
+	local t = parent:CreateFontString(nil, "OVERLAY", font)
+	t:SetJustifyH("LEFT")
+	if t.SetWordWrap then t:SetWordWrap(false) end
+	t:SetTextColor(colour[1], colour[2], colour[3])
+	return t
+end
+local function boxed(f) -- the look of a small button
+	if api.themeKit and api.themeKit.controlBg then api.themeKit.controlBg(f) return end
+	local bg = f:CreateTexture(nil, "BACKGROUND")
+	bg:SetAllPoints()
+	bg:SetColorTexture(0.15, 0.12, 0.09, 1)
+end
+
 local function row(i)
 	if rows[i] then return rows[i] end
 	local C = colours()
 	local r = CreateFrame("Button", nil, panel)
-	r:SetHeight(ROW_H)
-	r:SetPoint("TOPLEFT", box, "BOTTOMLEFT", -6, -8 - (i - 1) * ROW_H)
-	r:SetPoint("RIGHT", panel, "RIGHT", -8, 0)
+	r.back = r:CreateTexture(nil, "BACKGROUND") -- the open item
+	r.back:SetAllPoints()
+	r.back:SetColorTexture(C.on[1], C.on[2], C.on[3], 0.12)
 	r.hl = r:CreateTexture(nil, "HIGHLIGHT")
 	r.hl:SetAllPoints()
 	r.hl:SetColorTexture(C.on[1], C.on[2], C.on[3], 0.16)
-	r.line = r:CreateTexture(nil, "ARTWORK")
-	r.line:SetPoint("TOPLEFT", 4, 0)
-	r.line:SetPoint("TOPRIGHT", -4, 0)
-	r.line:SetHeight(1)
-	r.line:SetColorTexture(C.edge[1], C.edge[2], C.edge[3], 0.9)
-	r.line:Hide()
-	r.icon = r:CreateTexture(nil, "ARTWORK")
-	r.icon:SetPoint("CENTER", r, "LEFT", 14, 0)
-	r.round = r:CreateTexture(nil, "ARTWORK")
-	r.round:SetPoint("CENTER", r, "LEFT", 14, 0)
-	r.round:SetSize(16, 16)
-	if r.round.SetMask then pcall(r.round.SetMask, r.round, "Interface\\CharacterFrame\\TempPortraitAlphaMask") end
-	r.kind = r:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-	r.kind:SetPoint("RIGHT", -6, 0)
-	r.name = r:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-	if r.name.SetWordWrap then r.name:SetWordWrap(false) end
+	r.face = api.dbFace and api.dbFace(r, 30) or CreateFrame("Frame", nil, r)
+	r.face:SetPoint("TOPLEFT", 4, -4)
+	r.name = line(r, "GameFontHighlight", C.rowLabel)
+	r.sub = line(r, "GameFontDisableSmall", C.subLabel)
+	r.sub:SetPoint("TOPLEFT", 41, -20)
+	r.sub:SetPoint("RIGHT", -34, 0)
+	r.map = api.dbMapButton and api.dbMapButton(r, 24) or false
+	if r.map then r.map:SetPoint("TOPRIGHT", -4, -7) end
 	r:SetScript("OnClick", function(self)
-		local text = box:GetText()
 		box:ClearFocus()
-		if self.all then
-			if trim(text) ~= "" and api.openDatabase then api.openDatabase(trim(text)) end
-		elseif self.key and api.dbShowOnMap then
+		if self.key and api.dbShowOnMap then
+			openKey = self.key == "items" and "items" .. self.id or nil
 			api.dbShowOnMap(self.key, self.id)
+			paint(true)
 		end
 	end)
+	if api.dbTip then
+		r:SetScript("OnEnter", function(self)
+			if not self.key then return end
+			self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+			api.dbTip(self.key, self.id)
+			if self.key ~= "items" then GameTooltip:AddLine("Click: show on the map", 0.4, 0.8, 1) end
+			GameTooltip:Show()
+		end)
+		r:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	end
 	rows[i] = r
 	return r
 end
+-- a kind's heading: its name, a thin line, "Show all 17" (opens its tab)
+local function headOf(i)
+	if heads[i] then return heads[i] end
+	local C = colours()
+	local h = CreateFrame("Button", nil, panel)
+	h:SetHeight(HEAD_H)
+	h.name = line(h, "GameFontNormal", C.on)
+	h.name:SetPoint("LEFT", 6, 0)
+	h.all = line(h, "GameFontHighlightSmall", { 0.561, 0.753, 0.941 })
+	h.all:SetPoint("RIGHT", -4, 0)
+	h.rule = h:CreateTexture(nil, "ARTWORK")
+	h.rule:SetHeight(1)
+	h.rule:SetPoint("LEFT", h.name, "RIGHT", 8, 0)
+	h.rule:SetPoint("RIGHT", h.all, "LEFT", -8, 0)
+	h.rule:SetColorTexture(C.edge[1], C.edge[2], C.edge[3], 0.9)
+	h:SetScript("OnClick", function(self)
+		onlyKind, offset = self.which, 0
+		paint(true)
+	end)
+	heads[i] = h
+	return h
+end
+-- one line of an open item: a small picture, "Looted from", who
+local function detail(i)
+	if details[i] then return details[i] end
+	local C = colours()
+	local d = CreateFrame("Frame", nil, panel)
+	d:SetHeight(DETAIL_H)
+	d.icon = d:CreateTexture(nil, "ARTWORK")
+	d.icon:SetSize(13, 13)
+	d.icon:SetPoint("LEFT", 41, 0)
+	d.label = line(d, "GameFontHighlightSmall", C.subLabel)
+	d.label:SetPoint("LEFT", d.icon, "RIGHT", 6, 0)
+	d.name = line(d, "GameFontHighlightSmall", C.rowLabel)
+	d.name:SetPoint("LEFT", d.label, "RIGHT", 6, 0)
+	d.name:SetPoint("RIGHT", -6, 0)
+	details[i] = d
+	return d
+end
 
-local function paint()
+-- the tabs over the list: each kind with its count, as wide as its words (no counts where they have no room)
+local function paintTabs(per, total, more)
+	local C = colours()
+	local room = (panel:GetWidth() or 0) - 20
+	for pass = 1, 2 do
+		local x = 0
+		for i = 1, 5 do
+			local t = kindTabs[i]
+			local n = i == 1 and "" or #per[i - 1] .. (per.more[i - 1] and "+" or "")
+			local label = i == 1 and "All" or KINDS[i - 1][3]
+			t.text:SetText(label .. ((pass == 1 and i > 1 and per.note == nil) and ("|cff8f8a80 " .. n .. "|r") or ""))
+			local w = (t.text:GetStringWidth() or 40) + 10
+			t:SetWidth(w)
+			t:ClearAllPoints()
+			t:SetPoint("TOPLEFT", box, "BOTTOMLEFT", -6 + x, -6)
+			x = x + w
+			local on = (i == 1 and not onlyKind) or onlyKind == i - 1
+			t.on:SetShown(on)
+			local c = on and C.rowLabel or C.subLabel
+			t.text:SetTextColor(c[1], c[2], c[3])
+		end
+		if x <= room then break end
+	end
+	box.ftpFound:SetText(per.note == nil and total > 0 and (total .. (more and "+" or "") .. " found") or "")
+end
+
+-- keep: only what is on the map or open changed, so the search is not run again
+function paint(keep)
 	if not panel then return end
 	local C = colours()
-	local text = box:GetText() or ""
-	local n = 0
-	local function add(kindText, nameText, key, id, all)
+	local text = trim(box:GetText() or "")
+	if not (keep and last and last.text == text) then
+		if not last or last.text ~= text then onlyKind, offset, openKey = nil, 0, nil end
+		last = { text = text, per = searchAll(text) }
+	end
+	local per = last.per
+	local total, more = 0, false
+	for i = 1, 4 do total, more = total + #per[i], more or per.more[i] end
+	paintTabs(per, total, more)
+
+	local n, nHead, nDetail, y = 0, 0, 0, 0
+	local function put(f, h)
+		f:ClearAllPoints()
+		f:SetPoint("TOPLEFT", box, "BOTTOMLEFT", -6, -TOP - y)
+		f:SetPoint("RIGHT", panel, "RIGHT", -8, 0)
+		f:SetHeight(h)
+		f:Show()
+		y = y + h
+	end
+	local function add(key, id, words)
 		n = n + 1
 		local r = row(n)
-		r.kind:SetText(kindText or "")
-		r.kind:SetTextColor(C.subLabel[1], C.subLabel[2], C.subLabel[3])
-		r.name:SetText(nameText or "")
-		r.key, r.id, r.all = key or false, id or false, all or false
-		r.icon:Hide(); r.round:Hide()
+		r.key, r.id, r.all = key or false, id or false, false
+		r.face:SetShown(key and true or false)
+		if r.map then r.map:SetShown(key and true or false) end
+		r.back:Hide()
 		r.name:ClearAllPoints()
-		local colour, left = C.subLabel, 10
 		if key then
-			local tex, look, tint = markOf(key, id)
-			local m = look == "round" and r.round or r.icon
-			if api.softIcon then api.softIcon(m, tex, look ~= "square") else m:SetTexture(tex) end
-			if m ~= r.round and m.SetTexCoord then
-				if look == "square" then m:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-				else local dx, dy = iconShift(tex); m:SetTexCoord(dx, 1 + dx, dy, 1 + dy) end -- the "!" centred
-			end
-			if tint then m:SetVertexColor(tint[1], tint[2], tint[3], 1) else m:SetVertexColor(1, 1, 1, 1) end
-			if m ~= r.round then m:SetSize(look == "dot" and 9 or 16, look == "dot" and 9 or 16) end
-			m:Show()
-			colour, left = C.rowLabel, 28
-		elseif all then
-			colour = C.on
+			r.name:SetPoint("TOPLEFT", 41, -5)
+			r.name:SetPoint("RIGHT", -34, 0)
+			r.name:SetText(api.dbRowText and api.dbRowText(key, id) or tostring(id))
+			r.name:SetTextColor(C.rowLabel[1], C.rowLabel[2], C.rowLabel[3])
+			r.sub:SetText(api.dbSubText and api.dbSubText(key, id) or "")
+			if r.face.Look then r.face:Look(key, id) end
+			if r.map then r.map.key, r.map.id = key, id; r.map.mark() end
+		else
+			r.name:SetPoint("LEFT", 8, 0)
+			r.name:SetPoint("RIGHT", -8, 0)
+			r.name:SetText(words)
+			r.name:SetTextColor(C.subLabel[1], C.subLabel[2], C.subLabel[3])
+			r.sub:SetText("")
 		end
-		r.name:SetPoint("LEFT", left, 0)
-		r.name:SetPoint("RIGHT", r.kind, "LEFT", -6, 0)
-		r.name:SetJustifyH("LEFT")
-		r.name:SetTextColor(colour[1], colour[2], colour[3])
-		if all and n > 1 then r.line:Show() else r.line:Hide() end
-		r:Show()
+		put(r, ROW_H)
+		if key == "items" and openKey == "items" .. id and api.dbItemLines then
+			r.back:Show()
+			for _, l in ipairs(api.dbItemLines(id)) do
+				nDetail = nDetail + 1
+				local d = detail(nDetail)
+				d.icon:SetTexture(l[1])
+				d.label:SetText(l[2])
+				d.name:SetText(l[3])
+				put(d, DETAIL_H)
+			end
+			y = y + 4
+		end
 	end
-	if trim(text) == "" then
+	-- the room between the tabs and the button at the bottom (not known before the map was open once)
+	local room = (panel:GetHeight() or 0) - 92 - 38
+	if room < 150 then room = 400 end
+	local function openLines(key, id)
+		return key == "items" and openKey == "items" .. id and api.dbItemLines and #api.dbItemLines(id) * DETAIL_H + 4 or 0
+	end
+	if per.note == "empty" then
 		note:SetText("Type a unit, object, item or quest (3 letters or more, or an ID). Click a match to show it on the map.")
 		note:Show()
 	else
 		note:Hide()
-		local found, why = matches(text, MAX_ROWS)
-		if why == "wait" then
+		if per.note == "wait" then
 			local building, progress = false, 0
 			if api.dbIndexProgress then building, progress = api.dbIndexProgress() end
-			add("", building and ("Reading Questie's names... %d%%"):format(math.floor((progress or 0) * 100)) or "Needs Questie")
-		elseif why == "short" and #found == 0 then
-			add("", "Type 3 letters or more")
-		else
-			for _, m in ipairs(found) do
-				add(m[3], api.dbRowText and api.dbRowText(m[1], m[2]) or tostring(m[2]), m[1], m[2])
+			add(nil, nil, building and ("Reading Questie's names... %d%%"):format(math.floor((progress or 0) * 100)) or "Needs Questie")
+		elseif per.note == "short" and total == 0 then
+			add(nil, nil, "Type 3 letters or more")
+		elseif total == 0 then
+			add(nil, nil, "Nothing found")
+		elseif onlyKind then
+			local key, ids = KINDS[onlyKind][1], per[onlyKind]
+			local fit = math.max(math.floor(room / ROW_H), 1)
+			offset = math.max(math.min(offset, #ids - fit), 0)
+			if #ids == 0 then add(nil, nil, "Nothing found") end
+			for i = offset + 1, #ids do
+				if y + ROW_H + openLines(key, ids[i]) > room and i > offset + 1 then break end
+				add(key, ids[i])
 			end
-			if #found == 0 then add("", "Nothing found") end
-			add("Enter", "All results in the database", nil, nil, true)
+		else
+			-- as many as fit, shared fairly between the kinds
+			local groups
+			for max = MAX_ROWS, 1, -1 do
+				groups = {}
+				local h = 0
+				for _, m in ipairs(pick(per, max)) do
+					if not groups[m[1]] then groups[m[1]] = {}; h = h + HEAD_H end
+					table.insert(groups[m[1]], m[2])
+					h = h + ROW_H + openLines(m[1], m[2])
+				end
+				if h <= room then break end
+			end
+			for _, k in ipairs(ORDER) do
+				local ids = groups[KINDS[k][1]]
+				if ids then
+					nHead = nHead + 1
+					local h = headOf(nHead)
+					h.which = k
+					h.name:SetText(KINDS[k][3])
+					h.all:SetText(#per[k] > #ids and ("Show all " .. #per[k] .. (per.more[k] and "+" or "")) or "")
+					put(h, HEAD_H)
+					for _, id in ipairs(ids) do add(KINDS[k][1], id) end
+				end
+			end
 		end
 	end
+	-- the last row: the database window with the text (Enter does it too)
+	local a = allRow
+	a:SetShown(per.note ~= "empty" and not (per.note and total == 0))
 	for i = n + 1, #rows do rows[i]:Hide() end
+	for i = nHead + 1, #heads do heads[i]:Hide() end
+	for i = nDetail + 1, #details do details[i]:Hide() end
 end
 api.mapTabPaint = paint -- (tests)
-api.mapTabRows = function() return rows end -- (tests)
+api.mapTabRows = function() return rows, allRow, heads, details end -- (tests)
+api.mapTabKinds = function() return kindTabs end -- (tests)
+-- something was put on the map or taken off, or a picture is known now
+function api.mapTabMarks() if panel and panel:IsVisible() and last then paint(true) end end
 
 local function buildPanel(map)
 	local C = colours()
@@ -204,19 +357,70 @@ local function buildPanel(map)
 	panel:Hide()
 	local bg = panel:CreateTexture(nil, "BACKGROUND")
 	bg:SetAllPoints()
-	bg:SetColorTexture(0.086, 0.071, 0.055, 0.92)
+	bg:SetColorTexture(0.078, 0.067, 0.055, 0.96)
 	local title = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
 	title:SetPoint("TOPLEFT", 12, -10)
 	title:SetText("Database")
 	title:SetTextColor(C.on[1], C.on[2], C.on[3])
 	box = CreateFrame("EditBox", nil, panel, "SearchBoxTemplate")
-	box:SetHeight(20)
-	box:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 6, -8)
+	box:SetHeight(26)
+	box:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 4, -8)
 	box:SetPoint("RIGHT", panel, "RIGHT", -12, 0)
 	box:SetAutoFocus(false)
 	if box.Instructions then box.Instructions:SetText("Search database") end
+	-- our dark box with a gold edge in place of the template's (its magnifier and its x stay)
+	for _, k in ipairs({ "Left", "Middle", "Right" }) do
+		if type(box[k]) == "table" and box[k].SetAlpha then box[k]:SetAlpha(0) end
+	end
+	local function edge(layer, sub, out, r, g, b)
+		local t = box:CreateTexture(nil, layer, nil, sub)
+		t:SetPoint("TOPLEFT", -6 - out, out)
+		t:SetPoint("BOTTOMRIGHT", 4 + out, -out)
+		t:SetColorTexture(r, g, b, 1)
+	end
+	edge("BACKGROUND", -8, 1, 0.541, 0.416, 0.184)
+	edge("BACKGROUND", -7, 0, 0.045, 0.043, 0.047)
+	box.ftpFound = box:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+	box.ftpFound:SetPoint("RIGHT", -20, 0)
+	if box.SetTextInsets then box:SetTextInsets(18, 84, 0, 0) end
+	for i = 1, 5 do
+		local t = CreateFrame("Button", nil, panel)
+		t:SetHeight(20)
+		t.text = t:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		t.text:SetPoint("CENTER")
+		t.on = t:CreateTexture(nil, "ARTWORK")
+		t.on:SetColorTexture(1, 0.616, 0.27, 1)
+		t.on:SetPoint("BOTTOMLEFT", 3, 0)
+		t.on:SetPoint("BOTTOMRIGHT", -3, 0)
+		t.on:SetHeight(2)
+		t:SetScript("OnClick", function()
+			onlyKind, offset = i > 1 and i - 1 or nil, 0
+			paint(true)
+		end)
+		kindTabs[i] = t
+	end
+	allRow = CreateFrame("Button", nil, panel)
+	allRow.all = true
+	allRow:SetHeight(26)
+	allRow:SetPoint("BOTTOMLEFT", 10, 8)
+	allRow:SetPoint("BOTTOMRIGHT", -10, 8)
+	boxed(allRow)
+	allRow.name = allRow:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	allRow.name:SetPoint("CENTER")
+	allRow.name:SetText("All results in the database")
+	allRow:SetScript("OnClick", function()
+		local text = trim(box:GetText())
+		box:ClearFocus()
+		if text ~= "" and api.openDatabase then api.openDatabase(text) end
+	end)
+	panel:EnableMouseWheel(true)
+	panel:SetScript("OnMouseWheel", function(_, delta)
+		if not onlyKind then return end
+		offset = offset - delta * 2
+		paint(true)
+	end)
 	note = panel:CreateFontString(nil, "OVERLAY", "GameFontDisable")
-	note:SetPoint("TOPLEFT", box, "BOTTOMLEFT", -4, -12)
+	note:SetPoint("TOPLEFT", box, "BOTTOMLEFT", -4, -TOP - 4)
 	note:SetPoint("RIGHT", panel, "RIGHT", -12, 0)
 	note:SetJustifyH("LEFT")
 	local pending = false
@@ -236,6 +440,211 @@ local function buildPanel(map)
 	end)
 	paint()
 end
+
+---------------------------------------------------------------------------------------------------------------------
+-- 3.3.4 the bar under the map: everything you put on it, with its number of spots; click: the map opens on it; the x
+-- takes it off. The farm route's switch and Clean Map stand at its end. It shows only while something is on the map.
+-- MapSafe.lua's rules: plain frames, no click, show or hide scripts. No timer: painted when the pins are drawn.
+---------------------------------------------------------------------------------------------------------------------
+local BAR_H, NAME_W, END_W = 44, 124, 156
+local bar, chips = nil, {}
+local barKey, barW, barUnder
+local function plain(parent, onClick, tipOf)
+	local f = api.mapFrameUnder and api.mapFrameUnder("Frame", parent) or CreateFrame("Frame", nil, parent)
+	local function enter(self)
+		if self.ftpHover then self.ftpHover:Show() end
+		local title, words = tipOf(self)
+		if not title then return end
+		self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:SetText(title, 1, 0.82, 0)
+		if words then GameTooltip:AddLine(words, 1, 1, 1, true) end
+		GameTooltip:Show()
+	end
+	local function leave(self)
+		if self.ftpHover then self.ftpHover:Hide() end
+		GameTooltip:Hide()
+	end
+	f.ftpHover = f:CreateTexture(nil, "ARTWORK", nil, -8)
+	f.ftpHover:SetAllPoints()
+	f.ftpHover:SetColorTexture(1, 0.9, 0.6, 0.08)
+	f.ftpHover:Hide()
+	f.ftpClick = function(self, button) if button == "LeftButton" then onClick(self) end end -- (tests)
+	if api.mapPinClicks then api.mapPinClicks(f, f.ftpClick, enter, leave) end
+	return f
+end
+local PART = { npc = "Looted from", object = "Found in", vendor = "Sold by" } -- (one source of an item, from the window)
+local function spotsText(e)
+	local n = #e.points
+	local text = n == 1 and "1 spot" or n .. " spots"
+	local part = PART[e.key:match(":(%a+)$") or ""]
+	if part then return part .. ", " .. text end
+	if e.key == "quests" then
+		for _, d in ipairs(e.points) do if d[4] == "start" then return "Quest start" end end
+	end
+	return e.points[1] and e.points[1].rare and e.key == "units" and ("Rare, " .. text) or text
+end
+api.dbSpotsText = spotsText -- (tests)
+local function chip(i)
+	if chips[i] then return chips[i] end
+	local C = colours()
+	local c = plain(bar, function(self) if self.entry and api.dbOpenEntry then api.dbOpenEntry(self.entry) end end,
+		function(self) return self.entry and self.entry.title or nil, "Click: open the map on it" end)
+	c:SetHeight(BAR_H - 6)
+	c.face = api.dbFace(c, 30)
+	c.face:SetPoint("LEFT", 4, 0)
+	c.name = line(c, "GameFontHighlight", C.rowLabel)
+	c.name:SetPoint("TOPLEFT", 40, -5)
+	c.sub = line(c, "GameFontDisableSmall", C.subLabel)
+	c.sub:SetPoint("TOPLEFT", 40, -21)
+	c.x = plain(c, function() if c.entry then api.dbUntrackEntry(c.entry) end end, function() return "Take it off the map" end)
+	c.x:SetSize(18, 18)
+	c.x:SetPoint("RIGHT", -2, 0)
+	c.x:SetFrameLevel((c:GetFrameLevel() or 1) + 2)
+	c.x.text = line(c.x, "GameFontHighlight", C.subLabel)
+	c.x.text:SetPoint("CENTER")
+	c.x.text:SetText("\195\151")
+	chips[i] = c
+	return c
+end
+local function makeBar(map)
+	local C = colours()
+	bar = api.mapFrameUnder("Frame", map)
+	bar:SetHeight(BAR_H)
+	bar:SetFrameStrata("HIGH")
+	bar:EnableMouse(true) -- (a click between two things does not reach the map)
+	local edge = bar:CreateTexture(nil, "BACKGROUND", nil, -8)
+	edge:SetAllPoints()
+	edge:SetColorTexture(0.541, 0.416, 0.184, 1)
+	local bg = bar:CreateTexture(nil, "BACKGROUND", nil, -7)
+	bg:SetPoint("TOPLEFT", 1, -1)
+	bg:SetPoint("BOTTOMRIGHT", -1, 1)
+	bg:SetColorTexture(0.045, 0.055, 0.07, 0.97)
+	bar.more = plain(bar, function() end, function(self) return "Also on the map", self.names end)
+	bar.more:SetSize(58, BAR_H - 6)
+	bar.more.text = line(bar.more, "GameFontHighlightSmall", C.subLabel)
+	bar.more.text:SetPoint("CENTER")
+	local rule = bar:CreateTexture(nil, "ARTWORK")
+	rule:SetSize(1, BAR_H - 14)
+	rule:SetPoint("RIGHT", -END_W, 0)
+	rule:SetColorTexture(C.edge[1], C.edge[2], C.edge[3], 1)
+	-- the route's switch
+	local r = plain(bar, function() if api.setFarmRoute then api.setFarmRoute(not api.farmRouteOn()) end end,
+		function() return "Farm route", "A gold line on the world map: the shortest loop through all units and objects you show there." end)
+	r:SetSize(52, BAR_H - 6)
+	r:SetPoint("RIGHT", -98, 0)
+	r.text = line(r, "GameFontHighlightSmall", C.rowLabel)
+	r.text:SetPoint("TOP", 0, -4)
+	r.text:SetText("Route")
+	local function round(size, layer)
+		local t = r:CreateTexture(nil, layer)
+		t:SetTexture(TEX .. "CircleHD")
+		t:SetSize(size, size)
+		return t
+	end
+	r.left, r.right, r.mid, r.knob = round(14, "BORDER"), round(14, "BORDER"), r:CreateTexture(nil, "BORDER"), round(10, "OVERLAY")
+	r.left:SetPoint("BOTTOM", -8, 4)
+	r.right:SetPoint("BOTTOM", 8, 4)
+	r.mid:SetPoint("BOTTOM", 0, 4)
+	r.mid:SetSize(16, 14)
+	bar.route = r
+	local clean = plain(bar, function() if api.dbCleanMap then api.dbCleanMap() end end, function() return "Clean Map", "Take everything off the map." end)
+	clean:SetSize(84, 24)
+	clean:SetPoint("RIGHT", -8, 0)
+	boxed(clean)
+	clean.text = line(clean, "GameFontHighlightSmall", C.rowLabel)
+	clean.text:SetPoint("CENTER")
+	clean.text:SetText("Clean Map")
+	bar.clean = clean
+end
+local function paintRoute()
+	local on = api.farmRouteOn and api.farmRouteOn() or false
+	local r = bar.route
+	r:SetShown(api.setFarmRoute ~= nil)
+	for _, t in ipairs({ r.left, r.right }) do
+		if on then t:SetVertexColor(0.788, 0.635, 0.29, 1) else t:SetVertexColor(0.3, 0.31, 0.34, 1) end
+	end
+	if on then r.mid:SetColorTexture(0.788, 0.635, 0.29, 1) else r.mid:SetColorTexture(0.3, 0.31, 0.34, 1) end
+	r.knob:ClearAllPoints()
+	r.knob:SetPoint("CENTER", on and r.right or r.left, "CENTER")
+	if on then r.knob:SetVertexColor(0.07, 0.07, 0.08, 1) else r.knob:SetVertexColor(0.86, 0.83, 0.77, 1) end
+end
+-- under the map's window where the screen has room for it (nothing is covered), else over the map's lower edge
+function api.dbBarPlace()
+	local map = _G.WorldMapFrame
+	local sc = map and map.ScrollContainer
+	if not (bar and bar:IsShown() and sc) then return end
+	local function read(f, k)
+		local ok, v = pcall(f[k], f)
+		return ok and not (issecretvalue and issecretvalue(v)) and type(v) == "number" and v or 0
+	end
+	local w, under = read(sc, "GetWidth"), read(map, "GetBottom") >= BAR_H + 4
+	if w < 1 then w = 700 end
+	if w == barW and under == barUnder then return end
+	barW, barUnder = w, under
+	bar:ClearAllPoints()
+	bar:SetWidth(w)
+	if under then bar:SetPoint("TOP", map, "BOTTOM", 0, -2); bar:SetPoint("LEFT", sc, "LEFT", 0, 0)
+	else bar:SetPoint("BOTTOMLEFT", sc, "BOTTOMLEFT", 0, 0) end
+	api.dbBarPaint()
+end
+function api.dbBarPaint()
+	local list = api.dbTracked and api.dbTracked() or {}
+	local map = _G.WorldMapFrame
+	if #list == 0 or not (map and map.ScrollContainer and api.mapFrameUnder and api.dbFace) then
+		if bar then bar:Hide() end
+		barKey = nil
+		return
+	end
+	if not bar then makeBar(map) end
+	bar:Show()
+	api.dbBarPlace()
+	local parts = { tostring(barW), tostring(api.farmRouteOn and api.farmRouteOn()) }
+	for _, e in ipairs(list) do
+		parts[#parts + 1] = e.key .. ":" .. e.id .. ":" .. tostring(select(2, api.dbLook(e.key:match("^%a+"), e.id)))
+	end
+	local key = table.concat(parts, "|")
+	if key == barKey then return end
+	barKey = key
+	paintRoute()
+	-- the newest first; what has no room is counted at the end
+	local x, room, n, rest = 6, barW - END_W - 6, 0, {}
+	for i = #list, 1, -1 do
+		local e = list[i]
+		local c = #rest == 0 and chip(n + 1)
+		if c then
+			c.entry = e
+			c.face:Look(e.key:match("^%a+"), e.id)
+			c.name:SetWidth(0)
+			c.sub:SetWidth(0)
+			c.name:SetText(e.title or ("#" .. e.id))
+			c.sub:SetText(spotsText(e))
+			local w = math.min(math.max(c.name:GetStringWidth() or 0, c.sub:GetStringWidth() or 0) + 2, NAME_W)
+			c.name:SetWidth(w)
+			c.sub:SetWidth(w)
+			local full = 40 + w + 20
+			if x + full <= room - (i > 1 and 60 or 0) then
+				n = n + 1
+				c:SetWidth(full)
+				c:ClearAllPoints()
+				c:SetPoint("LEFT", bar, "LEFT", x, 0)
+				c:Show()
+				x = x + full + 3
+			else
+				c = nil
+			end
+		end
+		if not c then rest[#rest + 1] = e.title or ("#" .. e.id) end
+	end
+	for i = n + 1, #chips do chips[i]:Hide(); chips[i].entry = false end
+	bar.more:SetShown(#rest > 0)
+	if #rest > 0 then
+		bar.more.text:SetText(("+%d more"):format(#rest))
+		bar.more.names = table.concat(rest, ", ")
+		bar.more:ClearAllPoints()
+		bar.more:SetPoint("LEFT", bar, "LEFT", x, 0)
+	end
+end
+api.dbBar = function() return bar, chips end -- (tests)
 
 ---------------------------------------------------------------------------------------------------------------------
 -- the tab
@@ -548,7 +957,15 @@ ns.onLogin[#ns.onLogin + 1] = function()
 	local f = CreateFrame("Frame")
 	f:RegisterEvent("PLAYER_REGEN_ENABLED")
 	f:RegisterEvent("ADDON_LOADED")
-	f:SetScript("OnEvent", ftpTimed("Tracker/MapTab", function()
+	pcall(f.RegisterEvent, f, "GET_ITEM_INFO_RECEIVED")
+	local waiting = false
+	f:SetScript("OnEvent", ftpTimed("Tracker/MapTab", function(_, event)
+		if event == "GET_ITEM_INFO_RECEIVED" then -- (an item's name colour and slot arrive later)
+			if waiting or not (panel and panel:IsVisible()) then return end
+			waiting = true
+			C_Timer.After(0.2, function() waiting = false; api.mapTabMarks() end)
+			return
+		end
 		if not made then refresh() end
 	end))
 	-- after the other addons' login (ForeverCore's column is made when its first tab registers)

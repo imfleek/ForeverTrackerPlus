@@ -9,6 +9,8 @@
 --            where; click: those on the map). Click the row: every source on the map. Shift-click: link in chat.
 --   Quests   level colour, Alliance or Horde only, done ones grey; hover: start, end, objectives, levels. Click: start
 --            (!), end (?) and where the objectives are, on the map.
+-- 3.3.4: "All" shows the best of every kind in one list; each row has a round picture with its kind's ring colour, a
+-- second line (level and zone, slot and type, who starts it) and a + that puts it on the map.
 -- The names are read once, the first time the window opens, a part each frame (no freeze); search is then instant.
 -- Map pins: our own layer on the world map (as the path's beads, Journal.lua), drawn again when the map changes.
 local ftpTimed = (type((select(2, ...))) == "table" and (select(2, ...)).timedFn) or function(_, f) return f end -- (Bootstrap.lua: slow handlers written down)
@@ -265,14 +267,28 @@ end
 ---------------------------------------------------------------------------------------------------------------------
 -- Map pins
 ---------------------------------------------------------------------------------------------------------------------
+-- 3.3.4 (the picture "Database and map tab"): one colour for each kind, the same on the pins, in the lists and in the bar
+local TINT = { units = { 1, 0.616, 0.27 }, rare = { 0.79, 0.81, 0.84 }, objects = { 0.35, 0.7, 1 },
+	vendor = { 0.35, 0.9, 0.45 }, quests = { 0.957, 0.776, 0.329 } }
+api.dbTint = TINT
+local function isRare(npc)
+	local rank = npc and get("Npc", npc, "rank")
+	return rank == 2 or rank == 4 -- (rare elite, rare)
+end
 local STYLE = {
-	unit = { tex = TEX .. "CircleHD", color = { 0.95, 0.35, 0.25 } },
-	object = { tex = TEX .. "CircleHD", color = { 0.35, 0.7, 1 } },
-	vendor = { tex = TEX .. "CircleHD", color = { 0.35, 0.9, 0.45 } },
+	unit = { tex = TEX .. "CircleHD", color = TINT.units },
+	object = { tex = TEX .. "CircleHD", color = TINT.objects },
+	vendor = { tex = TEX .. "CircleHD", color = TINT.vendor },
 	objective = { tex = TEX .. "CircleHD", color = { 1, 0.82, 0.2 } },
 	start = { tex = "Interface\\GossipFrame\\AvailableQuestIcon", big = true },
 	finish = { tex = "Interface\\GossipFrame\\ActiveQuestIcon", big = true },
 }
+
+-- a point's colour: its pin's ring, or the whole dot
+local function pinColour(d)
+	return d.rare and d[4] == "unit" and TINT.rare or (STYLE[d[4]] or STYLE.unit).color or TINT.quests
+end
+api.dbPinColour = pinColour -- (tests)
 
 -- 3.2.1 (user: "For herbs, ores and treasures use a circular icon of the objects"): such objects show a round icon
 -- of what they give (the herb, the ore: the item of that name in Questie's data), else a herb / ore / chest icon.
@@ -358,13 +374,14 @@ local shown = { points = {} } -- all points: { map, x, y, style, label, sub, ent
 local function addSpawns(points, q, id, style, sub)
 	local name = get(q, id, "name") or ("#" .. tostring(id))
 	local icon = q == "Object" and style == "object" and objectIcon(name) or nil
+	local rare = q == "Npc" and isRare(id) or false
 	for area, list in pairs(type(get(q, id, "spawns")) == "table" and get(q, id, "spawns") or {}) do
 		local map = api.questieUiMap and api.questieUiMap(area)
 		if map then
 			for _, p in ipairs(type(list) == "table" and list or {}) do
 				if #points >= MAX_PINS then return end
 				if type(p) == "table" and type(p[1]) == "number" and type(p[2]) == "number" and p[1] >= 0 and p[2] >= 0 then
-					points[#points + 1] = { map, p[1] / 100, p[2] / 100, style, name, sub, nil, icon, npc = q == "Npc" and id or nil }
+					points[#points + 1] = { map, p[1] / 100, p[2] / 100, style, name, sub, nil, icon, npc = q == "Npc" and id or nil, rare = rare }
 				end
 			end
 		end
@@ -427,6 +444,13 @@ local function bestMap(points)
 end
 api.dbBestMap = bestMap
 
+-- "Level 14-15" of a unit, "Rare" with it; nil when not known
+function api.dbLevelText(npc)
+	local lo, hi = npc and get("Npc", npc, "minLevel"), npc and get("Npc", npc, "maxLevel")
+	if type(lo) ~= "number" or lo <= 0 then return isRare(npc) and "Rare" or nil end
+	return (isRare(npc) and "Rare, level " or "Level ") .. ((type(hi) == "number" and hi > lo) and (lo .. "-" .. hi) or lo)
+end
+
 local layer, pins = nil, {}
 local untrack
 
@@ -474,7 +498,7 @@ local function sizePin(p, size)
 	local s = ((st.big and size * 1.4) or (isRound(d) and size * 1.8) or size) * (p.grow or 1)
 	p:SetSize(s, s)
 	p.shade:SetSize(s * 1.35, s * 1.35)
-	p.ring:SetSize(s * 1.12, s * 1.12)
+	p.ring:SetSize(s * 1.18, s * 1.18)
 	if p.time and p.time:IsShown() then p.time:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", math.max(size * 0.95, 4), "OUTLINE") end
 end
 -- 3.2.10 (user: "When you kill a pinned unit, grey out the pin and add a respawn timer"): NodeTimers.lua
@@ -482,7 +506,7 @@ local function pinTime(p)
 	local d = p.data
 	local show = type(d) == "table" and d.dead and (p.count or 1) == 1
 	if show and not p.time then
-		p.time = p:CreateFontString(nil, "OVERLAY")
+		p.time = p:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont")
 		p.time:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 12, "OUTLINE")
 		p.time:SetPoint("TOP", p, "BOTTOM", 0, 0)
 		p.time:SetTextColor(1, 1, 1)
@@ -506,7 +530,7 @@ local function pin(i)
 	p.shade:SetTexture(TEX .. "CircleShadow")
 	p.shade:SetVertexColor(0, 0, 0, 0.75)
 	p.shade:SetPoint("CENTER")
-	p.ring = p:CreateTexture(nil, "BORDER") -- the gold edge of a round object icon
+	p.ring = p:CreateTexture(nil, "BORDER") -- the edge of a round picture, in its kind's colour
 	p.ring:SetTexture(TEX .. "CircleHD")
 	p.ring:SetVertexColor(1, 0.82, 0.3, 1)
 	p.ring:SetPoint("CENTER")
@@ -523,7 +547,9 @@ local function pin(i)
 		if not d then return end
 		self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 		GameTooltip:SetText(d[5], 1, 0.82, 0)
-		if d[6] then GameTooltip:AddLine(d[6], 0.85, 0.85, 0.85) end
+		local level = api.dbLevelText(d.npc)
+		if d[6] and level then GameTooltip:AddDoubleLine(d[6], level, 0.85, 0.85, 0.85, 1, 1, 1)
+		elseif d[6] then GameTooltip:AddLine(d[6], 0.85, 0.85, 0.85) end
 		local e = d[7]
 		if e and e.title and e.title ~= d[5] then GameTooltip:AddLine(e.title, 1, 1, 1) end
 		if (self.count or 1) > 1 then
@@ -531,7 +557,12 @@ local function pin(i)
 		else
 			GameTooltip:AddLine(("%.1f, %.1f"):format(d[2] * 100, d[3] * 100), 0.6, 0.6, 0.6)
 		end
-		if api.nodeTip and (self.count or 1) == 1 and api.nodeTip(d) then GameTooltip:AddLine(api.nodeTip(d), 1, 1, 1) end
+		if api.nodeTip and (self.count or 1) == 1 and api.nodeTip(d) then
+			-- the time first, in gold; how long ago it was killed under it
+			local back = api.nodeBackText and api.nodeBackText(d)
+			if back then GameTooltip:AddLine(back, 1, 0.82, 0.3) end
+			GameTooltip:AddLine(api.nodeTip(d, back ~= nil), 1, 1, 1)
+		end
 		if api.farmRouteTip then
 			local route, hint, nodeHint = api.farmRouteTip(d)
 			if route then GameTooltip:AddLine(route, 1, 0.82, 0.3) end
@@ -601,6 +632,7 @@ local function resizePins()
 	local canvas = _G.WorldMapFrame and _G.WorldMapFrame.ScrollContainer and _G.WorldMapFrame.ScrollContainer.Child
 	if not canvas then return end
 	local size = baseSize(canvas:GetWidth() or 0)
+	if api.dbBarPlace then api.dbBarPlace() end -- (the map window's size changed)
 	if api.farmRouteResize then api.farmRouteResize() end
 	-- (3.2.2 speed) zone maps: each pin keeps its nearest neighbour's distance (drawPins), so a zoom step only
 	-- divides it by the new size. Zoomed out past the distance it was looked for up to: drawn again once.
@@ -797,7 +829,8 @@ function drawPins()
 				local v = d.dead and 0.55 or 1
 				p.round:SetDesaturated(d.dead and true or false)
 				p.round:SetVertexColor(v, v, v, 1)
-				if d.dead then p.ring:SetVertexColor(0.5, 0.5, 0.5, 1) else p.ring:SetVertexColor(1, 0.82, 0.3, 1) end
+				local rc = pinColour(d)
+				if d.dead then p.ring:SetVertexColor(0.5, 0.5, 0.5, 1) else p.ring:SetVertexColor(rc[1], rc[2], rc[3], 1) end
 				if isRound(d) then
 					-- (a picture is set again only when the pin shows another one)
 					local look = d[8] or ("npc" .. d.face)
@@ -811,7 +844,7 @@ function drawPins()
 					p.round:Hide(); p.ring:Hide(); p.icon:Show()
 					centreIcon(p.icon, st.tex) -- 3.2.2: the "?" and "!" in the middle of the spot
 					if d.dead then p.icon:SetVertexColor(0.5, 0.5, 0.5, 1)
-					elseif st.color then p.icon:SetVertexColor(st.color[1], st.color[2], st.color[3], 1) else p.icon:SetVertexColor(1, 1, 1, 1) end
+					elseif st.color then p.icon:SetVertexColor(rc[1], rc[2], rc[3], 1) else p.icon:SetVertexColor(1, 1, 1, 1) end
 				end
 				p:SetFrameLevel(layer:GetFrameLevel() + ((st.big and 3) or (isRound(d) and 2) or 1))
 				p:ClearAllPoints()
@@ -822,6 +855,7 @@ function drawPins()
 	end
 	for i = used + 1, #pins do pins[i]:Hide(); pins[i].data = false end
 	if api.farmRouteDraw then api.farmRouteDraw(layer, shown.points, id, w, h, om) end -- (FarmRoute.lua)
+	if api.dbBarPaint then api.dbBarPaint() end -- (MapTab.lua: what is on the map)
 end
 api.dbDrawPins = drawPins
 function api.dbPinsShown() return shown end -- (tests)
@@ -847,7 +881,7 @@ local function rebuild()
 				local c, x, y
 				if api.minimapWorld then c, x, y = api.minimapWorld(d[1], d[2], d[3]) end
 				local st = STYLE[d[4]] or STYLE.unit
-				d.mm = c and { c = c, x = x, y = y, tex = d[8] or st.tex, color = not d[8] and not face and st.color or nil,
+				d.mm = c and { c = c, x = x, y = y, tex = d[8] or st.tex, color = not d[8] and not face and st.color and pinColour(d) or nil, ring = pinColour(d),
 					size = (st.big and 14) or ((d[8] or face) and 13) or 9, tip = d[5], face = face, dead = d.dead, point = d } or false
 			end
 			if d.mm then mm[#mm + 1] = d.mm end
@@ -857,10 +891,15 @@ local function rebuild()
 	-- 3.2.2 (user's stutter report: 319 ms after a Database click): only the "(on map)" labels change, so the
 	-- rows are painted again; the search is not run again (it went through every name of all four tabs)
 	if frame and frame:IsShown() and frame.paint then pcall(frame.paint) end
+	if api.mapTabMarks then api.mapTabMarks() end
 end
 -- unit pictures arrived, or their switch changed (NpcFaces.lua, Config.lua)
-function api.dbPicturesReady() if #tracked > 0 then rebuild() end end
-api.dbRebuildPins = api.dbPicturesReady -- (NodeTimers.lua: a unit died or is back)
+function api.dbRebuildPins() if #tracked > 0 then rebuild() end end -- (also NodeTimers.lua: a unit died or is back)
+function api.dbPicturesReady()
+	if #tracked > 0 then rebuild() return end
+	if frame and frame:IsShown() then pcall(frame.paint) end -- (the lists show unit pictures too)
+	if api.mapTabMarks then api.mapTabMarks() end
+end
 local function findTracked(key, id)
 	for i, e in ipairs(tracked) do if e.key == key and e.id == id then return i, e end end
 	return nil
@@ -934,6 +973,7 @@ function api.dbTrackPoints(key, id, title, points)
 	openMapTo(bestMap(e.points))
 	rebuild()
 end
+function api.dbOpenEntry(e) openMapTo(bestMap(e.points)) end -- (the bar: a click on a thing opens its map)
 function api.dbCleanMap()
 	for i = #tracked, 1, -1 do tracked[i] = nil end
 	rebuild()
@@ -1022,14 +1062,15 @@ end
 ---------------------------------------------------------------------------------------------------------------------
 -- The window
 ---------------------------------------------------------------------------------------------------------------------
-local ROW_H, ROWS = 26, 16
+local ROW_H, ROWS = 38, 11
+local IN_ALL = 4 -- "All": the best of each kind
 local GOLD = { 1, 0.82, 0 }
 
 local function rowText(key, id)
 	local q = KIND[key].q
 	local name = get(q, id, "name") or ("#" .. tostring(id))
 	if key == "items" then
-		return qualityHex(itemQuality(id)) .. "[" .. name .. "]|r"
+		return qualityHex(itemQuality(id)) .. name .. "|r"
 	elseif key == "quests" then
 		local lvl = get("Quest", id, "questLevel")
 		local done = C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted and C_QuestLog.IsQuestFlaggedCompleted(id)
@@ -1048,6 +1089,149 @@ local function rowText(key, id)
 end
 api.dbRowText = rowText -- (MapTab.lua's results)
 api.dbKindQ = function(key) return KIND[key] and KIND[key].q end
+
+-- the second line of a row: level and zone, an item's slot and type, who starts a quest
+function api.dbSubText(key, id)
+	if key == "units" then
+		local level, zone = api.dbLevelText(id), mainZone("Npc", id)
+		return level and zone and (level .. ", " .. zone) or level or zone or ""
+	elseif key == "items" then
+		local info = C_Item and C_Item.GetItemInfoInstant or rawget(_G, "GetItemInfoInstant")
+		if not info then return "" end
+		local ok, _, kind, sub, slot = pcall(info, id)
+		if not ok then return "" end
+		slot = type(slot) == "string" and slot ~= "" and rawget(_G, slot) or nil
+		sub = type(sub) == "string" and sub ~= "" and sub or kind
+		return type(slot) == "string" and sub and sub ~= slot and (slot .. ", " .. sub) or type(slot) == "string" and slot or sub or ""
+	elseif key == "quests" then
+		local by = get("Quest", id, "startedBy")
+		local function first(i) return type(by) == "table" and type(by[i]) == "table" and by[i][1] or nil end
+		local name = (first(1) and get("Npc", first(1), "name")) or (first(2) and get("Object", first(2), "name"))
+			or (first(3) and get("Item", first(3), "name"))
+		return name and ("Starts: " .. name) or ""
+	end
+	return mainZone("Object", id) or ""
+end
+
+-- how a row looks: its picture (a file, or a unit's display ID) and its kind's colour
+function api.dbLook(key, id)
+	if key == "units" then
+		return nil, api.npcFace and api.npcFace(id) or nil, isRare(id) and TINT.rare or TINT.units
+	elseif key == "items" then
+		local q = itemQuality(id)
+		local c = type(ITEM_QUALITY_COLORS) == "table" and q and ITEM_QUALITY_COLORS[q]
+		return itemIcon(id) or TEX .. "Icons\\Question", nil, c and c.r and { c.r, c.g, c.b } or nil
+	elseif key == "quests" then
+		return STYLE.start.tex, nil, TINT.quests
+	end
+	return objectIcon(get("Object", id, "name")), nil, TINT.objects
+end
+-- a round picture with a ring (the lists and the bar): f:Look(key, id). No picture known: a dot in the kind's colour
+function api.dbFace(parent, size)
+	local T = api.trail
+	local f
+	if T and T.icon then f = T.icon(parent, size)
+	else
+		f = CreateFrame("Frame", nil, parent)
+		f:SetSize(size, size)
+		f.pic = f:CreateTexture(nil, "ARTWORK")
+		f.pic:SetPoint("CENTER")
+		f.ring = false
+		function f:Set(file) self.pic:SetTexture(file); self.pic:SetSize(size * 0.7, size * 0.7); self.pic:Show() end
+	end
+	f.ftpLook = false
+	function f:Look(key, id)
+		local file, display, colour = api.dbLook(key, id)
+		colour = colour or { 0.6, 0.6, 0.6 }
+		local look = display and ("npc" .. display) or file or ("dot" .. colour[1])
+		if self.ftpLook ~= look then
+			self.ftpLook = look
+			local pic = self.pic
+			self.ftpFile = nil
+			self:Set(file or TEX .. "CircleHD", colour)
+			pic:SetVertexColor(1, 1, 1, 1)
+			if display then
+				self.ftpFile = nil
+				pic:SetSize(size * 0.9, size * 0.9)
+				pic:SetTexCoord(0, 1, 0, 1)
+				pcall(SetPortraitTextureFromCreatureDisplayID, pic, display)
+			elseif not file then
+				pic:SetSize(size * 0.34, size * 0.34)
+				pic:SetVertexColor(colour[1], colour[2], colour[3], 1)
+			elseif key == "quests" then
+				local dx, dy = iconShift(file) -- (the "!" in the middle)
+				pic:SetTexCoord(dx, 1 + dx, dy, 1 + dy)
+			end
+		end
+		if self.ring then self.ring:SetVertexColor(colour[1], colour[2], colour[3], 1) end
+	end
+	return f
+end
+-- the round button of a row: + puts it on the map, the map pin (it is there) takes it off. b.key, b.id
+function api.dbMapButton(parent, size)
+	local b = CreateFrame("Button", nil, parent)
+	b:SetSize(size, size)
+	b.ring = b:CreateTexture(nil, "BORDER")
+	b.ring:SetTexture(TEX .. "TrailRing")
+	b.ring:SetAllPoints()
+	local hl = b:CreateTexture(nil, "HIGHLIGHT")
+	hl:SetTexture(TEX .. "CircleHD")
+	hl:SetAllPoints()
+	hl:SetVertexColor(1, 1, 1, 0.12)
+	b.across, b.down = b:CreateTexture(nil, "ARTWORK"), b:CreateTexture(nil, "ARTWORK")
+	b.across:SetSize(size * 0.4, 2)
+	b.down:SetSize(2, size * 0.4)
+	for _, t in ipairs({ b.across, b.down }) do
+		t:SetPoint("CENTER")
+		t:SetColorTexture(0.9, 0.87, 0.8, 1)
+	end
+	b.pin = b:CreateTexture(nil, "ARTWORK")
+	b.pin:SetTexture(TEX .. "MapPin")
+	b.pin:SetSize(size * 0.62, size * 0.62)
+	b.pin:SetPoint("CENTER")
+	function b.mark()
+		local on = api.dbIsTracked(b.key, b.id)
+		b.across:SetShown(not on)
+		b.down:SetShown(not on)
+		b.pin:SetShown(on)
+		if on then b.ring:SetVertexColor(1, 0.75, 0.44, 1) else b.ring:SetVertexColor(0.42, 0.435, 0.47, 1) end
+	end
+	b:SetScript("OnClick", function()
+		if not api.dbUntrack(b.key, b.id) then api.dbShowOnMap(b.key, b.id) end
+	end)
+	b:SetScript("OnEnter", function(self)
+		self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip:SetText(api.dbIsTracked(b.key, b.id) and "Take it off the map" or "Show it on the map", 1, 0.82, 0)
+		GameTooltip:Show()
+	end)
+	b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	return b
+end
+-- where an item comes from, in short lines: { { icon, label, name }, ... }
+function api.dbItemLines(id)
+	local out, zone = {}, nil
+	local s = api.dbItemSources(id)
+	for _, w in ipairs({ { "npc", "Npc", "Skull" }, { "object", "Object", "Icons\\Crate" }, { "vendor", "Npc", "Icons\\CoinGold" } }) do
+		local ids = s[w[1]]
+		if #ids > 0 then
+			local name = get(w[2], ids[1], "name") or ("#" .. ids[1])
+			out[#out + 1] = { TEX .. w[3], SOURCE[w[1]].title, #ids > 1 and ("%s and %d more"):format(name, #ids - 1) or name }
+			zone = zone or mainZone(w[2], ids[1])
+		end
+	end
+	if zone then table.insert(out, 2, { TEX .. "Icons\\Gate", "In", zone }) end
+	if #out == 0 then out[1] = { TEX .. "Icons\\Question", "Where to get it is not known", "" } end
+	return out
+end
+-- a row's tooltip (the window and the map's panel)
+function api.dbTip(key, id)
+	if key == "items" then
+		pcall(GameTooltip.SetHyperlink, GameTooltip, "item:" .. id)
+		GameTooltip:AddLine("Click: where to get it, on the map", 0.4, 0.8, 1)
+	elseif key == "units" then unitTip(id)
+	elseif key == "objects" then objectTip(id)
+	else questTip(id) end
+end
 
 local function build()
 	local kit = api.themeKit
@@ -1143,20 +1327,35 @@ local function build()
 		r:SetHeight(ROW_H)
 		r:SetPoint("TOPLEFT", 6, -6 - (i - 1) * (ROW_H + 4))
 		r:SetPoint("TOPRIGHT", -14, -6 - (i - 1) * (ROW_H + 4))
+		r.key, r.id, r.head = false, nil, false
 		r.bg = r:CreateTexture(nil, "BACKGROUND")
 		r.bg:SetAllPoints()
 		r.bg:SetColorTexture(1, 1, 1, i % 2 == 0 and 0.035 or 0.06)
 		local hl = r:CreateTexture(nil, "HIGHLIGHT")
 		hl:SetAllPoints()
 		hl:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 0.1)
+		r.face = api.dbFace(r, 32)
+		r.face:SetPoint("LEFT", 34, 0)
 		r.text = r:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-		r.text:SetPoint("LEFT", 40, 0)
-		r.text:SetPoint("RIGHT", -170, 0)
-		r.text:SetJustifyH("CENTER")
+		r.text:SetJustifyH("LEFT")
 		r.text:SetWordWrap(false)
-		r.right = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		r.right:SetPoint("RIGHT", -10, 0)
+		r.right = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall") -- (the second line)
+		r.right:SetPoint("TOPLEFT", 76, -21)
+		r.right:SetPoint("RIGHT", -130, 0)
+		r.right:SetJustifyH("LEFT")
+		r.right:SetWordWrap(false)
 		r.right:SetTextColor(0.6, 0.6, 0.6)
+		r.map = api.dbMapButton(r, 26)
+		r.map:SetPoint("RIGHT", -8, 0)
+		-- "All": a kind's heading, with a link to all of them
+		r.rule = r:CreateTexture(nil, "ARTWORK")
+		r.rule:SetColorTexture(C.panelEdge[1], C.panelEdge[2], C.panelEdge[3], 1)
+		r.rule:SetHeight(1)
+		r.all = r:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+		r.all:SetPoint("RIGHT", -10, -4)
+		r.all:SetTextColor(0.561, 0.753, 0.941)
+		r.rule:SetPoint("LEFT", r.text, "RIGHT", 10, 0)
+		r.rule:SetPoint("RIGHT", r.all, "LEFT", -10, 0)
 		r.star = CreateFrame("Button", nil, r)
 		r.star:SetSize(16, 16)
 		r.star:SetPoint("LEFT", 8, 0)
@@ -1164,7 +1363,7 @@ local function build()
 		r.star.icon:SetAllPoints()
 		r.star.icon:SetTexture(TEX .. "Star")
 		r.star:SetScript("OnClick", function()
-			local on = api.dbToggleFavourite(f.tab, r.id, get(KIND[f.tab].q, r.id, "name"))
+			local on = api.dbToggleFavourite(r.key, r.id, get(KIND[r.key].q, r.id, "name"))
 			r.star.icon:SetVertexColor(GOLD[1], GOLD[2], GOLD[3], on and 1 or 0.18)
 			if (f.box:GetText() or "") == "" then f.search() end
 		end)
@@ -1180,7 +1379,7 @@ local function build()
 		for n, which in ipairs({ "vendor", "object", "npc" }) do
 			local b = CreateFrame("Button", nil, r)
 			b:SetSize(18, 18)
-			b:SetPoint("RIGHT", -8 - (n - 1) * 22, 0)
+			b:SetPoint("RIGHT", -44 - (n - 1) * 22, 0)
 			b.icon = b:CreateTexture(nil, "ARTWORK")
 			b.icon:SetAllPoints()
 			b.icon:SetTexture(SOURCE[which].icon)
@@ -1206,11 +1405,12 @@ local function build()
 		-- quests: one faction only
 		r.side = r:CreateTexture(nil, "ARTWORK")
 		r.side:SetSize(18, 18)
-		r.side:SetPoint("RIGHT", -10, 0)
+		r.side:SetPoint("RIGHT", -46, 0)
 		r:RegisterForClicks("LeftButtonUp")
 		r:SetScript("OnClick", function(self)
+			if self.head then f.tab, f.offset = self.head, 0; f.paint() return end
 			if not self.id then return end
-			local key = f.tab
+			local key = self.key
 			if IsShiftKeyDown and IsShiftKeyDown() then
 				local link
 				-- 3.2.2 (user's bug report: "attempt to call a nil value"): no global GetItemInfo on Forever
@@ -1228,14 +1428,8 @@ local function build()
 		r:SetScript("OnEnter", function(self)
 			if not self.id then return end
 			self.ftpTip = true; GameTooltip:SetOwner(self, "ANCHOR_LEFT", -10, -5)
-			local key = f.tab
-			if key == "items" then
-				pcall(GameTooltip.SetHyperlink, GameTooltip, "item:" .. self.id)
-				GameTooltip:AddLine("Click: where to get it, on the map", 0.4, 0.8, 1)
-			elseif key == "units" then unitTip(self.id)
-			elseif key == "objects" then objectTip(self.id)
-			else questTip(self.id) end
-			if key ~= "items" then GameTooltip:AddLine("Click: show on the map.  Shift-click: into chat", 0.4, 0.8, 1) end
+			api.dbTip(self.key, self.id)
+			if self.key ~= "items" then GameTooltip:AddLine("Click: show on the map.  Shift-click: into chat", 0.4, 0.8, 1) end
 			GameTooltip:Show()
 		end)
 		r:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -1244,11 +1438,11 @@ local function build()
 
 	-- the tabs
 	f.tabs = {}
-	for i, k in ipairs(KINDS) do
+	for i, k in ipairs({ { key = "all" }, KINDS[1], KINDS[2], KINDS[3], KINDS[4] }) do
 		local t = CreateFrame("Button", nil, f)
 		t:SetHeight(32)
-		t:SetPoint("BOTTOMLEFT", 10 + (i - 1) * (740 / 4) + (i - 1) * 0, 10)
-		t:SetWidth(740 / 4 - 6)
+		t:SetPoint("BOTTOMLEFT", 10 + (i - 1) * 148.8, 10)
+		t:SetWidth(144.8)
 		t.bg = t:CreateTexture(nil, "BACKGROUND")
 		t.bg:SetAllPoints()
 		kit.gradient(t.bg, C.ctrlTop, C.ctrlBottom)
@@ -1256,6 +1450,11 @@ local function build()
 		local hl = t:CreateTexture(nil, "HIGHLIGHT")
 		hl:SetAllPoints()
 		hl:SetColorTexture(1, 1, 1, 0.06)
+		t.on = t:CreateTexture(nil, "ARTWORK") -- the open tab's orange line
+		t.on:SetColorTexture(TINT.units[1], TINT.units[2], TINT.units[3], 1)
+		t.on:SetPoint("BOTTOMLEFT", 1, 1)
+		t.on:SetPoint("BOTTOMRIGHT", -1, 1)
+		t.on:SetHeight(2)
 		t.text = t:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 		t.text:SetPoint("CENTER")
 		t.key = k.key
@@ -1267,63 +1466,100 @@ local function build()
 		f.tabs[i] = t
 	end
 
-	f.tab, f.offset, f.results = "units", 0, {}
+	f.tab, f.offset, f.results = "all", 0, {}
 	function f.search()
 		local text = f.box:GetText() or ""
 		box.hint:SetShown(text == "" and not box:HasFocus())
 		for _, k in ipairs(KINDS) do f.results[k.key] = api.dbSearch(k.key, text) end
-		-- the first tab with results, when this one has none (as other database windows do)
+		-- this tab has none, another one has: all kinds
 		local cur = f.results[f.tab]
 		if text ~= "" and cur and #cur.ids == 0 then
 			for _, k in ipairs(KINDS) do
-				if #f.results[k.key].ids > 0 then f.tab = k.key break end
+				if #f.results[k.key].ids > 0 then f.tab = "all" break end
 			end
 		end
 		f.offset = 0
 		f.paint()
 	end
 	function f.paint()
-		local res = f.results[f.tab] or { ids = {} }
-		for _, t in ipairs(f.tabs) do
-			local r = f.results[t.key] or { ids = {} }
-			local n = #r.ids
-			local on = t.key == f.tab
-			t.text:SetText(("%s%s|r |cff999999(%s)|r"):format(on and "|cffffd100" or "|cffd9d0bf", KIND[t.key].label,
-				r.more and (n .. "+") or n))
+		-- "All": each kind's heading and its best rows (an empty search: all favourites), else the open kind's rows
+		local res, items = f.results[f.tab], {}
+		if f.tab == "all" then
+			res = f.results.units
+			for _, k in ipairs(KINDS) do
+				local r = f.results[k.key]
+				local n = r and #r.ids or 0
+				if n > 0 then
+					items[#items + 1] = { head = k.key, n = r.more and (n .. "+") or n }
+					for i = 1, r.mode == "fav" and n or math.min(n, IN_ALL) do items[#items + 1] = { key = k.key, id = r.ids[i] } end
+				end
+			end
+		else
+			for _, id in ipairs(res and res.ids or {}) do items[#items + 1] = { key = f.tab, id = id } end
 		end
-		local maxOff = math.max(#res.ids - ROWS, 0)
+		res = res or { ids = {} }
+		local total, moreAll = 0, false
+		for _, k in ipairs(KINDS) do
+			local r = f.results[k.key]
+			if r then total, moreAll = total + #r.ids, moreAll or r.more end
+		end
+		for _, t in ipairs(f.tabs) do
+			local r = f.results[t.key]
+			local n = r and #r.ids or t.key == "all" and total or 0
+			local on = t.key == f.tab
+			t.on:SetShown(on)
+			t.text:SetText(("%s%s|r |cff999999%s|r"):format(on and "|cffffd100" or "|cffd9d0bf", KIND[t.key] and KIND[t.key].label or "All",
+				(r and r.more or not r and moreAll) and (n .. "+") or n))
+		end
+		local maxOff = math.max(#items - ROWS, 0)
 		f.offset = math.min(math.max(f.offset or 0, 0), maxOff)
 		for i, r in ipairs(f.rows) do
-			local id = res.ids[f.offset + i]
-			r.id = id
-			if id then
-				-- 3.2.1: rows that are on the map say so (many can be at once)
-				r.text:SetText(rowText(f.tab, id) .. (api.dbIsTracked(f.tab, id) and "  |cff66ccff(on map)|r" or ""))
-				r.star.icon:SetVertexColor(GOLD[1], GOLD[2], GOLD[3], favourites(f.tab)[id] and 1 or 0.18)
-				r.right:SetText("")
+			local it = items[f.offset + i]
+			local id = it and it.id
+			r.id, r.key, r.head = id, it and it.key or false, it and it.head or false
+			r.bg:SetShown(id ~= nil)
+			for _, part in ipairs({ r.face, r.star, r.right, r.map }) do part:SetShown(id ~= nil) end
+			r.rule:SetShown(r.head and true or false)
+			r.all:SetShown(r.head and true or false)
+			r.text:ClearAllPoints()
+			if r.head then
+				r.text:SetPoint("LEFT", 8, -4)
+				r.text:SetText("|cffffd100" .. KIND[r.head].label .. "|r")
+				r.all:SetText("Show all " .. it.n)
 				for _, b in pairs(r.src) do b:Hide() end
 				r.side:Hide()
-				if f.tab == "items" then
+				r:Show()
+			elseif id then
+				local tab = r.key
+				r.text:SetPoint("TOPLEFT", 76, -5)
+				r.text:SetPoint("RIGHT", -130, 0)
+				r.text:SetText(rowText(tab, id))
+				r.face:Look(tab, id)
+				r.right:SetText(api.dbSubText(tab, id))
+				r.map.key, r.map.id = tab, id
+				r.map.mark()
+				r.star.icon:SetVertexColor(GOLD[1], GOLD[2], GOLD[3], favourites(tab)[id] and 1 or 0.18)
+				for _, b in pairs(r.src) do b:Hide() end
+				r.side:Hide()
+				if tab == "items" then
 					local s = api.dbItemSources(id)
 					local x = 0
 					for _, which in ipairs({ "vendor", "object", "npc" }) do
 						local b = r.src[which]
 						if #s[which] > 0 then
 							b:ClearAllPoints()
-							b:SetPoint("RIGHT", -8 - x * 22, 0)
+							b:SetPoint("RIGHT", -44 - x * 22, 0)
 							b:Show()
 							x = x + 1
 						end
 					end
-				elseif f.tab == "quests" then
+				elseif tab == "quests" then
 					local side = api.dbQuestSide(id)
 					if side then
 						r.side:SetTexture(side == "Alliance" and "Interface\\TargetingFrame\\UI-PVP-Alliance" or "Interface\\TargetingFrame\\UI-PVP-Horde")
 						r.side:SetTexCoord(0, 0.62, 0, 0.62)
 						r.side:Show()
 					end
-				else
-					r.right:SetText(mainZone(KIND[f.tab].q, id) or "")
 				end
 				r:Show()
 			else
@@ -1337,7 +1573,7 @@ local function build()
 			note = "The database needs Questie (and its QuestieDB).\nTurn on Questie, then open this again."
 		elseif building then
 			note = ("Reading Questie's data ... %d%%"):format(math.floor(progress * 100))
-		elseif #res.ids == 0 then
+		elseif #items == 0 then
 			if res.mode == "fav" then note = "Type a name (3 letters or more) or an ID.\nStar a row to keep it here as a favourite."
 			elseif res.mode == "short" then note = "Type 3 letters or more."
 			else note = "Nothing found." end
@@ -1348,8 +1584,8 @@ local function build()
 		f.list.note:SetShown(note ~= "")
 		-- the scroll line
 		local listH = f.list:GetHeight() or 400
-		if #res.ids > ROWS then
-			local th = math.max(listH * ROWS / #res.ids, 20)
+		if #items > ROWS then
+			local th = math.max(listH * ROWS / #items, 20)
 			f.list.thumb:SetHeight(th)
 			f.list.thumb:ClearAllPoints()
 			f.list.thumb:SetPoint("TOPRIGHT", -4, -4 - (listH - 8 - th) * (f.offset / math.max(maxOff, 1)))
@@ -1377,7 +1613,7 @@ local function build()
 	events:RegisterEvent("GET_ITEM_INFO_RECEIVED")
 	local painting = false
 	events:SetScript("OnEvent", ftpTimed("Tracker/Database", function()
-		if not f:IsShown() or f.tab ~= "items" or painting then return end
+		if not f:IsShown() or (f.tab ~= "items" and f.tab ~= "all") or painting then return end
 		painting = true
 		C_Timer.After(0.2, function() painting = false; if f:IsShown() then f.paint() end end)
 	end))

@@ -122,7 +122,8 @@ if q then
 	check("no item data: the reward function's quality", qenv.api.itemQuality(8, nil, 2) == 2)
 	check("an unknown quality (-1): no colour", qenv.api.qualityHex(-1) == nil)
 end
-check("reward lines use the item's quality", ex:find("itemLine(name, texture, count, itemQuality(id, link, quality), value)", 1, true) ~= nil)
+check("reward lines use the item's quality", ex:find("local q = itemQuality(id, link, quality)", 1, true) ~= nil
+	and ex:find("itemLine(name, texture, count, q, value", 1, true) ~= nil)
 -- R106-73: Ctrl + right-click
 check("Ctrl + right-click on a quest puts its reward links in chat",
 	io.open(dir .. "/Tracker/QuestClicks.lua"):read("a"):find("if api.linkQuestRewards then pcall(api.linkQuestRewards, id) end", 1, true) ~= nil)

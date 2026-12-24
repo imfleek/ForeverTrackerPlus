@@ -295,11 +295,37 @@ local function mapMarker(me, id)
 	end
 	return me.markers[id]
 end
+-- 3.3.4 (user: "I enabled them and don't see them on the quest tracker list"): a quest Questie has no place for (the new
+-- Forever quests), in another zone than yours: its marker on its own zone's map. Each map is read every 10 s at most.
+local zoneMarkers, ZONE_MARKS_KEEP = {}, 10
+local function zoneMarker(id)
+	local zone = C_QuestLog.GetQuestsOnMap and headerTitle(id)
+	if not zone then return nil end
+	if not zoneMaps then buildZoneMaps() end
+	local map = zoneMaps and zoneMaps[zone:lower()]
+	if not map then return nil end
+	local e = zoneMarkers[map]
+	if not e or GetTime() - e.time > ZONE_MARKS_KEEP then
+		local at = { map = map }
+		mapMarker(at, id)
+		e = { time = GetTime(), at = at }
+		zoneMarkers[map] = e
+	end
+	return map, mapMarker(e.at, id)
+end
+-- (/ftp distance) what is known of a quest's place, in words
+function api.questPlaceReport(id, me)
+	local points, here = questWorldPoints(id) or {}, 0
+	for _, p in ipairs(points) do if me and p[1] == me.continent then here = here + 1 end end
+	local map, marker = zoneMarker(id)
+	return ("zone %s, Questie places %d (%d on your continent), zone map %s, its marker %s"):format(tostring(headerTitle(id)),
+		#points, here, tostring(map), marker and "yes" or "no")
+end
 
 -- api.questDirection(id, me): yards to the nearest place the quest is done and its world angle (atan2 of west over
 -- north, as GetPlayerFacing). The place: Questie's spawns (the turn-in once complete); else the quest's marker on the
 -- player's map (GetQuestsOnMap; also C_QuestLog.GetNextWaypointForMap); else the game's next waypoint (it gives one
--- only for a quest in another zone). Only the yards from the game's own distance when no place is known (no arrow).
+-- only for a quest in another zone); else its marker on its own zone's map. Only the yards from the game's own distance when no place is known (no arrow).
 -- nil on another continent or when unknown.
 local function toward(me, map, x, y)
 	local continent, wx, wy = worldPos(map, x, y)
@@ -335,6 +361,10 @@ function api.questDirection(id, me)
 				best = bx * bx + by * by
 			end
 		end
+	end
+	if not best then
+		local map, marker = zoneMarker(id)
+		if marker then best, bx, by = toward(me, map, marker[1], marker[2]) end
 	end
 	-- R106-40: the place last found is kept (TARGET_KEEP s) and used while every source above finds none for a moment
 	-- (user: with the world map open or after a zone change the arrows went away and the yards jumped, image: only the
@@ -638,7 +668,7 @@ function api.zoneDebug(say)
 	for i, q in ipairs(orderQuests(watched(), place2)) do
 		if i > 12 then break end
 		local d = questDistance(q.id, q.zone, place2)
-		local yards = d >= FAR and "far" or ("%d yd"):format(math.floor(math.sqrt(d)))
+		local yards = d >= FAR and "far" or ("%d yds"):format(math.floor(math.sqrt(d)))
 		say(("  %d. %s [%s] %s (%s)"):format(i, tostring(C_QuestLog.GetTitleForQuestID and C_QuestLog.GetTitleForQuestID(q.id) or q.id),
 			q.zone ~= "" and q.zone or "?", yards, tostring(lastSource[q.id])))
 	end

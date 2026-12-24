@@ -5,14 +5,16 @@ if not arrow then return end
 
 local moons = arrow.moons
 
-local CIRCLE = {0.53, 0.51, 0.48, 0.46, 0.44, 0.41, 0.39, 0.37}
+local CIRCLE = {0.42, 0.40, 0.38, 0.36, 0.34, 0.32, 0.30, 0.28}
 local MOON_INSET = 0.07
 local SHRINK, DISC_MIN = 0.92, 0.14
-local PIN_R, ARC_GAP, VISIBLE, PIN_GAP = 0.375, 0.06, 1.06, 2
+local PIN_R, ARC_GAP, VISIBLE, PIN_GAP = 0.48, 0.06, 1.06, 2
 local START, SWEEP = math.rad(-90), math.rad(140)
 local WOBBLE = {{x = 0, y = 1, seconds = 2.2}, {x = 1, y = 0, seconds = 3.1}}
 local WOBBLE_STAGGER = 0.4
-local BADGE_ALPHA, BADGE_FONT = 0.9, 0.42
+local BADGE_ALPHA, BADGE_FONT = 0.96, 0.42
+local RING_COLOR, GLOW_COLOR = {0.788, 0.635, 0.29}, {1, 0.75, 0.44}
+local NAMED = 2 -- a unit's name stands under its circle while there are no more circles than this
 
 local curve = {}
 
@@ -27,6 +29,37 @@ local function unsnap(textures)
 		texture:SetSnapToPixelGrid(false)
 		texture:SetTexelSnappingBias(0)
 	end
+end
+
+-- a dark disc with a thin gold ring; its light while it is pressed, its glow under the mouse
+local function buildRound(owner)
+	local art = owner.art
+	art.disc = art:CreateTexture(nil, "BACKGROUND")
+	art.disc:SetTexture(arrow.DISC)
+	art.disc:SetVertexColor(unpack(arrow.WINDOW_BACK))
+	art.disc:SetAlpha(BADGE_ALPHA)
+	art.ring = art:CreateTexture(nil, "OVERLAY")
+	art.ring:SetTexture(arrow.RING)
+	art.ring:SetVertexColor(unpack(RING_COLOR))
+	art.pushed = art:CreateTexture(nil, "OVERLAY", nil, 1)
+	art.pushed:SetTexture(arrow.DISC)
+	art.pushed:SetBlendMode("ADD")
+	art.pushed:SetAlpha(0.25)
+	art.pushed:Hide()
+	art.glow = art:CreateTexture(nil, "BACKGROUND", nil, -1)
+	art.glow:SetTexture(arrow.GLOW)
+	art.glow:SetVertexColor(unpack(GLOW_COLOR))
+	art.glow:Hide()
+	owner.rim = {art.disc, art.ring, art.pushed, art.glow}
+	for _, texture in ipairs(owner.rim) do texture:SetPoint("CENTER") end
+end
+
+local function sizeRound(owner, size)
+	local art = owner.art
+	art.disc:SetSize(size, size)
+	art.ring:SetSize(size, size)
+	art.pushed:SetSize(size * 0.88, size * 0.88)
+	art.glow:SetSize(size * 1.5, size * 1.5)
 end
 
 local function moonEnter(self)
@@ -49,9 +82,14 @@ local function moonUp(self)
 end
 
 function arrow.newMoon(index)
-	local button = arrow.newButton()
+	local button = arrow.newButton(arrow.RING)
 	local art = button.art
-	ns.buildArtRing(button)
+	buildRound(button)
+	art.label = art:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	art.label:SetWordWrap(false)
+	art.label:SetTextColor(0.949, 0.902, 0.784)
+	art.label:SetShadowOffset(1, -1)
+	art.label:Hide()
 	button:HookScript("OnClick", ns.confirmClick)
 	button:SetScript("OnEnter", moonEnter)
 	button:SetScript("OnLeave", moonLeave)
@@ -85,6 +123,32 @@ function arrow.sizeMoon(button, disc)
 		button.art.wobbleMove[key]:SetOffset(bounce.x * amp, bounce.y * amp)
 	end
 	ns.sizeCircle(button, disc)
+	sizeRound(button, disc * VISIBLE)
+	button.armGlow:SetSize(disc * VISIBLE, disc * VISIBLE)
+end
+
+-- The name of the first unit under its circle. The bottom circle has it in its middle; the next one, up the side, ends
+-- it at its own inner edge, clear of the bottom one.
+function arrow.labelMoons(count)
+	local named = false
+	for index, button in ipairs(arrow.moonButtons) do
+		local label, use = button.art.label, button.use
+		local show = not named and count <= NAMED and index <= count and use ~= nil and use.type == "unit"
+		if show then
+			named = true
+			if label.name ~= use.name then
+				label.name = use.name
+				label:SetText(use.name)
+			end
+			local edge = index == 1 and "" or moons.side < 0 and "RIGHT" or "LEFT"
+			if label.edge ~= edge then
+				label.edge = edge
+				label:ClearAllPoints()
+				label:SetPoint("TOP" .. edge, button.art, "BOTTOM" .. edge, 0, -2)
+			end
+		end
+		label:SetShown(show)
+	end
 end
 
 local function arcAt(disc, mirrored)
@@ -150,15 +214,9 @@ end
 function arrow.buildBadge(onEnter)
 	local badge = CreateFrame("Frame", nil, UIParent)
 	badge:EnableMouse(true)
-	badge.back = badge:CreateTexture(nil, "BACKGROUND")
-	badge.back:SetTexture(arrow.DISC)
-	badge.back:SetVertexColor(unpack(arrow.WINDOW_BACK))
-	badge.back:SetAlpha(BADGE_ALPHA)
-	badge.back:SetPoint("CENTER")
 	badge.art = badge
-	ns.buildArtRing(badge)
-	badge.ring:SetDrawLayer("BORDER")
-	badge.text = badge:CreateFontString(nil, "OVERLAY")
+	buildRound(badge)
+	badge.text = badge:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont")
 	badge.text:SetPoint("CENTER")
 	badge.text:SetTextColor(unpack(arrow.GOLD_TEXT))
 	badge:SetScript("OnEnter", onEnter)
@@ -171,8 +229,7 @@ function arrow.sizeBadge(badge, disc, count)
 	if badge.size ~= size then
 		badge.size = size
 		badge:SetSize(size, size)
-		badge.back:SetSize(size, size)
-		ns.sizeRing(badge, size)
+		sizeRound(badge, size)
 		arrow.setFont(badge.text, (GameFontNormal:GetFont()), size * BADGE_FONT)
 	end
 	if badge.count ~= count then

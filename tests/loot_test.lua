@@ -22,7 +22,7 @@ local function frame(kind, name, parent)
 		SetScript = function(self, k, fn) self.scripts[k] = fn end, GetScript = function(self, k) return self.scripts[k] end,
 		HookScript = function(self, k, fn) self.scripts[k] = fn end,
 		SetText = function(self, t) self.text = t end, GetText = function(self) return self.text end,
-		SetTexture = function(self, t) self.texture = t end,
+		SetTexture = function(self, t) self.texture = t end, SetAlpha = function(self, a) self.alpha = a end,
 		GetStringWidth = function() return 50 end, GetFont = function() return "font", 12, "" end,
 		GetFrameLevel = function(self) return rawget(self, "_flevel") or 1 end, SetFrameLevel = function(self, l) self._flevel = l end, GetPoint = function(self, i) return table.unpack(self.points[i or 1] or {}) end,
 		GetNumPoints = function(self) return #self.points end,
@@ -84,6 +84,7 @@ local env = setmetatable({
 	},
 	C_CurrencyInfo = { GetCurrencyInfo = function(id) return id == 3469 and { quantity = 240, iconFileID = 1 } or nil end },
 	issecretvalue = function() return false end, tinsert = table.insert, UISpecialFrames = {},
+	UnitName = function() return "Tester" end, GetRealmName = function() return "Realm" end,
 	UnitLevel = function() return level end, GetTime = function() return now end,
 	PlaySound = function() sounds = sounds + 1 end,
 	DEFAULT_CHAT_FRAME = { AddMessage = function(_, t) chat[#chat + 1] = t end },
@@ -99,7 +100,7 @@ local env = setmetatable({
 	FACTION_STANDING_LABEL6 = "Honored",
 }, { __index = _G })
 env._G = env
-for _, file in ipairs({ "LootData.lua", "LootForever.lua", "BisGuides.lua", "ItemSources.lua", "RecipeSources.lua", "DungeonInfo.lua", "ItemClasses.lua", "VendorData.lua", "CraftReagents.lua", "LootCore.lua", "LootExtras.lua", "LootWindow.lua" }) do
+for _, file in ipairs({ "LootData.lua", "LootForever.lua", "BisGuides.lua", "ItemSources.lua", "GearPicks.lua", "RecipeSources.lua", "DungeonInfo.lua", "ItemClasses.lua", "VendorData.lua", "CraftReagents.lua", "LootCore.lua", "LootExtras.lua", "Trail.lua", "LootWindow.lua" }) do
 	assert(loadfile(dir .. "/Tracker/" .. file, "t", env))("ForeverTrackerPlus", { tracker = ns })
 end
 local d = ns.lootData
@@ -547,12 +548,43 @@ gt = texts()
 check("gear sheet: the Gear Finder tab's home page is the character sheet", sh and sh.shown and not win.grid.shown
 	and api.lootWindowState().home)
 check("gear sheet: 16 slots and ranged, the chest's best in slot with its dungeon", #sh.cells == 16 and sh.cells[5].key == "chest"
-	and sh.cells[5].item and sh.cells[5].item.id == gid and gt:find("Best in slot", 1, true)
-	and tostring(sh.cells[5].sub.text):find(sh.cells[5].item.instName, 1, true) ~= nil)
+	and sh.cells[5].item and sh.cells[5].item.id == gid and sh.cells[5].item.tier == "bis"
+	and tostring(sh.cells[5].sub.text):find(sh.cells[5].item.boss, 1, true) ~= nil and sh.cells[5].check.shown == false
+	and sh.cells[5].pic.alpha == 1)
+-- (3.3.4: the dungeon and the rank word are in the slot's tooltip)
+do
+	local lines, old = {}, env.GameTooltip.AddLine
+	env.GameTooltip.AddLine = function(_, t) lines[#lines + 1] = tostring(t) end
+	sh.cells[5].scripts.OnEnter(sh.cells[5])
+	env.GameTooltip.AddLine = old
+	local all = table.concat(lines, "\n")
+	check("gear sheet: the slot's tooltip has its boss, dungeon and rank", all:find(sh.cells[5].item.instName, 1, true) and all:find("Best in slot", 1, true) ~= nil)
+end
 check("gear sheet: the other slots say nothing better; the ranged slot is there", gt:find("Nothing better on our lists", 1, true)
 	and sh.ranged.key == "ranged" and sh.cells[13].key == "finger" and sh.cells[14].key == "finger" ~= nil)
 check("gear sheet: suggested dungeon with its list items", gt:find("Suggested dungeon", 1, true)
-	and gt:find("1 list item here", 1, true) and sh.side.tile.key ~= nil)
+	and tostring(sh.side.count.text):find("1 list item", 1, true) and sh.side.tile.key ~= nil
+	and sh.side.rows[1].shown and sh.side.rows[1].name.text == sh.cells[5].item.boss and sh.side.rows[1].items[1].id == gid)
+-- 3.3.4 (user's concept picture): a boss under the mouse lights up the slots his items go in
+do
+	local r = sh.side.rows[1]
+	check("boss trail: nothing lit before", not sh.cells[5].lit and not sh.cells[1].lit)
+	r.scripts.OnEnter(r)
+	check("boss trail: the boss lights the chest, only the chest", sh.cells[5].lit and sh.cells[5].glow.shown and not sh.cells[1].lit
+		and not sh.cells[6].lit)
+	r.scripts.OnLeave(r)
+	check("boss trail: dark again when the mouse leaves", not sh.cells[5].lit and not sh.cells[5].glow.shown)
+end
+-- the bosses in the dungeon's own order, items of one boss together, what is no boss last
+do
+	local bs = {}
+	for _, b in ipairs(dm.bosses) do if not api.lootNotBoss(b) then bs[#bs + 1] = b end end
+	local tr = api.lootBossTrail("TheDeadmines", { { "Head", "bis", 1, nil, 5, "head", bs[4].name }, { "Neck", "alt", 2, nil, nil, "neck", bs[1].name },
+		{ "Back", "alt", 3, nil, nil, "back", "Trash" }, { "Feet", "alt", 4, nil, 7, "feet", bs[4].name }, { "Legs", "alt", 5, nil, nil, "legs" } })
+	check("boss trail: in the dungeon's order", tr[1].name == bs[1].name and tr[2].name == bs[4].name and #tr >= 3)
+	check("boss trail: both items under their boss, two bosses between", #tr[2].items == 2 and tr[2].gap == 2 and tr[1].gap == 0)
+	check("boss trail: an item with no known boss is last and says so", tr[#tr].name == "Boss not known" and tr[#tr].other)
+end
 -- 3.3.3: "Export to WoWSims" at level 60: the guide's enchant as its enchant ID, the suffix as its bonus ID
 do
 	local oe, op, os, oi, ob = api.bisGuideEnchants, api.enchantPick, ns.simEnchants, env.GetInventoryItemLink, ns.bisSuffixBonus
@@ -579,9 +611,10 @@ api.lootPickTab("gear")
 -- (3.2.8 user: "For slots with "Nothing better on our lists", instead show the BIS item, with a green checkmark ...
 -- "BiS Collected" in green."): the best in slot you have shows, collected, with the check; nothing under it
 local it = rawget(sh.cells[5], "item")
-check("gear sheet: you wear the best in slot: it shows as collected, with the check and \"BiS Collected\"",
+-- (3.3.4: it steps back: the check, "You wear it" and a dim picture; "BiS Collected" is in its tooltip)
+check("gear sheet: you wear the best in slot: it shows as collected, with the check, dimmed",
 	it and it.id == gid and it.collected and sh.cells[5].check.shown ~= false
-	and tostring(sh.cells[5].sub.text):find("BiS Collected", 1, true) ~= nil)
+	and tostring(sh.cells[5].sub.text):find("You wear it", 1, true) ~= nil and sh.cells[5].pic.alpha < 0.8)
 worn[gid] = nil
 ownedNow[gid] = true; api.lootGearForget()
 api.lootPickTab("gear")
@@ -610,12 +643,12 @@ check("gear sheet: the enchant button's plus is drawn, not a font's +", sh.cells
 local function anyCrumb() for _, c in ipairs(win.crumbs) do if c.shown then return true end end return false end
 check("gear sheet header: its line in the footer (after to do & buy), no path, no sheet title, no Lists for, the stats link, no search box",
 	tostring(win.footer.text):find("Click a slot", 1, true) and not anyCrumb()
-	and sh.title.shown == false and sh.scoring.shown == false and sh.looking.shown == false and sh.stats.shown == false
+	and not texts():find("Lists for:", 1, true) and select(2, texts():gsub("Gear Finder", "")) == 1
 	and win.statsLink.shown ~= false and win.search.shown == false)
 -- 3.2.10 (user: "Move \"Find items by stats >\" to the right side in the hint line box", "Center the range weapon/idol
 -- slot", the PvP and reputation switches, "use the space better")
-check("gear sheet: the stats link in the footer, the idol slot in the middle, the PvP and reputation dials shown",
-	win.statsLink:GetPoint(1) == "BOTTOMRIGHT" and sh.ranged:GetPoint(1) == "BOTTOM" and win.showPvp.shown ~= false
+check("gear sheet: the stats link in the footer, the idol slot with the weapons under your character, the PvP and reputation dials shown",
+	win.statsLink:GetPoint(1) == "BOTTOMRIGHT" and select(2, sh.ranged:GetPoint(1)) == sh.strip and select(2, sh.cells[7]:GetPoint(1)) == sh.strip and win.showPvp.shown ~= false
 	and win.showRep.shown ~= false and (function() local t = { sh.main:GetPoint(1) }; return t[#t] == 0 end)())
 do
 	ns.pvpCosts = ns.pvpCosts or {}
@@ -633,9 +666,104 @@ local st = api.lootWindowState()
 check("gear sheet: a slot click opens its Gear finder list beside the sheet", st.home and st.nav == "gearfinder"
 	and st.sub == 5 and sh.shown and win.items.shown and sh.listHead.shown and not sh.side.shown
 	and sh.cells[5].glow.shown ~= false and api.lootSheetPick() ~= nil)
+-- 3.3.4 (user's concept picture): the slots fold to pictures; the best item has the big card, the others a step each
+check("slot list: the sheet folds to its pictures", sh.main.w == 250 and not sh.cells[5].name.shown and not sh.cells[1].sub.shown)
+check("slot list: the best item is on the big card, not in the rows again", sh.hero.shown and sh.hero.id == gid and sh.hero.tag.text == "BiS"
+	and win.items.trail[1].id == gid2 and win.items.trail[1].shown and not (win.items.trail[2] and win.items.trail[2].shown))
+check("slot list: the rank word is a step beside its first item", win.items.trail[1].word.shown and win.items.trail[1].word.text == "Alternative")
+do
+	local was = LIST[5]
+	local ids = {}
+	for _, i in ipairs(vc.items) do if type(i) == "number" and i ~= gid and i ~= gid2 and #ids < 2 then ids[#ids + 1] = i end end
+	LIST[5] = { was[1], was[2], { id = ids[1], tier = "alt" }, { id = ids[2] or 5191, tier = "alt" } }
+	local oldRank = api.ourBisRank
+	api.ourBisRank = function(id) return id == gid and "BiS" or id == ids[2] and "Good" or "Great" end
+	api.lootGearForget(); api.lootWindowRefresh()
+	local tr = win.items.trail
+	check("slot list: one step word per rank, not one per item", tr[1].word.text == "Great" and tr[1].word.shown and not tr[2].word.shown
+		and tr[3].word.shown and tr[3].word.text == "Good")
+	local oldFav = api.lootFav(gid)
+	sh.hero.star.scripts.OnClick(sh.hero.star)
+	check("slot list: the card's star makes it a favourite", api.lootFav(gid) ~= oldFav)
+	sh.hero.star.scripts.OnClick(sh.hero.star)
+	local oldVC, oldAP, oldS = api.vendorCost, api.auctionPrice, api.lootSources
+	api.lootSources = function() return nil end
+	api.vendorCost = function() return { m = 120000, st = 8, rep = "Test Riders" } end
+	api.auctionPrice = function() return 50000 end
+	api.lootGearForget(); api.lootWindowRefresh()
+	check("slot list: a gold price on the right", tostring(tr[1].val.text):find("12 gold", 1, true) ~= nil
+		and tostring(tr[1].kind.text):find("AH 5g", 1, true) ~= nil)
+	api.vendorCost = function() return nil end
+	api.lootWindowRefresh()
+	check("slot list: no vendor: the auction price on the right, not twice", tr[1].val.text == "AH 5g" and not tostring(tr[1].kind.text):find("AH", 1, true))
+	api.vendorCost, api.auctionPrice, api.lootSources = oldVC, oldAP, oldS
+	api.ourBisRank = oldRank
+	LIST[5] = was
+	api.lootGearForget(); api.lootWindowRefresh()
+end
+-- 3.3.4 (user: "Let the player select gear to show instead within the list. Let the player select enchants.")
+do
+	local row = win.items.trail[1]
+	check("picks: a row of the list can be picked, the shown item cannot", row.id == gid2 and win.items.trail[1].scripts.OnClick ~= nil)
+	sh.hero.scripts.OnClick(sh.hero, "LeftButton")
+	check("picks: a click on the item shown changes nothing", api.gearPick("chest") == nil)
+	row.scripts.OnClick(row, "LeftButton")
+	check("picks: a click shows the item on the sheet", api.gearPick("chest") == gid2 and sh.cells[5].item.id == gid2 and sh.cells[5].item.picked)
+	check("picks: it has the card, \"Your pick\"; the old one is in the list again", sh.hero.id == gid2 and sh.hero.tag.text == "Your pick" and win.items.trail[1].id == gid)
+	check("picks: back to automatic shows", sh.listHead.auto.shown and not sh.listHead.hands.shown)
+	local res = api.lootGearSheet()
+	local old, new = false, false
+	for _, p in ipairs(res.dungeons) do for _, r in ipairs(p.list) do
+		if r[3] == gid then old = true elseif r[3] == gid2 then new = true end
+	end end
+	check("picks: the dungeons count the picked item, not the old one", not old and (new or not (api.lootSources(gid2) or {})[1]))
+	api.lootGearForget(); api.lootWindowRefresh()
+	check("picks: kept when the sheet is made again", sh.cells[5].item.id == gid2)
+	level = level - 1
+	check("picks: your sheet at another level mode has its own", api.gearPick("chest") == nil)
+	level = level + 1
+	sh.hero.scripts.OnClick(sh.hero, "LeftButton")
+	check("picks: a click on your pick: automatic again", api.gearPick("chest") == nil and sh.cells[5].item.id == gid and sh.hero.id == gid and not sh.listHead.auto.shown)
+	row = win.items.trail[1]
+	row.scripts.OnClick(row, "LeftButton")
+	sh.listHead.auto.scripts.OnClick(sh.listHead.auto)
+	check("picks: the button does the same", api.gearPick("chest") == nil and sh.cells[5].item.id == gid)
+	-- the hands and the fingers
+	instant[7001], instant[7002], instant[7003] = { 2, 8, "INVTYPE_2HWEAPON" }, { 4, 0, "INVTYPE_HOLDABLE" }, { 4, 0, "INVTYPE_FINGER" }
+	api.gearPickSet("offhand", 1, 7002)
+	check("picks: an off hand means a one-hand weapon", api.gearPickHand() == "one")
+	api.gearPickSet("mainhand", 1, 7001)
+	local r2 = api.lootGearSheet()
+	check("picks: a two-hand weapon leaves no off hand", api.gearPick("offhand") == nil and r2.unused and r2.unused.offhand and r2.slots.mainhand[1].id == 7001)
+	api.gearPickSet("offhand", 1, 7002)
+	check("picks: an off hand puts the two-hand weapon away", api.gearPick("mainhand") == nil and api.lootGearSheet().slots.offhand[1].id == 7002)
+	api.gearPickSet("finger", 1, 7003); api.gearPickSet("finger", 2, 7003)
+	check("picks: one ring on one finger", api.gearPick("finger", 1) == nil and api.gearPick("finger", 2) == 7003)
+	-- the enchants
+	local chest = sh.cells[5]
+	env.GetInventoryItemID = function() return nil end
+	chest.ench.scripts.OnClick(chest.ench)
+	local rows = {}
+	for _, r in ipairs(win.items.trail) do if r.shown and type(r.enchant) == "table" then rows[#rows + 1] = r end end
+	check("picks: the enchant list has a choice", #rows >= 2)
+	local want = rows[2].enchant
+	rows[2].scripts.OnClick(rows[2], "LeftButton")
+	local first = win.items.trail[1]
+	check("picks: the enchant you click is first, \"Your pick\"", first.enchant == want and first.word.text == "Your pick" and sh.listHead.auto.shown)
+	check("picks: the slot's gem knows it", chest.ench.pickName == want.n and chest.ench.own)
+	check("picks: the export has it", want.e ~= nil and api.sheetExportItems()[5].enchant == want.e)
+	first.scripts.OnClick(first, "LeftButton")
+	check("picks: a click again: the automatic enchant", api.gearEnchPick("chest") == nil)
+	env.GetInventoryItemID = nil
+	api.gearPickClear()
+	check("picks: all cleared", api.gearPick("offhand") == nil and api.gearPick("finger", 2) == nil)
+	chest.ench.scripts.OnClick(chest.ench)
+	chest.scripts.OnClick(chest)
+	api.lootGearForget(); api.lootWindowRefresh()
+end
 sh.cells[5].scripts.OnClick(sh.cells[5])
 check("gear sheet: a second click closes the list: the suggested dungeon shows again", api.lootSheetPick() == nil
-	and sh.side.shown ~= false and not win.items.shown)
+	and sh.side.shown ~= false and not win.items.shown and sh.cells[5].name.shown and sh.main.w > 460)
 sh.cells[5].scripts.OnClick(sh.cells[5])
 api.lootPickTab("instances")
 check("gear sheet: another tab puts the item column back", win.items:GetParent() ~= sh.right)
@@ -656,9 +784,22 @@ check("no journal code left: no tiles, no Reals or PvP pages", not io.open(dir .
 	and api.lootRealsGroups == nil and api.lootPvpGroups == nil and api.openLootJournalHome == nil)
 api.openLootWindow("gearfinder")
 local function rightOf(b) local p = b.points[#b.points]; return p and p[1] == "RIGHT" and p[2] end
-check("the dropdowns sit in the title bar: Class, Spec, Level, Slot, Sort, then the guide dropdown", rightOf(win.class) == win.spec
+check("the dropdowns sit in the title bar: Class, Spec, Level, Slot, Sort", rightOf(win.class) == win.spec
 	and rightOf(win.spec) == win.level and rightOf(win.level) == win.slot and rightOf(win.slot) == win.sort
-	and (rightOf(win.sort) == win.source or rightOf(win.sort) == win.reverse))
+	and (rightOf(win.sort) == win or rightOf(win.sort) == win.reverse))
+check("the guides stand side by side, one lit; <NYI> stays on the one with no set", #win.source.list == 3 and (function()
+	local on = 0
+	for _, b in ipairs(win.source.list) do if b.on then on = on + 1 end end
+	return on == 1
+end)())
+do
+	local old, first = ns.db.gearBisSource, nil
+	for _, b in ipairs(win.source.list) do if not b.on then first = first or b end end
+	first.scripts.OnClick(first)
+	check("a click on another guide: its lists", api.bisGuideSource() == first.value and first.on)
+	ns.db.gearBisSource = old
+	api.lootWindowRefresh()
+end
 local tp = win.title.points[#win.title.points]
 check("the title ends before the dropdowns", tp[1] == "RIGHT" and tp[2] == win.class)
 slash()
@@ -864,6 +1005,18 @@ local oldLvS = level
 level = 20 -- (3.2.8: the stats search is for your level: The Deadmines at 20)
 api.openLootWindow("statsearch")
 tt = texts()
+-- 3.3.4 (user's concept picture): a button per stat over the items, no columns; an item's boss and dungeon in its line
+check("stat search: the whole page: the stats as buttons, the item rows under them", not win.nav.shown and not win.sub.shown
+	and win.items.shown and tt:find("Shadow Resistance", 1, true) and tt:find(vc.name .. ", The Deadmines", 1, true) ~= nil)
+do
+	local chip
+	for _, f in ipairs(all) do if rawget(f, "key") == "sta" and rawget(f, "on") ~= nil and rawget(f, "paint") then chip = f end end
+	check("stat search: the picked stat is lit", chip and chip.on)
+	chip.scripts.OnClick(chip)
+	check("stat search: a click turns it off", not ns.db.lootStats.sta and not chip.on and texts():find("Tick one or more stats", 1, true) ~= nil)
+	chip.scripts.OnClick(chip)
+	check("stat search: and on again", ns.db.lootStats.sta and chip.on)
+end
 level = oldLvS
 check("stat search: the item with Stamina, under its boss", tt:find("Item " .. vc.items[1], 1, true) and tt:find(vc.name, 1, true))
 -- 3.2.8 (user: "Replace the "Search items (everywhere)" searchbar with a searchbar that Searches for items by stat.")
@@ -1711,6 +1864,22 @@ do
 	check("level 8: the sheet shows gear for your level", res.level == 8 and n >= 8)
 	local okD, err = pcall(api.lootDrawSheet)
 	check("level 8: the sheet draws " .. (okD and "" or tostring(err)), okD)
+	-- 3.3.4: a slot's levelling trail: your level is the first stop, the best item first; later levels after it
+	do
+		api.openLootWindow("gearfinder"); api.lootPickTab("gear")
+		check("level 8: the score says your level", sh.score.big.text == "8" and sh.score.of.text == "your level")
+		if not api.lootSheetPick() then sh.cells[5].scripts.OnClick(sh.cells[5]) end -- (open since an earlier check)
+		local tr = win.items.trail
+		check("level 8: the slot's list is a trail from your level", tr[1].shown and tr[1].node.shown and tr[1].node.text.text == "8"
+			and tr[1].best.shown and not tr[2].best.shown and not tr[2].node.shown and not sh.hero.shown)
+		local id = tr[2].id
+		tr[2].scripts.OnClick(tr[2], "LeftButton")
+		check("level 8: a click shows another item on the sheet, a level item still, marked in the list", sh.cells[5].item.id == id and sh.cells[5].item.tier == "level"
+			and sh.cells[5].item.picked and tostring(tr[2].name.text):find("your pick", 1, true) and not tostring(tr[1].name.text):find("your pick", 1, true))
+		tr[2].scripts.OnClick(tr[2], "LeftButton")
+		check("level 8: again: the automatic one", sh.cells[5].item.id == tr[1].id)
+		sh.cells[5].scripts.OnClick(sh.cells[5])
+	end
 	ns.db.lootLevel60 = true
 	api.lootGearForget()
 	check("Level 60 picked: the guide lists again", api.lootGearSheet().level == nil)

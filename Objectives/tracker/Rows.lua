@@ -760,8 +760,304 @@ local function setNumber(row, entry)
 	number:SetPoint("RIGHT", row, "TOPRIGHT", -NUMBER_MARGIN, (boxTop - row.height) / 2 - first.fontHeight * NUMBER_DROP)
 end
 
+---------------------------------------------------------------------------------------------------------------------
+-- 3.3.4, the Trail look (Tracker/Trail.lua, asked for when drawn: it loads after this half): the guide as one trail.
+-- A column on the left holds the stops: the step behind you, small rings for steps RestedXP passed by itself, the step
+-- you are on (bigger, glowing, its text on a card), and the steps ahead. A step that stays open beside the others
+-- hangs on a side branch. The trail's line lies on the contents frame, under the rows. Without the toolkit (tests, the
+-- tracker half off) everything is drawn as before.
+---------------------------------------------------------------------------------------------------------------------
+local AXIS, GUTTER, SIDE_INDENT = 17, 42, 12 -- the line, the texts, a side step's texts (px from the contents' left edge)
+local CARD_PAD, CARD_BOTTOM, STRIP_ROOM, PAST_ROOM = 6, 8, 140, 260
+local CARD_FILE = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\GuideCard"
+local CIRCLE_FILE = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\CircleHD"
+local trail = ns.trail or function() end
+local head -- the strip, the step behind you and the passed steps
+local segments, segmentsUsed = {}, 0
+
+-- The step buttons sit in the step's card, right of their line. A place saved before 3.3.4 (db.circleOffset without
+-- db.circleHome) was counted from the tracker's left side: those stay out there.
+local function circlesInCard()
+	return trail() ~= nil and (type(ns.db.circleOffset) ~= "table" or ns.db.circleHome == "card")
+end
+local function circleFactor() return ns.circleFactor and ns.circleFactor() or 1 end
+-- one big circle, or smaller ones: two under each other, more in two columns
+local function cardGrid(count, fontSize)
+	local size = 2 * snap(fontSize * (count == 1 and 2.6 or 2) / 2, module)
+	return size, snap(fontSize * SLOT_GAP, module), count >= 3 and 2 or 1
+end
+-- The width the card keeps free for them. CONSTRAINT: in combat the buttons cannot move or hide, so every row keeps the
+-- room they had when the fight began: no text runs under a button that waits.
+local lastRoom = 0
+local function circleRoom(entry, fontSize)
+	local room = 0
+	if entry.active and circlesInCard() and type(ns.db.circleOffset) ~= "table" then
+		for _, line in ipairs(entry.lines) do
+			local count = line.uses and #line.uses or 0
+			if count > 0 then
+				local size, gap, columns = cardGrid(count, fontSize)
+				room = math.max(room, (columns * (size + gap) - gap) * circleFactor() + 6)
+			end
+		end
+	end
+	if InCombatLockdown and InCombatLockdown() then return math.max(room, lastRoom) end
+	return room
+end
+
+local function setFontColor(fs, c) fs:SetTextColor(c[1], c[2], c[3]) end
+
+-- which rows are what: the step you are on goes first, the open side steps under it, then the steps ahead
+local function arrange(entries)
+	local T = trail()
+	for _, entry in ipairs(entries) do entry.trailKind = T and (entry.active and "side" or "next") or nil end
+	if not T then return entries end
+	local snap2 = ns.drawn and ns.drawn()
+	local progress = snap2 and snap2.progress
+	local main
+	for index, entry in ipairs(entries) do
+		if entry.active and (not main or tonumber(entry.number) == progress or tonumber(entries[main].number) ~= progress) then
+			main = index
+		end
+	end
+	if main then
+		local entry = table.remove(entries, main)
+		entry.trailKind = "now"
+		table.insert(entries, 1, entry)
+	end
+	return entries
+end
+
+-- a row's stop on the trail; y: its middle under the row's top
+local function placeStop(row, kind, entry, scale)
+	local T = trail()
+	local font, fontSize, flags = row.HeaderText:GetFont()
+	local stop = rawget(row, "Stop")
+	if not stop then
+		stop = T.node(row, 22)
+		row.Stop = stop
+	end
+	-- (never wider than the trail's column, whatever the steps' scale)
+	local size = math.min(fontSize * (kind == "now" and 2.6 or 1.8), (kind == "now" and 34 or 24) / scale)
+	stop:Set({ state = kind == "now" and "next" or "todo", text = entry.number, size = size,
+		color = kind == "now" and T.C.big or kind == "side" and T.C.done or nil })
+	local digits = #tostring(entry.number or "")
+	stop.text:SetFont(font, size * (digits >= 3 and 0.36 or 0.46), flags)
+	if kind == "side" then setFontColor(stop.text, T.C.done) elseif kind == "next" then setFontColor(stop.text, T.C.label) end
+	local indent = kind == "side" and SIDE_INDENT + 6 or 0
+	-- the stops stay on the line when the player moves or scales the steps' text
+	local x = (AXIS + indent - (row.offsetX or GUTTER) * scale) / scale
+	stop:ClearAllPoints()
+	stop:SetPoint("CENTER", row, "TOPLEFT", x, kind == "now" and -(size / 2 - CARD_PAD + 2) or -size / 2 + 3)
+	stop:SetFrameLevel(row:GetFrameLevel() + 3)
+	stop:Show()
+	local branch = rawget(row, "Branch")
+	if kind == "side" then
+		if not branch then
+			branch = row:CreateTexture(nil, "BACKGROUND")
+			branch:SetColorTexture(T.C.done[1], T.C.done[2], T.C.done[3], 1)
+			row.Branch = branch
+		end
+		branch:ClearAllPoints()
+		branch:SetPoint("RIGHT", stop, "LEFT", 0, 0)
+		branch:SetSize(math.max(indent / scale - size / 2, 1), 2)
+		branch:Show()
+	elseif branch then
+		branch:Hide()
+	end
+	return size
+end
+
+local function placeCard(row, height)
+	local card = rawget(row, "Card")
+	if not card then
+		card = CreateFrame("Frame", nil, row)
+		card:EnableMouse(false)
+		local parts
+		card.size, parts = trail().card(card)
+		for _, part in ipairs(parts) do part:SetTexture(CARD_FILE) end
+		row.Card = card
+	end
+	card:SetFrameLevel(math.max(row:GetFrameLevel() - 1, 0))
+	card:ClearAllPoints()
+	card:SetPoint("TOPLEFT", row, "TOPLEFT", -CARD_PAD, CARD_PAD)
+	card:SetPoint("RIGHT", row, "RIGHT", 0, 0)
+	card:SetHeight(height + 2 * CARD_PAD)
+	-- (the row's width is not known yet on the very first layout: the size event draws the card then)
+	local function draw(self) self.size(math.max(self:GetWidth() or 0, 1), math.max(self:GetHeight() or 0, 1)) end
+	if not card.watching then
+		card.watching = true
+		card:SetScript("OnSizeChanged", draw)
+	end
+	draw(card)
+	card:Show()
+end
+
+-- a pooled row may have been any kind of step, or the strip's spacer
+local function clearTrail(row)
+	for _, key in ipairs({ "Stop", "Card", "Branch", "Place", "Picture" }) do
+		local part = rawget(row, key)
+		if part then part:Hide() end
+	end
+end
+
+-- a line of the current step: a gold box, or a green tick when it is done. (A sign, not a button: the round check
+-- marks the whole step done.)
+local function placeMark(line, objective, wanted)
+	local mark = rawget(line, "Mark")
+	if not wanted then
+		if mark then mark:Hide() end
+		return
+	end
+	if not mark then
+		mark = line:CreateTexture(nil, "ARTWORK")
+		line.Mark = mark
+	end
+	local good = trail().C.good
+	ns.guideSign(mark, objective.done and "tick" or "box")
+	if objective.done then mark:SetVertexColor(good[1], good[2], good[3], 1) else mark:SetVertexColor(1, 1, 1, 1) end
+	mark:SetSize(line.fontHeight, line.fontHeight)
+	mark:SetPoint("TOPLEFT", line, "TOPLEFT", 0, 0)
+	mark:Show()
+end
+
+local function hideSegments()
+	for i = 1, #segments do segments[i]:Hide() end
+	segmentsUsed = 0
+end
+local function segment(from, fromPoint, to, toPoint, color, sub)
+	segmentsUsed = segmentsUsed + 1
+	local t = segments[segmentsUsed]
+	if not t then
+		t = module.ContentsFrame:CreateTexture(nil, "BACKGROUND")
+		segments[segmentsUsed] = t
+	end
+	if t.SetDrawLayer then t:SetDrawLayer("BACKGROUND", sub or 0) end
+	t:SetColorTexture(color[1], color[2], color[3], 1)
+	t:ClearAllPoints()
+	t:SetWidth(2)
+	t:SetPoint("TOP", from, fromPoint, 0, 0)
+	t:SetPoint("BOTTOM", to, toPoint, 0, 0)
+	t:Show()
+end
+
+-- the "Why?" pill beside the passed steps
+local function whyButton(parent)
+	local T = trail()
+	local button = CreateFrame("Button", nil, parent)
+	local hint = T.C.hint
+	local function pill(layer, inset, r, g, b, a)
+		local left, right = button:CreateTexture(nil, layer), button:CreateTexture(nil, layer)
+		local mid = button:CreateTexture(nil, layer)
+		left:SetTexture(CIRCLE_FILE); right:SetTexture(CIRCLE_FILE)
+		left:SetTexCoord(0, 0.5, 0, 1); right:SetTexCoord(0.5, 1, 0, 1)
+		left:SetVertexColor(r, g, b, a); right:SetVertexColor(r, g, b, a)
+		mid:SetColorTexture(r, g, b, a)
+		left:SetPoint("LEFT", inset, 0); right:SetPoint("RIGHT", -inset, 0)
+		mid:SetPoint("TOPLEFT", left, "TOPRIGHT"); mid:SetPoint("BOTTOMRIGHT", right, "BOTTOMLEFT")
+		return function(h)
+			left:SetSize((h - 2 * inset) / 2, h - 2 * inset)
+			right:SetSize((h - 2 * inset) / 2, h - 2 * inset)
+		end
+	end
+	local edge, fill = pill("BACKGROUND", 0, 0.37, 0.5, 0.62, 1), pill("BORDER", 1, 0.09, 0.125, 0.165, 1)
+	button.label = button:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	button.label:SetPoint("CENTER")
+	function button:Fit(font, size, flags)
+		self.label:SetFont(font, size, flags)
+		self.label:SetText("Why?")
+		setFontColor(self.label, hint)
+		self:SetSize(self.label:GetStringWidth() + 14, size + 5)
+		edge(size + 5)
+		fill(size + 5)
+	end
+	button:SetScript("OnClick", function() ns.printMoves() end)
+	button:SetScript("OnEnter", function(self)
+		self.label:SetTextColor(1, 1, 1)
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:SetText("Why did guide skip?", 1, 0.82, 0)
+		GameTooltip:AddLine("Click: each passed step, why, and what to change.", 1, 1, 1, true)
+		GameTooltip:Show()
+	end)
+	button:SetScript("OnLeave", function(self)
+		setFontColor(self.label, hint)
+		ns.releaseTooltip(GameTooltip, self)
+	end)
+	return button
+end
+
+-- What is behind you, under the strip. Returns the new bottom and the stops for the line
+local function placePast(y, width, font, fontSize, flags)
+	local T = trail()
+	local done, passed = nil, 0
+	if ns.trailBehind then done, passed = ns.trailBehind() end
+	local words = done and ns.wordsOf and ns.wordsOf(done)
+	local chain = {}
+	if not head.done then
+		head.done = T.node(head, 18)
+		head.doneText = head:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+		head.doneText:SetJustifyH("LEFT")
+		head.passed = { T.node(head, 7), T.node(head, 7) }
+		head.passedText = head:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+		head.why = whyButton(head)
+	end
+	head.done:SetShown(done ~= nil)
+	head.doneText:SetShown(done ~= nil)
+	if done then
+		head.done:Set({ state = "done", size = 18 })
+		head.done:ClearAllPoints()
+		head.done:SetPoint("CENTER", head, "TOPLEFT", AXIS, -(y + 9))
+		head.doneText:SetFont(font, fontSize, flags)
+		head.doneText:SetWidth(math.max(width - GUTTER - 6, 20))
+		head.doneText:SetText(words or ("Step " .. done))
+		setFontColor(head.doneText, T.C.quiet)
+		head.doneText:ClearAllPoints()
+		head.doneText:SetPoint("TOPLEFT", head, "TOPLEFT", GUTTER, -(y + math.max((18 - fontSize) / 2 - 1, 0)))
+		chain[1] = { head.done }
+		y = y + math.max(18, (head.doneText:GetStringHeight() or fontSize) + 4) + 4
+	end
+	local any = passed > 0
+	head.passedText:SetShown(any)
+	head.why:SetShown(any)
+	for i, ring in ipairs(head.passed) do
+		ring:SetShown(passed >= i)
+		if passed >= i then
+			ring:Set({ state = "todo", size = 7, color = T.C.label })
+			ring:ClearAllPoints()
+			ring:SetPoint("CENTER", head, "TOPLEFT", AXIS, -(y + (passed == 1 and 9 or i == 1 and 4 or 14)))
+			chain[#chain + 1] = { ring, passed = i > 1 }
+		end
+	end
+	if any then
+		head.passedText:SetFont(font, fontSize * 0.95, flags)
+		head.passedText:SetText(passed == 1 and "1 step passed" or (passed .. " steps passed"))
+		setFontColor(head.passedText, T.C.label)
+		head.passedText:ClearAllPoints()
+		head.passedText:SetPoint("LEFT", head, "TOPLEFT", GUTTER, -(y + 9))
+		head.why:Fit(font, fontSize * 0.9, flags)
+		head.why:ClearAllPoints()
+		head.why:SetPoint("LEFT", head.passedText, "RIGHT", 8, 0)
+		y = y + 20
+	end
+	return y, chain
+end
+
 -- CONSTRAINT: Action.lua placeButtons reads slots.size, slots.gap, slots.columns and slots.uses. A line's uses list is
 -- refilled in place (Uses.lua setLine), so it may be empty.
+local function placeCardSlots(row, line, uses)
+	local slots = line.Slots
+	local size, gap, columns = cardGrid(#uses, select(2, row.HeaderText:GetFont()))
+	local factor = circleFactor()
+	slots.size, slots.gap, slots.columns, slots.uses = size, gap, columns, uses
+	local height = math.ceil(#uses / columns) * (size + gap) - gap
+	slots:SetSize(columns * (size + gap) - gap, height)
+	-- the line ends where the room for the circles begins (layoutRow)
+	slots:SetPoint("TOPRIGHT", line, "TOPRIGHT", row.trailRoom or 0, 0)
+	slots:Show()
+	local need, lineHeight = height * factor, line:GetHeight()
+	if need > lineHeight then
+		row.slotsEnd = math.max(tonumber(row.slotsEnd) or 0, row.height + need - lineHeight + 2)
+	end
+end
 local function placeSlots(row, line, uses, shift)
 	local slots = line.Slots
 	if not (uses and uses[1]) then
@@ -772,6 +1068,7 @@ local function placeSlots(row, line, uses, shift)
 		slots = CreateFrame("Frame", nil, line)
 		line.Slots = slots
 	end
+	if circlesInCard() then return placeCardSlots(row, line, uses) end
 	local fontHeight = line.fontHeight
 	local columns = math.min(#uses, SLOT_COLUMNS)
 	local size = 2 * snap(fontHeight * SLOT_SIZE / 2, line)
@@ -813,6 +1110,7 @@ end
 
 local function addLine(row, key, objective, entry)
 	local active = entry.active
+	local kind = entry.trailKind
 	local line, isNew = linePool:Acquire()
 	if isNew then
 		-- CONSTRAINT: a template other than module.lineTemplate makes Block:GetLine free the line into Blizzard's
@@ -832,7 +1130,10 @@ local function addLine(row, key, objective, entry)
 	local dash = line.Dash
 	local dashFont, _, dashFlags = dash:GetFont()
 	dash:SetFont(dashFont, size, dashFlags)
-	local fontHeight = dash:GetStringHeight()
+	local fontHeight = tonumber(dash:GetStringHeight()) or 0
+	-- CONSTRAINT: a text the game has not laid out yet measures 0, and a texture with SetSize(0, 0) is drawn at its
+	-- file's full size: the 12 px gold box of an objective covered the card and the quest list (256 x 128)
+	if fontHeight <= 0 then fontHeight = size end
 	line.fontHeight = fontHeight
 	-- Forever Style: the game's own dash on every line (no skip boxes), as on its quests.
 	local fv = forever()
@@ -844,6 +1145,13 @@ local function addLine(row, key, objective, entry)
 	local dashText = boxes and "-" or QUEST_DASH
 	dash:SetText(dashText)
 	local left = boxes and fontHeight * (DASH_BEARING - COLUMN_SHIFT) or -module.blockOffsetX
+	local marked = kind and kind ~= "next" and not objective.note
+	if kind then
+		-- (the dash only keeps the room for the box: hidden, it still has a width)
+		dash:SetWordWrap(false)
+		dash:SetWidth(marked and fontHeight + 4 or 1)
+		left = 0
+	end
 	dash:SetPoint("TOPLEFT", snap(left, dash), snap(fontHeight * MARKER_LIFT, dash))
 	line:Show()
 	-- CONSTRAINT: a line already in usedLines is reused by GetLine; one from ObjectiveTrackerManager's shared pool
@@ -866,13 +1174,19 @@ local function addLine(row, key, objective, entry)
 	local dashStyle, color
 	if fv then
 		-- the first line is the step itself (its icon leads), the rest are its parts: "- Turn in ..."
-		dashStyle = key > 1 and OBJECTIVE_DASH_STYLE_SHOW or OBJECTIVE_DASH_STYLE_HIDE
+		dashStyle = key > 1 and not kind and OBJECTIVE_DASH_STYLE_SHOW or OBJECTIVE_DASH_STYLE_HIDE
 		color = objective.done and DONE_COLOR or active and ACTIVE_COLOR or NORMAL_COLOR
 	else
 		dashStyle = key == 1 and (objective.note or not active) and OBJECTIVE_DASH_STYLE_SHOW or OBJECTIVE_DASH_STYLE_HIDE
 		color = (objective.done or not active) and DONE_COLOR or ACTIVE_COLOR
 	end
 	row:AddObjective(key, decorate(objective.text, objective.element, line), nil, true, dashStyle, color)
+	if kind then placeMark(line, objective, marked) end
+	-- a step ahead has its number on the trail: no heading, its text at the row's top
+	if kind == "next" and key == 1 then
+		line:SetPoint("TOPLEFT", row, "TOPLEFT", 0, 0)
+		row.height = line:GetHeight()
+	end
 	-- the first skip box gets the back-one-step box on its left; this line's circles move left to make room
 	local back = wantBack and boxes and not objective.note
 	if back then wantBack = false end
@@ -895,8 +1209,16 @@ end
 -- Before the row is anchored and its text measured: its scale, and (when scaled or moved) a fixed width - the
 -- contents' width less the left inset, in the row's own units - with the x move in its left offset. Blizzard's
 -- AnchorBlock places a block LEFT at block.offsetX and, unless block.fixedWidth, RIGHT at the module's edge.
-local function prepareRow(row, scale, x)
+local function prepareRow(row, scale, x, kind)
 	if math.abs((row:GetScale() or 1) - scale) > 1e-4 then row:SetScale(scale) end
+	if trail() then
+		-- right of the trail
+		local from = GUTTER + (kind == "side" and SIDE_INDENT or 0) + x
+		row.offsetX = from / scale
+		row.fixedWidth = scale ~= 1 or x ~= 0 or nil
+		if row.fixedWidth then row:SetWidth(math.max(((module.ContentsFrame:GetWidth() or 0) - from + x) / scale, 20)) end
+		return
+	end
 	if scale ~= 1 or x ~= 0 then
 		local contentsW = module.ContentsFrame:GetWidth() or 0
 		row.offsetX = (module.blockOffsetX + x) / scale
@@ -931,7 +1253,7 @@ local function contentsDX(line, fallback)
 	return (cl * ce - ll * line:GetEffectiveScale()) / ce
 end
 
-local function beginRow(scale, x)
+local function beginRow(scale, x, kind)
 	local row, isNew = rowPool:Acquire()
 	if isNew then
 		row.parentModule = module
@@ -945,14 +1267,17 @@ local function beginRow(scale, x)
 	row:Reset()
 	row.isHighlighted = false
 	wipe(row.usedLines)
-	prepareRow(row, scale or 1, x or 0)
+	prepareRow(row, scale or 1, x or 0, kind)
+	clearTrail(row)
 	module:AnchorBlock(row)
 	return row
 end
 
 -- Forever Style: "Step 74" heading; an upcoming step gets an i that goes to that step.
 local function stepHeading(entry)
+	if entry.trailKind == "next" then return "" end
 	local label = tonumber(entry.number) and ("Step " .. entry.number) or entry.number or ""
+	if entry.trailKind == "side" and tonumber(entry.number) then return label .. " stays open" end
 	if entry.title and entry.title ~= "" and entry.title ~= label then label = label .. " - " .. entry.title end
 	return label
 end
@@ -1071,7 +1396,7 @@ local function placeInfo(row, entry)
 	info.step = wanted
 	info:SetSize(size, size)
 	info:ClearAllPoints()
-	info:SetPoint("LEFT", text, "LEFT", text:GetStringWidth() + 4, 0)
+	if not entry.trailKind then info:SetPoint("LEFT", text, "LEFT", text:GetStringWidth() + 4, 0) end -- (else: finishNext)
 	info:SetFrameLevel(row:GetFrameLevel() + 2)
 	info:Show()
 end
@@ -1102,6 +1427,11 @@ local function newStroke(button, layer, sub, rotation, color, blend)
 	return t
 end
 local function paintDone(button)
+	if rawget(button, "sign") then
+		local v = button.hovered and 1 or 0.86
+		button.sign:SetVertexColor(v, v, v, 1)
+		return
+	end
 	local hovered = button.hovered
 	local rim, fill = hovered and DONE_RIM_HOVER or DONE_RIM, hovered and DONE_FILL_HOVER or DONE_EMPTY
 	for i = 1, #DONE_STROKES do
@@ -1209,7 +1539,15 @@ local function placeDone(row, entry)
 		return
 	end
 	if not done then
-		done = newDoneButton(row)
+		if entry.trailKind then
+			done = CreateFrame("Button", nil, row)
+			done.sign = done:CreateTexture(nil, "ARTWORK")
+			done.sign:SetAllPoints()
+			ns.guideSign(done.sign, "done")
+			paintDone(done)
+		else
+			done = newDoneButton(row)
+		end
 		done:RegisterForClicks("LeftButtonUp")
 		done:SetScript("OnClick", doneClick)
 		done:SetScript("OnEnter", function(self) self.hovered = true; paintDone(self); doneTooltip(self) end)
@@ -1224,18 +1562,123 @@ local function placeDone(row, entry)
 	local size = math.floor(select(2, text:GetFont()) * DONE_SCALE + 0.5)
 	done.step = wanted
 	done:SetSize(size, size)
-	sizeDone(done, size)
+	if not rawget(done, "sign") then sizeDone(done, size) end
 	done:ClearAllPoints()
-	done:SetPoint("LEFT", text, "LEFT", text:GetStringWidth() + 4, 0)
+	if entry.trailKind then
+		done:SetPoint("TOPRIGHT", row, "TOPRIGHT", -CARD_PAD, 2)
+	else
+		done:SetPoint("LEFT", text, "LEFT", text:GetStringWidth() + 4, 0)
+	end
 	done:SetFrameLevel(row:GetFrameLevel() + 2)
 	done:Show()
+end
+
+-- A step ahead that uses an item, casts a spell or goes home: its picture at the right
+local function stepPicture(step)
+	for _, e in ipairs(type(step) == "table" and type(step.elements) == "table" and step.elements or {}) do
+		if type(e) == "table" then
+			if e.tag == "hs" then return ns.PORTAL_ICON end
+			if e.tag == "use" and type(e.activeItems) == "table" then
+				local id = tonumber((next(e.activeItems)))
+				local icon = id and itemIcon(id)
+				if icon then return icon end
+			elseif e.tag == "cast" then
+				local id = tonumber(e.id or type(e.ids) == "table" and e.ids[1])
+				local icon = id and spellIcon(id)
+				if icon then return icon end
+			end
+		end
+	end
+end
+ns.PORTAL_ICON = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\Icons\\Portal"
+-- its first place, as the i would pin it: the zone's name and the spot
+local zoneNames = {}
+local function placeLine(step)
+	local map, x, y = stepPlace(step)
+	if not (map and C_Map and C_Map.GetMapInfo) then return nil end
+	if zoneNames[map] == nil then zoneNames[map] = placeName(map) end
+	return ("%s %d, %d"):format(zoneNames[map], math.floor(x * 100 + 0.5), math.floor(y * 100 + 0.5))
+end
+
+local PICTURE = 18
+local function finishNext(row, entry)
+	local T = trail()
+	local line = row.usedLines[1]
+	local step = stepOf(tonumber(entry.number))
+	local textWidth = line and line.Text:GetStringWidth() or 0
+	-- the i right after the text; after more than one line of it, at the right edge
+	local info = rawget(row, "Info")
+	if info and line then
+		local wrapped = (line.Text:GetStringHeight() or 0) > line.fontHeight * 1.5
+		local room = math.max((line.Text:GetWidth() or 0), 0)
+		info:SetPoint("TOPLEFT", line, "TOPLEFT", (wrapped and room or math.min(textWidth, room)) + 4, 1)
+	end
+	local where = step and placeLine(step)
+	if where then
+		local place = rawget(row, "Place")
+		if not place then
+			place = row:CreateFontString(nil, "ARTWORK", "ObjectiveTrackerLineFont")
+			place:SetJustifyH("LEFT")
+			place:SetWordWrap(false)
+			row.Place = place
+		end
+		local font, size, flags = row.HeaderText:GetFont()
+		place:SetFont(font, size * 0.85, flags)
+		place:SetText(where)
+		setFontColor(place, T.C.quiet)
+		place:ClearAllPoints()
+		place:SetPoint("TOPLEFT", row, "TOPLEFT", 1, -(row.height + 1))
+		place:Show()
+		row.height = row.height + size * 0.85 + 3
+	end
+	local file = row.trailPicture
+	if file then
+		local picture = rawget(row, "Picture")
+		if not picture then
+			picture = T.icon(row, PICTURE)
+			row.Picture = picture
+		end
+		picture:Set(file)
+		picture:ClearAllPoints()
+		picture:SetPoint("TOPRIGHT", row, "TOPRIGHT", -(row.trailEdge or 0), 0)
+		picture:Show()
+	end
+	row.height = math.max(row.height, 22)
+end
+
+-- the room at a row's right edge, before its texts are laid out
+local function trailRoom(row, entry)
+	local size = select(2, row.HeaderText:GetFont())
+	local room = circleRoom(entry, size)
+	row.trailRoom, row.trailPicture, row.trailEdge = room, nil, nil
+	if entry.trailKind ~= "next" then return room + CARD_PAD, size * DONE_SCALE + 4 end
+	local edge = 4 + (ns.db.upcomingScrollbar and tonumber(ns.db.upcomingScrollbarWidth) or 0)
+	row.trailPicture = stepPicture(stepOf(tonumber(entry.number)))
+	row.trailEdge = edge + room
+	return edge + room + size + 6 + (row.trailPicture and PICTURE + 4 or 0), 0
 end
 
 local function layoutRow(row, entry, lane, dividerGap)
 	row.dividerGap = dividerGap
 	-- CONSTRAINT: before any line: AdjustRightEdgeOffset asserts no region exists yet (Block.lua).
-	row:AdjustRightEdgeOffset(forever() and 0 or -(NUMBER_MARGIN + lane))
-	row:SetHeader(forever() and stepHeading(entry) or entry.title or "")
+	if entry.trailKind then
+		-- the heading also ends before the round check
+		local room, check = trailRoom(row, entry)
+		row:AdjustRightEdgeOffset(-math.max(room, check + CARD_PAD))
+		row.HeaderText:SetTextScale(entry.trailKind == "now" and 1.15 or 1)
+		row:SetHeader(stepHeading(entry))
+		row:AdjustRightEdgeOffset(math.max(room, check + CARD_PAD) - room)
+		if entry.trailKind == "side" then
+			-- CONSTRAINT: colorStyle is the block's memory of the colour (Block.lua SetStringText): with a table of our own
+			-- there, the next step this row shows gets its colour set again
+			local c = trail().C.done
+			setFontColor(row.HeaderText, c)
+			row.HeaderText.colorStyle = { r = c[1], g = c[2], b = c[3], reverse = OBJECTIVE_TRACKER_COLOR.HeaderHighlight }
+		end
+	else
+		row:AdjustRightEdgeOffset(forever() and 0 or -(NUMBER_MARGIN + lane))
+		row:SetHeader(forever() and stepHeading(entry) or entry.title or "")
+	end
 	-- an upcoming step: Shift+right-click its heading or text to make it the current step (jumpTo)
 	row.rxpUpcomingStep = not entry.active and tonumber(entry.number) or nil
 	placeInfo(row, entry)
@@ -1245,6 +1688,15 @@ local function layoutRow(row, entry, lane, dividerGap)
 	-- R106-107: the row reaches down to its lowest button
 	if tonumber(row.slotsEnd) and row.slotsEnd > row.height then row.height = row.slotsEnd end
 	setNumber(row, entry)
+	local kind = entry.trailKind
+	if not kind then return end
+	if kind == "next" then finishNext(row, entry) end
+	local size = placeStop(row, kind, entry, row:GetScale() or 1)
+	if kind == "now" then
+		row.height = math.max(row.height, size - 2)
+		placeCard(row, row.height)
+		row.height = row.height + CARD_BOTTOM
+	end
 end
 
 local function headerSize(row)
@@ -1292,7 +1744,38 @@ local function setUpcomingCollapsed(collapsed)
 	ns.relayout()
 end
 
+-- the Trail look: the words, a gold line that fades out, and a round - or +
+local function buildTrailUpcoming()
+	local T = trail()
+	local gold = T.C.gold
+	local frame = CreateFrame("Frame", nil, module.ContentsFrame)
+	frame:Hide()
+	frame:SetHeight(20)
+	local text = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	text:SetPoint("LEFT", GUTTER, 0)
+	frame.Text = text
+	local button = CreateFrame("Button", nil, frame)
+	button:SetSize(16, 16)
+	button:SetPoint("RIGHT", -CARD_PAD, 0)
+	ns.dressRound(button, 16, "minus")
+	button:SetScript("OnClick", function() setUpcomingCollapsed(not ns.db.upcomingCollapsed) end)
+	frame.MinimizeButton = button
+	local line = frame:CreateTexture(nil, "ARTWORK")
+	line:SetHeight(1)
+	line:SetPoint("LEFT", text, "RIGHT", 8, 0)
+	line:SetPoint("RIGHT", button, "LEFT", -8, 0)
+	line:SetColorTexture(1, 1, 1, 1)
+	local ok = line.SetGradient and CreateColor and pcall(line.SetGradient, line, "HORIZONTAL",
+		CreateColor(0.541, 0.416, 0.184, 1), CreateColor(0.541, 0.416, 0.184, 0.1))
+	if not ok then line:SetColorTexture(0.541, 0.416, 0.184, 0.6) end
+	text:SetText(UPCOMING_LABEL)
+	setFontColor(text, gold)
+	upcoming = frame
+	return frame
+end
+
 local function buildUpcoming()
+	if trail() then return buildTrailUpcoming() end
 	local source = module.Header
 	local frame = CreateFrame("Frame", nil, module.ContentsFrame)
 	frame:Hide()
@@ -1307,7 +1790,7 @@ local function buildUpcoming()
 			copyPoints(region, texture, frame)
 		end
 	end
-	local text = frame:CreateFontString(nil, "OVERLAY")
+	local text = frame:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont")
 	text:SetFontObject(source.Text:GetFontObject() or "ObjectiveTrackerHeaderFont")
 	text:SetTextColor(source.Text:GetTextColor())
 	local textPoint = ns.headerTextPoint
@@ -1340,6 +1823,10 @@ end
 
 -- the collapsed state shows the game's expand art when the client has it (atlas name with "expand" for "collapse")
 local function showCollapsed(button, collapsed)
+	if rawget(button, "icon") then
+		ns.guideSign(button.icon, collapsed and "plus" or "minus")
+		return
+	end
 	local atlas = button.collapseAtlas
 	if not atlas then return end
 	local want = collapsed and atlas:gsub("[Cc]ollapse", "expand") or atlas
@@ -1371,14 +1858,15 @@ end
 
 -- below a line (the last current step), or at the top of a spacer row (point "TOPLEFT") when the current steps are
 -- folded away
-local function placeUpcoming(above, point)
+-- (Trail look: always from the row's top, y down: past the card and the circles in it)
+local function placeUpcoming(above, point, y)
 	local frame = upcoming
-	frame.Text:SetFontObject(module.Header.Text:GetFontObject() or "ObjectiveTrackerHeaderFont")
+	if not trail() then frame.Text:SetFontObject(module.Header.Text:GetFontObject() or "ObjectiveTrackerHeaderFont") end
 	frame.Text:SetFont(module.Header.Text:GetFont())
 	frame:ClearAllPoints()
 	frame:SetWidth(module:GetWidth())
 	-- at the contents' left edge, whatever the current steps' x or scale
-	frame:SetPoint("TOPLEFT", above, point or "BOTTOMLEFT", contentsDX(above, -module.blockOffsetX), -UPCOMING_PAD)
+	frame:SetPoint("TOPLEFT", above, point or "BOTTOMLEFT", contentsDX(above, trail() and -GUTTER or -module.blockOffsetX), -(y or 0) - UPCOMING_PAD)
 	showCollapsed(frame.MinimizeButton, ns.db.upcomingCollapsed)
 	frame:Show()
 end
@@ -1512,10 +2000,67 @@ local function placeUpBar()
 	bar:Show()
 end
 
+-- The strip and what is behind you, in an empty row of their own on top. Returns the stops behind you, or nil when
+-- there was no room for it
+local function placeHead(self)
+	local T = trail()
+	if head then head:Hide() end
+	local room = type(self.availableHeight) == "number" and self.availableHeight or math.huge
+	if not T or room < STRIP_ROOM or not ns.placeStepStrip then return nil end
+	if not head then head = CreateFrame("Frame", nil, module.ContentsFrame) end
+	local spacer = beginRow(1, 0)
+	spacer:SetHeader("")
+	for _, key in ipairs({ "Number", "Info", "Done" }) do
+		local part = rawget(spacer, key)
+		if part then part:Hide() end
+	end
+	local font, fontSize, flags = spacer.HeaderText:GetFont()
+	local width = module:GetWidth() or 0
+	local y, chain = ns.placeStepStrip(head, width, ns.drawn and ns.drawn()), {}
+	local past = room >= PAST_ROOM and not ns.db.currentCollapsed and not self:IsCollapsed()
+	if past then y, chain = placePast(y + 6, width, font, fontSize, flags) end
+	if not past and head.done then
+		for _, part in ipairs({ head.done, head.doneText, head.passed[1], head.passed[2], head.passedText, head.why }) do part:Hide() end
+	end
+	spacer.height = math.max(y, 1)
+	if not self:LayoutBlock(spacer) then
+		rowPool:Release(spacer)
+		return nil
+	end
+	head:ClearAllPoints()
+	head:SetPoint("TOPLEFT", spacer, "TOPLEFT", -GUTTER, 0)
+	head:SetSize(math.max(width, 1), spacer.height)
+	head:Show()
+	return chain
+end
+
+-- the line from stop to stop: orange behind you, gold down to the open side steps, grey ahead
+local function drawTrail(chain, entries, shown)
+	local T = trail()
+	local C = T.C
+	local now, lastSide
+	for index = 1, shown do
+		local row, kind = view.rows[index], entries[index].trailKind
+		local stop = row and rawget(row, "Stop")
+		if stop and kind == "side" then
+			lastSide = row
+		elseif stop then
+			chain[#chain + 1] = { stop, ahead = kind == "next" }
+			if kind == "now" then now = stop end
+		end
+	end
+	for index = 2, #chain do
+		local stop = chain[index]
+		segment(chain[index - 1][1], "BOTTOM", stop[1], "TOP", stop.ahead and C.todo or stop.passed and C.quiet or C.done)
+	end
+	if now and lastSide then segment(now, "BOTTOM", rawget(lastSide, "Branch"), "LEFT", C.big, 1) end
+end
+
 local lastFirst -- 3.2: the first current step's number at the last layout (the step animation)
 local function layoutContents(self)
-	local entries = upcomingWindow(entriesOf())
+	local entries = arrange(upcomingWindow(entriesOf()))
 	wipe(upRows)
+	hideSegments()
 	local owner = GameTooltip:GetOwner()
 	local hovered = owner and pointedAt(owner)
 	rowPool:ReleaseAll()
@@ -1529,6 +2074,8 @@ local function layoutContents(self)
 	local useHeader = fv and upcomingReady()
 	local folded = useHeader and ns.db.upcomingCollapsed
 	local shown, lane = 0, nil
+	local chain = placeHead(self) or {}
+	local roomNow = 0
 	-- the RXP Tracker's own collapse button folds the current step(s) only: the Upcoming Steps stay (with their own
 	-- collapse button). An empty spacer row keeps the module laid out and holds the Upcoming Steps header.
 	if ns.db.currentCollapsed then
@@ -1561,10 +2108,12 @@ local function layoutContents(self)
 		local scale, moveX, moveY = groupLook(entry.active)
 		local firstOfGroup = index == 1 or (entries[index - 1].active and not entry.active)
 		if index == 1 and ns.db.currentCollapsed then firstOfGroup = true end
-		local row = beginRow(scale, moveX)
+		local row = beginRow(scale, moveX, entry.trailKind)
 		lane = lane or laneWidth(entries, row)
 		local gap = previous and not useHeader and separator:GetHeight() + 2 * (headerSize(row) * DIVIDER_PAD)
 		layoutRow(row, entry, lane, gap or nil)
+		roomNow = math.max(roomNow, entry.trailKind and row.trailRoom or 0)
+		local body = row.height * scale
 		-- the Upcoming Steps header below is not scaled with the row: its room in row units
 		if headerBelow then row.height = row.height + upcomingHeight() / scale end
 		-- 3.3.3 (user: "Upcoming steps is hidden sometimes?"): the first upcoming step may also use some of the room kept
@@ -1582,7 +2131,9 @@ local function layoutContents(self)
 			break
 		end
 		settleRow(row, scale, moveY, firstOfGroup)
-		if headerBelow then placeUpcoming(row.usedLines[#entry.lines]) end
+		if headerBelow then
+			if entry.trailKind then placeUpcoming(row, "TOPLEFT", body) else placeUpcoming(row.usedLines[#entry.lines]) end
+		end
 		if previous and not useHeader then placeSeparator(previous.usedLines[#entries[index - 1].lines], row) end
 		shown = index
 		view.rows[index] = row
@@ -1592,6 +2143,10 @@ local function layoutContents(self)
 		if not entry.active then upRows[#upRows + 1] = row end
 	end
 	view.shown = shown
+	if trail() then
+		drawTrail(chain, entries, shown)
+		if not (InCombatLockdown and InCombatLockdown()) then lastRoom = roomNow end
+	end
 	if upcoming then upcoming.Text:SetText(UPCOMING_LABEL .. (not folded and #upRows == 0 and " (no room)" or "")) end
 	-- 3.2 (user): a step done: the list moves up into place and the new current step fades in (Animations.lua)
 	local first = entries[1] and entries[1].active and tonumber(entries[1].number) or nil
@@ -1616,7 +2171,7 @@ local function layoutContents(self)
 	if wantBack or fv then ns.hideBackButton() end
 	wantBack = false
 	if hovered and not select(2, pointedAt(owner)) then ns.releaseTooltip(GameTooltip, owner) end
-	self.bottomSpacing = shown > 0 and BOTTOM_TRIM or 0
+	self.bottomSpacing = shown > 0 and (trail() and 2 or BOTTOM_TRIM) or 0
 end
 
 -- CONSTRAINT: private pools: ObjectiveTrackerManager's shared pools would taint (Manager.lua AcquireFrame).

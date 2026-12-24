@@ -626,6 +626,10 @@ end
 local THIS = " |TInterface\\TargetingFrame\\UI-RaidTargetingIcon_1:12:12:0:0|t" -- (user: "Remove \"this\" from beside the star icon")
 -- (user: "2" - Shift for more): other specs and classes only while Shift is down; it redraws when Shift changes
 local function shiftDown() return type(IsShiftKeyDown) == "function" and IsShiftKeyDown() and true or false end
+-- 3.3.4 (user: "the bis tooltips are abit "too much""): short: the item's place on your list and who drops it; the rest
+-- while Shift is down, or always with db.gearTipFull
+local function isShort() return not (ns.db and ns.db.gearTipFull == true) and not shiftDown() end
+local MORE = "Hold Shift: more"
 local function others(tip, hid, class, spec)
 	if type(hid) ~= "number" or not class then return end
 	lastTip = tip
@@ -675,15 +679,21 @@ end
 local SLOT_NAME = { [1] = "Head", [2] = "Neck", [3] = "Shoulder", [15] = "Back", [5] = "Chest", [9] = "Wrist", [10] = "Hands",
 	[6] = "Waist", [7] = "Legs", [8] = "Feet", [11] = "Finger", [12] = "Finger", [13] = "Trinket", [14] = "Trinket",
 	[16] = "Main Hand", [17] = "Off Hand", [18] = "Ranged" }
-function api.gearListPlaceText(slot, hid)
+-- the word, the place, how long the list is, and "bis" or "alt"; nil: not on the list
+local function listPlace(slot, hid)
 	if type(hid) ~= "number" then return nil end
 	local list = api.gearListFor(slot)
-	local at, tier
-	for i, x in ipairs(list) do if isThis(x.id, hid) then at, tier = i, x.tier; break end end
-	if not at then return nil end
-	local w = api.ourBisRank and api.ourBisRank(hid) or (tier == "bis" and "BiS" or "Alternative")
+	for i, x in ipairs(list) do
+		if isThis(x.id, hid) then
+			return api.ourBisRank and api.ourBisRank(hid) or (x.tier == "bis" and "BiS" or "Alternative"), i, #list, x.tier
+		end
+	end
+end
+function api.gearListPlaceText(slot, hid)
+	local w, at, count = listPlace(slot, hid)
+	if not w then return nil end
 	if ns.db and ns.db.gearTipListPlace == false then return "Your spec: " .. w end
-	return ("Your spec: %s, #%d of %d for %s"):format(w, at, #list, SLOT_NAME[slot] or "this slot")
+	return ("Your spec: %s, #%d of %d for %s"):format(w, at, count, SLOT_NAME[slot] or "this slot")
 end
 local function placeLine(tip, slot, hid)
 	local t = api.gearListPlaceText(slot, hid)
@@ -710,6 +720,17 @@ function api.gearSourcesLines(tip, slot, hid, sheet)
 	if not on() or not tip then return end
 	local class = myClass()
 	local spec = api.ourBisSpec and select(2, api.ourBisSpec())
+	if type(hid) == "number" and isShort() then
+		lastTip = tip
+		local t = api.gearListPlaceText(slot, hid)
+		if t then
+			tip:AddLine(" ")
+			tip:AddLine(t, 0.56, 0.75, 0.94)
+			tip:AddLine(MORE, 0.5, 0.5, 0.5)
+			if tip.Show then tip:Show() end
+		end
+		return
+	end
 	if myLevel() >= MAX_LEVEL then
 		local bis, why = api.gearTipBis(slot)
 		if bis or why == "reading" then
@@ -778,6 +799,250 @@ function api.gearItemTipLines(tip, id)
 	api.gearSourcesLines(tip, slot, id)
 end
 
+---------------------------------------------------------------------------------------------------------------------
+-- 3.3.4 (the "Trail" look the user picked): the best in slot card: our own frame docked under the gear tooltip (over it
+-- when there is no room, else beside it); the game's tooltip stays as it is. The verdict is on top: the place on your
+-- list in a gold seal, how many best in slot items you have, the slot's other best items (under level 60: the better
+-- drops), other specs and classes with Shift, and who drops it with the chance. The same facts and switches as the
+-- lines above, which stay for when the card cannot show. It is drawn again only when something on it changed.
+---------------------------------------------------------------------------------------------------------------------
+local cards = setmetatable({}, { __mode = "k" }) -- [tooltip] = card
+local GREEN, GREY, BLUE = { 0.373, 0.816, 0.408 }, { 0.6, 0.6, 0.6 }, { 0.561, 0.753, 0.941 }
+local WORD_COLOR = { great = { 0.12, 1, 0 }, good = { 0.85, 0.92, 0.75 } }
+local function wordColor(word, tier)
+	if tier == "bis" then return GOLD end
+	return WORD_COLOR[tostring(word):lower()] or { 0.8, 0.8, 0.8 }
+end
+local sheetOwn
+local function ownCount()
+	if myLevel() >= MAX_LEVEL then return api.gearBisOwned() end
+	local now = GetTime and GetTime() or 0
+	if not sheetOwn or now - sheetOwn.at >= 10 then
+		local have, total = api.gearSheetBisOwned()
+		sheetOwn = { at = now, have = have, total = total }
+	end
+	return sheetOwn.have, sheetOwn.total
+end
+local function plainSource(id) return (api.gearTipSource(id):gsub("^Source %- ", "")) end
+local function percent(c) return ("%s%%"):format(c >= 10 and math.floor(c + 0.5) or c) end
+-- the rows for the card (TooltipSkin.lua api.tipCard); sheet: hovered on the character sheet
+local function cardRows(tip, slot, id, sheet)
+	local rows = {}
+	local function add(x) rows[#rows + 1] = x end
+	local function rule() if #rows > 0 and rows[#rows].k ~= "rule" then add({ k = "rule" }) end end
+	local gear = slot and on() and (sheet or ns.db.gearItemTip ~= false)
+	local mine = type(id) == "number" and (wearing(id) and "|cff5fd068You wear it|r" or api.lootOwned and api.lootOwned(id) and haveText(id)) or nil
+	local onList = false
+	-- (an empty slot of the character sheet has no item to be short about: its whole list)
+	local short = type(id) == "number" and isShort()
+	if gear then
+		lastTip = tip -- (Shift draws it again, also when the short card had nothing to say)
+		local class = myClass()
+		local spec = api.ourBisSpec and select(2, api.ourBisSpec())
+		local name = SLOT_NAME[slot] or "this slot"
+		local word, at, count, tier = listPlace(slot, id)
+		if word then
+			onList = true
+			local places = ns.db.gearTipListPlace ~= false
+			local sub = (places and ("#%d of %d for %s"):format(at, count, name) or name) .. (spec and ", " .. spec or "")
+			-- (the guide's own word when it says more than "best in slot")
+			if tier == "bis" and word ~= "BiS" and word:lower() ~= "best in slot" then sub = word .. ", " .. sub end
+			add({ k = "title", num = places and "#" .. at or nil,
+				icon = not places and "Interface\\AddOns\\" .. ADDON .. "\\Textures\\Star" or nil,
+				text = tier == "bis" and "Best in slot" or word, sub = sub, note = mine })
+		end
+		if not short and (word or sheet) then
+			local have, total = ownCount()
+			if total > 0 then add({ k = "dots", have = have, total = total, text = ("You have |cfff4c654%d|r of %d best in slot"):format(have, total) }) end
+		end
+		-- (short: what to get instead only on the character sheet, one item, and not when you wear the best)
+		local lists = not short or sheet and tier ~= "bis"
+		local bis, why
+		if lists and myLevel() >= MAX_LEVEL then bis, why = api.gearTipBis(slot) end
+		if not lists then readTips[tip] = nil
+		elseif bis or why == "reading" then
+			local others = {}
+			for _, x in ipairs(groupBySpec(bis or {}, class, spec)) do if not isThis(x.id, id) then others[#others + 1] = x end end
+			if #others > 0 or why == "reading" or #bis == 0 then
+				rule()
+				add({ k = "head", text = word and tier == "bis" and "Also best for " .. name or "Best in slot for " .. name })
+				for i = 1, short and math.min(#others, 1) or #others do
+					local x = others[i]
+					local icons = itemSpecIcons(x.id, class, spec)
+					add({ k = "text", text = (icons ~= "" and icons .. " " or "") .. itemText(x, tip), tight = true })
+					add({ k = "text", text = plainSource(x.id), size = 11, color = { 0.72, 0.7, 0.66 }, indent = icons ~= "" and 20 or 0, wrap = true })
+				end
+				if why == "reading" then add({ k = "text", text = "Reading items ...", color = GREY })
+				elseif #bis == 0 then add({ k = "text", text = "No best item for this slot on the list", color = GREY }) end
+			end
+		elseif not bis then
+			local list, pending = api.gearSourcesFor(slot)
+			readTips[tip] = nil
+			if #list > 0 or pending then
+				rule()
+				add({ k = "head", text = "Better drops for " .. name })
+				for i = 1, pending and 0 or math.min(#list, short and 1 or SHOW) do
+					local x = list[i]
+					add({ k = "text", text = x.link or x.name or ("item " .. x.id), right = ("+%d"):format(math.floor(x.gain + 0.5)), rightColor = GREEN, tight = true })
+					add({ k = "text", text = ("%s, %s"):format(x.boss, x.inst), size = 11, color = { 0.72, 0.7, 0.66 } })
+				end
+				if pending then add({ k = "text", text = "Reading items ...", color = GREY }); redrawWhenRead(tip, slot)
+				elseif #list > SHOW and not short then add({ k = "text", text = ("and %d more: the Gear Finder (/gf)"):format(#list - SHOW), size = 11, color = GREY }) end
+			end
+		end
+		-- (user: "2" - Shift for more): other specs and classes only while Shift is down
+		if type(id) == "number" and class and not short then
+			local lists = listsOf(id)
+			local skip = { [spec or ""] = true }
+			for _, p in ipairs(PARTS[spec] or {}) do skip[p] = true end
+			local found = {}
+			local function specsOf(c, names)
+				local col = RAID_CLASS_COLORS and RAID_CLASS_COLORS[c]
+				local cname = (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[c]) or (c:sub(1, 1) .. c:sub(2):lower())
+				for _, s in ipairs(names or {}) do
+					local t = lists[c] and lists[c][s]
+					if t and not (c == class and skip[s]) then
+						local w = api.bisGuideRank and api.bisGuideRank(c, s, id) or (t == "bis" and "Best in slot" or "Alternative")
+						found[#found + 1] = { k = "spec", color = col and { col.r, col.g, col.b } or { 0.8, 0.8, 0.8 }, a = cname, b = s,
+							right = w, rightColor = wordColor(w, t) }
+					end
+				end
+			end
+			if lists[class] then specsOf(class, api.ourBisSpecs and api.ourBisSpecs()) end
+			for _, c in ipairs(CLASS_ORDER) do if c ~= class and lists[c] then specsOf(c, api.ourBisSpecsOf and api.ourBisSpecsOf(c)) end end
+			if shiftDown() then
+				rule()
+				add({ k = "head", text = "Also good for" })
+				for _, x in ipairs(found) do add(x) end
+				if #found == 0 then add({ k = "text", text = "No other spec or class", color = GREY }) end
+			elseif #found > 0 or #rows > 0 then
+				rule()
+				add({ k = "text", text = "Hold Shift: other specs and classes", size = 11, color = BLUE })
+			end
+		end
+	end
+	-- who drops it, the best chance first; the first with its place's picture
+	local drops, cost
+	if type(id) == "number" and api.lootSourceRows then drops, cost = api.lootSourceRows(id) end
+	drops = drops or {}
+	if (#drops > 0 or cost) and not short then rule() end
+	for i = 1, math.min(#drops, short and 1 or 3) do
+		local s, chance = drops[i].s, drops[i].chance
+		if short then
+			-- (one line, no picture)
+			add({ k = "text", text = s.reals and ("|cfff0c060Sold for:|r %d Undermine Reals"):format(s.reals)
+				or ("|cfff0c060Drops from:|r %s, %s"):format(s.boss, s.inst), right = chance > 0 and percent(chance) or nil, wrap = true })
+		elseif s.reals then
+			local have = realsHave()
+			add({ k = "source", icon = realsIcon(), label = "Sold for", name = "Undermine Reals", place = "Pix Xizzix, Booty Bay",
+				big = have and ("%d/%d"):format(have, s.reals) or tostring(s.reals) })
+		elseif i == 1 then
+			add({ k = "source", key = s.key, label = "Drops from", name = s.boss, place = s.inst, big = chance > 0 and percent(chance) or nil })
+		else
+			add({ k = "text", text = ("%s, %s"):format(s.boss, s.inst), right = chance > 0 and percent(chance) or nil, size = 11 })
+		end
+	end
+	if #drops > 3 and not short then add({ k = "text", text = ("and %d more"):format(#drops - 3), size = 11, color = GREY }) end
+	if cost then add({ k = "text", text = "|cfff0c060Costs:|r " .. cost, wrap = true }) end
+	-- on your list, but no boss of ours drops it: where it is from, in words
+	if onList and #drops == 0 and not cost and not mine then
+		if not short then rule() end
+		add({ k = "text", text = "|cfff0c060From:|r " .. plainSource(id), wrap = true })
+	end
+	if short and #rows > 0 and (gear or #drops > 1) then
+		lastTip = tip
+		add({ k = "text", text = MORE, size = 11, color = GREY })
+	end
+	while rows[#rows] and rows[#rows].k == "rule" do rows[#rows] = nil end
+	return rows
+end
+api.gearCardRows = cardRows -- (tests)
+
+-- docked under the tooltip, at the edge away from the comparison tooltip; over it when there is no room below; else
+-- beside it. Drawn in the tooltip's own scale
+local function placeCard(card, tip)
+	local l, r, t, b = api.tipRect(tip)
+	card:ClearAllPoints()
+	local cl, cr = api.tipRect(rawget(_G, "ShoppingTooltip1"))
+	local left = not (cl and r and cl < l) -- (true: flush with the tooltip's left edge)
+	if not l then card:SetPoint("TOPLEFT", tip, "BOTTOMLEFT", 0, -3) return end
+	local s = (card:GetEffectiveScale() or 1) / (UIParent:GetEffectiveScale() or 1)
+	local h, w = (card:GetHeight() or 0) * s + 4, (card:GetWidth() or 0) * s + 4
+	local top, wide = UIParent:GetHeight() or 768, UIParent:GetWidth() or 1024
+	local side = left and "LEFT" or "RIGHT"
+	-- (the tooltip near the screen's right edge: a wider card grows to the left)
+	if l + w > wide then side = "RIGHT" end
+	if b - h >= 0 then card:SetPoint("TOP" .. side, tip, "BOTTOM" .. side, 0, -3)
+	elseif t + h <= top then card:SetPoint("BOTTOM" .. side, tip, "TOP" .. side, 0, 3)
+	elseif (cl and cl < l or not cl and r + w <= wide) and r + w <= wide then card:SetPoint("TOPLEFT", tip, "TOPRIGHT", 3, 0)
+	else card:SetPoint("TOPRIGHT", (cl and cl < l) and rawget(_G, "ShoppingTooltip1") or tip, "TOPLEFT", -3, 0) end
+end
+api.gearCardPlace = placeCard -- (tests)
+local function hideCard(tip)
+	local card = cards[tip]
+	if card then card.stale = nil; card:Hide() end
+end
+local function cardOf(tip)
+	local card = cards[tip]
+	if card or not api.tipCard then return card end
+	card = api.tipCard(tip == rawget(_G, "GameTooltip") and "ForeverTrackerPlusGearCard" or nil)
+	if not card then return nil end
+	cards[tip] = card
+	card.top:Set(GOLD)
+	if tip.HookScript then
+		pcall(tip.HookScript, tip, "OnHide", hideCard)
+		-- the tooltip got a new content: the card goes unless the same frame brings it back (no flicker)
+		pcall(tip.HookScript, tip, "OnTooltipCleared", function()
+			if not card:IsShown() or card.stale then return end
+			card.stale = true
+			C_Timer.After(0, function() if card.stale then hideCard(tip) end end)
+		end)
+	end
+	return card
+end
+-- show the card for item id on this tooltip; slot, sheet: from the character sheet. true: the card does the job (also
+-- when there is nothing to say), false: use the lines in the tooltip
+function api.gearCardShow(tip, id, slot, sheet)
+	if not (tip and ns.db and C_Timer and C_Timer.After) then return false end
+	if not slot and tip.GetOwner then
+		-- (a slot of the character sheet: the sheet's own card, also when the game refreshes the tooltip)
+		local owner = tip:GetOwner()
+		local ok, name = pcall(function() return owner and owner.GetName and owner:GetName() end)
+		if ok and type(name) == "string" and not isSecret(name) and SLOT_BUTTONS[name] then slot, sheet = SLOT_BUTTONS[name], true end
+	end
+	local card = cardOf(tip)
+	if not card then return false end
+	slot = slot or type(id) == "number" and LOC_SLOT[equipLoc(id) or ""] or nil
+	local ok, rows = pcall(cardRows, tip, slot, id, sheet)
+	if not ok then hideCard(tip) return false end
+	if #rows == 0 then hideCard(tip) return true end
+	local l, r = api.tipRect(tip)
+	local scale = 1
+	pcall(function()
+		local s = tip:GetEffectiveScale() / UIParent:GetEffectiveScale()
+		if not isSecret(s) and s > 0.2 and s < 5 then scale = s end
+	end)
+	card:SetScale(scale)
+	local w = l and math.floor((r - l) / scale + 0.5) or 290
+	local okD, _, changed = pcall(card.Draw, card, rows, math.min(math.max(w, 270), 330))
+	if not okD then card.sig = nil; hideCard(tip) return false end
+	card.stale = nil
+	placeCard(card, tip)
+	if not card:IsShown() then card:SetAlpha(0); card:Show(); changed = true end
+	-- (the tooltip gets its size and its comparison in this frame: put in place again, then seen, in the next)
+	if changed then
+		C_Timer.After(0, function()
+			if not card:IsShown() then return end
+			local lt, rt = api.tipRect(tip)
+			if lt then card:Draw(card.rows, math.min(math.max(math.floor((rt - lt) / scale + 0.5), 270), 330)) end
+			placeCard(card, tip)
+			card:SetAlpha(1)
+		end)
+	end
+	return true
+end
+api.gearCard = function(tip) return cards[tip] end -- (tests)
+
 local hooked = {}
 local function hookSlots()
 	for name, slot in pairs(SLOT_BUTTONS) do
@@ -789,6 +1054,7 @@ local function hookSlots()
 				if tip and (not tip.GetOwner or tip:GetOwner() == self) then
 					local okW, worn = pcall(GetInventoryItemID, "player", slot)
 					worn = okW and type(worn) == "number" and not isSecret(worn) and worn or nil
+					if api.gearCardShow(tip, worn, slot, true) then return end -- (3.3.4: our card)
 					pcall(api.gearSourcesLines, tip, slot, worn, true)
 					-- (the item's "Drops from" lines last, under a divider: LootExtras.lua)
 					if worn and api.lootAddSourceLines then pcall(api.lootAddSourceLines, tip, worn, true); if tip.Show then tip:Show() end end
@@ -801,5 +1067,5 @@ api.gearSourcesHook = hookSlots -- (tests)
 
 local f = CreateFrame("Frame")
 for _, e in ipairs({ "PLAYER_EQUIPMENT_CHANGED", "PLAYER_LEVEL_UP" }) do pcall(f.RegisterEvent, f, e) end
-f:SetScript("OnEvent", function() api.gearSourcesForget() end)
+f:SetScript("OnEvent", function() sheetOwn = nil; api.gearSourcesForget() end)
 ns.onLogin[#ns.onLogin + 1] = function() pcall(hookSlots) end

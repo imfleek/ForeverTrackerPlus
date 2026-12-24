@@ -22,7 +22,7 @@ for m in plain fakeguide noauct; do one "smoke2_$m" "slash" "$LUA" smoke2.lua ..
 one orphans_test.lua "ALL OK" "$LUA" orphans_test.lua .. fakeguide &
 one globals_audit.py clean "$PY" globals_audit.py .. &
 one lua51_check.py clean "$PY" lua51_check.py .. &
-for t in *_test.lua; do [ "$t" = orphans_test.lua ] || echo "$t"; done | xargs -P 6 -I{} bash -c 'one "{}" - "$LUA" "{}" ..'
+for t in *_test.lua; do [ "$t" = orphans_test.lua ] || echo "$t"; done | xargs -P "${JOBS:-6}" -I{} bash -c 'one "{}" - "$LUA" "{}" ..'
 wait
 cat "$O"/*.bad 2>/dev/null
 # on GitHub: each failed check as an annotation, readable on the run's page

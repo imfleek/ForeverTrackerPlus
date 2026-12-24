@@ -99,7 +99,7 @@ api.animKinds = {
 	{ key = "favdrop", label = "Favourite drop banner", sub = "when an item you starred drops, its picture and name burst in at the top of the screen (after the fight)" },
 	-- 3.3.3 (user: "What about if BIS drops that you don't have?", "only if you win the item")
 	{ key = "biswon", label = "Best in slot won banner", sub = "when you win a best in slot item you did not have, its picture and name burst in at the top of the screen (after the fight)" },
-	{ key = "loottab", label = "Loot journal page change", sub = "a gold light runs down the loot journal tab you pick, and the new page fades in" },
+	{ key = "loottab", label = "Gear Finder page change", sub = "a gold light runs down the Gear Finder tab you pick, and the new page fades in" },
 	{ key = "sheetslide", label = "Suggested dungeon slides", sub = "on the Gear Finder page, the next or last dungeon slides in from the side you click" },
 	-- 3.2.10 (user picked: a slide-in when a slot's list opens)
 	{ key = "sheetlist", label = "Slot list slides in", sub = "on the Gear Finder page, a slot's list slides in beside the sheet when you click the slot" },
@@ -313,7 +313,7 @@ local function ghost(snap, shaken)
 	local parent = snap.parent
 	local g
 	for _, x in ipairs(ghosts) do if x.free and x:GetParent() == parent then g = x break end end
-	if not g then g = parent:CreateFontString(nil, "OVERLAY"); ghosts[#ghosts + 1] = g end
+	if not g then g = parent:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont"); ghosts[#ghosts + 1] = g end
 	g.free = false
 	if snap.font then g:SetFont(snap.font, snap.size, snap.flags) end
 	g:SetJustifyH("LEFT")
@@ -1256,7 +1256,7 @@ function api.animCleared(body)
 		c.glow:SetBlendMode("ADD")
 		c.glow:SetVertexColor(GOLD[1], GOLD[2], GOLD[3], 1)
 		c.glow:SetPoint("TOPLEFT", -14, 10); c.glow:SetPoint("BOTTOMRIGHT", 14, -10)
-		c.stamp = c:CreateFontString(nil, "OVERLAY")
+		c.stamp = c:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont")
 		local font = GameFontNormalHuge and GameFontNormalHuge:GetFont() or (STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF")
 		c.stamp:SetFont(font, 24, "OUTLINE")
 		c.stamp:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
@@ -1420,7 +1420,7 @@ function api.animFloat(parent, anchor, text)
 	if not (parent and anchor and text and on("repfloat")) then return end
 	local fs = parent.qtsFloat
 	if not fs then
-		fs = parent:CreateFontString(nil, "OVERLAY")
+		fs = parent:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont")
 		local font = GameFontNormal and GameFontNormal:GetFont() or (STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF")
 		fs:SetFont(font, 13, "OUTLINE")
 		fs:SetTextColor(0.45, 1, 0.45)
@@ -1606,7 +1606,7 @@ function api.animNewBest(body, text)
 		c.glow:SetTexture(GLOW)
 		c.glow:SetBlendMode("ADD")
 		c.glow:SetVertexColor(0.3, 1, 0.4, 1)
-		c.text = c:CreateFontString(nil, "OVERLAY")
+		c.text = c:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont")
 		local font = GameFontNormalLarge and GameFontNormalLarge:GetFont() or (STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF")
 		c.text:SetFont(font, 16, "OUTLINE")
 		c.text:SetTextColor(0.45, 1, 0.5)
@@ -1880,7 +1880,7 @@ function api.animMapTab(tab)
 		finish = function() t:Hide() end })
 end
 
--- 3.2.6 (user: "The animation when you change tabs"): the loot journal: the world map tab's gold light runs down the
+-- 3.2.6 (user: "The animation when you change tabs"): the Gear Finder: the world map tab's gold light runs down the
 -- tab you pick (tab may be nil: a tile or the path bar), and the new page fades in
 function api.animLootTab(tab, page)
 	if not on("loottab") then return end
@@ -1957,7 +1957,7 @@ function api.animGoldRate(fs, gain, fmt)
 	if sum > 0 and type(fmt) == "function" then
 		label = parent.ftpGoldGain
 		if not label then
-			label = parent:CreateFontString(nil, "OVERLAY")
+			label = parent:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont")
 			label:SetShadowOffset(1, -1)
 			parent.ftpGoldGain = label
 		end

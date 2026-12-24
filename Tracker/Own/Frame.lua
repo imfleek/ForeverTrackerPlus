@@ -11,6 +11,8 @@
 --   quests header  "Quests", the quest log count (db.questCount), a collapse button; db.questsPadY below it
 --   scroll         the quest list (Data.lua api.ownBuild); mouse wheel (db.step), scrollbar (db.scrollbar, width,
 --                  mouseover only, on the left when the right side is off screen), background (db.background)
+--   3.3.4 (the picked concept art, Trail.lua): the nearest quest is a card with a bar for each goal (drawCard); a
+--                  finished quest's line names who takes it in
 -- Settings: db.pos, db.height, db.scale, db.widthExtra, db.layer, the opacities and the combat and raid fades (Core's
 -- api.trackerAlpha, db.questAlpha), db.spacing, db.zoneHeaderPadY, db.zoneHeaderY, fonts (Look.lua). A setting
 -- changed in the settings window reaches us through Core's api setters (hooked below).
@@ -24,6 +26,7 @@ local ADDON, root = ...; local ns = root.tracker
 if not ns or ns.disabled then return end
 local api = ns.api
 local blizz = _G.ObjectiveTrackerFrame
+local T = api.trail -- nil only in tests that load this file alone: the plain rows then
 
 local db
 local frame, inner, mainHeader, questsHeader, scroll, child, handle, bar, thumb, background
@@ -238,7 +241,7 @@ local function countColor(count, max)
 	if count >= max then return 1, 0.2, 0.2 end
 	if count >= math.floor(max * 37 / 40 + 0.5) then return 1, 0.55, 0.1 end
 	if count >= math.floor(max * 27 / 40 + 0.5) then return 1, 0.9, 0.2 end
-	return 0.3, 0.9, 0.3
+	return 0.45, 0.95, 0.45
 end
 local function updateCount()
 	local text = questsHeader and questsHeader.count
@@ -261,6 +264,32 @@ local function updateCount()
 	if api.animCount then api.animCount(text, quests, max) end
 end
 
+-- 3.3.4: a small text at the right of a section's header ("4 of 5", "6,240 / 9,000"); key: the header's collapse setting
+local headers = {} -- collapse setting -> our header
+function api.ownHeaderNote(key, text)
+	local h = headers[key]
+	if not h or not h.count or h == questsHeader then return end
+	h.count:SetFontObject(api.ownFont("line"))
+	h.count:SetText(type(text) == "string" and text or "")
+	h.count:SetTextColor(0.86, 0.83, 0.77)
+end
+-- the gold line of a header starts after its name and the small buttons behind it (the gold bag, the layer button)
+local function placeHeaderLine(h)
+	if not (h and h.line) then return end
+	local x = 8
+	if h == questsHeader then
+		local bag, layer = api.goldBagFrame and api.goldBagFrame(), rawget(_G, "ForeverTrackerPlusLayerSwap")
+		for _, b in ipairs({ bag or false, layer or false }) do
+			if b and b:IsShown() then x = x + (b:GetWidth() or 0) + 5 end
+		end
+	end
+	if h.lineX == x then return end
+	h.lineX = x
+	h.line:ClearAllPoints()
+	h.line:SetPoint("LEFT", h.text, "RIGHT", x, 0)
+	h.line:SetPoint("RIGHT", h.count, "LEFT", -8, 0)
+end
+
 ---------------------------------------------------------------------------------------------------------------------
 -- Drawing the list
 -- a title's extras live on the list, not on the row: icons, the check and the distance hide with the row (user: icons,
@@ -271,16 +300,17 @@ local function clearExtras(fs)
 	if fs.qtsCheck then fs.qtsCheck:Hide() end
 	local hair = rawget(fs, "qtsHair")
 	if hair then hair:Hide() end
-	fs.qtsReserve = nil
+	fs.qtsReserve, fs.qtsRing, fs.ftpTagRoom, fs.ftpTagLine = nil, nil, nil, nil
 end
 local function row(i)
 	local fs = rows[i]
 	if not fs then
-		fs = child:CreateFontString(nil, "OVERLAY")
+		fs = child:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont")
 		fs:SetJustifyH("LEFT")
 		rows[i] = fs
 	end
 	fs:SetWordWrap(db.wordWrap ~= false)
+	fs:SetJustifyH("LEFT")
 	fs:ClearAllPoints()
 	-- pooled: a row was a title before (icons, check, distance) or an objective (none of those)
 	clearExtras(fs)
@@ -306,7 +336,7 @@ local function drawTimers()
 	for i = 1, timerUsed do
 		local t = timers[i]
 		local left = t.ends - now
-		local txt = "- " .. (TIME_REMAINING or "Time left:") .. " " .. clockText(left)
+		local txt = (T and "" or "- ") .. (TIME_REMAINING or "Time left:") .. " " .. clockText(left)
 		if t.fs:GetText() ~= txt then t.fs:SetText(txt) end
 		t.fs:SetTextColor(timerColour(left))
 		-- (user: yes to an animation) the last 20 seconds pulse red (Animations.lua animTimerPulse, "questtimer")
@@ -345,6 +375,22 @@ local function progressBar()
 	return b
 end
 api.ownBarsForTests = function() return bars, barUsed end
+-- 3.3.4: the thin bars of the look: gold, green when done (or blue: Quest list > "Blue bars")
+local goalBars, goalUsed = {}, 0
+local GOAL_H, BLUE = 3, { 0.3, 0.6, 1 }
+local function goalBar(q, index, have, need, w, countFs)
+	goalUsed = goalUsed + 1
+	local b = goalBars[goalUsed]
+	if not b then b = T.bar(child, GOAL_H); goalBars[goalUsed] = b end
+	b:ClearAllPoints()
+	b:SetSize(math.max(w, 1), GOAL_H)
+	b:Set(have / need, db.progressBarBlue and BLUE or have >= need and T.C.good or T.C.big)
+	b.text = countFs -- (its count bounces when the bar grows)
+	b:Show()
+	if api.animBar then api.animBar(q.id, index, b, have, need) end
+	return b
+end
+api.ownGoalBarsForTests = function() return goalBars, goalUsed end
 
 -- the room the title icons take left of a title (Extras.lua placeTitleIcons: 2 px gap, icons 3 px apart)
 local function iconsWidth(n)
@@ -370,7 +416,7 @@ local function orderKey(data)
 	local parts = {}
 	for _, g in ipairs(data.groups or {}) do
 		parts[#parts + 1] = tostring(g.zone) .. (g.folded and "-" or "+")
-		for _, q in ipairs(g.quests or {}) do parts[#parts + 1] = tostring(q.id) end
+		for _, q in ipairs(g.quests or {}) do parts[#parts + 1] = tostring(q.id) .. (q.nearest and "*" or "") end
 	end
 	return table.concat(parts, ",")
 end
@@ -404,6 +450,301 @@ local function sigOf(data)
 	return table.concat(out)
 end
 api.ownSigOf = sigOf -- (tests)
+---------------------------------------------------------------------------------------------------------------------
+-- 3.3.4 (the picked concept art): the card of the nearest quest, and what the zone headers and finished quests say
+local READY = QUEST_WATCH_QUEST_READY or "Ready for turn-in"
+local FOLD_W = 20 -- the room of a folded zone's round "+"
+local CARD_PAD, ITEM_ROOM = 9, 28
+local TEX = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\"
+-- the quests that may have the card, and the one that has it: nearCheck asks whether another one is nearer now
+local openQuests, nearestShown = {}, nil
+local function noteOpen(data)
+	openQuests, nearestShown = {}, nil
+	for _, g in ipairs(data.groups or {}) do
+		if not g.folded then
+			for _, q in ipairs(g.quests or {}) do
+				openQuests[q.id] = true
+				if q.nearest then nearestShown = q.id end
+			end
+		end
+	end
+end
+-- who takes a finished quest in and where (Questie.lua); the zone only when it is not the group's own
+local function turnInText(q, g)
+	if not api.turnInPlace then return nil end
+	local ok, who, where = pcall(api.turnInPlace, q.id)
+	if not ok or not who then return nil end
+	if g and where == g.zone then where = nil end
+	return who, where
+end
+local ruler
+local function widthOf(text, file, size, flags)
+	if not ruler then ruler = child:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont"); ruler:Hide() end
+	ruler:SetWordWrap(false)
+	ruler:SetWidth(0)
+	if file then ruler:SetFont(file, size, flags) end
+	ruler:SetText(text)
+	return tonumber(ruler:GetStringWidth()) or 0
+end
+
+-- The tags on a zone's header are "Explored 7/12" (Chains.lua, right after its text; as wide as api.zoneTagRoom says) and
+-- the rare nearby (Rares.lua, at the right end). They never lie over each other: when both do not fit, the rare goes on a
+-- line of its own under the header. Answers that line's height (0: not needed) and leaves on the header what they read.
+local explored, exploredAt
+local function exploredWidth(zone, file, size, flags)
+	if db.zoneExplored == false or not api.zoneExploration then return 0 end
+	local now = GetTime and GetTime() or 0
+	if not explored or now - exploredAt > 3 then
+		local ok, d, t, _, _, _, name = pcall(api.zoneExploration)
+		explored, exploredAt = ok and d and t and { d = d, t = t, zone = name } or {}, now
+	end
+	if not explored.d then return 0 end
+	local real = GetRealZoneText and GetRealZoneText()
+	-- (the tag goes on the zone the game names, else on the one you stand in: Chains.lua refreshTag)
+	local on = explored.zone and zoneLabels[explored.zone] and explored.zone or real
+	if zone ~= on then return 0 end
+	local text, px = ("Explored %d/%d"):format(explored.d, explored.t), math.max((size or 12) - 1, 8)
+	return math.max(widthOf(text, file, px, flags), #text * px * 0.55 + 1) -- (Chains.lua counts 0.55 a letter)
+end
+local function layoutZoneTags(fs, g, room, file, size, flags)
+	local left = math.max(room - (tonumber(fs:GetStringWidth()) or 0) - 8, 0)
+	local ex = exploredWidth(g.zone, file, size, flags)
+	local rare = api.rareTagWidth and api.rareTagWidth(g.zone, file, size, flags) or 0
+	local below = rare > 0 and rare + (ex > 0 and ex + 8 or 0) > left
+	fs.ftpFoldW, fs.ftpRareBelow = g.folded and FOLD_W or nil, below or nil
+	fs.ftpRareRoom = below and room or math.max(left - (ex > 0 and ex + 8 or 0), 0)
+	fs.ftpTagRoom = math.max(left - (rare > 0 and not below and rare + 8 or 0), 0)
+	return below and math.ceil((tonumber(size) or 12) + 3) or 0
+end
+-- (Chains.lua) the free width right of a zone header's text for "Explored 7/12"; 0: none, nil: not a header of ours
+function api.zoneTagRoom(label)
+	local room = type(label) == "table" and rawget(label, "ftpTagRoom")
+	return type(room) == "number" and room or nil
+end
+
+local card
+local function hideCard() if card then card:Hide() end end
+local function cardFrame()
+	if card then return card end
+	card = CreateFrame("Frame", nil, child)
+	local setBack = T.card(card)
+	local setEdge, edges = T.card(card)
+	for _, t in ipairs(edges) do t:SetTexture(TEX .. "TrailEdge"); t:SetDrawLayer("BACKGROUND", -7) end
+	card.glow = card:CreateTexture(nil, "BACKGROUND", nil, -5)
+	card.glow:SetTexture(TEX .. "TrailGlow")
+	card.glow:SetVertexColor(1, 0.616, 0.27, 0.8)
+	card.check = card:CreateTexture(nil, "ARTWORK")
+	card.check:SetTexture(TEX .. "TrailCheck", "CLAMP", "CLAMP", "TRILINEAR")
+	card.glow:SetPoint("CENTER", card.check, "CENTER")
+	card.rule = card:CreateTexture(nil, "ARTWORK")
+	card.rule:SetColorTexture(0.24, 0.25, 0.27, 1)
+	card.rule:SetHeight(1)
+	-- behind the texts and hover buttons, hung on the title (so it moves with it); x, y: from the title's corner
+	function card:Place(fs, x, y, w, h, done)
+		self:SetFrameLevel(math.max((child:GetFrameLevel() or 1) - 1, 0))
+		self:ClearAllPoints()
+		self:SetPoint("TOPLEFT", fs, "TOPLEFT", x, y)
+		self:SetSize(w, h)
+		setBack(w, h)
+		setEdge(w, h)
+		local c = done and T.C.done or { 0.54, 0.42, 0.18 }
+		for _, t in ipairs(edges) do t:SetVertexColor(c[1], c[2], c[3], 1) end
+		self:Show()
+	end
+	return card
+end
+api.ownCardForTests = function() return card end
+
+-- the goals of the card: the name at the left, the count at the right and a bar for each: under them, or between them
+-- when the card is wide
+local function drawGoals(ctx, q, x, right, title, firstLine)
+	local lineFont = api.ownFont("line")
+	local file, size, flags = api.ownFontSpec("line")
+	local room, goals, wide = right - x, {}, true
+	local nameW, countW = 0, 0
+	for i, o in ipairs(q.objectives) do
+		local name, have, need
+		if api.progressParts then name, have, need = api.progressParts(o.text) end
+		goals[i] = { name = name, have = have, need = need }
+		if name then
+			nameW = math.max(nameW, widthOf(name, file, size, flags))
+			countW = math.max(countW, widthOf(have .. "/" .. need, file, size, flags))
+		end
+	end
+	wide = db.progressBars ~= false and room >= 230 and nameW + countW + 24 <= room * 0.65
+	for i, o in ipairs(q.objectives) do
+		local p = goals[i]
+		local r, g, b = 0.86, 0.83, 0.77
+		if o.done then r, g, b = 0.45, 0.95, 0.45 end
+		local top = ctx.y()
+		local fs
+		if not p.name then
+			fs = ctx.line(lineFont, x, o.text, r, g, b, nil, ctx.listW - right)
+		else
+			fs = ctx.line(lineFont, x, p.name, r, g, b, nil, ctx.listW - right + countW + 8)
+			local count = ctx.text(lineFont, p.have .. "/" .. p.need)
+			count:SetPoint("TOPRIGHT", fs, "TOPLEFT", right - x, 0)
+			if o.done then count:SetTextColor(r, g, b, 1) else count:SetTextColor(0.95, 0.9, 0.78, 1) end
+			if db.progressBars ~= false then
+				if wide then
+					local at = nameW + 12
+					goalBar(q, i, p.have, p.need, room - at - countW - 12, count):SetPoint("LEFT", fs, "TOPLEFT", at, -(tonumber(size) or 12) / 2)
+				else
+					goalBar(q, i, p.have, p.need, room, count):SetPoint("TOPLEFT", fs, "BOTTOMLEFT", 0, -2)
+					ctx.y(ctx.y() + GOAL_H + 3)
+				end
+				fs.qtsHasBar = true
+			end
+		end
+		if not p.name or db.progressBars == false then fs.qtsHasBar = nil end
+		firstLine(fs)
+		if api.animLine then api.animLine(q, i, o.done, fs, o.text) end
+		if api.ownClicker then
+			-- (the count and the bar belong to the line: the button reaches to the right end)
+			local b2 = api.ownClicker(child, fs, q.id, title, o.text)
+			if b2 and p.name then
+				b2:ClearAllPoints()
+				b2:SetPoint("TOPLEFT", fs, "TOPLEFT")
+				b2:SetSize(room, math.max(ctx.y() - top - ROW_GAP, 1))
+			end
+		end
+	end
+end
+
+local function drawCard(ctx, q, g)
+	local C = T.C
+	local f = cardFrame()
+	local titleFont, lineFont = api.ownFont("title"), api.ownFont("line")
+	local _, tSize = api.ownFontSpec("title")
+	local _, lSize = api.ownFontSpec("line")
+	tSize, lSize = tonumber(tSize) or 12, tonumber(lSize) or 12
+	local title = q.level and ("[%d] %s"):format(q.level, q.title) or q.title
+	local x, w = LEFT_ROOM - 4, ctx.listW - 1 - (LEFT_ROOM - 4)
+	local top = ctx.y() + 3
+	local left, right = x + CARD_PAD, x + w - CARD_PAD
+	-- the ring in the column of all rings, its middle at the card's; the texts end left of it
+	local ring = api.questHasDistance and api.questHasDistance(q.id) and api.distanceColumnMiddle and true or false
+	local reach, middle = 0, 0
+	if ring then
+		reach, middle = api.distanceRingReach(tSize, true), ctx.listW - api.distanceColumnMiddle(tSize)
+	end
+	local textRight = ring and middle - reach - 4 or right
+	local item = api.ownItemFor and api.ownItemFor(q.id)
+	if item and not (api.itemSide and api.itemSide() == "right") then left = left + ITEM_ROOM end
+	local itemPlace
+	local function firstLine(fs)
+		if type(itemPlace) == "table" and not itemPlace.anchor then itemPlace.anchor = fs end
+	end
+	local iconsW = iconsWidth(#q.icons)
+	local marker = db.condense ~= false and q.marker or nil
+	local ownCheck = type(db.completeCheckColor) == "table" -- a check in your own colour: the small one at the title
+	local showCheck = q.complete and db.completeCheck ~= false
+	local big = showCheck and not ownCheck
+	if showCheck and ownCheck and iconsW == 0 then iconsW = 2 + (api.checkSize and api.checkSize() or 14) end
+	local before = iconsW + (type(marker) == "string" and marker ~= "" and MARK_W + 2 or 0) + (q.superTracked and SUPER_W or 0)
+	if before > 0 then before = before + 2 end
+	local suffix = ""
+	if api.rewardSuffix then
+		local ok, text = pcall(api.rewardSuffix, q.id, lSize)
+		if ok and type(text) == "string" then suffix = text:gsub("^%s+", "") end
+	end
+
+	ctx.y(top + CARD_PAD)
+	local checkSize = 0
+	if big then
+		checkSize = math.floor(tSize * 3 * math.min(math.max(tonumber(db.completeCheckScale) or 1, 0.5), 2) + 0.5)
+		ctx.y(ctx.y() + checkSize + 8)
+	end
+	local titleY, titleX = ctx.y(), left + before
+	-- a finished quest: everything in the middle, the ring beside who takes it in
+	local titleRight = q.complete and right or textRight
+	local fs
+	if q.complete then fs = ctx.line(titleFont, titleX, title, C.gold[1], C.gold[2], C.gold[3], nil, ctx.listW - titleRight)
+	else fs = ctx.line(titleFont, titleX, title, q.r, q.g, q.b, nil, ctx.listW - titleRight) end
+	if q.complete and not (showCheck and ownCheck) then
+		local tw, room = math.ceil(tonumber(fs:GetStringWidth()) or 0) + 2, titleRight - titleX
+		if tw < room then
+			titleX = titleX + math.floor((room - tw) / 2)
+			fs:SetWidth(tw)
+			fs:ClearAllPoints()
+			fs:SetPoint("TOPLEFT", child, "TOPLEFT", titleX, -titleY)
+		else
+			fs:SetJustifyH("CENTER")
+		end
+	end
+	local fsRight = titleX + (tonumber(fs:GetWidth()) or 0)
+	if #q.icons > 0 and api.placeTitleIcons then api.placeTitleIcons(fs, q.icons) end
+	if api.placeCheck then api.placeCheck(fs, showCheck and ownCheck) end
+	ctx.mark(fs, marker, q.superTracked, tSize, iconsW)
+	if api.animTitle then api.animTitle(q, fs) end
+	if api.ownClicker then api.ownClicker(child, fs, q.id, title) end
+	itemPlace = item and api.ownItemAdd and api.ownItemAdd(fs, item)
+
+	local ringTop = top -- where the ring's room starts
+	f.rule:Hide()
+	if q.complete then
+		local ready = ctx.line(lineFont, left, READY, C.good[1], C.good[2], C.good[3], nil, ctx.listW - right)
+		if not (showCheck and ownCheck) then ready:SetJustifyH("CENTER") end
+		if api.ownClicker then api.ownClicker(child, ready, q.id, title) end
+		firstLine(ready)
+		local who, where = turnInText(q)
+		if ring or who or suffix ~= "" then
+			local ruleY = ctx.y() + 5
+			f.rule:ClearAllPoints()
+			f.rule:SetPoint("TOPLEFT", fs, "TOPLEFT", x + CARD_PAD - titleX, titleY - ruleY)
+			f.rule:SetWidth(w - 2 * CARD_PAD)
+			f.rule:Show()
+			ringTop = ruleY + 1
+			ctx.y(ruleY + 8)
+			local function say(text, c)
+				local l = ctx.line(lineFont, left, text, c[1], c[2], c[3], nil, ctx.listW - textRight)
+				if api.ownClicker then api.ownClicker(child, l, q.id, title) end
+			end
+			if who then say(who, C.head) end
+			if where then say(where, C.quiet) end
+			if suffix ~= "" then ctx.y(ctx.y() + 2); say(suffix, C.label) end
+		end
+	else
+		if #q.objectives > 0 then ctx.y(ctx.y() + 3) end
+		drawGoals(ctx, q, left, textRight, title, firstLine)
+		if type(q.timer) == "table" and q.timer.ends then
+			local sec = q.timer.ends - GetTime()
+			local r, gr, b = timerColour(sec)
+			local fsT = ctx.line(lineFont, left, (TIME_REMAINING or "Time left:") .. " " .. clockText(sec), r, gr, b, nil, ctx.listW - textRight)
+			firstLine(fsT)
+			timerUsed = timerUsed + 1
+			timers[timerUsed] = timers[timerUsed] or {}
+			timers[timerUsed].fs, timers[timerUsed].ends = fsT, q.timer.ends
+			if api.ownClicker then api.ownClicker(child, fsT, q.id, title) end
+		end
+		if suffix ~= "" then
+			ctx.y(ctx.y() + 2)
+			local l = ctx.line(lineFont, left, suffix, C.label[1], C.label[2], C.label[3], nil, ctx.listW - textRight)
+			if api.ownClicker then api.ownClicker(child, l, q.id, title) end
+		end
+	end
+	local bottom = ctx.y() - ROW_GAP + CARD_PAD
+	if ring then bottom = math.max(bottom, ringTop + 2 * reach + 6) end
+	f:Place(fs, x - titleX, titleY - top, w, bottom - top, q.complete)
+	f.check:SetShown(big and true or false)
+	f.glow:SetShown(big and true or false)
+	if big then
+		f.check:SetSize(checkSize, checkSize)
+		f.check:ClearAllPoints()
+		f.check:SetPoint("TOP", f, "TOP", 0, -CARD_PAD)
+		f.check:SetAlpha(math.min(math.max(tonumber(db.completeCheckAlpha) or 1, 0.1), 1))
+		f.glow:SetSize(checkSize * 1.5, checkSize * 1.5)
+	end
+	-- the ring hangs on the title too; a quest without a place now is still watched for one
+	if ring then
+		fs.qtsReserve = math.max(ctx.listW - textRight, 1)
+		fs.qtsRing = { middle - fsRight, titleY - (ringTop + bottom) / 2 }
+	end
+	if api.attachQuestDistance then api.attachQuestDistance(fs, q.id) end
+	if api.ownBlockDone then api.ownBlockDone(nil, nil) end
+	ctx.y(bottom + 2)
+end
+
 local function rebuild()
 	dirty = false
 	if not frame then return end
@@ -420,22 +761,23 @@ local function rebuild()
 	child:SetWidth(listW)
 	local n, y = 0, 0
 	local markN = 0
-	barUsed, timerUsed = 0, 0
+	barUsed, timerUsed, goalUsed = 0, 0, 0
+	hideCard()
 	if api.animBegin then api.animBegin() end
 	if api.ownClickersReset then api.ownClickersReset() end
 	if api.ownItemsReset then api.ownItemsReset(child, scroll) end
 	for k in pairs(zoneLabels) do zoneLabels[k] = nil end
 	-- a quest's text marker ("[+3]") and focus arrow in the column left of its title (left of its icons, iconsW),
 	-- centred on the title's first line; icon markers are drawn with the title icons (placeTitleIcons)
-	local function drawMark(fs, m, super, lineH, iconsW)
+	local function drawMark(fs, m, super, lineH, iconsW, bang)
 		iconsW = iconsW or 0
 		if type(m) == "table" then m = nil end
-		if not m and not super then return end
+		if not m and not super and not bang then return end
 		markN = markN + 1
 		local k = marks[markN]
 		if not k then
-			k = { icon = child:CreateTexture(nil, "OVERLAY"), text = child:CreateFontString(nil, "OVERLAY"),
-				super = child:CreateFontString(nil, "OVERLAY") }
+			k = { icon = child:CreateTexture(nil, "OVERLAY"), text = child:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont"),
+				super = child:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont") }
 			k.text:SetJustifyH("RIGHT")
 			marks[markN] = k
 		end
@@ -445,6 +787,12 @@ local function rebuild()
 			k.text:SetText(m)
 			k.text:ClearAllPoints()
 			k.text:SetPoint("RIGHT", fs, "TOPLEFT", -2 - iconsW, -lineH / 2)
+			k.text:Show()
+		elseif bang then
+			k.text:SetFontObject(api.ownFont("title"))
+			k.text:SetText("|cfff0c060!|r")
+			k.text:ClearAllPoints()
+			k.text:SetPoint("CENTER", fs, "TOPLEFT", -iconsWidth(1) / 2 - 1, -lineH / 2)
 			k.text:Show()
 		end
 		if super then
@@ -471,7 +819,21 @@ local function rebuild()
 		return fs
 	end
 	lastOrder = orderKey(data)
+	noteOpen(data)
 	updateCount()
+	placeHeaderLine(questsHeader)
+	-- what the card needs of this layout (drawCard)
+	local ctx = T and { line = line, mark = drawMark, listW = listW,
+		y = function(v) if v then y = v end return y end,
+		text = function(font, text) -- a text of its own size, placed by the caller
+			n = n + 1
+			local fs = row(n)
+			fs:SetFontObject(font)
+			fs:SetWordWrap(false)
+			fs:SetWidth(0)
+			fs:SetText(text)
+			return fs
+		end }
 	local titleFont, lineFont, zoneFont = api.ownFont("title"), api.ownFont("line"), api.ownFont("zone")
 	local zx = tonumber(db.zoneHeaderX) or 4
 	local qx = (tonumber(db.questTitleX) or 0) + (data.groups[1] and data.groups[1].zone and 8 or 0)
@@ -496,7 +858,12 @@ local function rebuild()
 			q.icons = icons
 			local slots = #icons
 			if slots == 0 and q.complete and db.completeCheck ~= false then slots = 1 end
+			-- 3.3.4: an open quest without an icon gets a gold "!" in that place
+			q.bang = T and slots == 0 and not q.complete and db.condense ~= false
+				and not (type(q.marker) == "string" and q.marker ~= "") or nil
+			if q.bang then slots = 1 end
 			q.iconsW = iconsWidth(slots)
+			if q.complete and #icons == 0 and slots == 1 and api.checkSize then q.iconsW = math.max(q.iconsW, 2 + api.checkSize()) end
 			local textMark = db.condense ~= false and type(q.marker) == "string" and q.marker ~= ""
 			local need = q.iconsW + (textMark and MARK_W + 2 or 0) + (q.superTracked and SUPER_W or 0)
 			if need > leftNeed then leftNeed = need end
@@ -513,30 +880,48 @@ local function rebuild()
 	local ox = math.max(indent + base, leftNeed)
 	zx, qx = zx + base, math.max(qx + base, leftNeed)
 	-- how far the drawing reaches left of the headers: the background reaches as far
-	local leftmost = math.min(zx, qx - leftNeed, ox + OBJ_INDENT + math.min(tonumber(db.objectiveX) or 0, 0))
+	local objIndent, dash = T and 0 or OBJ_INDENT, T and "" or "- "
+	local leftmost = math.min(zx, qx - leftNeed, ox + objIndent + math.min(tonumber(db.objectiveX) or 0, 0))
 	listLeft = math.max(0, LEFT_ROOM - math.max(leftmost, 0))
 	api.ownOffsets = { zone = zx - LEFT_ROOM, quest = qx - LEFT_ROOM, left = listLeft } -- for tests, from the headers' edge
 	local gap, zonePad, zoneY = questGap(), tonumber(db.zoneHeaderPadY) or 6, tonumber(db.zoneHeaderY) or 0
 
-	-- 3.2 (user idea 34): "(N turn-ins)" on a zone where two or more of your finished quests are taken in
+	-- 3.2 (user idea 34): "N turn-ins" on a zone where two or more of your finished quests are taken in
 	local turnins = api.turnInBundles and api.turnInBundles(data.groups) or {}
 	for _, g in ipairs(data.groups) do
 		if g.zone then
 			if y > 0 then y = y + zonePad end
 			local zr, zg, zb, za = zoneColor()
 			y = y - zoneY
-			local bundle = turnins[g.zone] and ("  |cff44ff44(%d turn-ins)|r"):format(turnins[g.zone]) or ""
-			zoneLabels[g.zone] = line(zoneFont, zx, (g.folded and "+ " or "") .. g.zone .. ((g.folded and (" (%d)"):format(#g.quests)) or "") .. bundle, zr, zg, zb, za)
+			if T then
+				-- 3.3.4: the turn-ins; a click folds the zone (user, 2026-12-23: the dot for each quest removed)
+				local zFile, zSize, zFlags = api.ownFontSpec("zone")
+				local bundle = turnins[g.zone] and ("  |cff73f273%d turn-ins|r"):format(turnins[g.zone]) or ""
+				local name = g.zone
+				-- (no room for the words on one line: left out)
+				if bundle ~= "" and widthOf(name .. bundle, zFile, zSize, zFlags) > listW - zx - (g.folded and FOLD_W or 0) then bundle = "" end
+				local fs = line(zoneFont, zx, name .. bundle, zr, zg, zb, za,
+					g.folded and FOLD_W or nil)
+				zoneLabels[g.zone] = fs
+				if api.ownZoneClicker then api.ownZoneClicker(child, fs, g.zone, g.folded) end
+				local extra = layoutZoneTags(fs, g, listW - zx - 4 - (g.folded and FOLD_W or 0), zFile, zSize, zFlags)
+				fs.ftpTagLine = extra
+				y = y + extra
+			else
+				local bundle = turnins[g.zone] and ("  |cff44ff44(%d turn-ins)|r"):format(turnins[g.zone]) or ""
+				zoneLabels[g.zone] = line(zoneFont, zx, (g.folded and "+ " or "") .. g.zone .. ((g.folded and (" (%d)"):format(#g.quests)) or "") .. bundle, zr, zg, zb, za)
+			end
 			-- 3.2.6: a thin line under the zone header in its colour (the beautified concepts; db.zoneHairline)
 			if db.zoneHairline ~= false then
 				local zfs = zoneLabels[g.zone]
 				local hair = rawget(zfs, "qtsHair")
 				if not hair then hair = child:CreateTexture(nil, "ARTWORK"); zfs.qtsHair = hair end
 				hair:ClearAllPoints()
-				hair:SetPoint("TOPLEFT", zfs, "BOTTOMLEFT", 0, -1)
-				hair:SetPoint("TOPRIGHT", zfs, "BOTTOMRIGHT", 0, -1)
+				local down = -1 - (tonumber(rawget(zfs, "ftpTagLine")) or 0)
+				hair:SetPoint("TOPLEFT", zfs, "BOTTOMLEFT", 0, down)
+				hair:SetPoint("TOPRIGHT", zfs, "BOTTOMRIGHT", g.folded and T and FOLD_W or 0, down)
 				hair:SetHeight(1)
-				hair:SetColorTexture(zr, zg, zb, 0.35 * (za or 1))
+				hair:SetColorTexture(zr, zg, zb, 0.42 * (za or 1))
 				hair:Show()
 			end
 			y = y + zoneY + 2
@@ -544,6 +929,10 @@ local function rebuild()
 		if g.zone and api.animZone then api.animZone(g.zone, g.folded, g.quests) end
 		if not g.folded then
 			for _, q in ipairs(g.quests) do
+			if ctx and q.nearest then
+				drawCard(ctx, q, g)
+				y = y + gap
+			else
 				local tFile, tSize, tFlags = api.ownFontSpec("title")
 				local text = q.level and ("[%d] %s"):format(q.level, q.title) or q.title
 				-- rewards after the title (XP, gold, items: Extras.lua, "Quest titles" settings)
@@ -559,7 +948,8 @@ local function rebuild()
 				local lineH = tonumber(tSize) or 12
 				if #q.icons > 0 and api.placeTitleIcons then api.placeTitleIcons(fs, q.icons) end
 				if api.placeCheck then api.placeCheck(fs, q.complete) end
-				drawMark(fs, db.condense ~= false and q.marker or nil, q.superTracked, lineH, q.iconsW)
+				drawMark(fs, db.condense ~= false and q.marker or nil, q.superTracked, lineH, q.iconsW, q.bang)
+				local lastFs = fs
 				if api.animTitle then api.animTitle(q, fs) end
 				fs.qtsReserve = reserve
 				if api.attachQuestDistance then api.attachQuestDistance(fs, q.id) end
@@ -568,11 +958,12 @@ local function rebuild()
 				if api.ownClicker then api.ownClicker(child, fs, q.id, text) end
 				-- Objectives horizontal position (db.objectiveX, user): its own slider, not the title's; never left of the
 				-- list's edge
-				local lx = math.max(ox + OBJ_INDENT + (tonumber(db.objectiveX) or 0), 0)
+				local lx = math.max(ox + objIndent + (tonumber(db.objectiveX) or 0), 0)
 				-- the item button (user): always left of the quest's first objective line (under the title when it has none)
 				local item = api.ownItemFor and api.ownItemFor(q.id)
 				local itemPlace = item and api.ownItemAdd and api.ownItemAdd(fs, item)
 				local function firstLine(lfs)
+					lastFs = lfs
 					if type(itemPlace) == "table" and not itemPlace.anchor then itemPlace.anchor = lfs end
 				end
 				local lFile, lSize, lFlags = api.ownFontSpec("line")
@@ -584,11 +975,20 @@ local function rebuild()
 						name, have, need = api.progressParts(textLine)
 					end
 					local lineFs
-					if name then
+					if T then
+						-- the words with their count; a thin bar under them with "Under the objective"
+						lineFs = line(lineFont, lx, textLine, r, g, b, nil, pad)
+						local under = name and need > 0 and not q.complete and api.progressBarUnder and api.progressBarUnder()
+						if under then
+							goalBar(q, curIndex, have, need, listW - lx - (pad or 4)):SetPoint("TOPLEFT", lineFs, "BOTTOMLEFT", 0, -2)
+							y = y + GOAL_H + 3
+						end
+						name = under
+					elseif name then
 						local bar = progressBar()
 						if api.progressBarUnder and api.progressBarUnder() then
 							-- under the objective: the bar on its own line, from the text's left to the right edge
-							lineFs = line(lineFont, lx, "- " .. name, r, g, b, nil, pad)
+							lineFs = line(lineFont, lx, dash .. name, r, g, b, nil, pad)
 							local top, bottom = api.progressUnderGaps()
 							local bh = api.progressUnderBarHeight(lSize)
 							y = y - ROW_GAP
@@ -598,46 +998,61 @@ local function rebuild()
 							y = y + top + bh + bottom + ROW_GAP
 						else
 							local room = api.progressBarSize(lSize) + BAR_GAP
-							lineFs = line(lineFont, lx, "- " .. name, r, g, b, nil, (pad or 0) + 4 + room)
+							lineFs = line(lineFont, lx, dash .. name, r, g, b, nil, (pad or 0) + 4 + room)
 							api.drawProgressBar(bar, lineFs, BAR_GAP, lFile, lSize, lFlags, have, need)
 							if api.animBar then api.animBar(q.id, curIndex, bar, have, need) end
 						end
 					else
-						lineFs = line(lineFont, lx, "- " .. textLine, r, g, b, nil, pad)
+						lineFs = line(lineFont, lx, dash .. textLine, r, g, b, nil, pad)
 					end
 					firstLine(lineFs)
 					lineFs.qtsHasBar = name and true or nil
 					if api.animLine and curIndex then api.animLine(q, curIndex, curDone, lineFs, objectiveText) end
 					if api.ownClicker then api.ownClicker(child, lineFs, q.id, text, objectiveText) end
 				end
-				if q.complete and #q.objectives == 0 then
-					local fsDone = line(lineFont, lx, QUEST_WATCH_QUEST_READY or "Ready for turn-in", 0.2, 1, 0.2)
+				if q.complete and (T or #q.objectives == 0) then
+					-- 3.3.4: who takes it in, when known, and where when that is another zone
+					local pad = (distBottom and y < distBottom) and (4 + reserve) or nil
+					local who, where = turnInText(q, g)
+					local fsDone
+					if who then fsDone = line(lineFont, lx, "Turn in to " .. who .. (where and (", " .. where) or ""), 0.86, 0.83, 0.77, nil, pad)
+					else fsDone = line(lineFont, lx, READY, 0.45, 0.95, 0.45, nil, pad) end
 					firstLine(fsDone)
 					if api.ownClicker then api.ownClicker(child, fsDone, q.id, text) end
 				end
 				for i, o in ipairs(q.objectives) do
 					curIndex, curDone = i, o.done
-					if o.done then objective(o.text, 0.6, 0.6, 0.6, o.text)
+					if T and q.complete then
+						if o.striking then objective(o.text, 0.45, 0.95, 0.45, o.text) end -- (the turn-in line says it)
+					elseif o.done then
+						if T then objective(o.text, 0.45, 0.95, 0.45, o.text) else objective(o.text, 0.6, 0.6, 0.6, o.text) end
 					else objective(o.text, 0.85, 0.85, 0.85, o.text) end
 				end
 				if type(q.timer) == "table" and q.timer.ends then
 					local left = q.timer.ends - GetTime()
 					local r, g, b = timerColour(left)
-					local fsT = line(lineFont, lx, "- " .. (TIME_REMAINING or "Time left:") .. " " .. clockText(left), r, g, b)
+					local fsT = line(lineFont, lx, dash .. (TIME_REMAINING or "Time left:") .. " " .. clockText(left), r, g, b)
 					firstLine(fsT)
 					timerUsed = timerUsed + 1
 					timers[timerUsed] = timers[timerUsed] or {}
 					timers[timerUsed].fs, timers[timerUsed].ends = fsT, q.timer.ends
 					if api.ownClicker then api.ownClicker(child, fsT, q.id, text) end
 				end
-				if distBottom and y < distBottom then y = distBottom + ROW_GAP end
+				if T then
+					-- the next title starts under the ring; its pointer may reach a little lower
+					local low = reserve and api.distanceRowHeight and titleY + api.distanceRowHeight(tSize)
+					if low and y < low then y = low end
+				elseif distBottom and y < distBottom then y = distBottom + ROW_GAP end
+				if api.ownBlockDone then api.ownBlockDone(fs, lastFs) end
 				y = y + gap
+			end
 			end
 		end
 	end
 	for i = n + 1, #rows do rows[i]:Hide(); clearExtras(rows[i]) end
 	for i = markN + 1, #marks do marks[i].icon:Hide(); marks[i].text:Hide(); marks[i].super:Hide() end
 	for i = barUsed + 1, #bars do if api.hideProgressBar then api.hideProgressBar(bars[i]) end end
+	for i = goalUsed + 1, #goalBars do goalBars[i]:Hide() end
 	timersDone()
 	if api.ownClickersDone then api.ownClickersDone() end
 	if api.animEnd then api.animEnd() end
@@ -807,10 +1222,13 @@ function makeHeader(src, height, fallback, key, parent, textSrc)
 	h:SetHeight(sh and sh > 4 and sh or height)
 	local skip = {}
 	if src and src.Text then skip[src.Text] = true end
-	h.art = api.ownMirror and api.ownMirror(src, h, skip)
+	-- 3.3.4: every section but "All Objectives" (which keeps the game's art) has our own header: its name, a gold line
+	-- that fades, a round button
+	local own = T and api.ownRoundButton and key ~= "ownAllCollapsed"
+	if not own then h.art = api.ownMirror and api.ownMirror(src, h, skip) end
 	h.srcHeader = src
-	h.text = h:CreateFontString(nil, "OVERLAY")
-	h.text:SetFontObject(api.ownFont("header"))
+	h.text = h:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont")
+	h.text:SetFontObject(api.ownFont(own and "section" or "header"))
 	h.text:SetPoint("LEFT", h, "LEFT", 6, 0)
 	h.text:SetText(headerText(textSrc or src, fallback))
 	local button = CreateFrame("Button", nil, h)
@@ -836,9 +1254,17 @@ function makeHeader(src, height, fallback, key, parent, textSrc)
 		applyCollapse()
 		if not closing and api.animRoll then api.animRoll(parts, true) end
 	end)
-	h.count = h:CreateFontString(nil, "OVERLAY")
+	h.count = h:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont")
 	h.count:SetJustifyH("RIGHT")
 	h.count:SetPoint("RIGHT", button, "LEFT", -6, 0)
+	headers[key] = h
+	h.title = h.text:GetText()
+	if own then
+		h.round = api.ownRoundButton(button, 16)
+		h.line = h:CreateTexture(nil, "ARTWORK")
+		h.line:SetHeight(1)
+		placeHeaderLine(h)
+	end
 	return h
 end
 -- phase 6: the "Quests" header's colours (Settings > Tracker look: db.questsHeaderColor, db.questsLineColor) on our
@@ -861,6 +1287,12 @@ local function headerLook(h)
 	if not (h and db) then return end
 	local line = type(db.questsLineColor) == "table" and db.questsLineColor or nil
 	local text = type(db.questsHeaderColor) == "table" and db.questsHeaderColor or nil
+	if h.round then
+		api.ownFadeLine(h.line, line)
+		h.round:Look(db[h.key], text)
+		if text then h.text:SetTextColor(text[1], text[2], text[3], text[4] or 1) else h.text:SetTextColor(0.95, 0.9, 0.78, 1) end
+		return
+	end
 	local src = h.srcHeader
 	local flash = {}
 	if src and h.art and h.art.map then
@@ -884,6 +1316,14 @@ end
 function api.ownApplyHeaderLook() if questsHeader then headerLook(questsHeader) end end
 function styleButton(h)
 	local collapsed = db[h.key] and true or false
+	if h.round then
+		if h == questsHeader then headerLook(h) else
+			api.ownFadeLine(h.line)
+			h.round:Look(collapsed)
+		end
+		placeHeaderLine(h)
+		return
+	end
 	if not (api.ownMirrorButton and api.ownMirrorButton(h.src, h.button, collapsed)) then
 		h.button:SetNormalFontObject(GameFontNormal)
 		h.button:SetText(collapsed and "+" or "-")
@@ -957,6 +1397,10 @@ local function drawBlock(b, show)
 	local n, y, ic = 0, 0, 0
 	local host, header, rowsB = b.host, b.header, b.rows
 	b.icons = b.icons or {}
+	-- 3.3.4: a section that draws itself (Recipes.lua says how); no answer: the plain rows
+	local drawer = T and api.sectionDrawers and api.sectionDrawers[b.key]
+	local drawn, title, note = nil, nil, nil
+	if drawer and (#entries == 0 or db[b.key]) then pcall(drawer) end
 	if #entries > 0 then
 		host:Show()
 		styleButton(header)
@@ -964,12 +1408,17 @@ local function drawBlock(b, show)
 		if not db[b.key] then
 			local hw = host:GetWidth()
 			if not hw or hw <= 0 then hw = width() end
+			if drawer then
+				local ok, h, n1, t1 = pcall(drawer, host, hw, y, entries)
+				if ok and type(h) == "number" then drawn, note, title = h, n1, t1 else pcall(drawer) end
+				if not ok and api.ownSectionError then api.ownSectionError(b.key, h) end -- (tests)
+			end
 			local titleFont, lineFont = api.ownFont("title"), api.ownFont("line")
 			local function line(font, x, text, r, g, bl)
 				n = n + 1
 				local fs = rowsB[n]
 				if not fs then
-					fs = host:CreateFontString(nil, "OVERLAY")
+					fs = host:CreateFontString(nil, "OVERLAY", "ForeverTrackerPlusFirstFont")
 					fs:SetJustifyH("LEFT")
 					rowsB[n] = fs
 				end
@@ -985,7 +1434,7 @@ local function drawBlock(b, show)
 				y = y + fs:GetStringHeight() + ROW_GAP
 				return fs
 			end
-			for i, e in ipairs(entries) do
+			for i, e in ipairs(drawn and {} or entries) do
 				if i > 1 then y = y + questGap() end
 				-- an entry's icon (a Legacy Challenge's, user) left of its title, as the quest title icons: the title stays
 				-- where it is (user: "shouldn't push the name to the right"); the icon sits in the room left of it
@@ -1013,7 +1462,11 @@ local function drawBlock(b, show)
 					if l.bar then y = y + 6 end -- a timer bar (the reputation bar's look) is taller than its line
 				end
 			end
-			y = y + 2
+			y = y + (drawn or 0) + 2
+		end
+		if header.round then
+			header.text:SetText(type(title) == "string" and title ~= "" and title or header.title or b.name)
+			api.ownHeaderNote(b.key, note)
 		end
 	else
 		host:Hide()
@@ -1053,6 +1506,7 @@ function applyCollapse()
 				repHeader:SetPoint("TOPLEFT", cardHost, "TOPLEFT", 0, -base / s)
 				repHeader:SetPoint("TOPRIGHT", cardHost, "TOPRIGHT", 0, -base / s)
 				styleButton(repHeader)
+				if db.ownRepCollapsed then api.ownHeaderNote("ownRepCollapsed", "") end
 				base = base + ((repHeader:GetHeight() or QUESTS_H) + 4) * s
 				if db.ownRepCollapsed then anchor = nil end
 			end
@@ -1294,8 +1748,16 @@ local EVENTS = { "QUEST_LOG_UPDATE", "QUEST_WATCH_LIST_CHANGED", "QUEST_ACCEPTED
 	"TRACKED_RECIPE_UPDATE", "BAG_UPDATE_DELAYED", "GET_ITEM_INFO_RECEIVED", -- Professions (phase 5)
 	"CRITERIA_UPDATE", "CRITERIA_COMPLETE", "ACHIEVEMENT_EARNED" } -- Legacy Challenges (phase 5)
 -- "by zone" sorts by distance: re-read every 15 s while you move (as ZoneSort does), not while standing still
-local MOVE_CHECK = 15
+-- 3.3.4: is another quest the nearest now (Extras.lua: only after a clear difference)? A look every 3 s, no layout
+local MOVE_CHECK, NEAR_CHECK = 15, 3
 local lastX, lastY
+local function nearCheck()
+	if not (T and frame and frame:IsShown() and scroll:IsShown()) or dirty then return end
+	if not (api.nearestQuest and api.nearCardOn and api.nearCardOn()) then return end
+	local ok, id = pcall(api.nearestQuest, openQuests)
+	if ok and id ~= nearestShown then markDirty() end
+end
+api.ownNearCheck = nearCheck -- (tests)
 local function moveCheck()
 	if not (frame and db and db.zoneSort) or not frame:IsShown() then return end
 	local x, y = api.playerWorldPos and api.playerWorldPos()
@@ -1373,5 +1835,6 @@ ns.onLogin[#ns.onLogin + 1] = function()
 	hookSetters()
 	for _, e in ipairs(EVENTS) do pcall(events.RegisterEvent, events, e) end
 	if C_Timer.NewTicker then C_Timer.NewTicker(MOVE_CHECK, ftpTimed("Tracker/Own/Frame timer", moveCheck)) end
+	if C_Timer.NewTicker then C_Timer.NewTicker(NEAR_CHECK, ftpTimed("Tracker/Own/Frame nearest", nearCheck)) end
 	markDirty()
 end

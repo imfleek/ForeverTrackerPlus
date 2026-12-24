@@ -308,14 +308,14 @@ frame.shown = true; frame:fire("OnShow"); runTimers()
 check("its switch off: the talents are filled in without a glow", glowing() == 0 and nstaged() == 2)
 glowOn = true
 frame.shown = false; frame:fire("OnHide")
--- the plan: planned talents and the next one
+-- the plan: planned talents (3.3.4: the levels they are taken at, was the rank) and the next one
 local function planned()
-	local n, total, arrow = 0, 0, nil
+	local n, texts, arrow = 0, {}, nil
 	for _, f in ipairs(made) do
-		if f.shown and f.over then n, total = n + 1, total + tonumber(f.rankText) end
-		if f.shown and f.point and f.point[1] == "BOTTOM" then arrow = f end
+		if f.shown and f.over then n, texts[f.over] = n + 1, f.rankText end
+		if f.shown and f.point and f.point[1] == "LEFT" and f.point[3] == "RIGHT" then arrow = f end
 	end
-	return n, total, arrow
+	return n, texts, arrow
 end
 check("window closed: no plan", planned() == 0 and select(3, planned()) == nil)
 points = 2
@@ -323,9 +323,20 @@ frame.shown = true; frame:fire("OnShow"); runTimers()
 local after = api.talentMissing()
 local kinds, seenIds = 0, {}
 for _, e in ipairs(after) do if not seenIds[e[1][1]] then seenIds[e[1][1]] = true; kinds = kinds + 1 end end
-local pn, _, pa = planned()
+local pn, ptexts, pa = planned()
 check("a mark on each talent to come, none on the others", pn == kinds and kinds > 5)
 check("the arrow is on the next talent after the placed points", pa and pa.point[2] == frame.nodeIDToButton[after[1][1][1]])
+do -- 2 placed points at level 60 with 2 free: the third point is over the last level
+	local lv = level
+	level = 22
+	evt(nil, "TRAIT_NODE_CHANGED", 1); runTimers()
+	local _, t = planned()
+	local id = after[1][1][1]
+	local first
+	for _, e in ipairs(api.talentTrail(7, api.talentPreset()).points) do if e[1][1] == id then first = first or e[3] end end
+	check("each planned talent shows the level it is taken at", first == 23 and t[frame.nodeIDToButton[id]]:sub(1, 2) == "23" and ptexts ~= nil)
+	level = lv
+end
 undo(); evt(nil, "TRAIT_NODE_CHANGED", order[1][1]); runTimers()
 check("points taken out: the arrow moves back", select(3, planned()).point[2] == frame.nodeIDToButton[order[1][1]])
 db.talentPlan = false; api.talentPresetRefresh(); runTimers()

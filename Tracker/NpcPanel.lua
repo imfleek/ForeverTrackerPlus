@@ -24,6 +24,12 @@ local api = ns.api
 local db
 
 local WIDTH, MODEL_H, PAD, GAP = 210, 250, 10, 8
+-- 3.3.4 (the "Trail" look the user picked): near black card, the model on a round floor in warm light, one name plate
+-- under it with the level in a seal (Trail.lua, LevelBanner.lua); without them (tests) the plain panel as before
+local T = api.trail and api.alertSeal and api.trail or nil
+if T then WIDTH = 240 end
+local SEAL = 46
+local TEX = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\"
 local RETRIES = 20
 local TURN_SPEED = 0.6 -- radians a second
 local INDEX_SLICE = 250
@@ -369,7 +375,7 @@ end
 -- still building a name list that could find a model
 local function stillLooking() return building.Object or building.Item or modeledBuilding end
 
-local panel, model, stage, texts, iconTex
+local panel, model, stage, texts, iconTex, plate
 
 -- R106-115: the hovered line still on screen and under the mouse (user: the panel "stays open, and shows for quests it
 -- isn't relevant to"): a line the tracker hides or hands to another quest never sends OnLeave
@@ -400,14 +406,43 @@ local sceneFailed = {} -- [model file] = true: shown in the PlayerModel
 local shown -- what is hovered: { name, id, modelFile, kind, owner, forms }; the panel is up only once it has a model
 local retryTicker
 
+-- the floor the model stands on: a warm glow behind it, a dark round floor with two gold rings, seen from the side
+local function buildPlate()
+	plate = { draw = T.card(panel), parts = {} }
+	api.alertTopLine(panel, 3):Set(T.C.done)
+	local function part(file, w, h, y, c, a, sub, add)
+		local t = panel:CreateTexture(nil, "BACKGROUND", nil, sub)
+		if not pcall(t.SetTexture, t, TEX .. file, "CLAMP", "CLAMP", "TRILINEAR") then t:SetTexture(TEX .. file) end
+		t:SetSize(w, h)
+		t:SetVertexColor(c[1], c[2], c[3], a)
+		if add then t:SetBlendMode("ADD") end
+		t:SetPoint("CENTER", stage, add and "CENTER" or "BOTTOM", 0, y)
+		plate.parts[#plate.parts + 1] = t
+	end
+	part("MarkerGlow", 232, 232, -10, { 0.62, 0.34, 0.14 }, 0.55, 3, true)
+	part("CircleHD", 150, 30, 26, { 0.03, 0.025, 0.02 }, 0.55, 4)
+	part("TrailRing", 200, 44, 26, { 0.72, 0.53, 0.24 }, 0.75, 5)
+	part("TrailRing", 178, 36, 26, { 0.72, 0.53, 0.24 }, 0.4, 5)
+	plate.seal = api.alertSeal(panel, panel, SEAL, 20)
+end
+-- warm light on a PlayerModel (the game gives a new model its own light)
+local function warmLight(m)
+	if not (T and m.SetLight and CreateVector3D and CreateColor) then return end
+	pcall(function()
+		m:SetLight(true, { omnidirectional = false, point = CreateVector3D(-1, 1, -1), ambientIntensity = 0.8,
+			ambientColor = CreateColor(0.85, 0.7, 0.55), diffuseIntensity = 1, diffuseColor = CreateColor(1, 0.86, 0.66) })
+	end)
+end
+api.warmLight = warmLight -- (3.3.4: Doll.lua)
+
 local function build()
 	if panel then return panel end
-	panel = CreateFrame("Frame", "ForeverTrackerPlusNpcPanel", UIParent, "BackdropTemplate")
+	panel = CreateFrame("Frame", "ForeverTrackerPlusNpcPanel", UIParent, not T and "BackdropTemplate" or nil)
 	panel:SetFrameStrata("TOOLTIP")
 	panel:SetClampedToScreen(true)
 	panel:SetWidth(WIDTH)
 	panel:EnableMouse(false)
-	if panel.SetBackdrop then
+	if not T and panel.SetBackdrop then
 		panel:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
 			edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", tile = true, tileSize = 16, edgeSize = 16,
 			insets = { left = 4, right = 4, top = 4, bottom = 4 } })
@@ -429,6 +464,7 @@ local function build()
 	-- model stands on the panel's own background (the stage stays as the model's place)
 	stage = panel:CreateTexture(nil, "BACKGROUND", nil, 2)
 	stage:SetColorTexture(0, 0, 0, 0)
+	if T then buildPlate() end
 	-- R106-111: an item with no model: its icon beside the name
 	iconTex = panel:CreateTexture(nil, "ARTWORK")
 	iconTex:SetSize(ICON, ICON)
@@ -446,6 +482,7 @@ local function build()
 				if self.SetPosition then pcall(self.SetPosition, self, 0, 0, 0) end
 				if self.SetCamDistanceScale then pcall(self.SetCamDistanceScale, self, 1) end
 				if self.RefreshCamera then pcall(self.RefreshCamera, self) end
+				warmLight(self)
 			end)
 		end
 	end
@@ -465,8 +502,8 @@ local function build()
 			if scene.SetLightVisible then pcall(scene.SetLightVisible, scene, true) end
 			if scene.SetLightType then pcall(scene.SetLightType, scene, light) end
 			if scene.SetLightDirection then pcall(scene.SetLightDirection, scene, -0.447, 0.724, -0.525) end
-			if scene.SetLightAmbientColor then pcall(scene.SetLightAmbientColor, scene, 0.7, 0.7, 0.7) end
-			if scene.SetLightDiffuseColor then pcall(scene.SetLightDiffuseColor, scene, 0.8, 0.8, 0.8) end
+			if scene.SetLightAmbientColor then pcall(scene.SetLightAmbientColor, scene, 0.7, T and 0.6 or 0.7, T and 0.48 or 0.7) end
+			if scene.SetLightDiffuseColor then pcall(scene.SetLightDiffuseColor, scene, T and 1 or 0.8, T and 0.86 or 0.8, T and 0.66 or 0.8) end
 			-- it turns about its own middle, which stays at the scene's centre
 			if actor.SetUseCenterForOrigin then pcall(actor.SetUseCenterForOrigin, actor, true, true, true) end
 			actor.facing = 0
@@ -656,6 +693,7 @@ local function showModel(npcId, modelFile, oldFrame)
 	if model.SetCamDistanceScale then pcall(model.SetCamDistanceScale, model, 1) end
 	if model.SetPosition then pcall(model.SetPosition, model, 0, 0, 0) end
 	if model.SetFacing then pcall(model.SetFacing, model, model.facing or 0) end
+	warmLight(model)
 	model:Show()
 	return model
 end
@@ -679,6 +717,10 @@ end
 local function place(owner, beside)
 	panel:ClearAllPoints()
 	-- R106-117: a frame to stand beside (the dungeon card for a boss): left of it, level with its top
+	-- (3.3.4: left of the boss card while that one stands there; BossNotes.lua)
+	local bossCard = beside and api.bossCardOwner and api.bossCardOwner() and api.bossCard()
+	local cardLeft, besideLeft = bossCard and api.tipRect(bossCard), beside and api.tipRect and api.tipRect(beside)
+	if cardLeft and besideLeft and cardLeft < besideLeft then beside = bossCard end
 	local bLeft, bTop = beside and beside.GetLeft and beside:GetLeft(), beside and beside.GetTop and beside:GetTop()
 	if bLeft and bTop then
 		local ps, bs = panel:GetEffectiveScale() or 1, beside:GetEffectiveScale() or 1
@@ -736,7 +778,7 @@ local function render()
 		panel:Hide()
 		return false
 	end
-	local lines
+	local lines, level
 	if iconOnly then
 		lines = { { cur.name, kindColor(cur.kind) }, { "Item (no 3D model)", { 0.75, 0.75, 0.75 } }, {}, {} }
 	elseif isObject(cur.kind) then
@@ -751,9 +793,32 @@ local function render()
 			{ levelLine(d), { 1, 1, 1 } },
 			{ d.creatureType, { 0.75, 0.75, 0.75 } },
 		}
+		-- 3.3.4: the level stands in the seal: "Boss, Dragonkin" beside it
+		if T and d.level then
+			level = tostring(d.level)
+			local kind = {}
+			if d.rank and RANKS[d.rank] then kind[#kind + 1] = RANKS[d.rank] end
+			if d.creatureType then kind[#kind + 1] = d.creatureType end
+			lines[3], lines[4] = { #kind > 0 and table.concat(kind, ", ") or nil, { 0.86, 0.83, 0.77 } }, {}
+		end
 	end
 	local y = -PAD
 	local x = iconOnly and (PAD + ICON + 8) or PAD
+	if T then
+		for _, t in ipairs(plate.parts) do t:SetShown(not iconOnly) end
+		plate.seal:SetShown(level ~= nil and not iconOnly)
+		if not iconOnly then
+			y = -(PAD + MODEL_H + 4)
+			if level then
+				plate.seal:ClearAllPoints()
+				plate.seal:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD, y)
+				plate.seal.num:SetFont(api.alertFontFile(), #level > 3 and 13 or 20, "")
+				plate.seal:Look({ text = level, color = T.C.done })
+				x = PAD + SEAL + 9
+				y = y - 5
+			end
+		end
+	end
 	if iconOnly then
 		if api.softIcon then api.softIcon(iconTex, cur.icon) else iconTex:SetTexture(cur.icon) end
 		iconTex:ClearAllPoints()
@@ -780,21 +845,30 @@ local function render()
 	if iconOnly then
 		stage:Hide()
 		panel:SetHeight(math.max(-y, PAD + ICON) + PAD)
+		if T then plate.draw(WIDTH, panel:GetHeight()) end
 		place(cur.owner, cur.beside)
 		panel:Show()
 		return true
 	end
+	-- 3.3.4: the model stands over its name plate; without the toolkit under the texts
 	y = y - 4
+	local stageY = T and -PAD or y
 	stage:ClearAllPoints()
-	stage:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD - 4, y)
-	stage:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -PAD + 4, y)
+	stage:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD - 4, stageY)
+	stage:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -PAD + 4, stageY)
 	stage:SetHeight(MODEL_H)
 	stage:Show()
 	hasModel:ClearAllPoints()
 	hasModel:SetPoint("TOPLEFT", stage, "TOPLEFT")
 	hasModel:SetPoint("BOTTOMRIGHT", stage, "BOTTOMRIGHT")
-	y = y - MODEL_H
-	panel:SetHeight(-y + PAD)
+	if T then
+		if level then y = math.min(y, -(PAD + MODEL_H + 4 + SEAL)) end
+		panel:SetHeight(-y + PAD)
+		plate.draw(WIDTH, -y + PAD)
+	else
+		y = y - MODEL_H
+		panel:SetHeight(-y + PAD)
+	end
 	place(cur.owner, cur.beside)
 	panel:Show()
 	return true

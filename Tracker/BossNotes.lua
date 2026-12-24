@@ -101,3 +101,219 @@ function api.dungeonEventOn(note)
 	return on
 end
 api.dungeonEventForget = function() wipe(eventCache) end -- (tests)
+
+---------------------------------------------------------------------------------------------------------------------
+-- 3.3.4 (the "Trail" look the user picked): the boss card, our own frame beside the portrait in place of the tooltip
+-- (DungeonBosses.lua shows it; TooltipSkin.lua api.tipCard draws it): the place's picture with the boss's name, the
+-- dangers first (Deadly red, Important gold), how the fight goes, then the loot, what you want on top with a star. Once
+-- killed: what dropped, who rolled what and who won it. Shift: every ability in full in place of the loot.
+--   api.showBossCard(owner, boss, { unit =, other =, killed =, trash = }) -> true when it shows
+--   api.bossCardOwner() -> the frame it shows for, or nil;  api.hideBossCard()
+---------------------------------------------------------------------------------------------------------------------
+local WIDTH, LOOT, DANGERS, TEXT_MAX = 360, 8, 4, 130
+local card, cardOwner, waits = nil, nil, 0
+local DEADLY, IMPORTANT = { 1, 0.42, 0.36 }, { 0.957, 0.776, 0.329 }
+local GREY, GREEN = { 0.6, 0.6, 0.6 }, { 0.373, 0.816, 0.408 }
+local QUALITY = { [2] = { 0.12, 1, 0 }, [3] = { 0.235, 0.55, 1 }, [4] = { 0.706, 0.361, 1 }, [5] = { 1, 0.5, 0 } }
+local KIND = { need = "|cffff8040Need|r", greed = "|cffe0d060Greed|r", de = "|cffc080ffDisenchant|r", pass = "|cff9d9d9dPass|r" }
+
+local function plain(t)
+	return (t:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", ""):gsub("%s+", " "))
+end
+-- the first sentences that fit; a text with no end in reach is cut at a word
+local function short(t)
+	if type(t) ~= "string" or isSecret(t) then return nil end
+	t = plain(t)
+	if #t <= TEXT_MAX then return t end
+	local at
+	for stop in t:gmatch("()[%.!%?]%s") do if stop <= TEXT_MAX then at = stop end end
+	if at then return t:sub(1, at) end
+	return (t:sub(1, TEXT_MAX):gsub("%s+%S*$", "")) .. " ..."
+end
+api.bossShortText = short -- (tests)
+local function danger(a)
+	local tags = ", " .. (a.tags or "") .. ","
+	if tags:find(", Deadly,", 1, true) then return 1 end
+	if tags:find(", Important,", 1, true) then return 2 end
+	return 3
+end
+local function itemRow(id)
+	local info = api.lootItemInfo and api.lootItemInfo(id)
+	return info and info.name or "Loading item ...", info and QUALITY[info.quality] or { 0.85, 0.85, 0.85 }
+end
+local function chanceText(b, id) return api.lootDropText and api.lootDropText(b.npc, id, b.drop) or "" end
+
+-- the rows, and true when a spell's text or an item is still on its way
+local function bossRows(b, o, all)
+	local rows, missing = {}, false
+	local itemRow = function(id)
+		if api.lootItemInfo and not api.lootItemInfo(id) and not (api.lootItemMissing and api.lootItemMissing(id)) then missing = true end
+		return itemRow(id)
+	end
+	local function add(x) rows[#rows + 1] = x end
+	local types = ns.lootData and ns.lootData.bossTypes
+	local kind = b.npc and type(types) == "table" and types[b.npc]
+	local facts = {}
+	if b.lvl then facts[#facts + 1] = "Level " .. tostring(b.lvl) end
+	if b.rare then facts[#facts + 1] = "Rare" end
+	if kind then facts[#facts + 1] = kind end
+	add({ k = "picture", key = api.lootHere and api.lootHere() or nil, name = o.other and o.unit or b.name, right = table.concat(facts, ", ") })
+	if o.other then add({ k = "text", text = ("%s and %s: two units"):format(o.unit, o.other), size = 11, color = GREY, wrap = true }) end
+	-- 3.2.6 (user: "summoned bosses"): how it is summoned, or its event
+	local note = api.bossNote(b)
+	if note then
+		add({ k = "text", text = note.how, size = 11, color = { 0.72, 0.6, 1 }, wrap = true, tight = note.optional })
+		if note.optional then add({ k = "text", text = "Not needed for the clear", size = 11, color = GREY }) end
+	end
+	if o.killed then add({ k = "text", text = "Killed this run", color = GREEN }) end
+
+	-- the abilities, the dangers first
+	local list, seen = {}, {}
+	for i, a in ipairs(api.bossAbilities and api.bossAbilities(b.npc, b.name) or {}) do
+		local key = tostring(a.name) .. (isSecret(a.desc) and "" or tostring(a.desc))
+		if not a.tactic and not seen[key] then
+			seen[key] = true
+			list[#list + 1] = { a = a, d = danger(a), i = i }
+		end
+	end
+	table.sort(list, function(x, y) if x.d ~= y.d then return x.d < y.d end return x.i < y.i end)
+	local detail = all and #list > 0
+	local rest = {}
+	for i, x in ipairs(list) do
+		local a = x.a
+		if detail or i <= DANGERS then
+			local text = a.desc
+			if isSecret(text) then text = nil end
+			if not text then
+				if a.id and C_Spell and C_Spell.RequestLoadSpellData then missing = true; pcall(C_Spell.RequestLoadSpellData, a.id) end
+				text = detail and "The game has no text for it" or nil
+			elseif detail then text = plain(text) else text = short(text) end
+			if detail then
+				local extra = {}
+				if a.cast then extra[#extra + 1] = a.cast end
+				if a.tags then extra[#extra + 1] = a.tags end
+				if #extra > 0 then text = "|cffa39a89" .. table.concat(extra, ", ") .. "|r\n" .. text end
+			end
+			add({ k = "ability", icon = a.icon, name = a.name, text = text, pill = x.d == 1 and "Deadly" or x.d == 2 and "Important" or nil,
+				color = x.d == 1 and DEADLY or x.d == 2 and IMPORTANT or nil })
+		else rest[#rest + 1] = a.name end
+	end
+	if #rest > 0 then
+		local names = {}
+		for i = 1, math.min(#rest, 6) do names[i] = rest[i] end
+		add({ k = "text", text = "Also: " .. table.concat(names, ", ") .. (#rest > 6 and ", ..." or ""), size = 11, color = { 0.72, 0.7, 0.66 }, wrap = true })
+	end
+	-- 3.2.6 (user: "Update + 1, 2"): how the fight goes (BossTactics.lua)
+	local how = api.bossTacticsText and api.bossTacticsText(b.name)
+	if how then
+		if rows[#rows].k ~= "picture" then add({ k = "rule" }) end
+		add({ k = "head", text = "The fight" })
+		add({ k = "text", text = how, wrap = true })
+	end
+
+	if not detail then
+		-- 3.2.6 (user: "Tooltip after killing should show what dropped, who rolled what, and won won it.")
+		local dropped = {}
+		local history = o.killed and api.lootHistoryBossDrops
+		if history then
+			local run = api.dungeonRunInfo and api.dungeonRunInfo()
+			local drops = history(b.name, run and run.wall or 0)
+			add({ k = "rule" })
+			add({ k = "head", text = "Dropped" })
+			if #drops == 0 then add({ k = "text", text = "Nothing blue or better seen", color = GREY }) end
+			for _, x in ipairs(drops) do
+				dropped[x.id] = true
+				local name, color = itemRow(x.id)
+				add({ k = "text", text = name, color = color, right = x.mine and "Won by |cff5fd068You|r" or x.won and ("Won by |cff5fd068%s|r"):format(x.won)
+					or "|cff9d9d9dnot won yet|r", tight = true })
+				local rolls = {}
+				for _, r in ipairs(x.rolls or {}) do rolls[#rolls + 1] = r end
+				table.sort(rolls, function(p, q) return (p.r or -1) > (q.r or -1) end)
+				for _, r in ipairs(rolls) do
+					local won = x.won and r.p == x.won
+					add({ k = "text", text = won and ("|cff5fd068%s|r"):format(r.p) or tostring(r.p), size = 11, indent = 14, tight = true,
+						right = (KIND[r.k] or tostring(r.k or "?")) .. (r.r and ("  %d"):format(r.r) or "") })
+				end
+			end
+		end
+		-- the loot: what you want first, then the likeliest
+		local loot = {}
+		for _, id in ipairs(b.items or {}) do
+			if type(id) == "number" and not dropped[id] then
+				local fav, bis = api.lootFav and api.lootFav(id), api.lootVerdict and api.lootVerdict(id)
+				loot[#loot + 1] = { id = id, want = (fav or bis) and true or false, bis = bis, chance = api.lootDropChance and api.lootDropChance(b.npc, id, b.drop) or 0 }
+			end
+		end
+		table.sort(loot, function(x, y)
+			if x.want ~= y.want then return x.want end
+			if x.chance ~= y.chance then return x.chance > y.chance end
+			return x.id < y.id
+		end)
+		if #loot > 0 then
+			add({ k = "rule" })
+			-- 3.3.3 (user: "when you kill a boss show what could've dropped still")
+			add({ k = "head", text = history and (next(dropped) and "Could also have dropped" or "Could have dropped") or "Could drop",
+				right = ("%d item%s"):format(#loot, #loot == 1 and "" or "s") })
+			for i = 1, math.min(#loot, LOOT) do
+				local e = loot[i]
+				local name, color = itemRow(e.id)
+				add({ k = "bar", text = name, color = color, star = e.want, tag = e.bis and "best in slot" or nil,
+					share = e.chance > 0 and e.chance / 100 or nil, right = chanceText(b, e.id) })
+			end
+			if #loot > LOOT then add({ k = "text", text = ("and %d more"):format(#loot - LOOT), size = 11, color = GREY, indent = 22 }) end
+		end
+	end
+
+	-- the clicks
+	local keys = { k = "keys" }
+	if not o.trash then keys[#keys + 1] = { "Click", ns.db and ns.db.bossSkull == false and "target" or "target, skull" } end
+	keys[#keys + 1] = { "Shift-click", "3D model" }
+	if #list > 0 and not detail then keys[#keys + 1] = { "Shift", "all abilities" } end
+	if o.other then keys[#keys + 1] = { "Right-click", "show " .. o.other } end
+	if rawget(_G, "ForeverDungeonJournal_NS") then keys[#keys + 1] = { "Shift-right-click", "its loot page" } end
+	add(keys)
+	return rows, missing
+end
+api.bossCardRows = bossRows -- (tests)
+
+-- left of the portrait, level with it; right of it when the left has no room; smaller when it is taller than the screen
+local function placeBossCard(owner)
+	card:ClearAllPoints()
+	local ui = UIParent:GetHeight() or 768
+	local h = card:GetHeight() or 0
+	local scale = h > ui - 20 and h > 0 and (ui - 20) / h or 1
+	card:SetScale(scale)
+	local l, r, t = api.tipRect(owner)
+	if not l then card:SetPoint("TOPRIGHT", owner, "TOPLEFT", -8, 0) return end
+	if l - 8 - WIDTH * scale >= 0 then card:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", (l - 8) / scale, t / scale)
+	else card:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", (r + 8) / scale, t / scale) end
+end
+function api.showBossCard(owner, b, o)
+	if not (owner and type(b) == "table" and api.tipCard) then return false end
+	if not card then
+		card = api.tipCard("ForeverTrackerPlusBossCard")
+		if not card then return false end
+	end
+	if cardOwner ~= owner then waits = 0 end
+	local all = IsShiftKeyDown and IsShiftKeyDown() and true or false
+	local ok, rows, missing = pcall(bossRows, b, o or {}, all)
+	local okD = ok and pcall(card.Draw, card, rows, WIDTH)
+	if not okD then card.sig = nil; api.hideBossCard() return false end
+	cardOwner = owner
+	placeBossCard(owner)
+	card:Show()
+	-- (a spell's text or an item the game has not loaded yet: asked for, drawn again a moment later, 5 times at most)
+	if missing and waits < 5 and C_Timer and C_Timer.After then
+		waits = waits + 1
+		C_Timer.After(0.3, function()
+			if cardOwner == owner and card:IsShown() then api.showBossCard(owner, b, o) end
+		end)
+	end
+	return true
+end
+function api.hideBossCard()
+	cardOwner = nil
+	if card then card:Hide() end
+end
+function api.bossCardOwner() return card and card:IsShown() and cardOwner or nil end
+api.bossCard = function() return card end -- (tests, NpcPanel.lua)
