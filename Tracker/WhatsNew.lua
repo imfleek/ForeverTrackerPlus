@@ -18,6 +18,9 @@ local ICON = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\"
 -- a version's notes: { "h", icon, heading } a heading, { "b", text } a bullet, { "p", text } a line of text.
 -- On a news page: drawn = true: a picture shows it; icon = file: a line with that picture before it
 local NOTES = {
+	["3.3.7"] = {
+		{ "p", "Small fixes and newer data." },
+	},
 	["3.3.6"] = {
 		{ "p", "Small fixes and newer data." },
 		{ "b", "Newer best in slot lists from Wowhead and wowtbc.gg, with a full melee raid list for Survival Hunter." },
