@@ -1,4 +1,4 @@
--- Generated (do not edit): talent presets from the WoW Forever guides of Wowhead and wowtbc.gg, and from WoWSims (MIT License, notice in BisGuides.lua), 2026-12-23.
+-- Generated (do not edit): talent presets from the WoW Forever guides of Wowhead and wowtbc.gg, and from WoWSims (MIT License, notice in BisGuides.lua), 2026-12-25.
 -- ns.talentBuilds[class] = { talents = { { node ID, spell ID, ranks, name } ... }, builds = { { key, source, spec, name,
 -- order, true: the guide gives no order } ... } }. order: one character per point; its place in 0-9 a-z A-Z is the talent.
 -- trees: the place in talents of the last talent of the class's first, second and third tree.

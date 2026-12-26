@@ -901,7 +901,9 @@ end
 --   reward item, item, is in your bags), or,
 --   for a mystery, its last step is done; unsolved = true: the community has not solved it yet.
 --   spots: a click on the step sets a waypoint at the next spot in turn (map is a uiMapID; x, y 0-1).
---   faction: for only one faction (the other sees it grey, with no steps).
+--   faction: for only one faction (the other sees it grey, with no steps). class: the same for one class ("HUNTER").
+--   boss: an encounter ID; the step is done when you win that fight. petName: done when your pet has that name.
+--   worn: item IDs; done when you wear all of them.
 --   accepted: a quest ID; the step is done once that quest is in your log or done (SecretChecklist's onQuestID).
 -- 3.2.2 (user picked idea 7, SecretChecklist 2.2.4, Calaglyn, GPL-3.0-or-later: its chain progress kept per
 --   character): a done step is kept (db.secretsProgress["Name-Realm"][id][step]), so it stays done when its item is
@@ -1047,13 +1049,13 @@ local SECRETS = {
 			{ "Night Watchman's Torch", quest = 98372, item = 280612, tip = "You need it as a tool." },
 			{ "Keystone Fragment", items = { 281350, 284092, 284093 }, tip = "A barrel in the Undercity sewers.",
 				spots = { { 1458, 0.2286, 0.3619, "Undercity sewers" } } },
-			{ "Stone Key", item = 281358, tip = "Riverglades.", spots = { { 2548, 0.2656, 0.4558, "Riverglades" } } },
+			{ "Stone Key", item = 281358, tip = "Riverglades. In a small pack behind a sleeping Twilight Peon. Bring the Keystone Fragment.", spots = { { 2548, 0.2656, 0.4558, "Riverglades" } } },
 			{ "Burnt Page (Dreadmaul Hold)", item = 281356, tip = "Needs the Stone Key.", spots = { { 1419, 0.4519, 0.1647, "Dreadmaul Hold" } } },
 			{ "Burnt Page (Thoradin's Wall)", spots = { { 1417, 0.2269, 0.2417, "Thoradin's Wall" } } },
 			{ "Brittle Key", item = 221324, tip = "A hidden stash in Stonetalon.", spots = { { 1442, 0.4071, 0.5275, "Stonetalon stash" } } },
 			{ "Torn Page", item = 281347, tip = "The Traveler's Cache in Stranglethorn.", spots = { { 1434, 0.1443, 0.2715, "Traveler's Cache" } } },
 			{ "Ancient Runestone", item = 281352, tip = "A stash in Alterac.", spots = { { 1416, 0.556, 0.483, "Alterac stash" } } },
-			{ "Ringo's cave", tip = "Un'Goro Crater.", spots = { { 1449, 0.5216, 0.4964, "Ringo's cave" } } },
+			{ "Ringo's cave", tip = "Un'Goro Crater. Go in and light the Night Watchman's Torch: then you see a stash near Ringo.", spots = { { 1449, 0.5248, 0.5110, "Cave entrance" }, { 1449, 0.5216, 0.4964, "Ringo's cave" } } },
 			{ "Skeletal Chest", tip = "Under the water in the Western Plaguelands.", spots = { { 1422, 0.616, 0.728, "Skeletal Chest" } } },
 			{ "Other finds", tip = "A note in Stormwind, an orc in Redridge, a snake in the Deadmines.",
 				spots = { { 1453, 0.6720, 0.8253, "Stormwind note" } } },
@@ -1126,6 +1128,110 @@ local SECRETS = {
 			{ "Click the frog on the log", item = 268109, pet = 268109, tip = "The group goes away and one frog stays on the log for a short time. Be quick.",
 				spots = { { 2521, 0.5151, 0.7219, "Musical Gustjumpers" } } },
 		} },
+	-- 3.3.6 (user: "Take all", 25 Dec): four more secrets, facts only, our own words
+	{ id = "redbag", name = "Red Bag and Sun Shades", kind = "Quest chain", quest = 84213, icon = 208424,
+		about = "A quest chain that starts at a buried mech in Tanaris. Level 55 for the Red Bag (16 slots), level 58 and a group of five for the Sun Shades. Both factions.",
+		steps = {
+			{ "Beach Bot", quest = 84135, tip = "On the beach in the far south of Tanaris. Click the half-buried mech, then its hatch. You get a drink with three uses that makes you swim much faster.",
+				spots = { { 1446, 0.592, 0.915, "Half-buried mech" } } },
+			{ "Mechanical Romance", quest = 84137, tip = "Take it from the mech. Use the drink and swim straight south to the oil rig. Sebastian Jurgens is on the top deck.",
+				spots = { { 1446, 0.592, 0.996, "Sebastian Jurgens" } } },
+			{ "Frosty Favors", quest = 84138, tip = "Take it from Sebastian and bring it to Nami in Everlook.",
+				spots = { { 1452, 0.613, 0.369, "Nami" } } },
+			{ "Red Bag Blues", quest = 84146, tip = "Take it from Nami. Follow the path up to the crashed camp and click the red bag on the table. That is your 16-slot bag. You can stop here if you only want the bag.",
+				spots = { { 1428, 0.530, 0.245, "Red bag" } } },
+			{ "Poacher's Den", quest = 84211, tip = "From level 58, the red bag has another quest. The Blackrock and Sulfuron Smugglers drop what you need: 5 patch applicators and 5 flanges. Bring them to Nami.",
+				spots = { { 1428, 0.470, 0.272, "Smugglers' camp" }, { 1452, 0.613, 0.369, "Nami" } } },
+			{ "Bookin' it Back", quest = 84212, tip = "Take it from Nami and go back to Sebastian on the oil rig.",
+				spots = { { 1446, 0.592, 0.996, "Sebastian Jurgens" } } },
+			{ "Rift Away", quest = 84213, tip = "Take it from Sebastian and use the teleporter on the second floor of the rig. Use the Distant Communication Device where you land. Bring five players: Harvest Golem V000-A has more than 200,000 health. Hand the quest in at the mech arm.",
+				spots = { { 1436, 0.535, 0.399, "Alliance: Westfall" }, { 1420, 0.536, 0.572, "Horde: Tirisfal Glades" } } },
+		} },
+	{ id = "postal", name = "Hyjal Postal Satchel", kind = "Quest chain", quest = 93269, item = 260307, icon = 260307,
+		about = "Lost mail on Mount Hyjal. Level 56, both factions. Its rewards are an 18-slot bag and the Hyjal Postal Clasp, a trinket that makes you run and swim 5% faster.",
+		steps = {
+			{ "Mending Communications: take it from Sebelia", accepted = 93197, tip = "The innkeeper at the summit camp on Mount Hyjal. The way there goes through Darkwhisper Gorge, with level 60 elites.",
+				spots = { { 2482, 0.709, 0.515, "Sebelia" } } },
+			{ "Mending Communications", quest = 93197, tip = "Bring the mail to Innkeeper Vizzie in Everlook.",
+				spots = { { 1452, 0.614, 0.388, "Innkeeper Vizzie" } } },
+			{ "Unfrozen Deliveries", quest = 93406, item = 258323, count = 4, tip = "Take it from Vizzie. Loot 4 Missing Mail from the Ice Thistle Yetis in the hills north of Everlook. About one yeti in ten has one. Then go back to Vizzie.",
+				spots = { { 1452, 0.580, 0.332, "Ice Thistle Yetis" }, { 1452, 0.614, 0.388, "Innkeeper Vizzie" } } },
+			{ "Top of the Post", quest = 93269, tip = "Take it from Vizzie and go back to Sebelia for the bag and the trinket.",
+				spots = { { 2482, 0.709, 0.515, "Sebelia" } } },
+		} },
+	{ id = "lyn", name = "Lyn the Ignored", kind = "Hidden boss", icon = 275989,
+		about = "A hidden boss in the City of Dalaran. A group of about level 30. One of you needs the key and the tome.",
+		steps = {
+			{ "Dalaran Sewer Key", item = 277507, unordered = true, tip = "It opens the dungeon. Alliance: take An Alarming Request from Emissary Jacques in Southshore. Horde: do Key to the City, Dalaran Patrols and Blood in the Streets for Magus Wordeen Voidglare in Tarren Mill. Then take Heart of Disruption from the Image of Archmage Modera: she gives you the key.",
+				spots = { { 1424, 0.483, 0.600, "Alliance: Emissary Jacques" }, { 1424, 0.616, 0.209, "Horde: Magus Wordeen Voidglare" },
+					{ 1416, 0.143, 0.596, "Image of Archmage Modera" } } },
+			{ "Black Tome", item = 276561, tip = "In Shadowfang Keep. Kill Archmage Arugal, then take the tome from the table in his room.",
+				spots = { { 1421, 0.448, 0.678, "Shadowfang Keep" } } },
+			{ "Tome of Dalaran", item = 275989, tip = "Use the Black Tome at the Leyline Focus, a blue crystal in the town hall of Ambermill.",
+				spots = { { 1421, 0.634, 0.643, "Leyline Focus" } } },
+			{ "Kill Lyn the Ignored", boss = 3310, tip = "In the City of Dalaran, go past Atrexis and clear the room with the market stalls. Click the small pink circle with the Tome of Dalaran in your bags. Remove his curse.",
+				spots = { { 1416, 0.085, 0.592, "City of Dalaran" } } },
+		} },
+	{ id = "tashkal", name = "Ta'shkal", kind = "Hunter pet", icon = 276909, class = "HUNTER",
+		about = "A secret cat on Mount Hyjal that attacks fast. Hunters only. It is level 57 or 58, and you cannot tame a pet above your own level.",
+		steps = {
+			{ "Corrupted Cat Figurine", item = 276909, tip = "Under water, in one of the green fel pools around Felblood Scar.",
+				spots = { { 2482, 0.440, 0.820, "Fel pool 1" }, { 2482, 0.440, 0.832, "Fel pool 2" }, { 2482, 0.483, 0.827, "Fel pool 3" }, { 2482, 0.482, 0.781, "Fel pool 4" },
+					{ 2482, 0.475, 0.773, "Fel pool 5" }, { 2482, 0.475, 0.745, "Fel pool 6" }, { 2482, 0.444, 0.758, "Fel pool 7" }, { 2482, 0.432, 0.750, "Fel pool 8" } } },
+			{ "Tame Ta'shkal", petName = "Ta'shkal", tip = "Dismiss your pet and keep a stable slot free. Click the Lonely Lantern: Ta'shkal comes. This uses up the figurine. If another hunter has just called the cat, wait before you click.",
+				spots = { { 2482, 0.265, 0.650, "Lonely Lantern" } } },
+		} },
+	-- 3.3.6 (user: "Take all", 25 Dec, evening): five more, facts only, our own words
+	{ id = "coldflame", name = "Coldflame Saber", kind = "Hidden item", item = 276631, icon = 276631, class = "MAGE",
+		about = "A sword from Shadowfang Keep that a scroll turns into a better one. Mages only, about level 21. It deals extra fire damage to frozen targets.",
+		steps = {
+			{ "Blade of Silverlaine", item = 273637, unordered = true, tip = "Baron Silverlaine in Shadowfang Keep drops it, not every time. Keep it: do not sell it.",
+				spots = { { 1421, 0.448, 0.678, "Shadowfang Keep" } } },
+			{ "Scroll of the Saber", item = 277490, unordered = true, tip = "Cast Comprehend Scroll on Untranslated Scrolls that need 15 Comprehension or more. This scroll is rare, so it can take many tries." },
+			{ "Use the scroll on the blade", item = 276631, tip = "Have both in your bags, then use the Scroll of the Saber on the Blade of Silverlaine." },
+		} },
+	{ id = "wolfsbane", name = "Wolfsbane", kind = "Quest chain", quest = 95140, item = 267369, icon = 267369, faction = "Horde", class = "PALADIN",
+		about = "A quest chain for Forsaken paladins, level 20. Its reward is a two-hand sword that hits wolves and worgen harder.",
+		steps = {
+			{ "Diplomatic Incident", quest = 91858, tip = "The chain starts at Bandarion Keep." },
+			{ "Lumina Windsinger", quest = 91862, tip = "Follow the chain to Fenris Isle in Silverpine Forest and free Lumina. Later she stands in the Sepulcher.",
+				spots = { { 1421, 0.434, 0.410, "Lumina Windsinger" } } },
+			{ "The Debt", quest = 95034, tip = "Go on with Lumina's quests until she offers A Moon-Kissed Blade.",
+				spots = { { 1421, 0.434, 0.410, "Lumina Windsinger" } } },
+			{ "Seeking the Kor Gem", quest = 95042, unordered = true, tip = "Take it from Ulric Frostveil at Zoram'gar Outpost first. The Corrupted Kor Gem drops in and around Blackfathom Deeps. He gives you the Purified Kor Gem for it.",
+				spots = { { 1440, 0.1186, 0.3446, "Ulric Frostveil" }, { 1440, 0.145, 0.142, "Blackfathom Deeps" } } },
+			{ "A Moon-Kissed Blade", quest = 95036, tip = "Bring three things to Trevan Rol in the Sepulcher: the Purified Kor Gem, the Enchanted Silver Ingot from Archmage Arugal's room in Shadowfang Keep, and the Whitestone Oak Lumber from the Goblin Woodcarvers in the Deadmines.",
+				spots = { { 1421, 0.448, 0.678, "Shadowfang Keep" }, { 1436, 0.425, 0.717, "The Deadmines" }, { 1421, 0.434, 0.411, "Trevan Rol" } } },
+			{ "Ott's Masterwork", quest = 95125, tip = "Ott, the weaponsmith in Tarren Mill, forges the blade.",
+				spots = { { 1424, 0.6043, 0.2618, "Ott" } } },
+			{ "The Moonsilver Blade", quest = 95126, tip = "Take the blade back to Trevan Rol.",
+				spots = { { 1421, 0.434, 0.411, "Trevan Rol" } } },
+			{ "Old Fire-Eye", quest = 95140, tip = "Take it from Lumina. Kill Old Fire-Eye in the south of Silverpine Forest with the Moonsilver Blade, then go back to her.",
+				spots = { { 1421, 0.434, 0.410, "Lumina Windsinger" } } },
+		} },
+	{ id = "serpent", name = "Serpent Form", kind = "Hidden look", icon = 6473, class = "DRUID",
+		about = "Five Fang pieces from Wailing Caverns turn your Cat Form into a snake. Druids only. It is only a look: your abilities stay the same, and it lasts while you wear all five.",
+		steps = {
+			{ "Armor of the Fang", item = 6473, unordered = true, tip = "Lord Pythas in Wailing Caverns.", spots = { { 1413, 0.460, 0.364, "Wailing Caverns" } } },
+			{ "Leggings of the Fang", item = 10410, unordered = true, tip = "Lord Cobrahn in Wailing Caverns.", spots = { { 1413, 0.460, 0.364, "Wailing Caverns" } } },
+			{ "Belt of the Fang", item = 10412, unordered = true, tip = "Lady Anacondra in Wailing Caverns.", spots = { { 1413, 0.460, 0.364, "Wailing Caverns" } } },
+			{ "Footpads of the Fang", item = 10411, unordered = true, tip = "Lord Serpentis in Wailing Caverns.", spots = { { 1413, 0.460, 0.364, "Wailing Caverns" } } },
+			{ "Gloves of the Fang", item = 10413, unordered = true, tip = "The smaller enemies in Wailing Caverns drop them, such as the Druids of the Fang. You can trade them until someone wears them.", spots = { { 1413, 0.460, 0.364, "Wailing Caverns" } } },
+			{ "Wear all five and use Cat Form", worn = { 6473, 10410, 10412, 10411, 10413 }, tip = "This step ticks when you wear all five." },
+		} },
+	{ id = "coldrasp", name = "Coldrasp", kind = "Hunter pet", icon = 1132, class = "HUNTER",
+		about = "A rare blue ghost wolf in the west of Tirisfal Glades. Hunters only, from level 12. Both factions can tame it.",
+		steps = {
+			{ "Tame Coldrasp", petName = "Coldrasp", tip = "It walks around near the mushroom ring in the Whispering Forest. Dismiss your pet and keep a stable slot free. Nobody knows yet how long it takes to come back.",
+				spots = { { 1420, 0.197, 0.656, "Mushroom ring" }, { 1420, 0.195, 0.704, "Coldrasp, south" }, { 1420, 0.174, 0.688, "Coldrasp, south-west" }, { 1420, 0.160, 0.668, "Coldrasp, west" } } },
+		} },
+	{ id = "firstmate", name = "First Mate Band", kind = "Mystery", unsolved = true, unordered = true, icon = 284715,
+		about = "A ring that belongs to a set of two, Partners in Crime. Nobody has found the second ring yet.",
+		steps = {
+			{ "First Mate Band", item = 284715, tip = "Mr. Smite in the Deadmines drops it, not every time. From level 17. Keep it in your bank.",
+				spots = { { 1436, 0.425, 0.717, "The Deadmines" } } },
+			{ "Band of the Better Half", item = 284716, unsolved = true, tip = "Nobody knows yet where it comes from." },
+		} },
 	-- 3.2 (user): the Chicken Egg is the last entry
 	{ id = "egg", name = "Chicken Egg", kind = "Quest", quest = 3861, pet = 11110, icon = 11110, faction = "Alliance",
 		about = "The CLUCK! quest. Alliance only.",
@@ -1193,6 +1299,29 @@ local function playerFaction()
 	local f = UnitFactionGroup and UnitFactionGroup("player")
 	return type(f) == "string" and f or nil
 end
+local CLASS_ONLY = { HUNTER = "Hunter only", MAGE = "Mage only", PALADIN = "Paladin only", DRUID = "Druid only" }
+-- a secret this character cannot do: "Horde only", "Hunter only"; else nil
+local function notForYou(e)
+	local f = playerFaction()
+	if e.faction and f and e.faction ~= f then return e.faction .. " only" end
+	if e.class then
+		local class = UnitClass and select(2, UnitClass("player"))
+		if type(class) == "string" and not isSecret(class) and class ~= e.class then return CLASS_ONLY[e.class] end
+	end
+end
+local function petNamed(name)
+	local n = UnitName and UnitName("pet")
+	return type(n) == "string" and not isSecret(n) and n == name
+end
+
+local function wearsAll(ids)
+	local fn = C_Item and C_Item.IsEquippedItem or IsEquippedItem
+	for _, id in ipairs(ids) do
+		local ok, v = try(fn, id)
+		if not ok or isSecret(v) or not v then return false end
+	end
+	return true
+end
 
 -- 3.2.2: this character's kept steps for a secret (nil before login)
 local progressWho
@@ -1219,6 +1348,8 @@ local function secretState(e)
 			states[i] = (anyDone(quests) or (s.pet and petOwned(s.pet))) and "done" or itemsHeld(s) and "bag" or "open"
 		elseif stepItems(s) then
 			states[i] = (itemsHeld(s) or (s.pet and petOwned(s.pet))) and "done" or "open"
+		elseif (s.petName and petNamed(s.petName)) or (s.worn and wearsAll(s.worn)) then
+			states[i] = "done"
 		else
 			states[i] = "open"
 		end
@@ -1234,7 +1365,7 @@ local function secretState(e)
 	if e.toy then found = hasToy(e.toy)
 	elseif e.quest then found = questDone(e.quest) or (e.pet and petOwned(e.pet)) or (e.item and itemCount(e.item) > 0) or false
 	elseif e.item then found = itemCount(e.item) > 0 or (e.pet and petOwned(e.pet)) or false
-	else found = false end
+	else found = states[#e.steps] == "done" end -- (a boss or a pet: its last step)
 	-- a later done step: the ones before it are done (not optional ones, not unordered ones)
 	if not e.unordered then
 		local last = 0
@@ -1257,7 +1388,7 @@ local function secretsCount()
 	local found, total = 0, 0
 	for _, list in ipairs({ SECRETS, OTHER_SECRETS }) do
 		for _, e in ipairs(list) do
-			if not (e.faction and playerFaction() and e.faction ~= playerFaction()) then
+			if not notForYou(e) then
 				total = total + 1
 				if secretFound(e) then found = found + 1 end
 			end
@@ -1319,9 +1450,9 @@ end
 -- every secret of your faction: { id, name, kind, about, icon, found, unsolved, unordered, have, need, next,
 -- steps = { { name, state = "done"|"next"|"todo", place, optional, tip } } , card }
 function api.guideSecretList()
-	local out, faction = {}, playerFaction()
+	local out = {}
 	for _, e in ipairs(SECRETS) do
-		if not (e.faction and faction and e.faction ~= faction) then
+		if not notForYou(e) then
 			local states, found = secretState(e)
 			local at = not found and nextStepOf(e, states) or nil
 			local x = { id = e.id, name = e.name, kind = e.kind, about = e.about, icon = itemIcon(e.icon), found = found,
@@ -1346,17 +1477,16 @@ local function secretRows()
 		tip = { "Counts the secrets on this page and Greater Friend of the Library (the Library books page)." } }
 	local showFound = not (db and db.secretsShowFound == false)
 	local showOther = not (db and db.secretsOtherFaction == false)
-	local faction = playerFaction()
 	local first = (#rows == 1)
 	for _, e in ipairs(SECRETS) do
 		local states, isFound = secretState(e)
-		local other = e.faction and faction and e.faction ~= faction
+		local other = notForYou(e)
 		if other and not showOther then states = nil end
 		local stepsDone, stepsAll = 0, 0
 		for i, s in ipairs(e.steps) do
 			if not s.optional then stepsAll = stepsAll + 1; if states and states[i] == "done" then stepsDone = stepsDone + 1 end end
 		end
-		local right = other and (e.faction .. " only") or isFound and "found"
+		local right = other or isFound and "found"
 			or ("%s, %d of %d steps%s"):format(e.kind, stepsDone, stepsAll, e.unsolved and ", unsolved" or "")
 		if states and (showFound or not isFound) then
 			-- 3.2: each secret folds (db.secretsClosed[id], kept); a line between secrets
@@ -1392,7 +1522,7 @@ local function secretRows()
 					local tip = {}
 					if s.tip then tip[#tip + 1] = s.tip end
 					if s.spots and #s.spots > 1 then tip[#tip + 1] = { "Each click: the next spot.", GREY[1], GREY[2], GREY[3] } end
-					if not (s.quest or s.quests or stepItems(s)) and not s.unsolved and not s.optional then
+					if not (s.quest or s.quests or s.accepted or s.boss or s.petName or s.worn or stepItems(s)) and not s.unsolved and not s.optional then
 						tip[#tip + 1] = { "Ticks itself when a later step is done.", GREY[1], GREY[2], GREY[3] }
 					end
 					rows[#rows + 1] = { st == "done" and ICON_DONE or st == "bag" and ICON_BAG or s.unsolved and ICON_UNKNOWN or ICON_OPEN,
@@ -1408,6 +1538,20 @@ local function secretRows()
 	return rows
 end
 
+-- a fight you won: the secret step of that boss is kept as done. True when there was one
+local function bossWon(enc, success)
+	if type(enc) ~= "number" or isSecret(enc) or isSecret(success) or (success ~= 1 and success ~= true) then return false end
+	local any = false
+	for _, e in ipairs(SECRETS) do
+		for i, s in ipairs(e.steps) do
+			local kept = s.boss == enc and progressOf(e.id)
+			if kept then kept[i] = true; any = true end
+		end
+	end
+	return any
+end
+api.guideBossWon = bossWon -- (tests)
+
 -- the chat line when a secret is found for the first time
 local function announceFound()
 	if not db then return end
@@ -1418,7 +1562,7 @@ local function announceFound()
 	local seen = mine.seen
 	for _, list in ipairs({ SECRETS, OTHER_SECRETS }) do
 		for _, e in ipairs(list) do
-			if not mine[e.id] and secretFound(e) then
+			if not mine[e.id] and not notForYou(e) and secretFound(e) then
 				mine[e.id] = true
 				-- the first look only learns what was found before (no chat line for old finds)
 				if seen then
@@ -1535,7 +1679,7 @@ function api.declareGuidePages(k)
 			refreshPage()
 		end, 110 },
 	})
-	k.custom("Secrets toys mysteries cozy sleeping bag bedroll alcaz insignia night watchman torch chicken egg traveler symbols scarlet banner dawn waker scavenger hunt",
+	k.custom("Secrets toys mysteries cozy sleeping bag bedroll alcaz insignia night watchman torch chicken egg traveler symbols scarlet banner dawn waker scavenger hunt red bag sun shades hyjal postal satchel lyn dalaran tashkal hunter pet coldrasp wolf coldflame saber mage wolfsbane paladin serpent form druid first mate band",
 		rowList(secretRows, nil, 120, { cards = true }), true)
 end
 
@@ -1548,11 +1692,13 @@ ns.onLogin[#ns.onLogin + 1] = function()
 	f:SetScript("OnEvent", ftpTimed("Tracker/Guides", function() legacyAt = -100 end))
 	-- secrets: a found one says so in the chat (looked at a moment after a quest, a bag or a toy change)
 	local s = CreateFrame("Frame")
-	for _, e in ipairs({ "QUEST_TURNED_IN", "QUEST_ACCEPTED", "BAG_UPDATE_DELAYED", "TOYS_UPDATED", "NEW_TOY_ADDED", "BANKFRAME_OPENED" }) do pcall(s.RegisterEvent, s, e) end
+	for _, e in ipairs({ "QUEST_TURNED_IN", "QUEST_ACCEPTED", "BAG_UPDATE_DELAYED", "TOYS_UPDATED", "NEW_TOY_ADDED", "BANKFRAME_OPENED", "ENCOUNTER_END", "PLAYER_EQUIPMENT_CHANGED" }) do pcall(s.RegisterEvent, s, e) end
+	pcall(s.RegisterUnitEvent, s, "UNIT_PET", "player")
 	local after = C_Timer and C_Timer.After
 	if type(after) ~= "function" then return end
 	local pending = false
-	s:SetScript("OnEvent", ftpTimed("Tracker/Guides", function()
+	s:SetScript("OnEvent", ftpTimed("Tracker/Guides", function(_, event, enc, _, _, _, success)
+		if event == "ENCOUNTER_END" and not bossWon(enc, success) then return end
 		if pending then return end
 		pending = true
 		after(2, function() pending = false; pcall(announceFound) end)

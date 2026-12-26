@@ -3523,17 +3523,32 @@ function G.makeList(s)
 	end
 	s.listHead:SetHeight(32)
 	s.listHead.text = makeText(s.listHead, "GameFontNormalLarge", 18, C.gold)
-	s.listHead.text:SetPoint("LEFT", 12, 0)
 	s.listHead.sub = makeText(s.listHead, "GameFontHighlightSmall", 12, T.C.quiet)
 	s.listHead.sub:SetPoint("LEFT", s.listHead.text, "RIGHT", 10, -1)
-	s.listHead.close = CreateFrame("Button", nil, s.listHead)
-	s.listHead.close:SetHeight(22)
-	s.listHead.close.text = makeText(s.listHead.close, "GameFontHighlightSmall", 12, C.hint)
-	s.listHead.close.text:SetPoint("RIGHT", 0, 0)
-	s.listHead.close.text:SetText("Suggested dungeon >")
-	s.listHead.close:SetWidth((s.listHead.close.text:GetStringWidth() or 110) + 4)
-	s.listHead.close:SetPoint("RIGHT", -12, 0)
-	s.listHead.close:SetScript("OnClick", function() sheetPick = nil; refresh() end)
+	-- 3.3.6 (user: "Add a way to back out of this screen, back to the full view"): a Back button before the slot's name
+	-- (it was the link "Suggested dungeon >" at the right, which did not say so)
+	local back = CreateFrame("Button", nil, s.listHead)
+	s.listHead.close = back
+	back:SetHeight(22)
+	back.text = makeText(back, "GameFontHighlight", 13, C.gold)
+	back.text:SetPoint("CENTER")
+	back.text:SetText("< Back")
+	back:SetWidth((tonumber((back.text:GetStringWidth())) or 44) + 20)
+	back:SetPoint("LEFT", 8, 0)
+	kit.solid(back, "BACKGROUND", C.edge, 0.25):SetAllPoints()
+	kit.border(back, C.edge, 1, "BORDER")
+	local hl = back:CreateTexture(nil, "HIGHLIGHT")
+	hl:SetAllPoints()
+	hl:SetColorTexture(1, 0.9, 0.6, 0.12)
+	back:SetScript("OnClick", function() sheetPick = nil; GameTooltip:Hide(); refresh() end)
+	back:SetScript("OnEnter", function(self)
+		self.ftpTip = true; api.lootTipOwner(self)
+		GameTooltip:SetText("Back", 1, 0.82, 0)
+		GameTooltip:AddLine("Closes this list and shows the whole sheet.", 0.85, 0.85, 0.85, true)
+		GameTooltip:Show()
+	end)
+	back:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	s.listHead.text:SetPoint("LEFT", back, "RIGHT", 12, 0)
 	-- 3.3.4: back to the automatic choice (shown while this slot has a pick of yours); one- or two-hand weapons
 	local function link(text, onClick)
 		local b = CreateFrame("Button", nil, s.listHead)
@@ -3569,15 +3584,15 @@ function G.makeList(s)
 		refresh()
 	end)
 	function s.listHead.links()
-		local last = s.listHead.close
+		local last
 		for _, b in ipairs({ s.listHead.auto, s.listHead.hands }) do
 			if b:IsShown() then
 				b:ClearAllPoints()
-				b:SetPoint("RIGHT", last, "LEFT", -16, 0)
+				if last then b:SetPoint("RIGHT", last, "LEFT", -16, 0) else b:SetPoint("RIGHT", -12, 0) end
 				last = b
 			end
 		end
-		s.listHead.sub:SetPoint("RIGHT", last, "LEFT", -10, 0)
+		if last then s.listHead.sub:SetPoint("RIGHT", last, "LEFT", -10, 0) else s.listHead.sub:SetPoint("RIGHT", s.listHead, "RIGHT", -12, 0) end
 	end
 	s.listHead.links()
 	s.listHead:Hide()

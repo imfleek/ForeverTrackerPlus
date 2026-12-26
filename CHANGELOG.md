@@ -4,6 +4,27 @@ All notable changes to ForeverTrackerPlus (called RXP ForeverTracker before 3.1.
 
 ## 3.3.6
 
+### Added
+- **Hyjal Summit boss notes:** 15 more abilities, such as Ruination, Storm Leap and Lucent Beam.
+- **More raid loot:** Umbrinoth also drops Armplates of Dominion and Pauldrons of Shattered Summits. The Watchers sell the Shadowsong Prowler mount at Exalted.
+- **Nine more secrets** under Guides > Secrets: Red Bag and Sun Shades, Hyjal Postal Satchel, Lyn the Ignored (the hidden boss of the City of Dalaran), Ta'shkal and Coldrasp (two pets for hunters), Coldflame Saber (mage), Wolfsbane (Forsaken paladin), Serpent Form (druid) and First Mate Band (not solved yet).
+- 22 more items for the Gear Finder below level 60, and 6 more creatures with gold data.
+- New spots for 22 rares, such as Volchan and Lord Darkscythe.
+- Bijou's Belongings warns you: do not kill War Master Voone, Highlord Omokk or Overlord Wyrmthalak before you have Maxwell's Mission.
+
+### Fixed
+- Boss notes: three abilities that are not part of their Hyjal Summit fights are gone.
+- The best in slot card at an item's tooltip no longer grows and shrinks while you point at the item.
+- Your character in the Gear Finder stands as on the game's own character sheet: no open mouth, and a natural skin color.
+
+### Changed
+- A slot's list in the Gear Finder has a "< Back" button at the top left. It takes you back to the whole sheet.
+- Newer best in slot lists from Wowhead and wowtbc.gg (25 December): a full melee raid list for Survival Hunter, and changes for Beast Mastery Hunter, Shockadin, and all Rogue and Warlock specs.
+- Tracker Stillwind's notes say that the ice of a broken trap cuts the wind's push by 65%.
+- Haste rating counts for more in the Gear Finder's scores for hunters (WoWSims).
+- Manual Scavenger Hunt: better hints for the Stone Key and Ringo's cave.
+- Newer drop rates for gold per hour.
+
 ## 3.3.5
 
 ### Added

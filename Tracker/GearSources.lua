@@ -980,7 +980,24 @@ end
 api.gearCardPlace = placeCard -- (tests)
 local function hideCard(tip)
 	local card = cards[tip]
-	if card then card.stale = nil; card:Hide() end
+	if not card then return end
+	card.stale = nil
+	if card:IsShown() then card.gone = GetTime and GetTime() end
+	card:Hide()
+end
+-- the next frame: the tooltip has its real size now. A new item takes it as it is; the same item's card only grows
+local function settleCard(card, tip)
+	card.waiting = nil
+	if not card:IsShown() then return end
+	local l, r = api.tipRect(tip)
+	if l then
+		local w = math.min(math.max(math.floor((r - l) / (card.tipScale or 1) + 0.5), 270), 330)
+		if not card.settled or w > card.wide then card.wide = w end
+		card.settled = true
+		card:Draw(card.rows, card.wide)
+	end
+	placeCard(card, tip)
+	card:SetAlpha(1)
 end
 local function cardOf(tip)
 	local card = cards[tip]
@@ -1023,21 +1040,28 @@ function api.gearCardShow(tip, id, slot, sheet)
 		if not isSecret(s) and s > 0.2 and s < 5 then scale = s end
 	end)
 	card:SetScale(scale)
-	local w = l and math.floor((r - l) / scale + 0.5) or 290
-	local okD, _, changed = pcall(card.Draw, card, rows, math.min(math.max(w, 270), 330))
+	card.tipScale = scale
+	-- 3.3.6 (user: "keeps growing and shrinking nonstop"): the game fills a shown tooltip again many times a second, and
+	-- in the middle of that its size is wrong. So the same item's card keeps its width and its place here; only
+	-- settleCard, a frame later, measures. (Hidden and shown again in one frame: still the same)
+	local key = tostring(id) .. ":" .. tostring(slot) .. ":" .. tostring(sheet)
+	local shown = card:IsShown() or card.gone ~= nil and card.gone == (GetTime and GetTime())
+	local same = shown and card.item == key and card.wide ~= nil
+	if not same then
+		card.item, card.settled = key, nil
+		card.wide = math.min(math.max(l and math.floor((r - l) / scale + 0.5) or 290, 270), 330)
+	end
+	local okD = pcall(card.Draw, card, rows, card.wide)
 	if not okD then card.sig = nil; hideCard(tip) return false end
 	card.stale = nil
-	placeCard(card, tip)
-	if not card:IsShown() then card:SetAlpha(0); card:Show(); changed = true end
-	-- (the tooltip gets its size and its comparison in this frame: put in place again, then seen, in the next)
-	if changed then
-		C_Timer.After(0, function()
-			if not card:IsShown() then return end
-			local lt, rt = api.tipRect(tip)
-			if lt then card:Draw(card.rows, math.min(math.max(math.floor((rt - lt) / scale + 0.5), 270), 330)) end
-			placeCard(card, tip)
-			card:SetAlpha(1)
-		end)
+	if not same then placeCard(card, tip) end
+	if not card:IsShown() then
+		if not shown then card:SetAlpha(0) end
+		card:Show()
+	end
+	if not card.waiting then
+		card.waiting = true
+		C_Timer.After(0, function() settleCard(card, tip) end)
 	end
 	return true
 end

@@ -10,10 +10,10 @@ ns.simWeights = {
 		["Feral Tank"] = { agi=0.4398, ap=0.2088, armor=0.2021, arpen=0.07304, crit=4.83, def=1.871, dodge=2.67, dpsmelee=2.923, dpsoh=0, exp=5.373, fap=0.2088, haste=1.492, hit=7.335, hp=0.05213, hp5=0.05239, int=0.000966, sta=1.111, str=0.4593 }, -- "BearEp"
 	},
 	HUNTER = {
-		["Beast Mastery"] = { agi=2.941, ap=1, arpen=0.3529, crit=35.82, dpsmelee=0, dpsoh=0, dpsranged=9.588, haste=20.88, hit=38.82, int=2.382, mp5=1.941, rap=1, spi=0.6176 }, -- "Turret"
-		["Marksmanship"] = { agi=2.941, ap=1, arpen=0.3529, crit=35.82, dpsmelee=0, dpsoh=0, dpsranged=9.588, haste=20.88, hit=38.82, int=2.382, mp5=1.941, rap=1, spi=0.6176 }, -- "Turret"
+		["Beast Mastery"] = { agi=2.941, ap=1, arpen=0.3529, crit=35.82, dpsmelee=0, dpsoh=0, dpsranged=9.588, haste=24.71, hit=38.82, int=2.382, mp5=1.941, rap=1, spi=0.6176 }, -- "Turret"
+		["Marksmanship"] = { agi=2.941, ap=1, arpen=0.3529, crit=35.82, dpsmelee=0, dpsoh=0, dpsranged=9.588, haste=24.71, hit=38.82, int=2.382, mp5=1.941, rap=1, spi=0.6176 }, -- "Turret"
 		["Survival"] = { agi=2.564, ap=1, arpen=0.359, crit=29.79, dpsmelee=4.692, dpsoh=0, dpsranged=4.641, exp=4.103, haste=13.33, hit=36.67, int=1.128, mp5=0.2564, rap=0.4872, spi=0.07692, str=0.5641 }, -- "Weave"
-		["Survival Melee"] = { agi=2.083, ap=1, arpen=0.3125, crit=32.96, dpsmelee=9.25, dpsoh=2.375, dpsranged=0.75, exp=9.583, haste=17.29, hit=48.33, int=1.437, mp5=0.4583, rap=0.2917, str=0.7917 }, -- "Melee"
+		["Survival Melee"] = { agi=2.083, ap=1, arpen=0.3125, crit=32.96, dpsmelee=9.25, dpsoh=2.375, dpsranged=0.75, exp=9.583, haste=23.75, hit=48.33, int=1.437, mp5=0.4583, rap=0.2917, str=0.7917 }, -- "Melee"
 	},
 	PALADIN = {
 		["Retribution"] = { agi=1.79, ap=1, arpen=0.25, crit=34.41, dpsmelee=14.25, dpsoh=0, exp=13.35, haste=20.67, hit=67.26, holy=1.46, int=1.11, mp5=0.03, sp=1.46, spen=0.17, str=2.4 }, -- "Unsealed Wrath"

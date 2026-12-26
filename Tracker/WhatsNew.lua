@@ -19,7 +19,11 @@ local ICON = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\"
 -- On a news page: drawn = true: a picture shows it; icon = file: a line with that picture before it
 local NOTES = {
 	["3.3.6"] = {
-		{ "p", "Small fixes." },
+		{ "p", "Small fixes and newer data." },
+		{ "b", "Newer best in slot lists from Wowhead and wowtbc.gg, with a full melee raid list for Survival Hunter." },
+		{ "b", "Nine more secrets, such as an 18-slot bag from Mount Hyjal, two secret pets for hunters and a snake form for druids." },
+		{ "b", "Hyjal Summit: 15 more boss abilities in the notes." },
+		{ "b", "More raid loot: two more items on Umbrinoth, and a mount from The Watchers." },
 	},
 	["3.3.5"] = {
 		{ "p", "A new look for the whole addon, and many new helpers." },

@@ -57,8 +57,9 @@ ns.bossTactics = {
 	},
 	["Ancient of Decay"] = {
 		abil = {
+			{ id = 1258277, name = "Putrid Strike", text = "A heavy blow on his tank, on top of his normal swings.", flags = { "Tank" } },
 			{ id = 1315237, name = "Breath of Decay", text = "Nature damage to everyone near him, and for 30 seconds after, Nature hits them harder. The tanks trade him each time it lands on one of them.", flags = { "Tank", "Damage", "Healer" } },
-			{ id = 1258572, name = "Rotting Breath", text = "Anyone in front of him gets less healing for 30 seconds. Only his tank should be standing there.", flags = { "Tank", "Healer" } },
+			{ id = 1258572, name = "Rotting Breath", text = "Nature damage to anyone in front of him, who also gets less healing for 30 seconds. Only his tank should be standing there.", flags = { "Tank", "Healer" } },
 			{ id = 1258971, name = "Mycosis", text = "Nature damage each second until someone cures this disease, and curing it leaves a fungus patch on that spot. Step out to the border of the clean area, well away from the boss, before you ask for a cure. Druids can't remove it; priests, paladins and shamans can. Treading on a patch gives you the disease too.", flags = { "Disease", "Deadly", "Important" } },
 			{ id = 1315458, name = "Spore Explosion", text = "A fungus patch starts a 5-second cast, then bursts on everyone beside it: move away from it.", flags = { "Damage" } },
 			{ id = 1258973, name = "Putrefaction", text = "Lasts 8 seconds after its 3-second cast. Everyone moves as one to fresh ground, the tanks bringing the boss along.", flags = { "Important" } },
@@ -288,7 +289,6 @@ ns.bossTactics = {
 		fight = "Each of the four druids needs its own tank, and they must stay 20 yards or more apart: close together they boost each other through their auras and hit much harder. All four draw on a single health pool.",
 		abil = {
 			{ id = 1289128, name = "Barkskin", text = "For 30 seconds, damage on that druid is cut by 75%. Their health is one pool, so move to a different druid.", flags = { "Important" } },
-			{ id = 1289145, name = "Empowering Roar", text = "Druids near the one roaring deal more damage: keep the four apart.", flags = { "Important" } },
 			{ id = 1289135, name = "Lunar Guidance", text = "Druids closer than 20 yards to one another deal more damage: keep them apart.", flags = { "Important" } },
 			{ id = 1289139, name = "Savage Guidance", text = "Druids closer than 20 yards to one another take less damage: keep them apart.", flags = { "Important" } },
 			{ id = 1288558, name = "Enfeeble", text = "After 10 seconds this curse bursts for Shadow damage and weakens the player's damage: mages and druids decurse before it does.", flags = { "Curse" } },
@@ -390,6 +390,10 @@ ns.bossTactics = {
 			{ id = 1288560, name = "Wither", text = "For 10 seconds this disease makes the player 30% slower to move, attack and cast. Cure the tanks first, then anyone who must step out of a cyclone.", flags = { "Disease" } },
 			{ id = 1293889, name = "Crystallize", text = "Locked in ice for 10 seconds, he is open to extra Fire damage: hold cooldowns, Fire ones above all, for this window.", flags = { "Important" } },
 			{ id = 1306794, name = "Lunar Rage", text = "A 5-second cast: Arcane damage around her, then a Magic burn over time. Melee step away from her until it ends.", flags = { "Damage" } },
+			{ id = 1288471, name = "Glaive", text = "A Huntress throws a glaive at a player, and it bounces to others nearby.", flags = { "Damage" } },
+			{ id = 1288490, name = "Lucent Beam", text = "After a 1-second cast a beam of light stays on the ground for 20 seconds: Arcane damage to anyone it touches, then more every 3 seconds. Step out of it at once.", flags = { "Magic", "Damage" } },
+			{ id = 1331089, name = "Berserk", text = "For 10 seconds a bear swings much faster and far harder. Tranquilizing Shot takes it off.", flags = { "Enrage", "Tank" } },
+			{ id = 1307882, name = "Debilitate", text = "The Druids of the Talon drain Ala'ro too, with Nature damage every 3 seconds: kill them fast, or it undoes your healing.", flags = { "Healer", "Important" } },
 		},
 	},
 	["Elder Shaman Bloodmane"] = {
@@ -455,14 +459,14 @@ ns.bossTactics = {
 		},
 	},
 	["Gharalis the Abyssal"] = {
-		fight = "The platform starts empty. Of its four pedestals one already has its pearl; the other three are somewhere in the lake. Fill the empty pedestals and he climbs out to fight. A pearl's blessing lasts only a minute, so split the fetching among several players, and first pull the lake's strong fish packs far away.",
+		fight = "The platform starts empty. Of its four pedestals one already has its pearl; the other three are somewhere in the lake. Fill the empty pedestals and he climbs out to fight. A pearl's blessing lasts only a minute, so split the fetching among several players, and first pull the lake's strong fish packs far away: their bites take 75% of your armor for 20 seconds.",
 		abil = {
 			{ id = 1263726, name = "Rotting Spit", text = "A 3-second cast: acid splashes down, mostly in front of him, and leaves pools that stay. Step out of them; his tank circles him slowly around the platform, away from old acid.", flags = { "Damage", "Important" } },
 			{ id = 1263086, name = "Boiling Scream", text = "A 2-second cast: Physical damage to the raid, then more over 30 seconds. No dispel removes it, so the healers assign one raid-wide cooldown per scream.", flags = { "Healer", "Damage" } },
 			{ id = 1263129, name = "Vicious Bite", text = "The tank bleeds for 20 seconds after each bite: tanks trade after every one.", flags = { "Tank", "Bleed" } },
 			{ id = 1298627, name = "Reeking Miasma", text = "Slows a player and hurts them and those near them. No dispel removes it, but water washes it off: jump into the lake beside the platform, then come back.", flags = { "Important" } },
-			{ id = 1267113, name = "Abyssal Shield", text = "Briefly, no damage gets through to him: spend that time dodging acid until the shield drops.", flags = { "Important" } },
 			{ id = 1287664, name = "Unstable Possession", text = "His body crumbles: he deals more damage and takes more. Spend potions and damage cooldowns here.", flags = { "Important" } },
+			{ id = 1287735, name = "Piercing Wail", text = "Kathris stuns every player for 8 seconds as she breaks away, just before the fight ends.", flags = { "Important" } },
 		},
 	},
 	["Gill"] = {
@@ -594,6 +598,7 @@ ns.bossTactics = {
 			{ id = 1269555, name = "Soul Rip", text = "Marks several players, who walk out to one side as a group. Five seconds later each is stunned, and a soul splits off and heads for her.", flags = { "Important" } },
 			{ id = 1270498, name = "Soul Tether", text = "Once its 3-second cast ends, every Fragmented Soul in the room makes for her over the next 30 seconds.", flags = { "Important" } },
 			{ id = 1270187, name = "Soul Vigor", text = "Her Shadow damage climbs with every soul that reaches her and stays higher for the whole fight.", flags = { "Important" } },
+			{ id = 1289433, name = "Shadow Vent", text = "Shadow damage each second on the player it lands on. No dispel removes it: heal through it.", flags = { "Healer" } },
 			{ id = 1294620, name = "Aura of Fear", text = "Players near her are feared for 3 seconds now and then: keep fear protection on the tanks.", flags = { "Important" } },
 		},
 	},
@@ -788,7 +793,6 @@ ns.bossTactics = {
 	["Old Gloomlurker"] = {
 		fight = "Keep everyone on the shore until the raid is set. His tank wades in ahead of the others to locate him in the mist. Once he is pulled, anybody who climbs out of the lake causes a reset.",
 		abil = {
-			{ id = 1271844, name = "Revolting Strike", text = "The tank takes more physical damage for a while after it.", flags = { "Tank" } },
 			{ id = 1306438, name = "Mournful Blow", text = "Roughly every 40 seconds his tank is thrown back with all threat lost; the off-tank must taunt immediately.", flags = { "Tank", "Important" } },
 			{ id = 1271848, name = "Gruesome Wail", text = "Physical damage to everyone near him: ranged and healers stand just past 30 yards, and healers top up the melee after each one.", flags = { "Damage" } },
 			{ id = 1315307, name = "Beseech the Mists", text = "After a 3-second cast he calls up a Mist-Forgotten Horror at some unknown spot in the fog. The first player to find it puts a raid mark on it.", flags = { "Important" } },
@@ -964,6 +968,10 @@ ns.bossTactics = {
 			{ id = 1272771, name = "Charged Shot", text = "Her current target, normally the tank, takes a heavy hit after a 4-second cast. Get a shield on them, or have them pop a defensive, before it lands.", flags = { "Tank" } },
 			{ id = 1272758, name = "Ricochet", text = "After 2 seconds an arrow leaps across nearby players. Ranged keep apart so it hits as few as possible.", flags = { "Damage", "Healer" } },
 			{ id = 1272606, name = "Rain of Arrows", text = "Arrows pour down on a random player's spot: walk out at once.", flags = { "Damage" } },
+			{ id = 1272982, name = "Rupture", text = "The bird tears at its tank about every 11 seconds: a hit, then a bleed for 10 seconds.", flags = { "Tank", "Bleed" } },
+			{ id = 1272962, name = "Storm Leap", text = "The bird leaps at a player: Nature damage to them and anyone near, and 10 seconds of slower movement. It comes every 15 to 18 seconds, so keep apart.", flags = { "Damage" } },
+			{ id = 1272973, name = "Ruination", text = "A curse that bursts for heavy Shadow damage when its 15 seconds run out. Mages and druids remove it before then.", flags = { "Curse", "Important" } },
+			{ id = 1307007, name = "Lightning Aura", text = "While she rides, lightning keeps striking random spots around the bird: Nature damage to whoever stands there.", flags = { "Healer", "Damage" } },
 		},
 	},
 	["Taragaman the Hungerer"] = {
@@ -1052,6 +1060,8 @@ ns.bossTactics = {
 			{ id = 1291149, name = "Prismatic Aegis", text = "A shield that soaks a great deal of damage, and she can't be interrupted while it holds. As long as it is up, Arcane damage rains on the raid and slow orbs float toward players: everybody attacks the shield and sidesteps the orbs.", flags = { "Important", "Damage" } },
 			{ id = 1291146, name = "Phasic Rend", text = "Her melee strikes deal Arcane damage to the tank and stack up unstable energy. Healers keep that tank near full.", flags = { "Tank" } },
 			{ id = 1294121, name = "Time-Lost Arrow", text = "Shots from the archers in each wave. Use area attacks on the soldiers while your main damage goes into the commander.", flags = { "Damage" } },
+			{ id = 1289449, name = "Glaive", text = "The huntresses' glaives hit one player, then bounce to others nearby.", flags = { "Damage" } },
+			{ id = 1294189, name = "Poison Spear", text = "The dryads' 2-second cast: Nature damage to a player and anyone beside them, and a poison that slows their movement and attacks for 5 seconds.", flags = { "Poison", "Damage" } },
 		},
 	},
 	["Titanosaur"] = {
@@ -1065,12 +1075,14 @@ ns.bossTactics = {
 		fight = "Tank him in the middle of the open plateau and keep the raid close to him: in his wind, the edge and the entrance are deadly.",
 		abil = {
 			{ id = 1288961, name = "Multi-Shot", text = "For 4 seconds he faces a random player and shoots a cone of arrows. Sidestep out of it; staying near him makes that step a short one.", flags = { "Damage" } },
-			{ id = 1288850, name = "Freezing Arrow", text = "After a 1-second cast, traps drop beneath several players and go active 3 seconds later. Move off yours in time and avoid every trap afterward: one freezes you for 6 seconds, and its leftover ice slows and damages. They remain until the fight ends.", flags = { "Important" } },
-			{ id = 1285990, name = "Howling Wind", text = "After 3 seconds a wind pushes the raid, gently and then strongly. Anyone pushed over the edge or through the entrance dies, so gather at the center and walk into the wind. While the wind lasts he is immune to damage: stop attacking.", flags = { "Deadly" } },
+			{ id = 1288850, name = "Freezing Arrow", text = "After a 1-second cast, traps drop beneath several players and go active 3 seconds later. Move off yours in time: one freezes you for 6 seconds. The traps remain until the fight ends. One that breaks leaves a patch of ice, with light Frost damage and slower movement inside it, but Howling Wind pushes you far less while you stand there.", flags = { "Important" } },
+			{ id = 1285990, name = "Howling Wind", text = "After 3 seconds a wind pushes the raid, gently and then strongly. Anyone pushed over the edge or through the entrance dies, so gather at the center and walk into the wind. Standing in the ice a broken trap leaves cuts the push by 65%. While the wind lasts he is immune to damage: stop attacking.", flags = { "Deadly" } },
 			{ id = 1287976, name = "Serrated Barb", text = "A quick half-second cast that strikes one player and leaves them bleeding for 15 seconds. Heal them through it.", flags = { "Healer", "Bleed" } },
 			{ id = 1288908, name = "Pierce Armor", text = "The tank's armor drops by 75% for 15 seconds: swap tanks.", flags = { "Tank" } },
+			{ id = 1294274, name = "Frosted Armaments", text = "Frost on his weapon until fire takes its place: his swings can chill the tank, with 15 seconds of Frost damage and slower movement that stack.", flags = { "Tank", "Healer" } },
+			{ id = 1294270, name = "Fiery Armaments", text = "Fire on his weapon until frost takes its place: his swings can burst for Fire damage on the tank and anyone beside them.", flags = { "Tank", "Damage" } },
 			{ id = 1289375, name = "Biting Chill", text = "The peaks' freezing wind, for the whole fight: light Frost damage and slower movement for everyone. Heal through it.", flags = { "Healer" } },
-			{ id = 1288972, name = "Enrage", text = "At the very end he enrages: more Physical damage and faster attacks for the rest of the fight.", flags = { "Enrage", "Tank" } },
+			{ id = 1288972, name = "Enrage", text = "Late in the fight he enrages: more Physical damage and faster attacks for the rest of the fight.", flags = { "Enrage", "Tank" } },
 		},
 	},
 	["Tunnelweb Matriarch"] = {

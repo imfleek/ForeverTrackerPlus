@@ -106,6 +106,7 @@ local FOREVER_RAID_DROPS = {
 		["Trash"] = { 278991, 275985, 279295, 279297, 279298, 279300, 279301, 279302, 279303, 279304, 279305, 279307, 279308,
 			279309, 279310, 279311, 279314, 279316, 279317, 279318, 279319, 279321, 279322,
 			279296, 279299, 279306, 279312, 279313, 279315, 279320 },
+		["Umbrinoth"] = { 278685, 278915 }, -- (Armplates of Dominion, Pauldrons of Shattered Summits)
 	},
 	MountHyjal = {
 		["Elder Minderel"] = { 278544, 278321, 278322, 278323 },
@@ -156,6 +157,16 @@ do
 	for _, b in ipairs(hyjal and hyjal.bosses or {}) do
 		if b.name == "Nythus the Dreambound" then
 			for i = #(b.items or {}), 1, -1 do if b.items[i] == 278474 then table.remove(b.items, i) end end
+		end
+	end
+	-- The Watchers sell the Shadowsong Prowler (a mount) at Exalted
+	for _, f in ipairs(d and d.factions or {}) do
+		for _, g in ipairs(f.key == "TheWatchers" and f.groups or {}) do
+			if g.standing == 8 then
+				local has
+				for _, id in ipairs(g.items) do has = has or id == 280579 end
+				if not has then g.items[#g.items + 1] = 280579 end
+			end
 		end
 	end
 	-- (Del'lynar Songwood, Ravus and Darlissa, Sonya Darkhallow: no loot known yet, so the raid's place line says it)

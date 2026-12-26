@@ -442,16 +442,27 @@ do
 	check("raid recipes on the raids' trash", drops("BarrowDeepsRaid", "Trash", 279314) and drops("MountHyjal", "Trash", 279315))
 	check("Wild God's Blessing on The Wild King", drops("MountHyjal", "The Wild King", 291869) and drops("MountHyjal", "The Wild King", 280603))
 	check("a drop with a boss now is not under \"Boss not known yet\"", drops("MountHyjal", "Elder Minderel", 278544)
-		and not drops("MountHyjal", "Boss not known yet", 278544) and drops("BarrowDeepsRaid", "Boss not known yet", 278915)
+		and not drops("MountHyjal", "Boss not known yet", 278544) and drops("BarrowDeepsRaid", "Boss not known yet", 278948)
 		and drops("MountHyjal", "Nythus the Dreambound", 278452))
+	check("3.3.6: Umbrinoth's two newest drops", drops("BarrowDeepsRaid", "Umbrinoth", 278685) and drops("BarrowDeepsRaid", "Umbrinoth", 278915)
+		and not drops("BarrowDeepsRaid", "Boss not known yet", 278915))
+	do
+		local mount = 0
+		for _, f in ipairs(ns.lootData.factions) do
+			for _, g in ipairs(f.key == "TheWatchers" and f.groups or {}) do
+				for _, id in ipairs(g.items) do if id == 280579 and g.standing == 8 then mount = mount + 1 end end
+			end
+		end
+		check("3.3.6: The Watchers sell the Shadowsong Prowler at Exalted, listed once", mount == 1)
+	end
 	do
 		local twice
 		for _, key in ipairs({ "MountHyjal", "BarrowDeepsRaid" }) do
 			for _, b in ipairs(ns.lootData.instances[key].bosses) do
 				local seen = {}
 				for _, id in ipairs(b.items or {}) do if seen[id] then twice = id end seen[id] = true end
-				-- (22 Dec: The Barrow Deeps has 4 drops with no known boss, Hyjal has none)
-				if b.name == "Boss not known yet" then check(key .. ": drops with no known boss", #b.items == (key == "BarrowDeepsRaid" and 4 or 0)) end
+				-- (24 Dec: The Barrow Deeps has 3 drops with no known boss, Hyjal has none)
+				if b.name == "Boss not known yet" then check(key .. ": drops with no known boss", #b.items == (key == "BarrowDeepsRaid" and 3 or 0)) end
 			end
 		end
 		check("no raid drop twice on one boss", not twice)
@@ -764,6 +775,12 @@ end
 sh.cells[5].scripts.OnClick(sh.cells[5])
 check("gear sheet: a second click closes the list: the suggested dungeon shows again", api.lootSheetPick() == nil
 	and sh.side.shown ~= false and not win.items.shown and sh.cells[5].name.shown and sh.main.w > 460)
+sh.cells[5].scripts.OnClick(sh.cells[5])
+-- 3.3.6 (user: "Add a way to back out of this screen, back to the full view")
+check("slot list: a Back button before the slot's name", sh.listHead.close.text.text == "< Back" and sh.listHead.close.points[1][1] == "LEFT")
+sh.listHead.close.scripts.OnClick(sh.listHead.close)
+check("slot list: Back: the whole sheet again", api.lootSheetPick() == nil and not sh.listHead.shown and sh.side.shown ~= false
+	and not win.items.shown and sh.cells[5].name.shown and sh.main.w > 460)
 sh.cells[5].scripts.OnClick(sh.cells[5])
 api.lootPickTab("instances")
 check("gear sheet: another tab puts the item column back", win.items:GetParent() ~= sh.right)

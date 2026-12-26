@@ -24,7 +24,7 @@ local function frame(kind)
 		end
 		function f:Project3DPointTo2D(_, _, z) return self.w, self:Pixel(z) * 1.7, 1 end -- (screen pixels, another scale)
 		function f:CreateActor()
-			self.actor = { SetModelByUnit = function() return good end, IsLoaded = function() return loaded end,
+			self.actor = { SetModelByUnit = function(a, ...) a.with = { ... }; a.anim = nil; return good end, SetAnimation = function(a, id, _, speed) a.anim = id * 10 + speed end, IsLoaded = function() return loaded end,
 				GetActiveBoundingBox = function() return { x = -1, y = -1, z = 0 }, { x = 1, y = 1, z = tall } end,
 				SetYaw = function(a, y) a.yaw = y end }
 			return self.actor
@@ -57,6 +57,9 @@ for _, diag in ipairs({ false, true }) do
 end
 local m = api.makeDoll({})
 run(m)
+-- 3.3.6 (user: "The character model skin texture looks messed up"): told to stand, dressed, its weapon shown
+check("it stands (the game's standing animation), dressed, in its own form", m.actor.anim == 1 and m.actor.with[1] == "player"
+	and m.actor.with[3] == true and m.actor.with[4] == false and m.actor.with[5] == true)
 m.scripts.OnMouseDown(m); cursor = 90; run(m, 1); m.scripts.OnMouseUp(m); cursor = 500; run(m, 1)
 check("drag turns it, only while the mouse is held", near(m.actor.yaw * 100, 100))
 -- the scene cannot show you

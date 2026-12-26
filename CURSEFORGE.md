@@ -2,13 +2,13 @@
 
 **A scrollable, smarter quest tracker for WoW Forever, with your RestedXP guide built right in.**
 
-## ✨ New in 3.3.5
+## ✨ New in 3.3.6
 
-- 🎨 **A new look for the whole addon** – the tracker, guide steps, arrow, Gear Finder, statistics and settings, with a card for your nearest quest
-- 💀 **Hardcore helpers** – danger warnings, dungeon lockouts and a Self-Found Gear Finder
-- 🗺️ **What next** – the best dungeon for you now, and the items your guide needs soon
-- 👥 **My characters and a luck meter** – lockouts, crafters and Legacy points of all your characters, and how lucky your drops are
-- 🎒 **Pick your own gear and enchants** – in the Gear Finder, with shorter best in slot tooltips
+- 🔍 **Nine more secrets** – an 18-slot bag, a hidden boss, two pets for hunters, and secrets for mages, druids and Forsaken paladins
+- 🎒 **Newer best in slot lists** – Survival, Beast Mastery, Shockadin, and all Rogue and Warlock specs
+- 🏰 **Hyjal Summit** – 15 more boss abilities in the notes
+- 💎 **More raid loot** – two more items on Umbrinoth, and a mount from The Watchers
+- 🛠️ **Gear Finder fixes** – a Back button, a steady tooltip card and a better 3D character
 
 ## 🏆 Features
 

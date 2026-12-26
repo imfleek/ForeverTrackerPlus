@@ -14,7 +14,7 @@ local function num(v) return type(v) == "number" and v == v and not (issecretval
 local function camera(sc, dist, z)
 	sc:SetCameraPosition(dist, 0, z)
 	sc:SetCameraOrientationByAxisVectors(-1, 0, 0, 0, 1, 0, 0, 0, 1)
-	if sc.SetCameraNearClip then sc:SetCameraNearClip(math.max(dist - 8, 0.05)) end
+	if sc.SetCameraNearClip then sc:SetCameraNearClip(math.max(dist - 3, 0.2)) end
 	if sc.SetCameraFarClip then sc:SetCameraFarClip(dist + 12) end
 end
 -- how many pixels a yard has at one yard's distance, in a frame h high (measured: the game's angle may be the
@@ -32,6 +32,31 @@ end
 function api.dollCamera(k, h, tall)
 	local px = math.max(h - FEET - HEAD, 40) / tall -- (pixels a yard)
 	return k / px, (h / 2 - FEET) / px
+end
+
+-- 3.3.6 (user: "The character model skin texture looks messed up": the mouth hung open, no eyes): the body stays in its raw
+-- pose until it is told to stand (animation 0), as the game's own scenes do (ModelSceneActorMixin). load: with the form
+-- and the weapon as on the game's character sheet (ModelSceneUtil.SetPlayerActor)
+local function stand(actor)
+	if actor.SetAnimation then pcall(actor.SetAnimation, actor, 0, 0, 1) end
+end
+local function load(actor)
+	local sheathed, native = false, true
+	if GetSheathState then
+		local ok, s = pcall(GetSheathState)
+		sheathed = ok and num(s) and s == 1 or false
+	end
+	if C_PlayerInfo and C_PlayerInfo.GetAlternateFormInfo then
+		local ok, _, other = pcall(C_PlayerInfo.GetAlternateFormInfo)
+		if ok and not (issecretvalue and issecretvalue(other)) and other then native = false end
+	end
+	local ok, good = pcall(actor.SetModelByUnit, actor, "player", sheathed, true, false, native)
+	if not ok or good == false then return false end
+	if actor.SetAnimationBlendOperation and Enum and Enum.ModelBlendOperation then
+		pcall(actor.SetAnimationBlendOperation, actor, Enum.ModelBlendOperation.None)
+	end
+	stand(actor)
+	return true
 end
 
 local function turnable(m, turn)
@@ -83,8 +108,9 @@ function api.makeDoll(parent, swapped)
 		sc:SetLightVisible(true)
 		sc:SetLightType(Enum and Enum.ModelLightType and Enum.ModelLightType.Directional or 1)
 		sc:SetLightDirection(-0.6, 0.55, -0.6)
-		sc:SetLightAmbientColor(0.52, 0.43, 0.34)
-		sc:SetLightDiffuseColor(0.95, 0.8, 0.6)
+		-- (3.3.6: nearly white, only a little warm: a strong orange light made the skin dark and muddy)
+		sc:SetLightAmbientColor(0.72, 0.69, 0.65)
+		sc:SetLightDiffuseColor(0.8, 0.77, 0.72)
 	end)
 	local perYard = {} -- [size] = measure()
 	local function start(self)
@@ -95,8 +121,7 @@ function api.makeDoll(parent, swapped)
 		local h = self:GetHeight() or 0
 		if h < 60 then return false end
 		if not self.set then
-			local okS, good = pcall(actor.SetModelByUnit, actor, "player", false, true)
-			if not okS or good == false then return false end
+			if not load(actor) then return false end
 			self.set = true
 			pcall(actor.SetYaw, actor, self.facing or 0)
 			if not self.seen then camera(self, PROBE, 1) end
@@ -115,6 +140,7 @@ function api.makeDoll(parent, swapped)
 		local top = okB and (type(b) == "table" and b.z or f) or nil
 		if num(top) and top > 0.6 and top < 6 then tall = top end
 		camera(self, api.dollCamera(perYard[key], h, tall))
+		stand(actor) -- (again: the body is there now)
 		return true
 	end
 	local turn = turnable(sc, function(_, facing) actor:SetYaw(facing) end)

@@ -6,7 +6,7 @@ local function check(l, c) print((c and "ok   " or "FAIL ") .. l); pass = pass a
 local function obj() return setmetatable({}, { __index = function() return function() end end }) end
 
 local done, bags, toys = {}, {}, {}
-local faction = "Horde"
+local faction, class, pet = "Horde", "WARRIOR", nil
 local chat, waypoints, afters = {}, {}, {}
 local ns = { api = {}, onLogin = {}, db = {} }
 local env = setmetatable({
@@ -18,6 +18,7 @@ local env = setmetatable({
 	UiMapPoint = { CreateFromCoordinates = function(m, x, y) return { m, x, y } end },
 	PlayerHasToy = function(id) return toys[id] == true end,
 	UnitFactionGroup = function() return faction end,
+	UnitClass = function() return class, class end,
 	C_Timer = { After = function(_, fn) afters[#afters + 1] = fn end },
 	DEFAULT_CHAT_FRAME = { AddMessage = function(_, t) chat[#chat + 1] = t end }, GameTooltip = obj(),
 }, { __index = _G })
@@ -31,11 +32,11 @@ local function rows() return api.guideSecretRows() end
 local function find(text) for i, r in ipairs(rows()) do if r[2] and r[2]:find(text, 1, true) then return r, i end end end
 
 local head = rows()[1]
-check("header: the counter, Chicken Egg left out for the Horde", head.header and head[3] == "0 of 15 found")
+check("header: the counter, Chicken Egg left out for the Horde", head.header and head[3] == "0 of 19 found")
 local egg = find("Chicken Egg")
 check("Chicken Egg: Alliance only, grey, no steps", egg and egg[3] == "Alliance only" and not find("CLUCK!"))
 faction = "Alliance"
-check("Alliance: 15 secrets", rows()[1][3] == "0 of 15 found")
+check("Alliance: 19 secrets", rows()[1][3] == "0 of 19 found")
 check("Alliance: the egg's steps show", find("CLUCK!") ~= nil)
 check("3.2.1: Excitable Slime: Horde only, grey for the Alliance", find("Excitable Slime")[3] == "Horde only" and not find("WRIGGLE."))
 check("3.2.1: Bloody Map: Horde only, grey for the Alliance", find("Bloody Map")[3] == "Horde only" and not find("Dragonmaw Rumors"))
@@ -53,7 +54,7 @@ bags[279450] = 5
 check("5 insignia: not done", find("Collect 6 Fractured Insignia")[3] ~= "done")
 toys[279471] = true
 check("the toy known: found, one green line", find("Alcaz Operative Insignia")[3] == "found" and not find("Free Mason Connery"))
-check("counter counts it", rows()[1][3] == "1 of 15 found")
+check("counter counts it", rows()[1][3] == "1 of 19 found")
 local foundRow = find("Alcaz Operative Insignia")
 check("found: it keeps its own icon and its gold name (user)", not tostring(foundRow[1]):find("ReadyCheck", 1, true)
 	and type(foundRow[4]) == "table" and foundRow[4][1] == 1 and foundRow[4][2] == 0.82)
@@ -86,7 +87,7 @@ env.C_PetJournal = wisp
 
 -- the other two secrets count
 done[79976] = true; done[82208] = true
-check("sleeping bag and library in the counter", rows()[1][3] == "4 of 15 found")
+check("sleeping bag and library in the counter", rows()[1][3] == "4 of 19 found")
 
 -- several spots: each click the next
 local guard = find("Find the slain Night Watch Guard")
@@ -157,4 +158,62 @@ local bankAsked
 env.C_Item.GetItemCount = function(id, bank) bankAsked = bank; return bags[id] or 0 end
 find("Graveyard Echo")
 check("items in the bank count too", bankAsked == true)
+
+-- 3.3.6: Red Bag, Hyjal Postal Satchel, Lyn the Ignored, Ta'shkal
+env.UnitName = function(u) if u == "pet" then return pet end return "Tester" end
+local total = rows()[1].need
+check("Ta'shkal: hunters only, not in a warrior's counter", find("Ta'shkal")[3] == "Hunter only" and not find("Corrupted Cat Figurine"))
+class = "HUNTER"
+check("a hunter: two more secrets, with their steps", rows()[1].need == total + 2 and find("Corrupted Cat Figurine")[3] == "8 spots")
+pet = "Cat"
+check("another pet: not found", find("Ta'shkal")[3] == "Hunter pet, 0 of 2 steps")
+pet = "Ta'shkal"
+check("Ta'shkal is your pet: found", find("Ta'shkal")[3] == "found")
+pet = nil
+check("the pet put away: still found", find("Ta'shkal")[3] == "found")
+bags[275989] = 1
+check("Tome of Dalaran: the Black Tome is done too, the key is not", find("Black Tome")[3] == "done" and find("Dalaran Sewer Key")[3] ~= "done")
+check("Lyn: a wipe or another boss changes nothing", not api.guideBossWon(3310, 0) and not api.guideBossWon(3309, 1)
+	and find("Lyn the Ignored")[3] == "Hidden boss, 2 of 4 steps")
+check("Lyn killed: found", api.guideBossWon(3310, 1) and find("Lyn the Ignored")[3] == "found")
+done[84146] = true
+check("Red Bag Blues done: the three quests before it too", find("Red Bag and Sun Shades")[3] == "Quest chain, 4 of 7 steps")
+bags[258323] = 4
+check("4 Missing Mail: turn them in", find("Unfrozen Deliveries")[3] == "in your bags: turn it in")
+bags[260307] = 1
+check("Hyjal Postal Satchel in your bags: found", find("Hyjal Postal Satchel")[3] == "found")
+-- 3.3.6: Coldflame Saber, Wolfsbane, Serpent Form, Coldrasp, First Mate Band
+local worn = {}
+env.C_Item.IsEquippedItem = function(id) return worn[id] == true end
+faction, class = "Alliance", "WARRIOR"
+check("a warrior: the class secrets are grey, with no steps", find("Coldflame Saber")[3] == "Mage only" and find("Serpent Form")[3] == "Druid only"
+	and find("Coldrasp")[3] == "Hunter only" and not find("Scroll of the Saber"))
+check("Wolfsbane: Horde only for the Alliance", find("Wolfsbane")[3] == "Horde only")
+faction = "Horde"
+check("Wolfsbane: Paladin only for a Horde warrior", find("Wolfsbane")[3] == "Paladin only")
+class = "PALADIN"
+done[95036] = true
+check("A Moon-Kissed Blade done: the chain before it too, the gem quest on its own", find("The Debt")[3] == "done" and find("Seeking the Kor Gem")[3] ~= "done")
+done[95140] = true
+check("Old Fire-Eye done: Wolfsbane found", find("Wolfsbane")[3] == "found")
+class = "MAGE"
+bags[273637] = 1
+check("Blade of Silverlaine: one step, the scroll is open", find("Coldflame Saber")[3] == "Hidden item, 1 of 3 steps")
+bags[273637] = nil; bags[276631] = 1
+check("Coldflame Saber in your bags: found", find("Coldflame Saber")[3] == "found")
+class = "DRUID"
+for _, id in ipairs({ 6473, 10410, 10411, 10412, 10413 }) do bags[id] = 1 end
+check("five Fang pieces in your bags: not found yet", find("Serpent Form")[3] == "Hidden look, 5 of 6 steps")
+for _, id in ipairs({ 6473, 10410, 10411, 10412 }) do worn[id] = true end
+check("four worn: not found", find("Serpent Form")[3] ~= "found")
+worn[10413] = true
+check("all five worn: found", find("Serpent Form")[3] == "found")
+worn = {}
+check("taken off again: still found", find("Serpent Form")[3] == "found")
+class = "HUNTER"
+pet = "Coldrasp"
+check("Coldrasp is your pet: found", find("Coldrasp")[3] == "found")
+pet = nil
+bags[284715], bags[284716] = 1, nil
+check("First Mate Band: its step is done, the secret stays unsolved", find("Band of the Better Half")[3] == "unsolved")
 print(pass and "ALL OK" or "SOME FAILED")

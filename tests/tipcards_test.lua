@@ -77,7 +77,7 @@ api.gearCardShow(tip, 1); ui.run()
 st = ui.texts(api.gearCard(tip))
 check("short, with Shift: the whole card", st:find("You have 0 of 1", 1, true) and st:find("Also good for", 1, true) ~= nil)
 shift = false
-tip:Hide(); at(400, 100)
+tip:Hide(); ui.clock = (ui.clock or 0) + 1; at(400, 100)
 -- the whole card without Shift (the switch)
 ns.db.gearTipFull = true
 check("a listed item: the card shows", api.gearCardShow(tip, 1) == true and api.gearCard(tip).shown)
@@ -150,6 +150,38 @@ tip:SetSize(250, 200)
 at(1110, 100); api.gearCardShow(tip, 1); ui.run()
 l, top, r = ui.rect(card)
 check("near the right edge: inside the screen", r <= W)
+-- the game fills the shown tooltip again and again, its size wrong in the middle (user: "keeps growing and shrinking")
+do
+	tip:Hide(); ui.clock = (ui.clock or 0) + 1
+	tip:SetSize(320, 200); at(400, 100)
+	api.gearCardShow(tip, 1); ui.run()
+	local cl, ct = ui.rect(card)
+	local n, wide, moved, unseen = 0, card:GetWidth(), false, false
+	local was = card.drawCard
+	card.drawCard = function(...) n = n + 1 return was(...) end
+	local function look()
+		local a, b2 = ui.rect(card)
+		if a ~= cl or b2 ~= ct then moved = true end
+		if card.alpha ~= 1 or not card.shown then unseen = true end
+	end
+	for i = 1, 6 do
+		ui.clock = ui.clock + 0.2
+		tip.scripts.OnTooltipCleared(tip)
+		if i > 3 then tip:Hide(); tip:Show() end -- (a bag addon sets the owner again)
+		tip:SetSize(40, 200)
+		api.gearCardShow(tip, 1); look()
+		tip:SetSize(320, 200)
+		ui.run(); look()
+	end
+	check("filled again, too narrow for a moment: the same width, never drawn again", wide == 320 and card:GetWidth() == 320 and n == 0)
+	check("and it stays in its place, always seen", not moved and not unseen)
+	tip:SetSize(280, 200); api.gearCardShow(tip, 1); ui.run()
+	check("the same item, a narrower tooltip: the card does not shrink", card:GetWidth() == 320)
+	api.gearCardShow(tip, 3); ui.run()
+	check("another item: its tooltip's own width", card:GetWidth() == 280)
+	card.drawCard = was
+	tip:SetSize(250, 200); at(400, 100)
+end
 -- comes and goes with the tooltip
 tip.scripts.OnTooltipCleared(tip)
 api.gearCardShow(tip, 1); ui.run()
