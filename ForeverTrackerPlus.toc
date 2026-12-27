@@ -155,6 +155,7 @@ Tracker/LayerButton.lua
 Tracker/GoldFarm.lua
 Tracker/QuestAction.lua
 Tracker/Chains.lua
+Tracker/Tier1.lua
 Tracker/ConfigPreview.lua
 Tracker/Config.lua
 Tracker/DebugWindow.lua

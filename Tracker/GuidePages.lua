@@ -534,7 +534,7 @@ api.guideTrailFit = fit -- (tests)
 
 -- the big trail on "Carry on": the secret you are on
 local HERO_ART = { alcaz = "TheAlcazPrison", banner = "ScarletMonasteryLibrary", symbols = "BlackrockDepths", quelshalla = "BarrowDeepsRaid",
-	dawn = "DireMaulNorth" }
+	dawn = "DireMaulNorth", taldramir = "MountHyjal" }
 local function hero(parent)
 	local kit, T = kitOf(), api.trail
 	local C = T.C

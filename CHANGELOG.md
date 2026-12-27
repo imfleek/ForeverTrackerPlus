@@ -4,6 +4,18 @@ All notable changes to ForeverTrackerPlus (called RXP ForeverTracker before 3.1.
 
 ## 3.3.9
 
+### Added
+- **Tier 1 set page** under Guides > Quest chains. It shows each raid token, the dungeon items you need with it, and the pieces you can pick. Click for a waypoint to Loren Ravenlock.
+- **A gold flash** at the edges of the screen when you get a Tier 1 token or item you need. In a fight it waits until the fight ends. Switch: General > Animations > "Tier 1 item flash".
+- **Where Tier 1 pieces come from:** the Gear Finder and gear tooltips now name the quest, the token and its boss.
+- **Taldramir, the Whispering Wood** under Guides > Secrets: the legendary staff for priests, shamans and druids, step by step. Nobody knows the last steps yet.
+- 11 more items for the Gear Finder below level 60, and 4 more creatures with gold data.
+
+### Changed
+- **Hyjal Summit loot:** the Chaps of Faded Reverie drop from Nythus the Dreambound, and the Phantom Commander Cloak only from the Time-Lost Battalion. Three more blacksmithing plans drop from its smaller enemies.
+- **Newer best in slot lists:** Holy Paladin and Assassination Rogue from Wowhead, Protection Paladin from wowtbc.gg.
+- Newer kill counts in the gold data.
+
 ## 3.3.8
 
 ### Added

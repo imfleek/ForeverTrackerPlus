@@ -111,12 +111,13 @@ local FOREVER_RAID_DROPS = {
 	MountHyjal = {
 		["Elder Minderel"] = { 278544, 278321, 278322, 278323 },
 		["Anara Chillwind"] = { 279487 },
-		["Council of Thorns"] = { 278407, 278408, 278409, 278447, 278454, 278457,
-			278259, 278269 }, -- (these two: also listed for the Time-Lost Battalion)
-		["Nythus the Dreambound"] = { 278441 }, -- (also listed for Gharalis the Abyssal)
+		["Council of Thorns"] = { 278407, 278409, 278447, 278454, 278457,
+			278269 }, -- (also listed for the Time-Lost Battalion)
+		["Nythus the Dreambound"] = { 278408, 278441 }, -- (Chaps of Faded Reverie; 278441: also listed for Gharalis the Abyssal)
 		["The Wild King"] = { 278481, 278427, 278487, 291869, 280603 },
 		["Trash"] = { 279297, 279300, 279305, 279306, 279315, 279316, 279317, 279318,
-			279295, 279296, 279298, 279299, 279301, 279302, 279304, 279307, 279308, 279309, 279312, 279313, 279319, 279320, 279321, 279322 },
+			279295, 279296, 279298, 279299, 279301, 279302, 279304, 279307, 279308, 279309, 279312, 279313, 279319, 279320, 279321, 279322,
+			279310, 279311, 279314 }, -- (3.3.9: three more plans)
 	},
 }
 do
@@ -152,11 +153,13 @@ do
 			end
 		end
 	end
-	-- Legplates of Mourning drop from Kathris the Haunted (newer lists agree), not from Nythus
+	-- Legplates of Mourning drop from Kathris the Haunted (newer lists agree), not from Nythus; 3.3.9: the Chaps of
+	-- Faded Reverie from Nythus, not from the Council of Thorns
+	local NOT_HERE = { ["Nythus the Dreambound"] = 278474, ["Council of Thorns"] = 278408 }
 	local hyjal = d and d.instances.MountHyjal
 	for _, b in ipairs(hyjal and hyjal.bosses or {}) do
-		if b.name == "Nythus the Dreambound" then
-			for i = #(b.items or {}), 1, -1 do if b.items[i] == 278474 then table.remove(b.items, i) end end
+		if NOT_HERE[b.name] then
+			for i = #(b.items or {}), 1, -1 do if b.items[i] == NOT_HERE[b.name] then table.remove(b.items, i) end end
 		end
 	end
 	-- The Watchers sell the Shadowsong Prowler (a mount) at Exalted

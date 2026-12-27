@@ -901,7 +901,7 @@ end
 --   reward item, item, is in your bags), or,
 --   for a mystery, its last step is done; unsolved = true: the community has not solved it yet.
 --   spots: a click on the step sets a waypoint at the next spot in turn (map is a uiMapID; x, y 0-1).
---   faction: for only one faction (the other sees it grey, with no steps). class: the same for one class ("HUNTER").
+--   faction: for only one faction (the other sees it grey, with no steps). class: the same for one class ("HUNTER") or a list of them.
 --   boss: an encounter ID; the step is done when you win that fight. petName: done when your pet has that name.
 --   worn: item IDs; done when you wear all of them.
 --   accepted: a quest ID; the step is done once that quest is in your log or done (SecretChecklist's onQuestID).
@@ -1225,6 +1225,28 @@ local SECRETS = {
 			{ "Tame Coldrasp", petName = "Coldrasp", tip = "It walks around near the mushroom ring in the Whispering Forest. Dismiss your pet and keep a stable slot free. Nobody knows yet how long it takes to come back.",
 				spots = { { 1420, 0.197, 0.656, "Mushroom ring" }, { 1420, 0.195, 0.704, "Coldrasp, south" }, { 1420, 0.174, 0.688, "Coldrasp, south-west" }, { 1420, 0.160, 0.668, "Coldrasp, west" } } },
 		} },
+	-- 3.3.9 (user: "Take all"): the healers' legendary staff, as far as it is known; facts only, our own words
+	{ id = "taldramir", name = "Taldramir, the Whispering Wood", kind = "Legendary", unsolved = true, item = 266153, icon = 266153, class = { "PRIEST", "SHAMAN", "DRUID" },
+		about = "A legendary healer staff for priests, shamans and druids, level 60. It starts with a drop from Hyjal Summit. The last steps are not known yet.",
+		steps = {
+			{ "Twisted Bough of the World Tree", item = 266151, tip = "Nythus the Dreambound in Hyjal Summit drops it, not every time." },
+			{ "Saturated Power", quest = 94859, tip = "Equip the Twisted Bough and speak with Noruu, upstairs in the tree building next to the inn. The Seed of the World Tree is at the bottom of the lake under Nordrassil. Bring something to breathe under water.",
+				spots = { { 2482, 0.6892, 0.5067, "Noruu" }, { 2482, 0.743, 0.365, "Seed of the World Tree" } } },
+			{ "Whispers of Power", quest = 94862, tip = "Go to Elaren Stargrove in Moonglade, by the moonwell at the Stormrage Barrow Dens.",
+				spots = { { 1450, 0.7077, 0.5672, "Elaren Stargrove" } } },
+			{ "Communing with Dreamers", quest = 94874, tip = "Use the staff on five Slumbering Druids in the barrow den. Then speak with Zavirax close by.",
+				spots = { { 1450, 0.6698, 0.6478, "Zavirax" } } },
+			{ "The Cloud of Darkness", quest = 95073, tip = "Listen to Zavirax's story.", spots = { { 1450, 0.6698, 0.6478, "Zavirax" } } },
+			{ "Sharing Knowledge", quest = 94916, tip = "Go back to Elaren Stargrove.", spots = { { 1450, 0.7077, 0.5672, "Elaren Stargrove" } } },
+			{ "The Bookworm", quest = 94922, tip = "Find Umber. He walks between the houses of Nighthaven.", spots = { { 1450, 0.4481, 0.3562, "Umber" } } },
+			{ "The Book Thief", quest = 95013, tip = "Catch the imp that stole the book. It runs over colored spores. Remove a disease from it on orange, a poison on green or a curse on purple: that stuns it. Take the book back to Elaren Stargrove.",
+				spots = { { 1450, 0.4481, 0.3562, "Umber" }, { 1450, 0.7077, 0.5672, "Elaren Stargrove" } } },
+			{ "Undying Leaves", item = 266436, count = 25, unordered = true, tip = "For Zavirax. You need 25. The bosses of Hyjal Summit drop them.",
+				spots = { { 1450, 0.6698, 0.6478, "Zavirax" } } },
+			{ "Six ritual vessels", unordered = true, tip = "For Elaren's quest Make a Deal. Players with 300 skill make one each: Alchemy, Blacksmithing, Enchanting, Engineering, Leatherworking and Tailoring. The crafting vendors at the Azeroth Commerce Authority in Redridge (Alliance) or at Durotar Supply and Logistics near the Crossroads (Horde) give the letters that start them. Perhaps only priests, shamans and druids can learn the recipes: ask before you trade a letter.",
+				spots = { { 1450, 0.7077, 0.5672, "Elaren Stargrove" } } },
+			{ "Finish the staff", item = 266153, unsolved = true, tip = "Nobody knows yet how it ends." },
+		} },
 	{ id = "firstmate", name = "First Mate Band", kind = "Mystery", unsolved = true, unordered = true, icon = 284715,
 		about = "A ring that belongs to a set of two, Partners in Crime. Nobody has found the second ring yet.",
 		steps = {
@@ -1306,7 +1328,14 @@ local function notForYou(e)
 	if e.faction and f and e.faction ~= f then return e.faction .. " only" end
 	if e.class then
 		local class = UnitClass and select(2, UnitClass("player"))
-		if type(class) == "string" and not isSecret(class) and class ~= e.class then return CLASS_ONLY[e.class] end
+		if type(class) == "string" and not isSecret(class) then
+			-- 3.3.9: a list: for any of these classes
+			if type(e.class) == "table" then
+				for _, c in ipairs(e.class) do if c == class then return nil end end
+				return "Other classes only"
+			end
+			if class ~= e.class then return CLASS_ONLY[e.class] end
+		end
 	end
 end
 local function petNamed(name)
@@ -1376,7 +1405,7 @@ local function secretState(e)
 			if not s.optional and not s.unordered and not s.unsolved then states[i] = "done" end
 		end
 	end
-	if e.unsolved then found = false end
+	if e.unsolved and not (e.item and itemCount(e.item) > 0) then found = false end
 	return states, found
 end
 

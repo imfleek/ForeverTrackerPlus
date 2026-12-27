@@ -182,6 +182,8 @@ function api.gearWhere(id)
 	if s and s.reals then return "Pix Xizzix: Tarnished Undermine Reals" end
 	-- 3.2.6 (user: "0.5 tier bis should show "Quest: Lord Valthalak Laid to Rest" as a source, not "Sold by Mokvar"")
 	if ns.t05Prereq and ns.t05Prereq[id] then return T05_QUEST end
+	local t1 = api.tier1Source and api.tier1Source(id) -- 3.3.9 (Tier1.lua)
+	if t1 then return t1 end
 	if s then
 		local where = ("%s (%s)"):format(s.boss, s.inst)
 		if s.key and api.contentOut and not api.contentOut(s.key) then where = where .. " |cff9d9d9d- not in WoW Forever yet|r" end
@@ -204,6 +206,8 @@ function api.gearWhereShort(id)
 		return type(s.reals) == "number" and ("Pix Xizzix: %d Undermine Reals"):format(s.reals) or "Pix Xizzix: Undermine Reals"
 	end
 	if ns.t05Prereq and ns.t05Prereq[id] then return T05_QUEST end
+	local t1 = api.tier1Source and api.tier1Source(id) -- 3.3.9 (Tier1.lua)
+	if t1 then return t1 end
 	if s then
 		local where = ("%s (%s)"):format(tostring(s.boss), tostring(s.inst))
 		local c = s.npc and api.lootDropChance and api.lootDropChance(s.npc, id)
@@ -466,6 +470,8 @@ function api.gearTipSource(id)
 		return ("Source - Pix Xizzix: Tarnished Undermine Reals %s |T%s:14:14:0:0|t"):format(amount, tostring(realsIcon()))
 	end
 	if ns.t05Prereq and ns.t05Prereq[id] then return "Source - " .. T05_QUEST end
+	local t1 = api.tier1Source and api.tier1Source(id, true)
+	if t1 then return "Source - " .. t1 end
 	if s then
 		local where = ("%s (%s)"):format(s.boss, s.inst)
 		local c = s.npc and api.lootDropChance and api.lootDropChance(s.npc, id)

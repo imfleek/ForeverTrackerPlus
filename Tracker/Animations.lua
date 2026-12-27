@@ -110,6 +110,8 @@ api.animKinds = {
 	-- 3.2.10 (user picked: one gold pulse when a writ comes into your bags)
 	{ key = "writbag", label = "Writ in your bags pulse", sub = "on the Craftsman's Writs page, a writ that came into your bags glows gold once" },
 	-- 3.3.2 (user: "Yes, add the glow"): the talent preset fills in a talent
+	-- 3.3.9 (user: "Add the flash"): a Tier 1 token or hand-in item you need (Tier1.lua)
+	{ key = "tier1got", label = "Tier 1 item flash", sub = "the screen's edges flash gold once when you get a Tier 1 token or item you need (after the fight)" },
 	{ key = "talentglow", label = "Talent preset glow", sub = "in the talent window, each talent your preset fills in glows gold once" },
 	{ key = "talentarrow", label = "Next talent arrow moves", sub = "in the talent window, the arrow over your preset's next talent moves up and down; off: it stands still" },
 	{ area = "Battlegrounds" },
@@ -1521,11 +1523,9 @@ end
 api.animEnabled = enabled
 
 -- 2. a quest failed: the edges of the screen flash red twice
-local edges
-function api.animFailFlash()
-	if not on("failflash") then return end
-	if not edges then
-		edges = CreateFrame("Frame", nil, UIParent)
+local function screenEdges(r, g, b)
+	local edges = CreateFrame("Frame", nil, UIParent)
+	do
 		edges:SetAllPoints(UIParent)
 		edges:SetFrameStrata("FULLSCREEN")
 		edges:EnableMouse(false)
@@ -1535,19 +1535,36 @@ function api.animFailFlash()
 			t:SetPoint(p1); t:SetPoint(p2)
 			if horizontal then t:SetHeight(size) else t:SetWidth(size) end
 			local ok = t.SetGradient and CreateColor and pcall(t.SetGradient, t, horizontal and "VERTICAL" or "HORIZONTAL",
-				CreateColor(0.9, 0.05, 0.05, a1), CreateColor(0.9, 0.05, 0.05, a2))
-			if not ok then t:SetColorTexture(0.9, 0.05, 0.05, 0.25) end
+				CreateColor(r, g, b, a1), CreateColor(r, g, b, a2))
+			if not ok then t:SetColorTexture(r, g, b, 0.25) end
 		end
 		side("TOPLEFT", "TOPRIGHT", true, 90, 0, 0.7)      -- top: strong at the edge
 		side("BOTTOMLEFT", "BOTTOMRIGHT", true, 90, 0.7, 0)
 		side("TOPLEFT", "BOTTOMLEFT", false, 110, 0.7, 0)
 		side("TOPRIGHT", "BOTTOMRIGHT", false, 110, 0, 0.7)
 	end
+	return edges
+end
+local edges
+function api.animFailFlash()
+	if not on("failflash") then return end
+	edges = edges or screenEdges(0.9, 0.05, 0.05)
 	edges:SetAlpha(0)
 	edges:Show()
 	start("failflash", { dur = 1.2,
 		apply = function(e, p) edges:SetAlpha(math.abs(math.sin(p * math.pi * 2)) * (1 - 0.3 * p)) end,
 		finish = function() edges:Hide() end })
+end
+-- 3.3.9 (user: "Add the flash"): a Tier 1 token or item you need: the edges flash gold once, up fast and out slow
+local goldEdges
+function api.animTier1Flash()
+	if not on("tier1got") then return end
+	goldEdges = goldEdges or screenEdges(GOLD[1], GOLD[2], GOLD[3])
+	goldEdges:SetAlpha(0)
+	goldEdges:Show()
+	start("tier1got", { dur = 0.9,
+		apply = function(_, p) goldEdges:SetAlpha(0.8 * (p < 0.2 and p / 0.2 or 1 - (p - 0.2) / 0.8)) end,
+		finish = function() goldEdges:Hide() end })
 end
 
 -- 3. the dungeon card's run light: a small red dot that pulses while the run goes on (shown: wanted and switched on)

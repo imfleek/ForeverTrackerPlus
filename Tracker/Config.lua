@@ -421,7 +421,7 @@ local PAGE_SECTION = {
 	dungeonextras = "dungeons", -- 3.2 (user): INSTANCES
 	gearfinder = "gearfinder", -- 3.2.6 (user): COLLECTIONS > Gear Finder (LootWindow.lua)
 	legacy = "challenges", -- 3.2 (user): COLLECTIONS (Unexplored areas removed, user)
-	attunements = "chains", classquests = "chains", profquests = "chains", t05chain = "chains", dungeonquests = "chains", books = "chains", writs = "chains", secrets = "chains", -- 3.2 (user): Sleeping bag is in Secrets
+	attunements = "chains", classquests = "chains", profquests = "chains", t05chain = "chains", tier1 = "chains", dungeonquests = "chains", books = "chains", writs = "chains", secrets = "chains", -- 3.2 (user): Sleeping bag is in Secrets
 	guidetracker = "guidesteps", guide = "guidesteps", orphans = "orphans",
 	arrow = "arrow",
 	statsoverview = "overview", statsoptions = "overview",

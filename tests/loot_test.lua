@@ -1857,6 +1857,10 @@ do
 		and drops(u, 278974) and boss("BarrowDeepsRaid", "Boss not known yet") == nil and boss("BarrowDeepsRaid", "UNCONFIRMED WICH BOSS DROPS THIS") == nil)
 	check("Legplates of Mourning: Kathris, not Nythus", drops(boss("MountHyjal", "Kathris the Haunted"), 278474)
 		and not drops(boss("MountHyjal", "Nythus the Dreambound"), 278474))
+	check("3.3.9: Chaps of Faded Reverie: Nythus, not the Council; Phantom Commander Cloak: Time-Lost Battalion only; three more plans",
+		drops(boss("MountHyjal", "Nythus the Dreambound"), 278408) and not drops(boss("MountHyjal", "Council of Thorns"), 278408)
+		and drops(boss("MountHyjal", "Time-Lost Battalion"), 278259) and not drops(boss("MountHyjal", "Council of Thorns"), 278259)
+		and drops(boss("MountHyjal", "Trash"), 279310) and drops(boss("MountHyjal", "Trash"), 279311) and drops(boss("MountHyjal", "Trash"), 279314))
 	local o = boss("OnyxiasLairNew", "Onyxia")
 	check("Onyxia keeps her NPC and model", o and o.npc == 10184 and o.d == 8570 and D.OnyxiasLairNew.inst == 249)
 	check("Barrow Deeps: says its last 3 bosses need reputation",

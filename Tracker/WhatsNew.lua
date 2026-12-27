@@ -19,7 +19,11 @@ local ICON = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\"
 -- On a news page: drawn = true: a picture shows it; icon = file: a line with that picture before it
 local NOTES = {
 	["3.3.9"] = {
-		{ "p", "Small fixes and newer data." },
+		{ "p", "Help with your Tier 1 set, and newer data." },
+		{ "b", "New page Tier 1 set: which raid token and dungeon items you need for each piece." },
+		{ "b", "The screen's edges flash gold when you get a Tier 1 token or item you need." },
+		{ "b", "New under Secrets: Taldramir, the legendary staff for priests, shamans and druids." },
+		{ "b", "Newer best in slot lists: Holy and Protection Paladin, Assassination Rogue." },
 	},
 	["3.3.8"] = {
 		{ "p", "Your arrows now know the way on foot." },

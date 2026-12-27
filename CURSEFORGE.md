@@ -2,13 +2,13 @@
 
 **A scrollable, smarter quest tracker for WoW Forever, with your RestedXP guide built right in.**
 
-## ✨ New in 3.3.8
+## ✨ New in 3.3.9
 
-- 👣 **Arrows follow the way on foot** – quest arrows and farm routes go round mountains and walls, no other addon needed
-- 🛡️ **Safer paths** – they go round towns of the other faction, and Hardcore characters never get cliff jumps
-- ⏱️ **Rares** – respawn times for 34, 11 new ones, and many more spots
-- 🎒 **Newer best in slot lists** – Arms and Fury warriors, and 16 specs on wowtbc.gg
-- 💎 **More raid loot** – every known drop of The Barrow Deeps has its boss
+- 🛡️ **Tier 1 set page** – which raid token and dungeon items you need for each piece, and where they drop
+- ✨ **Gold flash** – when you get a Tier 1 token or item you need
+- 🌿 **Taldramir** – the known steps to the legendary staff for priests, shamans and druids
+- 🎒 **Newer best in slot lists** – Holy and Protection Paladin, Assassination Rogue
+- 💎 **Hyjal Summit loot** – two drops moved to the right boss, three more plans
 
 ## 🏆 Features
 
@@ -18,7 +18,7 @@
 - ⭐ **Best in slot on gear tooltips** – the item's place on your list and where it drops
 - 🏰 **Dungeon card** – bosses, tactics, loot you want, run timer and loot history
 - 🔎 **Database** – units, objects, items and quests on your map, with farm routes and respawn timers (needs Questie)
-- 📚 **Guides** – secrets, Legacy Challenges, library books, attunements and quest chains
+- 📚 **Guides** – secrets, Legacy Challenges, library books, attunements, quest chains and your Tier 1 set
 - 🛠️ **Helpers** – Hardcore warnings, talent presets, quest item button, world marker, corpse run arrow and flight times
 - 📊 **Gold and statistics** – gold per hour, the Gold Journal, Craftsman's Writs, and time per level
 

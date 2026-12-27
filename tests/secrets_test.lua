@@ -216,4 +216,17 @@ check("Coldrasp is your pet: found", find("Coldrasp")[3] == "found")
 pet = nil
 bags[284715], bags[284716] = 1, nil
 check("First Mate Band: its step is done, the secret stays unsolved", find("Band of the Better Half")[3] == "unsolved")
+-- 3.3.9: Taldramir, for three classes, not solved
+class = "ROGUE"
+check("Taldramir: not for a rogue, not in the counter", find("Taldramir, the Whispering Wood")[3] == "Other classes only" and not find("The Bookworm"))
+class = "PRIEST"
+done[94922] = true
+check("The Bookworm done: the steps before it too", find("Twisted Bough of the World Tree")[3] == "done" and find("Sharing Knowledge")[3] == "done" and find("The Book Thief")[3] ~= "done")
+bags[266436] = 24
+check("24 leaves: not enough", find("Undying Leaves")[3] ~= "done")
+bags[266436] = 25
+check("25 leaves: done, the vessels are not", find("Undying Leaves")[3] == "done" and find("Six ritual vessels")[3] ~= "done")
+check("the end is not known", find("Finish the staff")[3] == "unsolved" and find("Taldramir, the Whispering Wood")[3] ~= "found")
+bags[266153] = 1
+check("the staff in your bags: found", find("Taldramir, the Whispering Wood")[3] == "found")
 print(pass and "ALL OK" or "SOME FAILED")
