@@ -106,7 +106,7 @@ local function scanTrainer()
 		local name, rank, category, infoLevel = serviceInfo(i)
 		if type(name) == "string" and category ~= "used" and category ~= "header" then
 			local level = tonumber(call(GetTrainerServiceLevelReq, i)) or infoLevel or 0
-			local cost = tonumber(call(GetTrainerServiceCost, i)) or 0
+			local cost = tonumber((call(GetTrainerServiceCost, i))) or 0
 			spells[#spells + 1] = { name = name, rank = type(rank) == "string" and rank ~= "" and rank or nil, level = level, cost = cost }
 		end
 	end

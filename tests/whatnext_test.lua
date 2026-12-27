@@ -93,7 +93,7 @@ api.levelPicksOn = function() return true end
 local gear = { [1] = { { id = 700, kind = "q", key = 55, score = 10 } }, [5] = { { id = 701, kind = "i", key = "X", score = 9 }, { id = 702, kind = "q", key = 56, score = 8 } },
 	[7] = { { id = 703, kind = "q", key = 57, score = 5 } } }
 api.levelGearFor = function(s) return gear[s] or {} end
-api.levelWornScore = function(s) return s == 7 and 5 or 1 end
+api.levelWornScore = function(s) return s == 7 and 5 or 1, false end -- (two answers, as the real one)
 timers = {}; laid = 0
 combat = true; api.bestRewardRebuild(); check("star: not in a fight", api.bestReward(55) == nil)
 combat = false; run()

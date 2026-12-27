@@ -4,6 +4,9 @@ All notable changes to ForeverTrackerPlus (called RXP ForeverTracker before 3.1.
 
 ## 3.3.7
 
+### Fixed
+- A Lua error (WhatNext.lua:222) while the addon looked for the quest with your best reward. The star on that quest shows again.
+
 ## 3.3.6
 
 ### Added

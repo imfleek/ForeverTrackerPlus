@@ -127,7 +127,7 @@ local TAGS = { collect = true, buy = true }
 function api.bringList()
 	local RXP = root.objectives and root.objectives.rxp
 	local guide = RXP and RXP.currentGuide
-	local at = guide and not guide.empty and tonumber(ask(RXP.GetGuideProgress))
+	local at = guide and not guide.empty and tonumber((ask(RXP.GetGuideProgress)))
 	if not at or type(guide.steps) ~= "table" then return nil end
 	local out, by = {}, {}
 	local count = C_Item and C_Item.GetItemCount or rawget(_G, "GetItemCount")
@@ -219,7 +219,7 @@ local function rebuild()
 		if not s then finish(new) return end
 		local list = ask(api.levelGearFor, s[1])
 		local x = type(list) == "table" and list[1]
-		if x and x.kind == "q" and not x.soon and x.score > (tonumber(ask(api.levelWornScore, s[1])) or 0) * 1.02 + 0.01
+		if x and x.kind == "q" and not x.soon and x.score > (tonumber((ask(api.levelWornScore, s[1]))) or 0) * 1.02 + 0.01
 			and not (api.lootOwned and api.lootOwned(x.id)) then
 			new[x.key] = new[x.key] or { id = x.id, slot = s[2] }
 		end
