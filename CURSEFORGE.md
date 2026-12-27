@@ -2,17 +2,17 @@
 
 **A scrollable, smarter quest tracker for WoW Forever, with your RestedXP guide built right in.**
 
-## ✨ New in 3.3.6
+## ✨ New in 3.3.8
 
-- 🔍 **Nine more secrets** – an 18-slot bag, a hidden boss, two pets for hunters, and secrets for mages, druids and Forsaken paladins
-- 🎒 **Newer best in slot lists** – Survival, Beast Mastery, Shockadin, and all Rogue and Warlock specs
-- 🏰 **Hyjal Summit** – 15 more boss abilities in the notes
-- 💎 **More raid loot** – two more items on Umbrinoth, and a mount from The Watchers
-- 🛠️ **Gear Finder fixes** – a Back button, a steady tooltip card and a better 3D character
+- 👣 **Arrows follow the way on foot** – quest arrows and farm routes go round mountains and walls, no other addon needed
+- 🛡️ **Safer paths** – they go round towns of the other faction, and Hardcore characters never get cliff jumps
+- ⏱️ **Rares** – respawn times for 34, 11 new ones, and many more spots
+- 🎒 **Newer best in slot lists** – Arms and Fury warriors, and 16 specs on wowtbc.gg
+- 💎 **More raid loot** – every known drop of The Barrow Deeps has its boss
 
 ## 🏆 Features
 
-- 🧭 **Quest tracker** – scrollable, sorted by zone, closest quest first, with rewards and 3D models
+- 🧭 **Quest tracker** – scrollable, sorted by zone, closest quest first, with walking arrows, rewards and 3D models
 - 👣 **RestedXP guide in the tracker** – steps, item buttons, a waypoint arrow and "Why did guide skip?"
 - 🎒 **Gear Finder** – best in slot from Wowhead, wowtbc.gg or WoWSims, with drop chances and costs
 - ⭐ **Best in slot on gear tooltips** – the item's place on your list and where it drops

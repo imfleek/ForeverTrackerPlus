@@ -222,6 +222,12 @@ env.BugGrabber = { GetSessionId = function() return 12 end, GetDB = function() r
 report = api.bugReportText()
 check("bug report: this session / sessions ago, with the time", report:find("x1  (this session, 2026/11/30 23:45:52)  ", 1, true)
 	and report:find("x157  (3 sessions ago, 2026/11/20 21:10:00)  ", 1, true))
+-- (user) only the last 20 sessions, this one included
+env.BugGrabber = { GetSessionId = function() return 50 end, GetDB = function() return {
+	{ message = "ForeverTrackerPlus/Tracker/A.lua:1: twenty ago", counter = 1, session = 30 },
+	{ message = "ForeverTrackerPlus/Tracker/B.lua:1: nineteen ago", counter = 1, session = 31 } } end }
+report = api.bugReportText()
+check("bug report: only the last 20 sessions", report:find("nineteen ago", 1, true) and not report:find("twenty ago", 1, true))
 
 -- 35. Dead-end alert (rules 1 and 2; small reward = grey) -----------------------------------------------------------
 level = 40

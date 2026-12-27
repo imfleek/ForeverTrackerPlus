@@ -1,7 +1,7 @@
 -- 3.3.2 (user, image: the world marker said "Waypoint" on the way to a RestedXP step: "give a little summary of what
 -- it's bringing you to do"): ns.waypointSummary() gives the marker two short texts for the step the map waypoint leads
 -- to ("Kill Samuel", "Samuel's Remains: 0/1"), or nil when the waypoint is not RestedXP's (your own pin keeps
--- "Waypoint"). Read only: nothing of RestedXP's or Shortest Path's is changed.
+-- "Waypoint"). Read only: nothing of RestedXP's is changed.
 local _, root = ...; local ns = root.objectives
 if not ns.rxp then return end
 local RXP = ns.rxp
@@ -152,31 +152,10 @@ local function userWaypoint()
 	return { map = way.uiMapID, x = pos.x, y = pos.y }
 end
 
--- Shortest Path leads to the RestedXP step by a pin of its own, also one on the way (a turn, a flight master)
--- Its answer holds every turn of the route, so it is asked only for a pin that moved, else every 5 seconds.
-local LEADS_KEEP = 5
-local led = {}
-local shortestPathAsk
-local function shortestPathLeads(point)
-	local now = GetTime()
-	if led.map ~= point.map or led.x ~= point.x or led.y ~= point.y or now - led.at > LEADS_KEEP then
-		led.map, led.x, led.y, led.at, led.yes = point.map, point.x, point.y, now, shortestPathAsk(point)
-	end
-	return led.yes
-end
-function shortestPathAsk(point)
-	local sp = rawget(_G, "ShortestPathForever")
-	local spApi = type(sp) == "table" and sp.API
-	if type(spApi) ~= "table" or type(spApi.Guidance) ~= "function" then return false end
-	local ok, guide = pcall(spApi.Guidance)
-	if not ok or type(guide) ~= "table" or guide.owner ~= "RestedXP" or type(guide.point) ~= "table" then return false end
-	return near(point, guide.point.map, guide.point.x, guide.point.y)
-end
-
 -- the step the waypoint leads to, or nil when the waypoint is not RestedXP's
 -- Second answer: true when the pin is late (user: "When rxp goes to it's next step, there's a noticeable delay it takes
 -- for the waypoint marker to update"): it still stands where the step before was. RestedXP rebuilds its waypoints a
--- moment after the step, Shortest Path then plans the way before it moves the pin, and in combat it waits for the end.
+-- moment after the step, and in combat the pin waits for the end.
 local LATE = 3 -- seconds; after that a pin that did not move counts as meant so
 local pin = {} -- the pin that led to a step: { map, x, y, step, late = since when it is late }
 local function leadsTo(point, step)
@@ -205,7 +184,7 @@ local function waypointStep()
 	if type(element.x) == "number" and type(element.y) == "number"
 		and near(point, element.zone, element.x / 100, element.y / 100) then return leadsTo(point, step) end
 	if isLate(point, step) then return nil, true end
-	return shortestPathLeads(point) and leadsTo(point, step) or nil
+	return nil
 end
 
 ns.waypointStep = waypointStep -- (Tracker/StepMarkers.lua)

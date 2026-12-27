@@ -442,7 +442,7 @@ do
 	check("raid recipes on the raids' trash", drops("BarrowDeepsRaid", "Trash", 279314) and drops("MountHyjal", "Trash", 279315))
 	check("Wild God's Blessing on The Wild King", drops("MountHyjal", "The Wild King", 291869) and drops("MountHyjal", "The Wild King", 280603))
 	check("a drop with a boss now is not under \"Boss not known yet\"", drops("MountHyjal", "Elder Minderel", 278544)
-		and not drops("MountHyjal", "Boss not known yet", 278544) and drops("BarrowDeepsRaid", "Boss not known yet", 278948)
+		and not drops("MountHyjal", "Boss not known yet", 278544) and drops("BarrowDeepsRaid", "Umbrinoth", 278948)
 		and drops("MountHyjal", "Nythus the Dreambound", 278452))
 	check("3.3.6: Umbrinoth's two newest drops", drops("BarrowDeepsRaid", "Umbrinoth", 278685) and drops("BarrowDeepsRaid", "Umbrinoth", 278915)
 		and not drops("BarrowDeepsRaid", "Boss not known yet", 278915))
@@ -461,8 +461,8 @@ do
 			for _, b in ipairs(ns.lootData.instances[key].bosses) do
 				local seen = {}
 				for _, id in ipairs(b.items or {}) do if seen[id] then twice = id end seen[id] = true end
-				-- (24 Dec: The Barrow Deeps has 3 drops with no known boss, Hyjal has none)
-				if b.name == "Boss not known yet" then check(key .. ": drops with no known boss", #b.items == (key == "BarrowDeepsRaid" and 3 or 0)) end
+				-- (26 Dec: every drop of both raids has its boss)
+				check(key .. ": no list of drops with no known boss", b.name ~= "Boss not known yet")
 			end
 		end
 		check("no raid drop twice on one boss", not twice)
@@ -1851,14 +1851,10 @@ do
 	local D = ns.lootData.instances
 	local function boss(key, name) for _, b in ipairs(D[key].bosses) do if b.name == name then return b end end end
 	local function drops(b, id) for _, x in ipairs(b and b.items or {}) do if x == id then return true end end return false end
-	local u = boss("BarrowDeepsRaid", "Boss not known yet") -- (22 Dec: every Hyjal drop has its boss)
-	check("unplaced raid drops: a plain name, no boss", u ~= nil and #u.items > 0 and api.lootNotBoss(u)
-		and boss("BarrowDeepsRaid", "UNCONFIRMED WICH BOSS DROPS THIS") == nil)
-	local twice = false
-	for _, b in ipairs(D.BarrowDeepsRaid.bosses) do
-		if b ~= u then for _, id in ipairs(b.items or {}) do if type(id) == "number" and drops(u, id) then twice = true end end end
-	end
-	check("unplaced raid drops: none that a boss already has", not twice)
+	-- (26 Dec: Umbrinoth drops the last five that had no known boss)
+	local u = boss("BarrowDeepsRaid", "Umbrinoth")
+	check("the last unplaced raid drops are Umbrinoth's", drops(u, 278685) and drops(u, 278915) and drops(u, 278948) and drops(u, 278972)
+		and drops(u, 278974) and boss("BarrowDeepsRaid", "Boss not known yet") == nil and boss("BarrowDeepsRaid", "UNCONFIRMED WICH BOSS DROPS THIS") == nil)
 	check("Legplates of Mourning: Kathris, not Nythus", drops(boss("MountHyjal", "Kathris the Haunted"), 278474)
 		and not drops(boss("MountHyjal", "Nythus the Dreambound"), 278474))
 	local o = boss("OnyxiasLairNew", "Onyxia")

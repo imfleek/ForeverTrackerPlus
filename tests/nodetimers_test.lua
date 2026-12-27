@@ -86,6 +86,24 @@ units.target = { guid(7, 99, 0) }
 api.nodeTick()
 check("a living rare near its pin: back, it glows", not api.nodeDead(wolf) and glowed == before + 2)
 units = {}
+ns.db.nodeKills = {}
+-- a rare with a known time: 20 to 40 minutes
+ns.rareBack = { [99] = { 1200, 2400 } }
+api.nodeKill(guid(7, 99, clock), 99)
+clock = clock + 60
+check("a rare with a known time: down to the least", api.nodeTimeText(wolf) == "~19:00" and api.nodeBackText(wolf) == "~19:00 until it can be back"
+	and api.nodeTip(wolf, true) == "Killed 1:00 ago. It comes back after 20 to 40 minutes")
+clock = clock + 1200
+check("then: soon", api.nodeDead(wolf) and api.nodeTimeText(wolf) == "soon" and api.nodeBackText(wolf) == "It can be back any time now")
+units.target = { guid(7, 99, 0) }
+api.nodeTick()
+check("seen alive: back at once", not api.nodeDead(wolf))
+units = {}
+api.nodeKill(guid(7, 99, clock), 99)
+clock = clock + 2401
+api.nodeTick()
+check("after the most: back", not api.nodeDead(wolf))
+ns.rareBack = nil
 rank = nil
 ns.db.nodeKills = {}
 

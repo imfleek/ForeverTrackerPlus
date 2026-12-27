@@ -4,6 +4,23 @@ All notable changes to ForeverTrackerPlus (called RXP ForeverTracker before 3.1.
 
 ## 3.3.8
 
+### Added
+- **Quest arrows show the way on foot.** The arrow and the yards after a quest's title now go round mountains, walls and cliffs, and up the Thunder Bluff lifts. No other addon is needed. Close to the quest (40 yards) the arrow points straight at it. Switch: Quest list > Distance > "Follow the way on foot".
+- **Walking paths go round towns of the other faction.** The way keeps out of their towns and camps, unless you go there or the way round is much longer. Switch: Quest list > Distance > "Go round towns of the other faction".
+- **Respawn times for 34 rares.** The grey pin of a rare you killed counts down to the first moment it can be back, then says "soon". Its tooltip shows the whole range, such as 20 to 43 minutes.
+- **11 more rares and about 2,100 more rare spots,** such as Mushgog, The Razza and Lord Gazzran.
+
+### Changed
+- **The farm route on the world map follows real walking paths for everyone.** The Shortest Path addon is no longer needed or used.
+- **Shortcuts down cliffs.** Both can slide or jump down a cliff when that saves a long way round. Only falls of 14 yards or less count (30 into deep water), so they should not hurt. Hardcore characters never get these shortcuts.
+- **`/ftp bug` only shows errors from your last 20 sessions.** Older ones are left out.
+- **Newer best in slot lists:** Arms and Fury warriors from Wowhead and WoWSims, and 16 specs from wowtbc.gg.
+- **More raid loot has its boss:** Umbrinoth's list is longer, and Valiant's Waistguard now shows who sells it.
+- Newer kill counts in the gold data, and names for 21 raid creatures that had none.
+
+### Fixed
+- **A Lua error from the bar in quest tooltips** (Trail.lua:263, "secret number value"). The game can hide a tooltip's size from addons. The bar now works without it.
+
 ## 3.3.7
 
 ### Fixed

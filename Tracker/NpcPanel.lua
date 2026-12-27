@@ -722,6 +722,9 @@ local function place(owner, beside)
 	local cardLeft, besideLeft = bossCard and api.tipRect(bossCard), beside and api.tipRect and api.tipRect(beside)
 	if cardLeft and besideLeft and cardLeft < besideLeft then beside = bossCard end
 	local bLeft, bTop = beside and beside.GetLeft and beside:GetLeft(), beside and beside.GetTop and beside:GetTop()
+	-- (a game tooltip's place can be secret: no sums with it, the panel goes to its next place then)
+	local function known(v) return not (issecretvalue and issecretvalue(v)) and v or nil end
+	bLeft, bTop = known(bLeft), known(bTop)
 	if bLeft and bTop then
 		local ps, bs = panel:GetEffectiveScale() or 1, beside:GetEffectiveScale() or 1
 		if ps > 0 then
@@ -731,7 +734,7 @@ local function place(owner, beside)
 	end
 	-- R106-113: left of the quest tooltip when one is up, if there is room
 	local tip = questTip(owner)
-	local tipLeft = tip and tip.GetLeft and tip:GetLeft()
+	local tipLeft = known(tip and tip.GetLeft and tip:GetLeft())
 	-- R106-117: only a tooltip on the left of the hovered frame (a boss portrait's opens on its right: the panel there
 	-- would cover the card)
 	local ownLeft = owner.GetLeft and owner:GetLeft()
@@ -740,7 +743,7 @@ local function place(owner, beside)
 	end
 	if tipLeft then
 		local ps, tps = panel:GetEffectiveScale() or 1, tip:GetEffectiveScale() or 1
-		local tipTop = tip.GetTop and tip:GetTop()
+		local tipTop = known(tip.GetTop and tip:GetTop())
 		-- R106-115: a fixed place beside it, not tied to it (the game moves GameTooltip for whatever it shows next)
 		if ps > 0 and tipTop and tipLeft * tps / ps - GAP - WIDTH >= 0 then
 			panel:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", tipLeft * tps / ps - GAP, tipTop * tps / ps)

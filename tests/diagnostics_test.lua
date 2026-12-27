@@ -62,6 +62,16 @@ for _, fn in ipairs(ns2.onLogin) do fn() end
 j = ns2.api.errorJournal()
 check("after a reload: still there, from an earlier session", #j == 30 and j[1].thisSession == false)
 ns2.api.journalRecord("error", "new one")
+do -- the bug report asks for the last 20 sessions only
+	local list = ns2.db.errorJournal
+	local now, a, b = ns2.db.errorSession, list[2].session, list[3].session
+	list[2].session, list[3].session = now - 20, now - 19
+	local gone, kept = list[2].message, list[3].message
+	local seen = {}
+	for _, e in ipairs(ns2.api.errorJournal(nil, 20)) do seen[e.message] = true end
+	check("journal: only the last 20 sessions", not seen[gone] and seen[kept] and #ns2.api.errorJournal() == #list)
+	list[2].session, list[3].session = a, b
+end
 check("this session's first", ns2.api.errorJournal(1)[1].message == "new one" and ns2.api.errorJournal(1)[1].thisSession)
 
 -- the capture
@@ -84,6 +94,6 @@ local lines = api.speedLines()
 local all = table.concat(lines, "\n")
 check("speed: ours and all addons, and memory", all:find("ForeverTrackerPlus", 1, true) and all:find("All addons", 1, true)
 	and all:find("Memory: 2.0 MB", 1, true))
-check("in the bug report", io.open(dir .. "/Tracker/BugReport.lua"):read("a"):find("api.errorJournal(8)", 1, true) ~= nil)
+check("in the bug report", io.open(dir .. "/Tracker/BugReport.lua"):read("a"):find("api.errorJournal(8, MAX_SESSIONS)", 1, true) ~= nil)
 check("credits ForeverCore", io.open(dir .. "/Tracker/Diagnostics.lua"):read("a"):find("cjber", 1, true) ~= nil)
 print(pass and "ALL OK" or "SOME FAILED")

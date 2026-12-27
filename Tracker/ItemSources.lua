@@ -1,5 +1,5 @@
 -- Where the items of the guides' lists come from, when our loot data has no drop or craft for them (a quest reward,
--- a vendor, an NPC or object drop, a container), and the gear only one side can get. Facts from QuestieDB's WoW Forever data (GPL-3.0). Generated 2026-12-25 by a
+-- a vendor, an NPC or object drop, a container), and the gear only one side can get. Facts from QuestieDB's WoW Forever data (GPL-3.0). Generated 2026-12-26 by a
 -- private tool: do not edit by hand. LootExtras.lua api.itemOrigin reads it when the Questie database is not loaded.
 local _, root = ...; local ns = root.tracker
 if not ns then return end
@@ -520,6 +520,7 @@ ns.itemSources = {
 	[272398] = "Sold by Pix Xizzix",
 	[272399] = "Sold by Pix Xizzix",
 	[272401] = "Sold by Pix Xizzix",
+	[272403] = "Sold by Pix Xizzix",
 	[272404] = "Sold by Pix Xizzix",
 	[272405] = "Sold by Pix Xizzix",
 	[272406] = "Sold by Pix Xizzix",

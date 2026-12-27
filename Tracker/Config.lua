@@ -2816,7 +2816,7 @@ local function declareItems(db)
 	-- 3.2.10 (user: "routing between nodes for farming", "a 2d picture of the unit instead"): FarmRoute.lua, NpcFaces.lua
 	check("Farm route on the world map", function() return db.farmRoute == true end,
 		function(v) if api.setFarmRoute then api.setFarmRoute(v) end end)
-	help("a gold line, also on the minimap: the shortest loop through all units and objects the database shows on the map. Alt-click a pin does the same. Ctrl-click a pin takes that spot out of the route. With the Shortest Path addon it follows the real walking paths")
+	help("a gold line, also on the minimap: the shortest loop through all units and objects the database shows on the map. Alt-click a pin does the same. Ctrl-click a pin takes that spot out of the route. The line follows the real walking paths, round mountains and water")
 	check("Unit pictures on the map", function() return db.unitPictures ~= false end,
 		function(v) db.unitPictures = v and true or false; if api.dbPicturesReady then api.dbPicturesReady() end end)
 	help("the database's units show their picture on the world map and the minimap. Off: red dots")
@@ -3012,6 +3012,12 @@ local function declareItems(db)
 	check("Show arrow", function() return db.distanceArrow ~= false end,
 		function(v) db.distanceArrow = v and true or false; applyDistance() end, distanceOn, 24, "points to the quest")
 	declared[#declared].tipOnly = true
+	check("Follow the way on foot", function() return db.walkArrows ~= false end,
+		function(v) db.walkArrows = v and true or false; applyDistance() end, distanceOn, 24,
+		"the yards and the arrow go round mountains and walls, and take short jumps down cliffs (never for a Hardcore character). Off: straight at the quest")
+	check("Go round towns of the other faction", function() return db.pathFoes ~= false end,
+		function(v) db.pathFoes = v and true or false; applyDistance() end, function() return distanceOn() and db.walkArrows ~= false end, 48,
+		"the way on foot keeps out of their towns and camps, unless you go there or the way round is much longer. Also for the farm route")
 	percent("Arrow size", 50, 200, function() return db.distArrowScale or 1 end,
 		function(v) db.distArrowScale = v; applyDistance() end, distanceOn, 24)
 	percent("Arrow opacity", 10, 100, function() return db.distArrowAlpha or 1 end,

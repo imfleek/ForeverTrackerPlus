@@ -846,14 +846,19 @@ local lastTip -- the last quest tooltip shown, so it can be drawn again (Ctrl sh
 -- actually measures, and repeated redraws give the same width every time.
 local MIN_DEFAULT = 0
 local widthLocked = false
+-- the tooltip's width; nil when the game keeps it secret (no sums with it then: the width is not locked)
+local function tipWidth(tip)
+	local w = tip:GetWidth()
+	return not isSecret(w) and type(w) == "number" and w or nil
+end
 local function lockWidth(tip, target)
 	if not (tip.SetMinimumWidth and target and target > 0) then tip:Show() return end
 	widthLocked = true
 	local guess = math.max(target - 20, 1)
 	pcall(tip.SetMinimumWidth, tip, guess)
 	tip:Show()
-	local got = tip:GetWidth()
-	if type(got) == "number" and math.abs(got - target) > 0.5 then
+	local got = tipWidth(tip)
+	if got and math.abs(got - target) > 0.5 then
 		pcall(tip.SetMinimumWidth, tip, math.max(guess - (got - target), 1))
 		tip:Show()
 	end
@@ -882,11 +887,11 @@ local function questTooltip(owner, id, fallbackTitle, extra, redraw)
 		fill(tip, id, fallbackTitle, extra)
 		api.setChainCtrl(false)
 		tip:Show()
-		local wide = tip:GetWidth() or 0
+		local wide = tipWidth(tip) or 0
 		tip:ClearLines()
 		fill(tip, id, fallbackTitle, extra)
 		tip:Show()
-		lastTip.width = math.max(wide, tip:GetWidth() or 0)
+		lastTip.width = math.max(wide, tipWidth(tip) or 0)
 		lockWidth(tip, lastTip.width)
 	else
 		fill(tip, id, fallbackTitle, extra)
@@ -1458,6 +1463,8 @@ local function refreshDistances(spot, dt)
 				-- (an instance quest has none: R106-83; else its room would be asked for again and again)
 				if me and api.questDirection and not isInstanceQuest(id) then yards, angle = api.questDirection(id, me) end
 				if yards and not isNear(id, me) then yards, angle = nil, nil end -- 3.2: only the closest quests
+				-- 3.3.7: the yards and the arrow follow the way on foot (PathWalk.lua)
+				if yards and api.walkWay then yards, angle = api.walkWay(id, me, yards, angle) end
 				fs.qtsYards, fs.qtsAngle = yards, angle
 				local shown = yards ~= nil and fs.qtsReserve ~= nil -- only where the title kept the room for it
 				w.disc:SetShown(shown)

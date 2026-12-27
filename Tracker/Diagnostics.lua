@@ -75,12 +75,13 @@ end
 api.journalRecord = record -- (tests)
 
 -- this session's first, then earlier ones; each { kind, message, stack, n, thisSession }
-function api.errorJournal(max)
+-- sessions: only what was last seen in this many sessions, this one included (nil: all)
+function api.errorJournal(max, sessions)
 	local list, out = journal() or {}, {}
 	for pass = 1, 2 do
 		for _, e in ipairs(list) do
 			local now = e.session == session
-			if (pass == 1) == now then
+			if (pass == 1) == now and not (sessions and session - (tonumber(e.session) or 0) >= sessions) then
 				out[#out + 1] = { kind = e.kind, message = e.message, stack = e.stack, n = e.n or 1, thisSession = now }
 				if max and #out >= max then return out end
 			end

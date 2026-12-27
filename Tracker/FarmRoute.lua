@@ -5,10 +5,10 @@
 -- The loop: spots within 20 yards are one stop (you see both from there). The nearest stop after the nearest stop gives
 -- a first loop; then it is made shorter until nothing helps (2-opt: turn a part round; Or-opt: move up to 3 stops), and
 -- then small random changes are tried, each kept only when the loop gets shorter. Distances are yards in the world.
--- With Shortest Path (the Forever addon) loaded, its public API measures the real walk between near stops (round
--- mountains and water), the loop is made again with those, and each line follows the walk. Without it: straight lines.
+-- 3.3.7: then our own path finder (PathFind.lua) measures the real walk between near stops (round mountains and water),
+-- the loop is made again with those, and each line follows the walk. Where it knows no way: straight lines.
 -- All of it runs a little each frame, in combat too (user: "Are you sure you can't show map pins and routing in
--- combat?"), with half the time there. Shortest Path itself rests in combat: its walks are asked for after it.
+-- combat?"), with half the time there.
 -- Switch: db.farmRoute (off by default): Basics > Main, the Route
 -- button in the database window, or Alt-click a pin.
 local ftpTimed = (type((select(2, ...))) == "table" and (select(2, ...)).timedFn) or function(_, f) return f end -- (Bootstrap.lua: slow handlers written down)
@@ -19,8 +19,8 @@ local api = ns.api
 local JOIN, MAX_STOPS = 20, 200
 local NEAR = 10         -- the near stops looked at for each stop
 local BUDGET, FIGHT_BUDGET = 2, 1 -- milliseconds a frame, and in combat
-local MAX_WALKS = 80    -- at most this many stops are measured with Shortest Path
-local OWNER = "ForeverTrackerPlus"
+local MAX_WALKS = 80    -- at most this many stops are measured on foot
+local WALKS = 6         -- the near stops measured for each stop (one question each)
 local FARM = { unit = true, object = true }
 
 ---------------------------------------------------------------------------------------------------------------------
@@ -204,7 +204,7 @@ local function skipped(p)
 	local l = ns.db and ns.db.farmSkip
 	return type(l) == "table" and FARM[p[4]] ~= nil and l[nodeKey(p)] == true
 end
--- { x, y (on the map), wx, wy (yards) } for each stop of the map, and whether the yards are real
+-- { x, y (on the map), c, wx, wy (continent, yards) } for each stop of the map, and whether the yards are real
 local function stopsOf(map, points)
 	local raw, yards = {}, true
 	for _, p in ipairs(points) do
@@ -212,7 +212,7 @@ local function stopsOf(map, points)
 			local c, wx, wy
 			if api.minimapWorld then c, wx, wy = api.minimapWorld(p[1], p[2], p[3]) end
 			if not c then yards = false end
-			raw[#raw + 1] = { x = p[2], y = p[3], wx = wx, wy = wy }
+			raw[#raw + 1] = { x = p[2], y = p[3], c = c, wx = wx, wy = wy }
 		end
 	end
 	if not yards then for _, r in ipairs(raw) do r.wx, r.wy = r.x * 4500, r.y * 3000 end end -- (a map is 3 : 2)
@@ -230,7 +230,7 @@ local function stopsOf(map, points)
 				hit.wx, hit.wy = (hit.wx * k + r.wx) / (k + 1), (hit.wy * k + r.wy) / (k + 1)
 				hit.n = k + 1
 			else
-				out[#out + 1] = { x = r.x, y = r.y, wx = r.wx, wy = r.wy, n = 1 }
+				out[#out + 1] = { x = r.x, y = r.y, c = r.c, wx = r.wx, wy = r.wy, n = 1 }
 			end
 		end
 		join = join * 1.5
@@ -245,8 +245,8 @@ api.farmRouteStops = stopsOf -- (tests)
 local routes = {} -- [map] = { map, sig, stops, yards, tour, len, legs = { [i] = { { map, x, y }, ... } }, walked }
 -- the route to draw: while a changed one is made, the one before it
 local function ready(r) return r and (r.tour and r or r.old) or nil end
--- Shortest Path's answers of this session: taking out one spot asks only for what is new
-local walkCosts, walkLegs = {}, {} -- [from .. ">" .. to] = yards or false ; the straightened path or false
+-- the walks found in this session: taking out one spot asks only for what is new
+local walks = {} -- [from .. ">" .. to] = { points, yards, drops } (PathFind.lua api.pathFind) or false: no way
 local worker
 local jobs = {} -- routes to make
 local current -- { co, route }
@@ -259,72 +259,40 @@ local function breathe()
 end
 local function redraw() if api.dbDrawPins then api.dbDrawPins() end end
 
-local function walkAPI()
-	local sp = rawget(_G, "ShortestPathForever")
-	local a = type(sp) == "table" and sp.API
-	return type(a) == "table" and type(a.EstimateWalks) == "function" and type(a.WalkPath) == "function" and a or nil
-end
--- one question to Shortest Path, waited for frame by frame. Its "not now" (loading, combat) is asked again for a while;
--- any other "no" ends it. -> ok, answer
-local function askWalk(fn, from, to)
+-- one walk, waited for frame by frame. A full queue is asked again for a while; any other "no" ends it.
+-- -> true and the walk (false: no way on foot), or false: no map here
+local function askWalk(a, b)
 	for _ = 1, 20 do
-		while fighting() do coroutine.yield() end
-		local done, answer = false, nil
-		local ok, cancel, why = pcall(fn, OWNER, from, to, function(a) done, answer = true, a end)
-		if not ok then return false end
-		if cancel or done then
+		local done, walk = false, nil
+		local asked, why = api.pathFind(a.c, a.wx, a.wy, b.wx, b.wy, function(w) done, walk = true, w end)
+		if asked then
 			local t = GetTime()
 			while not done do
-				if fighting() then t = GetTime() end -- (it rests in combat: that time does not count)
-				if GetTime() - t > 20 then
-					if type(cancel) == "function" then pcall(cancel) end
-					return false
-				end
+				if GetTime() - t > 120 then return false end
 				coroutine.yield()
 			end
-			return true, answer
+			return true, walk or false
 		end
-		if why ~= "loading" and why ~= "combat" and why ~= "unavailable" then return false end
+		if why ~= "queue full" then return false end
 		local t = GetTime()
 		while GetTime() - t < 3 do coroutine.yield() end
 	end
 	return false
 end
 
--- (user, of a bent line over open ground: "Why isnt it a straight line from the bottom right map pin to the top left?")
--- Shortest Path walks on a grid, so its paths can bend where nothing is in the way. Each bend is tested: the straight
--- line between two points of the path, in hops of 40 yards. When each hop's walk is about as long as the hop (a grid
--- walk is up to 8% longer), the ground is clear and the bends between go. points: { map, x, y, wx, wy }
-local HOP, MOST_HOPS, MOST_ASKS = 40, 24, 60
-local GRID = 1.09
-local function straighten(walk, points)
-	local asks = 0
-	local function clear(a, b)
-		local long = math.sqrt((a[4] - b[4]) ^ 2 + (a[5] - b[5]) ^ 2)
-		local hops = math.min(math.max(math.ceil(long / HOP), 1), MOST_HOPS)
-		local hop = long / hops
-		local from = { map = a[1], x = a[2], y = a[3] }
-		for i = 1, hops do
-			if asks >= MOST_ASKS then return false end
-			asks = asks + 1
-			local to = { map = a[1], x = a[2] + (b[2] - a[2]) * i / hops, y = a[3] + (b[3] - a[3]) * i / hops }
-			local ok, costs = askWalk(walk.EstimateWalks, from, { to })
-			local c = ok and type(costs) == "table" and costs[1]
-			if type(c) ~= "number" or c > hop * GRID + 6 then return false end
-			from = to
-		end
-		return true
+-- a place in the world -> its place on the map (both are flat, so three known places give the rest)
+local function toMap(map)
+	local c0, ox, oy = api.minimapWorld(map, 0, 0)
+	local c1, ax, ay = api.minimapWorld(map, 1, 0)
+	local c2, bx, by = api.minimapWorld(map, 0, 1)
+	if not (c0 and c1 and c2) then return nil end
+	ax, ay, bx, by = ax - ox, ay - oy, bx - ox, by - oy
+	local det = ax * by - ay * bx
+	if det == 0 then return nil end
+	return function(wx, wy)
+		wx, wy = wx - ox, wy - oy
+		return (wx * by - wy * bx) / det, (ax * wy - ay * wx) / det
 	end
-	local out, i = { points[1] }, 1
-	while i < #points do
-		local to = i + 1
-		for j = #points, i + 2, -1 do
-			if clear(points[i], points[j]) then to = j break end
-		end
-		out[#out + 1] = points[to]
-		i = to
-	end
-	return out
 end
 
 local function make(r)
@@ -337,39 +305,50 @@ local function make(r)
 	r.tour, r.len = shortestLoop(n, D, breathe)
 	r.old = nil
 	redraw()
-	local walk = walkAPI()
-	if not walk or not r.yards or n > MAX_WALKS then return end
-	local function place(i) return { map = r.map, x = s[i].x, y = s[i].y } end
-	local function pair(a, b) return ("%d:%.5f:%.5f>%.5f:%.5f"):format(r.map, s[a].x, s[a].y, s[b].x, s[b].y) end
-	-- the real walks from each stop to its 8 nearest stops and its neighbours in the loop
-	local M, got, beside = {}, 0, {}
-	for i, a in ipairs(r.tour) do beside[a] = { r.tour[i % n + 1], r.tour[(i - 2) % n + 1] } end
+	if not r.yards or n > MAX_WALKS or not (api.pathReady and api.pathReady(s[1].c)) then return end
+	local place = toMap(r.map)
+	if not place then return end
+	local cliffs = api.pathRules and api.pathRules(s[1].c) or "" -- (cliffs: not for a Hardcore character; the other side's towns)
+	local function pair(a, b) return ("%s%d:%.5f:%.5f>%.5f:%.5f"):format(cliffs, r.map, s[a].x, s[a].y, s[b].x, s[b].y) end
+	-- the walk from a to b; the one from b to a does too, unless it goes down a cliff. nil: no map here
+	local function walkOf(a, b)
+		local there = walks[pair(a, b)]
+		if there ~= nil then return there end
+		local back = walks[pair(b, a)]
+		if back and (back.drops or 0) == 0 then
+			local turned = {}
+			for i = #back.points, 1, -1 do turned[#turned + 1] = back.points[i] end
+			there = { points = turned, yards = back.yards }
+		elseif back == false then
+			there = false
+		else
+			local ok, walk = askWalk(s[a], s[b])
+			if not ok then return nil end
+			there = walk
+		end
+		walks[pair(a, b)] = there
+		return there
+	end
+	-- the real walks from each stop to its nearest stops and its neighbours in the loop, each pair one time
+	local M, got = {}, 0
+	local function measure(a, b)
+		if a == b or M[(a - 1) * n + b] then return true end
+		local w = walkOf(a, b)
+		if w == nil then return false end
+		if w then got = got + 1 end
+		local c = w and w.yards or D[(a - 1) * n + b] * 4 + 300 -- (no way on foot: only when nothing else is left)
+		M[(a - 1) * n + b], M[(b - 1) * n + a] = c, c
+		return true
+	end
+	for i, a in ipairs(r.tour) do
+		if not measure(a, r.tour[i % n + 1]) then return end -- (no walking data here: the straight loop stays)
+	end
 	for a = 1, n do
-		local l, want, has, list = {}, {}, {}, {}
+		local l = {}
 		for b = 1, n do if b ~= a then l[#l + 1] = b end end
 		table.sort(l, function(x, y) return D[(a - 1) * n + x] < D[(a - 1) * n + y] end)
-		for i = 1, math.min(8, #l) do want[i] = l[i]; has[l[i]] = true end
-		for _, b in ipairs(beside[a]) do if not has[b] then has[b] = true; want[#want + 1] = b end end
-		local new = {}
-		for _, b in ipairs(want) do
-			if walkCosts[pair(a, b)] == nil then new[#new + 1] = b; list[#list + 1] = place(b) end
-		end
-		if #new > 0 then
-			local ok, costs = askWalk(walk.EstimateWalks, place(a), list)
-			if not ok then return end -- (no walking data here: the straight loop stays)
-			for i, b in ipairs(new) do
-				local c = type(costs) == "table" and costs[i]
-				walkCosts[pair(a, b)] = type(c) == "number" and c or false
-			end
-		end
-		for _, b in ipairs(want) do
-			local c = walkCosts[pair(a, b)]
-			local straight = D[(a - 1) * n + b]
-			if type(c) == "number" then
-				got = got + 1
-				c = c <= straight * GRID and straight or c -- (open ground: the grid's own extra is not real)
-			else c = straight * 4 + 300 end -- (no walk found: only when nothing else is left)
-			M[(a - 1) * n + b] = c
+		for i = 1, math.min(WALKS, #l) do
+			if not measure(a, l[i]) then return end
 		end
 	end
 	if got == 0 then return end
@@ -377,42 +356,22 @@ local function make(r)
 	local W = {}
 	for a = 1, n do
 		for b = 1, n do
-			local ab, ba = M[(a - 1) * n + b], M[(b - 1) * n + a]
-			W[(a - 1) * n + b] = a == b and 0 or (ab and ba and (ab + ba) / 2) or ab or ba or D[(a - 1) * n + b] * 1.33
+			W[(a - 1) * n + b] = a == b and 0 or M[(a - 1) * n + b] or D[(a - 1) * n + b] * 1.33
 		end
 		breathe()
 	end
 	r.tour, r.len = shortestLoop(n, W, breathe)
 	redraw()
 	for i = 1, n do
-		local a, b = r.tour[i], r.tour[i % n + 1]
-		local known = walkLegs[pair(a, b)]
-		local ok, path = true, nil
-		if known then r.legs[i] = known
-		elseif known == nil then
-			ok, path = askWalk(walk.WalkPath, place(a), place(b))
-			if ok then walkLegs[pair(a, b)] = false end
-		end
-		if not ok then break end
-		if type(path) == "table" and type(path.waypoints) == "table" then
-			-- (every point as a place on this map, so that the straight lines between them can be tested)
-			local leg, whole = {}, true
-			local function add(map, x, y)
-				if map ~= r.map then x, y = api.journalProject(map, x, y, r.map) end
-				local c, wx, wy
-				if x then c, wx, wy = api.minimapWorld(r.map, x, y) end
-				if not c then whole = false return end
-				local last = leg[#leg]
-				if not last or (last[4] - wx) ^ 2 + (last[5] - wy) ^ 2 > 4 then leg[#leg + 1] = { r.map, x, y, wx, wy } end
+		local w = walkOf(r.tour[i], r.tour[i % n + 1])
+		if w == nil then break end
+		if w then
+			local leg = {}
+			for k, p in ipairs(w.points) do
+				local x, y = place(p[1], p[2])
+				leg[k] = { r.map, x, y, p[1], p[2] }
 			end
-			add(r.map, s[a].x, s[a].y)
-			for _, w in ipairs(path.waypoints) do add(w.map, w.x, w.y) end
-			add(r.map, s[b].x, s[b].y)
-			if whole and #leg > 1 then
-				if #leg > 2 then leg = straighten(walk, leg) end
-				r.legs[i] = leg
-				walkLegs[pair(a, b)] = leg
-			end
+			if #leg > 1 then r.legs[i] = leg end
 		end
 	end
 	-- the length of what is drawn
@@ -660,7 +619,7 @@ function api.setFarmRoute(v)
 	if not ns.db then return end
 	ns.db.farmRoute = v and true or false
 	fresh = ns.db.farmRoute
-	walkCosts, walkLegs = {}, {} -- (off and on again asks Shortest Path again)
+	walks = {} -- (off and on again asks again)
 	redraw()
 	if api.dbRouteButton then api.dbRouteButton() end
 end

@@ -1,5 +1,5 @@
 -- 3.2.10: the farm route (FarmRoute.lua) and the unit pictures (NpcFaces.lua): the loop is the shortest one (checked
--- against every possible loop), stops, the background steps, the lines, Shortest Path's walks, the display IDs.
+-- against every possible loop), stops, the background steps, the lines, the walks on foot, the display IDs.
 local dir = arg[1]
 local pass = true
 local function check(l, c) print((c and "ok   " or "FAIL ") .. l); pass = pass and c end
@@ -200,58 +200,70 @@ do
 	api.setFarmRoute(false); api.setFarmRoute(true); run()
 end
 
--- Shortest Path: a wall between the two left stops: the loop goes round it and the lines follow the walk
-local asked = 0
-env.ShortestPathForever = { API = {
-	EstimateWalks = function(owner, from, targets, cb)
-		asked = asked + 1
-		if asked == 1 then return nil, "loading" end
-		local out = {}
-		for i, t in ipairs(targets) do
-			local dist = math.sqrt((from.x - t.x) ^ 2 + (from.y - t.y) ^ 2) * 1000
-			out[i] = (from.x < 0.4 and t.x < 0.4 and (from.y < 0.5) ~= (t.y < 0.5)) and 9000 or dist -- (a wall on the left, at y 0.5)
-		end
-		cb(out)
-		return function() end
-	end,
-	WalkPath = function(owner, a, b, cb)
-		cb({ waypoints = { { map = 1436, x = (a.x + b.x) / 2, y = (a.y + b.y) / 2 + 0.01 } }, yards = 1 })
-		return function() end
-	end,
-} }
+-- the walks (PathFind.lua api.pathFind): a wall on the left (x under 400, at y 500): the loop goes round it and the lines follow the walk
+local asked, answer, drops = 0, nil, nil
+local function length(p)
+	local n = 0
+	for i = 2, #p do n = n + math.sqrt((p[i][1] - p[i - 1][1]) ^ 2 + (p[i][2] - p[i - 1][2]) ^ 2) end
+	return n
+end
+api.pathReady = function(c) return c == 0 end
+api.pathFind = function(c, x1, y1, x2, y2, cb)
+	asked = asked + 1
+	if asked == 1 then return false, "queue full" end
+	return answer(x1, y1, x2, y2, function(points) if points then cb({ points = points, yards = length(points), drops = drops }) else cb(nil, "no way on foot") end end)
+end
+local function wall(x1, y1, x2, y2, cb)
+	if x1 < 400 and x2 < 400 and (y1 < 500) ~= (y2 < 500) then
+		cb({ { x1, y1 }, { 3000, 500 }, { x2, y2 } })
+	else
+		cb({ { x1, y1 }, { x2, y2 } })
+	end
+	return true
+end
+answer = wall
 api.setFarmRoute(false)
 check("off again: the lines go", select(2, api.farmRouteLines()) == 0 and lines[1].front.shown == false)
 combat = true
 api.setFarmRoute(true)
 for _ = 1, 2000 do api.farmRouteStep(); clock = clock + 0.1 end
-check("walks: in combat the straight loop shows, Shortest Path is not asked yet", asked == 0 and select(2, api.farmRouteLines()) == 4 and api.farmRouteBusy())
+check("walks: they come in combat too", asked > 1 and not api.farmRouteBusy())
 combat = false
 run()
 lines, shown = api.farmRouteLines()
-check("walks: after combat they come", asked > 1)
--- (the test's walk over open ground is as long as the straight line: its bends go. Round the wall they stay)
-check("walks: open ground is a straight line", shown == 4)
+check("walks: a full queue is asked again", asked > 1)
+check("walks: each pair of stops is asked one time", asked <= 1 + 6)
+check("walks: open ground is a straight line", shown == 4 or print(shown))
 local leftwall = false
 for i = 1, shown do if lines[i].front.from[1] < 500 and lines[i].front.to[1] < 500 then leftwall = true end end
 check("walks: not through the wall", leftwall == false)
 check("walks: the tooltip", (api.farmRouteTip(points[1]) or ""):find("on foot", 1, true) ~= nil)
-do -- a hill in the middle: a walk over x 0.45 to 0.55 is long when y is under 0.2, so the top line keeps its bend
-	local open = env.ShortestPathForever.API.EstimateWalks
-	env.ShortestPathForever.API.EstimateWalks = function(owner, from, targets, cb)
-		local out = {}
-		for i, t in ipairs(targets) do
-			local dist = math.sqrt((from.x - t.x) ^ 2 + (from.y - t.y) ^ 2) * 1000
-			local lo, hi = math.min(from.x, t.x), math.max(from.x, t.x)
-			out[i] = (from.x < 0.5 and t.x < 0.5 and dist > 100) and 9000 or (lo < 0.55 and hi > 0.45 and from.y < 0.105 and t.y < 0.105) and dist + 60 or dist
+do -- a hill in the way of the top line: it keeps its bend, at the right place on the map
+	answer = function(x1, y1, x2, y2, cb)
+		if y1 < 200 and y2 < 200 then
+			cb({ { x1, y1 }, { 500, 180 }, { x2, y2 } })
+			return true
 		end
-		cb(out)
-		return function() end
+		return wall(x1, y1, x2, y2, cb)
 	end
 	api.setFarmRoute(false); api.setFarmRoute(true); run()
-	check("walks: a hill in the way: that line keeps its bend", select(2, api.farmRouteLines()) == 5)
-	env.ShortestPathForever.API.EstimateWalks = open
+	lines, shown = api.farmRouteLines()
+	local bend = false
+	for i = 1, shown do local t = lines[i].front.to; if math.abs(t[1] - 500) < 0.01 and math.abs(t[2] + 126) < 0.01 then bend = true end end
+	check("walks: a hill in the way: that line keeps its bend", shown == 5 and bend)
 end
-env.ShortestPathForever.API.EstimateWalks = function() return nil, "nodata" end
+do
+	local function again() local n = asked; api.setFarmRoute(false); api.setFarmRoute(true); run() return asked - n end
+	local before = again()
+	drops = 1
+	local with = again()
+	check("walks: a way down a cliff is not used as the way back", with > before, before .. " " .. with)
+	drops = 0
+end
+answer = function(_, _, _, _, cb) cb(nil) return true end
+api.setFarmRoute(false); api.setFarmRoute(true); run()
+check("no way on foot anywhere: the straight loop stays", select(2, api.farmRouteLines()) == 4)
+answer = function() return false, "no map" end
 api.setFarmRoute(false); api.setFarmRoute(true); run()
 check("no walking data: the straight loop stays", select(2, api.farmRouteLines()) == 4)
 

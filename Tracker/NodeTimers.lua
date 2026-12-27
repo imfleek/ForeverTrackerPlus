@@ -4,7 +4,8 @@
 --
 -- Which pin: the nearest one of that unit within 80 yards of you that is not grey yet (the game does not say where a
 -- unit stood). The game gives no respawn times: 5 minutes, shown with "~". A rare counts up ("+") for 2 hours, or until
--- a living one is seen near its pin.
+-- a living one is seen near its pin. 3.3.8 (user: "Add it"): some rares have known times (RareMore.lua ns.rareBack: least
+-- and most seconds): down to the least, then "soon" until the most.
 -- Nothing is read from a unit's GUID but its NPC ID: this client gives every creature its own made-up server number,
 -- zone number and spawn number (checked: 750 saved GUIDs, 750 server numbers), so neither the layer nor the spawn time
 -- is in it. (The first version read both, and each kill reset the other timers: user, "They're separate units".)
@@ -34,8 +35,11 @@ local function keyOf(d)
 	return ("%d:%d:%d:%d"):format(d.npc, d[1], math.floor(d[2] * 10000 + 0.5), math.floor(d[3] * 10000 + 0.5))
 end
 
+-- a rare's { least, most } seconds, or nil
+local function windowOf(npc) return ns.rareBack and ns.rareBack[npc] or nil end
 -- seconds, or nil (a rare: not known)
 local function respawnOf(npc)
+	if windowOf(npc) then return windowOf(npc)[2] end
 	local rank = api.questieGet and api.questieGet("Npc", npc, "rank")
 	if rank == 2 or rank == 4 then return nil end -- (rare elite, rare)
 	return GUESS
@@ -62,13 +66,24 @@ end
 function api.nodeTimeText(d)
 	local t = api.nodeDead(d)
 	if not t then return "" end
+	local window = windowOf(d.npc)
+	if window then
+		local left = t + window[1] - now()
+		return left > 0 and "~" .. clockText(left) or "soon"
+	end
 	local back = respawnOf(d.npc)
 	if not back then return "+" .. clockText(now() - t) end
 	return "~" .. clockText(t + back - now())
 end
 -- the tooltip's big line: "~3:12 until it is back (a guess)"; nil for a rare (its time is not known)
 function api.nodeBackText(d)
-	if not api.nodeDead(d) or not respawnOf(d.npc) then return nil end
+	local t = api.nodeDead(d)
+	if not t or not respawnOf(d.npc) then return nil end
+	local window = windowOf(d.npc)
+	if window then
+		if t + window[1] > now() then return api.nodeTimeText(d) .. " until it can be back" end
+		return "It can be back any time now"
+	end
 	return api.nodeTimeText(d) .. " until it is back (a guess)"
 end
 -- the tooltip's line (short: nodeBackText is above it)
@@ -77,6 +92,10 @@ function api.nodeTip(d, short)
 	if not t then return nil end
 	local back = respawnOf(d.npc)
 	local text = "Killed " .. clockText(now() - t) .. " ago. "
+	local window = windowOf(d.npc)
+	if window then
+		return text .. ("It comes back after %d to %d minutes"):format(math.floor(window[1] / 60 + 0.5), math.ceil(window[2] / 60))
+	end
 	if short then return (text:gsub("%. $", "")) end
 	if not back then return text .. "Respawn time not known yet" end
 	return text .. "Back in about " .. clockText(t + back - now()) .. " (a guess: the game does not tell)"
@@ -171,7 +190,7 @@ end
 -- a living unit is in sight: a rare is back (there is one of it). Of other units there are many: one in sight may be
 -- another one, so their pins wait for the time
 function api.nodeSeen(npc)
-	if not (driver and driver:IsShown() and on()) or respawnOf(npc) then return end
+	if not (driver and driver:IsShown() and on()) or respawnOf(npc) and not windowOf(npc) then return end
 	local best, bd
 	around(npc, function(key, dist, d)
 		if dist <= REACH and api.nodeDead(d) and (not bd or dist < bd) then best, bd = key, dist end

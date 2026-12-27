@@ -244,9 +244,37 @@ function T.dots(parent)
 	return f
 end
 
+local function secret(v) return issecretvalue and issecretvalue(v) or false end
+-- the fill for a bar whose width is secret (on a game tooltip it can be): no sums with that width, so the game's own
+-- status bar sizes it
+local function statusFill(f)
+	if not f.live then
+		local s = CreateFrame("StatusBar", nil, f)
+		s:SetAllPoints()
+		s:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+		s:SetMinMaxValues(0, 1)
+		f.live = s
+	end
+	return f.live
+end
+local function sizeFill(f)
+	local w, c = f:GetWidth(), f.color
+	if secret(w) then
+		local s = statusFill(f)
+		s:SetStatusBarColor(c[1], c[2], c[3], 1)
+		s:SetValue(f.share)
+		s:Show()
+		f.fill:Hide()
+		return
+	end
+	if f.live then f.live:Hide() end
+	f.fill:SetWidth(math.max((w or 0) * f.share, 0.01))
+	f.fill:SetShown(f.share > 0)
+end
 function T.bar(parent, height)
 	local f = CreateFrame("Frame", nil, parent)
 	f:SetHeight(height or 4)
+	f.live = false -- (the status bar, made when it is needed)
 	f.back = flat(f, "BACKGROUND", { 1, 1, 1 }, 0.13)
 	f.back:SetAllPoints()
 	f.fill = flat(f, "ARTWORK", C.done)
@@ -255,19 +283,17 @@ function T.bar(parent, height)
 	function f:Set(share, color)
 		share = clamp(share)
 		color = color or C.done
-		self.share = share
+		self.share, self.color = share, color
 		self.fill:SetColorTexture(color[1], color[2], color[3], 1)
-		self.fill:SetWidth(math.max((self:GetWidth() or 0) * share, 0.01))
-		self.fill:SetShown(share > 0)
+		sizeFill(self)
 	end
-	f:SetScript("OnSizeChanged", function(self) if self.share then self.fill:SetWidth(math.max((self:GetWidth() or 0) * self.share, 0.01)) end end)
+	f:SetScript("OnSizeChanged", function(self) if self.share then sizeFill(self) end end)
 	return f
 end
 
 ---------------------------------------------------------------------------------------------------------------------
 -- A ring that fills. The game draws no arcs: a cooldown swipe with a ring picture does it; a paused one stands still.
 -- Never give it a secret value (combat data on Forever can be secret): it is left as it was then
-local function secret(v) return issecretvalue and issecretvalue(v) or false end
 function T.arc(parent, size)
 	local f = CreateFrame("Frame", nil, parent)
 	f:SetSize(size, size)

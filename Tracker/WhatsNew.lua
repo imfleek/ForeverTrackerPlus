@@ -19,7 +19,12 @@ local ICON = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\"
 -- On a news page: drawn = true: a picture shows it; icon = file: a line with that picture before it
 local NOTES = {
 	["3.3.8"] = {
-		{ "p", "Small fixes and newer data." },
+		{ "p", "Your arrows now know the way on foot." },
+		{ "b", "The quest arrows and the farm route go round mountains and walls. No other addon is needed." },
+		{ "b", "Newer best in slot lists: warriors most of all, and 16 specs on wowtbc.gg." },
+		{ "b", "Every known drop of The Barrow Deeps now has its boss." },
+		{ "b", "They also keep out of the towns of the other faction." },
+		{ "b", "Respawn times for 34 rares, 11 new rares, and many more rare spots." },
 	},
 	["3.3.7"] = {
 		{ "p", "Small fixes and newer data." },

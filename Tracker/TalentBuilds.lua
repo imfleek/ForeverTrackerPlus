@@ -1,4 +1,4 @@
--- Generated (do not edit): talent presets from the WoW Forever guides of Wowhead and wowtbc.gg, and from WoWSims (MIT License, notice in BisGuides.lua), 2026-12-25.
+-- Generated (do not edit): talent presets from the WoW Forever guides of Wowhead and wowtbc.gg, and from WoWSims (MIT License, notice in BisGuides.lua), 2026-12-26.
 -- ns.talentBuilds[class] = { talents = { { node ID, spell ID, ranks, name } ... }, builds = { { key, source, spec, name,
 -- order, true: the guide gives no order } ... } }. order: one character per point; its place in 0-9 a-z A-Z is the talent.
 -- trees: the place in talents of the last talent of the class's first, second and third tree.
@@ -86,7 +86,6 @@ ns.talentBuilds = {
 		{ "wowtbc-protection-leveling-1-60", "wowtbc", "Protection", "Leveling 1-60", "AAAAADDDEEGGiiiiikkkkkoooooFEzKzCCCNOOOMPPPPPQMCC11" },
 		{ "wowtbc-protection-raid-and-dungeon", "wowtbc", "Protection", "Raid and Dungeon", "AAAAACCCCCDDDFGGIIIKMMNOOOPPPPPQiiiiikkkkkooooo1111", true },
 		{ "wowsims-fury-fury", "wowsims", "Fury", "Fury", "iiiiikkkkklllooopppppqrrsstwwxxxy0002224445567778aa", true },
-		{ "wowsims-fury-fury-2h", "wowsims", "Fury", "Fury 2H", "iiiiikkkkknnnoooooqrrsstuwwxxxy000222444556777999aa", true },
 		{ "wowsims-arms-arms", "wowsims", "Arms", "Arms", "0002224445567778999aabbcdddddeegiiiiikkkkkoooooqrrz", true },
 		{ "wowsims-protection-offensive", "wowsims", "Protection", "Offensive", "AAAAADDDEEFGGIIIJJJKMMNOOOPPPPPQiiiiikkkkkooooo0222", true },
 		{ "wowsims-protection-balanced", "wowsims", "Protection", "Balanced", "AAAAACCCCCDDDFGGIIIKMMNOOOPPPPPQiiiiikkkkkooooo1111", true },

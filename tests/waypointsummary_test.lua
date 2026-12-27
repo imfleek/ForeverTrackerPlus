@@ -3,7 +3,7 @@ local dir = arg[1]
 local pass = true
 local function check(l, c, got) print((c and "ok   " or "FAIL ") .. l .. (c and "" or "  got: " .. tostring(got))); pass = pass and c end
 
-local way, guidance
+local way
 local now, by, combat = 0, 10, false
 local RXP = { RXPFrame = { activeSteps = {} }, arrowFrame = {} }
 local ns = { rxp = RXP, isSecret = function() return false end, L = function(s) return s end,
@@ -12,7 +12,6 @@ local env = setmetatable({
 	GetTime = function() now = now + by return now end, -- (each ask counts as a new one)
 	InCombatLockdown = function() return combat end,
 	C_Map = { GetUserWaypoint = function() return way end },
-	ShortestPathForever = { API = { Guidance = function() return guidance end } },
 }, { __index = _G })
 env._G = env
 -- one map is 1000 yards wide
@@ -59,13 +58,6 @@ pin(20, 0.3670, 0.6165)
 check("a pin on the arrow's place: the step", ns.waypointSummary() == "Kill Samuel")
 pin(20, 0.5, 0.5)
 check("your own pin somewhere else: none", ns.waypointSummary() == nil)
-guidance = { owner = "RestedXP", point = { map = 20, x = 0.5, y = 0.5 } }
-check("Shortest Path's pin on the way to the step: the step", ns.waypointSummary() == "Kill Samuel")
-pin(20, 0.8, 0.5)
-check("your own pin while Shortest Path leads: none", ns.waypointSummary() == nil)
-pin(20, 0.5, 0.5); guidance.owner = nil
-check("Shortest Path leads to your own place: none", ns.waypointSummary() == nil)
-guidance = nil
 samuel.elements[2] = { waypointSet = true, zone = 20, zx = 0.5, zy = 0.5 }
 check("the guide's own game waypoint: the step", ns.waypointSummary() == "Kill Samuel")
 samuel.elements[2] = nil; samuel.active = false; pin(20, 0.3669, 0.6167)
@@ -78,16 +70,15 @@ samuel.active = false; RXP.RXPFrame.activeSteps = { weed }
 check("the step is over, the next one has no arrow yet: the pin is late", select(3, ns.waypointSummary()) == true and ns.waypointSummary() == nil)
 now = 1000; samuel.active = true; ns.waypointSummary(); samuel.active = false
 RXP.arrowFrame.element = { step = weed, zone = 20, x = 50, y = 50 }
-guidance = { owner = "RestedXP", point = { map = 20, x = 0.3669, y = 0.6167 } }
 combat = true
 check("the arrow leads to the next step, the pin has not moved: late", ns.waypointSummary() == nil and select(3, ns.waypointSummary()) == true)
 for _ = 1, 20 do ns.waypointSummary() end
 check("in combat it stays late", select(3, ns.waypointSummary()) == true)
 combat = false
-check("after a few seconds the pin counts as meant so (Shortest Path's turn on the way)", ns.waypointSummary() == "Loot the Gloom Weed")
+check("after a few seconds the pin is not late any more", ns.waypointSummary() == nil and not select(3, ns.waypointSummary()))
 pin(20, 0.5, 0.5)
 check("the pin moved: the next step", ns.waypointSummary() == "Loot the Gloom Weed" and select(3, ns.waypointSummary()) == nil)
-pin(20, 0.9, 0.9); guidance = nil; by = 10
+pin(20, 0.9, 0.9); by = 10
 check("your own pin is never late", ns.waypointSummary() == nil and not select(3, ns.waypointSummary()))
 way = nil
 check("no pin: none", ns.waypointSummary() == nil)

@@ -199,6 +199,26 @@ do
 	for _, id in ipairs({ 14464, 14461, 14454, 14457 }) do bad = bad or src:find("{ " .. id .. ",", 1, true) end
 	check("bosses not in the game yet are not listed", not bad)
 end
+do -- RareMore.lua: more spots go into the rows there are, new rares get a row, known respawn times
+	local data = { tracker = {} }
+	assert(loadfile(dir .. "/Tracker/RareSpots.lua"))("ForeverTrackerPlus", data)
+	local before = 0
+	for _, r in ipairs(data.tracker.rareSpots[1411]) do before = before + #r[5] end
+	assert(loadfile(dir .. "/Tracker/RareMore.lua"))("ForeverTrackerPlus", data)
+	local after, raluk, bad = 0, nil, nil
+	for _, r in ipairs(data.tracker.rareSpots[1411]) do after = after + #r[5]; if r[1] == 208124 then raluk = r end end
+	check("more rare spots: in the rows there are", after > before and raluk and raluk[2] == "Raluk" and #raluk[5] == 1)
+	for _, list in pairs(data.tracker.rareSpots) do
+		for _, r in ipairs(list) do
+			if r[1] == 14464 or r[1] == 14461 or r[1] == 14454 or r[1] == 14457 then bad = r[2] end
+			for _, spot in ipairs(r[5]) do if math.type and math.type(spot) == "float" or spot % 10000 > 9999 or spot < 0 or spot >= 100000000 then bad = r[2] end end
+		end
+	end
+	check("every spot is on the map, no rare that is not in the game", bad == nil)
+	local n = 0
+	for _, t in pairs(data.tracker.rareBack) do n = n + 1; if not (t[1] >= 60 and t[2] > t[1] and t[2] <= 4 * 3600) then bad = "time" end end
+	check("respawn times of rares: least below most", n >= 30 and bad == nil)
+end
 
 -- the switch
 vignettes.v3 = { atlasName = "VignetteKill", objectGUID = "Creature-0-1-0-5-63-1", name = "Gruff", pos = { x = 0.4, y = 0 } }

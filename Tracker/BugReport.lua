@@ -10,6 +10,7 @@ local api = ns.api
 local FRIENDS = { "RXPGuides", "Questie", "ForeverDungeonJournal", "DungeonJournal", "AtlasLootClassic",
 	"EllesmereUI", "EllesmereUIQuestTracker", "ElvUI", "BugSack", "!BugGrabber", "Details", "BigWigs", "Leatrix_Plus" }
 local MAX_ERRORS, MAX_SETTINGS = 8, 60
+local MAX_SESSIONS = 20 -- (user) only errors of the last 20 sessions, this one included
 
 local function meta(name, field)
 	local f = C_AddOns and C_AddOns.GetAddOnMetadata or rawget(_G, "GetAddOnMetadata")
@@ -43,11 +44,15 @@ local function errors()
 		if type(e.time) == "string" and e.time ~= "" then parts[#parts + 1] = e.time end
 		return #parts > 0 and ("  (" .. table.concat(parts, ", ") .. ")") or ""
 	end
+	local function tooOld(e)
+		local s = tonumber(e.session)
+		return s and now and now - s >= MAX_SESSIONS or false
+	end
 	local out = {}
 	for i = #list, 1, -1 do
 		local e = list[i]
 		local text = type(e) == "table" and (tostring(e.message or "") .. "\n" .. tostring(e.stack or "")) or ""
-		if text:find(ADDON, 1, true) then
+		if text:find(ADDON, 1, true) and not tooOld(e) then
 			out[#out + 1] = ("x%d%s  %s\n%s"):format(tonumber(e.counter) or 1, when(e), tostring(e.message or "?"),
 				tostring(e.stack or ""):sub(1, 900))
 			if #out >= MAX_ERRORS then break end
@@ -91,17 +96,17 @@ function api.bugReportText()
 	if not list then
 		lines[#lines + 1] = "Errors: BugSack is not installed (install it to add our errors here)"
 	elseif #list == 0 then
-		lines[#lines + 1] = "Errors: none of ours"
+		lines[#lines + 1] = ("Errors: none of ours in the last %d sessions"):format(MAX_SESSIONS)
 	else
-		lines[#lines + 1] = ("Errors (the last %d of ours):"):format(#list)
+		lines[#lines + 1] = ("Errors (the last %d of ours, from the last %d sessions):"):format(#list, MAX_SESSIONS)
 		for _, e in ipairs(list) do lines[#lines + 1] = "```\n" .. e .. "\n```" end
 	end
 	-- 3.2.2 (idea 3, Diagnostics.lua): the journal (kept after a reload, with blocked and forbidden actions), the
 	-- debug capture and the speed table
 	if api.errorJournal then
-		local j = api.errorJournal(8)
+		local j = api.errorJournal(8, MAX_SESSIONS)
 		if #j == 0 then
-			lines[#lines + 1] = "Journal: empty"
+			lines[#lines + 1] = ("Journal: empty for the last %d sessions"):format(MAX_SESSIONS)
 		else
 			lines[#lines + 1] = "Journal (kept after a reload, newest first):"
 			for _, e in ipairs(j) do

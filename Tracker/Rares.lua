@@ -104,7 +104,15 @@ local zoneList, zoneListFor
 -- the known rares of a map ({ name, level, elite }), kept for that map
 local function knownHere(map)
 	if zoneListFor ~= map then
-		zoneListFor, zoneList = map, (ns.rareSpots or {})[map] or false
+		zoneListFor, zoneList = map, false
+		local seen = {} -- (the data can have a rare in two rows: listed once)
+		for _, r in ipairs((ns.rareSpots or {})[map] or {}) do
+			if not seen[r[1]] then
+				seen[r[1]] = true
+				zoneList = zoneList or {}
+				zoneList[#zoneList + 1] = r
+			end
+		end
 	end
 	return zoneList or nil
 end

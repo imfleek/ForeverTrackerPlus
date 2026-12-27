@@ -53,6 +53,19 @@ check("our own picture is shown whole", n.pic.coords[1] == 0)
 local d = T.dots(obj())
 d:Set(3, 8, 100); check("dots", #d.dots == 8 and d.dots[3].color[1] == 1 and d.dots[4].color[1] < 0.5)
 d:Set(9, 5, 100); check("never more than there are", d.dots[5].color[1] == 1 and not d.dots[6].shown)
+-- a bar: its fill is a share of the width; a secret width (a game tooltip) is never used in a sum
+local onSize
+local oldScript = M.SetScript
+M.SetScript = function(_, k, fn) if k == "OnSizeChanged" then onSize = fn end end
+local b = T.bar(obj(), 6)
+M.SetScript = oldScript
+b.w = 100; b:Set(0.5); check("bar: half full", b.fill.w == 50 and b.fill.shown)
+b.w = 200; onSize(b); check("bar: grows with its frame", b.fill.w == 100)
+M.SetValue = function(s, v) s.value = v end
+b.w = SECRET
+check("bar: a secret width gives no error", pcall(onSize, b) and pcall(b.Set, b, 0.25))
+check("bar: the game's own status bar fills it then", rawget(b, "live") and b.live.shown and b.live.value == 0.25 and not b.fill.shown)
+b.w = 100; b:Set(1); check("bar: back to our own fill", not b.live.shown and b.fill.shown and b.fill.w == 100)
 local a = T.arc(obj(), 40)
 a:Set(0.5); check("half a ring stands still", a.cd.paused and math.abs(a.cd.start - 4500) < 1)
 a:Set(0.5); check("the same share: nothing drawn again", a.cd.sets == 1)

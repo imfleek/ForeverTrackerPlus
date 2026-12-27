@@ -59,6 +59,12 @@ Tracker/Fonts.lua
 Tracker/ZoneFilter.lua
 Tracker/ZoneSort.lua
 Tracker/Extras.lua
+Tracker/PathMap0.lua
+Tracker/PathMap1.lua
+Tracker/PathMap2991.lua
+Tracker/PathFoes.lua
+Tracker/PathFind.lua
+Tracker/PathWalk.lua
 Tracker/Questie.lua
 Tracker/Track.lua
 Tracker/Party.lua
@@ -94,6 +100,7 @@ Tracker/NpcPanel.lua
 Tracker/ObjectModels.lua
 Tracker/InstanceCap.lua
 Tracker/RareSpots.lua
+Tracker/RareMore.lua
 Tracker/RecipeBands.lua
 Tracker/LegacySpots.lua
 Tracker/Rares.lua
