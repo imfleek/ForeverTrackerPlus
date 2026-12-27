@@ -18,6 +18,9 @@ local ICON = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\"
 -- a version's notes: { "h", icon, heading } a heading, { "b", text } a bullet, { "p", text } a line of text.
 -- On a news page: drawn = true: a picture shows it; icon = file: a line with that picture before it
 local NOTES = {
+	["3.3.9"] = {
+		{ "p", "Small fixes and newer data." },
+	},
 	["3.3.8"] = {
 		{ "p", "Your arrows now know the way on foot." },
 		{ "b", "The quest arrows and the farm route go round mountains and walls. No other addon is needed." },
