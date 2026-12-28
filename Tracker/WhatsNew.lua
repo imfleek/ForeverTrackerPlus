@@ -19,7 +19,11 @@ local ICON = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\"
 -- On a news page: drawn = true: a picture shows it; icon = file: a line with that picture before it
 local NOTES = {
 	["3.3.10"] = {
-		{ "p", "Small fixes and newer data." },
+		{ "p", "A guard for your gear sets, and newer data." },
+		{ "b", "You are asked before you sell gear from a set you saved in the game." },
+		{ "b", "Sold it another way? Buy it back with one click." },
+		{ "b", "Four new entries under Secrets, such as the Applejack Still and The Drunken Dwarf." },
+		{ "b", "Newer best in slot lists: a raid list for Restoration Shaman, and changes for druids and rogues." },
 	},
 	["3.3.9"] = {
 		{ "p", "Help with your Tier 1 set, and newer data." },

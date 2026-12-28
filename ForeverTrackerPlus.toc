@@ -109,6 +109,7 @@ Tracker/Stats.lua
 Tracker/StatsPages.lua
 Tracker/FlightData.lua
 Tracker/Helpers.lua
+Tracker/SetGuard.lua
 Tracker/Questing.lua
 Tracker/AutoQuest.lua
 Tracker/WorldMarker.lua

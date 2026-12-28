@@ -4,6 +4,17 @@ All notable changes to ForeverTrackerPlus (called RXP ForeverTracker before 3.1.
 
 ## 3.3.10
 
+### Added
+- **A question before you sell gear from a set.** Right-click an item of a gear set you saved in the game at a merchant, and the addon asks first. If it is sold another way, such as dragged onto the merchant, you can buy it back with one click. The game's delete question names the set too. Switch: Quest helpers > Bags > "Ask before you sell gear from a set".
+- **The bag slot flashes red once** when that question opens, so you see which item it means. Switch: General > Animations > "Gear set item flash".
+- **Four new entries under Guides > Secrets:** the Applejack Still (Alliance), Savory Whimsyfin Delight, The Drunken Dwarf, and the Sunken Gnomish Submarines. Nobody has solved the last two yet.
+- 3 more items for the Gear Finder below level 60, and 7 more creatures with gold data.
+
+### Changed
+- **Newer best in slot lists from Wowhead:** a full raid list for Restoration Shaman, one more chest for Restoration Druid, and the Forever versions of the Darkmantle shoulders and belt for Combat and Subtlety Rogue.
+- The quest Soulbound Keepsake shows its experience.
+- Newer kill counts in the gold data.
+
 ## 3.3.9
 
 ### Added

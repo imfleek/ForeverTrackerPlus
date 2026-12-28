@@ -473,6 +473,17 @@ db.animOff = { tier1got = true }
 api.animTier1Flash()
 check("Tier 1 flash: its switch turns it off", effectsOf("tier1got") == 0)
 db.animOff = nil
+local slot = methods(obj("Frame"))
+slot.GetFrameStrata = function() return "MEDIUM" end
+slot.GetFrameLevel = function() return 5 end
+api.animSetSellFlash(slot)
+check("3.3.10 gear set item flash: runs", effectsOf("setsell") == 1)
+run(1.5)
+check("gear set item flash: ends", effectsOf("setsell") == 0)
+db.animOff = { setsell = true }
+api.animSetSellFlash(slot)
+check("gear set item flash: its switch turns it off", effectsOf("setsell") == 0)
+db.animOff = nil
 local nb = methods(obj("Frame"))
 api.animNewBest(nb, "NEW BEST  -0:12")
 check("new best: shows the time saved", nb.qtsNewBest and nb.qtsNewBest.text.text == "NEW BEST  -0:12")

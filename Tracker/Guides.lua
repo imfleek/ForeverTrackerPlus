@@ -1254,6 +1254,37 @@ local SECRETS = {
 				spots = { { 1436, 0.425, 0.717, "The Deadmines" } } },
 			{ "Band of the Better Half", item = 284716, unsolved = true, tip = "Nobody knows yet where it comes from." },
 		} },
+	-- 3.3.10 (user: "All plus the warning", 28 Dec): four small ones, facts only, our own words
+	{ id = "applejack", name = "Applejack Still", kind = "Quest", quest = 91738, icon = 247824, faction = "Alliance",
+		about = "A still above the lake in Elwynn Forest turns apples into Thunder Applejack. A sergeant wants the bottle. Alliance only, level 7+.",
+		steps = {
+			{ "Buy 4 Shiny Red Apples", item = 4536, count = 4, tip = "Tharynn Bouden in Goldshire sells them.",
+				spots = { { 1429, 0.418, 0.672, "Tharynn Bouden" } } },
+			{ "Thunder Applejack", item = 247824, tip = "Click the still on the hill at Thunder Falls, with 4 apples and one free bag slot. You do not need Cooking.",
+				spots = { { 1429, 0.246, 0.580, "Applejack Still" } } },
+			{ "An Apple Treat", quest = 91738, item = 247824, tip = "Bring the bottle to Sergeant De Vries at the Westbrook Garrison. He has the quest only when you carry the bottle and are level 7 or higher.",
+				spots = { { 1429, 0.241, 0.732, "Sergeant De Vries" } } },
+		} },
+	{ id = "whimsyfin", name = "Savory Whimsyfin Delight", kind = "Recipe", icon = 251525,
+		about = "A meal that turns you into something else for an hour. You need Cooking 85.",
+		steps = {
+			{ "Recipe: Savory Whimsyfin Delight", item = 251526, tip = "Enemies all over the Redridge Mountains drop it, very rarely. Players sell it at the auction house too." },
+			{ "Catch a Whimsyfin and buy Mild Spices", tip = "Fish in the Whimsyfin schools in the Redridge Mountains, such as in the small lake in the east, by the murloc village. Cooking vendors sell the spices." },
+			{ "Cook a Savory Whimsyfin Delight", item = 251525, tip = "Eat it and see what you become. It ends when you die or change your form." },
+		} },
+	{ id = "drunkendwarf", name = "The Drunken Dwarf", kind = "Mystery", unsolved = true, unordered = true, icon = 274616,
+		about = "A hidden inn in the mountains above Dun Algaz. Nobody knows how to open its cellar.",
+		steps = {
+			{ "Aetherstill Spirits", item = 274616, tip = "Walk up the slope behind the building near the orc camp in Dun Algaz and follow the mountain path to the inn. Take care at the edges. The free drink from the bartender is gone after 45 seconds.",
+				spots = { { 1437, 0.485, 0.750, "Start of the mountain path" }, { 1437, 0.530, 0.796, "The Drunken Dwarf" } } },
+			{ "Open the cellar", unsolved = true, tip = "It is locked. Nobody has found a key yet." },
+		} },
+	-- (no waypoint: the way there kills)
+	{ id = "submarines", name = "Sunken Gnomish Submarines", kind = "Mystery", unsolved = true, icon = 10506,
+		about = "Three wrecks lie in the deep sea west of the Wetlands. Nobody knows what they are for. Hardcore: do not go there. Sharks stun you and kill fast.",
+		steps = {
+			{ "Find out what the wrecks are for", unsolved = true, tip = "One lies far off the coast of Menethil Harbor, two more are farther out in the open sea. No quest and no reward is known. The sharks there stun you and take 10% of your health every 2 seconds." },
+		} },
 	-- 3.2 (user): the Chicken Egg is the last entry
 	{ id = "egg", name = "Chicken Egg", kind = "Quest", quest = 3861, pet = 11110, icon = 11110, faction = "Alliance",
 		about = "The CLUCK! quest. Alliance only.",
@@ -1708,7 +1739,7 @@ function api.declareGuidePages(k)
 			refreshPage()
 		end, 110 },
 	})
-	k.custom("Secrets toys mysteries cozy sleeping bag bedroll alcaz insignia night watchman torch chicken egg traveler symbols scarlet banner dawn waker scavenger hunt red bag sun shades hyjal postal satchel lyn dalaran tashkal hunter pet coldrasp wolf coldflame saber mage wolfsbane paladin serpent form druid first mate band",
+	k.custom("Secrets toys mysteries cozy sleeping bag bedroll alcaz insignia night watchman torch chicken egg traveler symbols scarlet banner dawn waker scavenger hunt red bag sun shades hyjal postal satchel lyn dalaran tashkal hunter pet coldrasp wolf coldflame saber mage applejack still apple whimsyfin drunken dwarf tavern inn submarine wreck wolfsbane paladin serpent form druid first mate band",
 		rowList(secretRows, nil, 120, { cards = true }), true)
 end
 

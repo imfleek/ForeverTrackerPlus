@@ -112,6 +112,7 @@ api.animKinds = {
 	-- 3.3.2 (user: "Yes, add the glow"): the talent preset fills in a talent
 	-- 3.3.9 (user: "Add the flash"): a Tier 1 token or hand-in item you need (Tier1.lua)
 	{ key = "tier1got", label = "Tier 1 item flash", sub = "the screen's edges flash gold once when you get a Tier 1 token or item you need (after the fight)" },
+	{ key = "setsell", label = "Gear set item flash", sub = "the bag slot flashes red once when you are asked about selling gear from a set" },
 	{ key = "talentglow", label = "Talent preset glow", sub = "in the talent window, each talent your preset fills in glows gold once" },
 	{ key = "talentarrow", label = "Next talent arrow moves", sub = "in the talent window, the arrow over your preset's next talent moves up and down; off: it stands still" },
 	{ area = "Battlegrounds" },
@@ -1565,6 +1566,30 @@ function api.animTier1Flash()
 	start("tier1got", { dur = 0.9,
 		apply = function(_, p) goldEdges:SetAlpha(0.8 * (p < 0.2 and p / 0.2 or 1 - (p - 0.2) / 0.8)) end,
 		finish = function() goldEdges:Hide() end })
+end
+
+-- 3.3.10 (user: "Add the flash"): the bag slot of a gear set item flashes red once when SetGuard.lua asks about selling it.
+-- One frame of our own lies over the button; the game's button itself is not touched.
+local slotFlash
+function api.animSetSellFlash(button)
+	if not (button and on("setsell")) then return end
+	if not slotFlash then
+		slotFlash = CreateFrame("Frame", nil, UIParent)
+		slotFlash:EnableMouse(false)
+		local t = slotFlash:CreateTexture(nil, "OVERLAY")
+		t:SetAllPoints()
+		t:SetColorTexture(1, 0.1, 0.1, 1)
+		t:SetBlendMode("ADD")
+	end
+	slotFlash:ClearAllPoints()
+	slotFlash:SetAllPoints(button)
+	slotFlash:SetFrameStrata(button:GetFrameStrata())
+	slotFlash:SetFrameLevel(math.min(9999, (button:GetFrameLevel() or 1) + 20))
+	slotFlash:SetAlpha(0)
+	slotFlash:Show()
+	start("setsell", { dur = 0.8,
+		apply = function(_, p) slotFlash:SetAlpha(0.75 * (p < 0.2 and p / 0.2 or 1 - (p - 0.2) / 0.8)) end,
+		finish = function() slotFlash:Hide() end })
 end
 
 -- 3. the dungeon card's run light: a small red dot that pulses while the run goes on (shown: wanted and switched on)

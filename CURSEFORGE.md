@@ -2,13 +2,13 @@
 
 **A scrollable, smarter quest tracker for WoW Forever, with your RestedXP guide built right in.**
 
-## ✨ New in 3.3.9
+## ✨ New in 3.3.10
 
-- 🛡️ **Tier 1 set page** – which raid token and dungeon items you need for each piece, and where they drop
-- ✨ **Gold flash** – when you get a Tier 1 token or item you need
-- 🌿 **Taldramir** – the known steps to the legendary staff for priests, shamans and druids
-- 🎒 **Newer best in slot lists** – Holy and Protection Paladin, Assassination Rogue
-- 💎 **Hyjal Summit loot** – two drops moved to the right boss, three more plans
+- 🔒 **Gear set guard** – asks before you sell gear from a saved set, or lets you buy it back
+- 🔴 **Red flash** – shows which bag item the question is about
+- 🗝️ **Four new secrets entries** – such as the Applejack Still and The Drunken Dwarf
+- 🎒 **Newer best in slot lists** – a raid list for Restoration Shaman, changes for Restoration Druid and two rogue specs
+- 📊 **Newer gold data** – 7 more creatures and newer drop counts
 
 ## 🏆 Features
 
@@ -19,7 +19,7 @@
 - 🏰 **Dungeon card** – bosses, tactics, loot you want, run timer and loot history
 - 🔎 **Database** – units, objects, items and quests on your map, with farm routes and respawn timers (needs Questie)
 - 📚 **Guides** – secrets, Legacy Challenges, library books, attunements, quest chains and your Tier 1 set
-- 🛠️ **Helpers** – Hardcore warnings, talent presets, quest item button, world marker, corpse run arrow and flight times
+- 🛠️ **Helpers** – Hardcore warnings, gear set guard, talent presets, quest item button, world marker, corpse run arrow and flight times
 - 📊 **Gold and statistics** – gold per hour, the Gold Journal, Craftsman's Writs, and time per level
 
 The first-time setup lets you turn features on or off.

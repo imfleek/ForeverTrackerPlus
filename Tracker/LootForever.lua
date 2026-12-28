@@ -782,6 +782,7 @@ D.missable = {
 	[96016] = { 79442 },
 	[96984] = { 92458 },
 	[97169] = { 8258 },
+	[97185] = { 7647 },
 }
 -- WoW Forever pre-raid best-in-slot lists: [class][spec][slot] = { item IDs, the BiS pick negative }
 D.bis = {

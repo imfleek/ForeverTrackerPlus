@@ -470,12 +470,15 @@ local function onPopup(which)
 	if kind ~= "item" or type(id) ~= "number" then return end
 	neededCache = nil
 	local quest = neededItems()[itemName(id) or ""]
-	if not quest then return end
+	if quest then api.popupNote(which, "Still needed for \"" .. quest .. "\"") end
+end
+-- a yellow line under the text of an open question of the game (SetGuard.lua uses it too)
+function api.popupNote(which, note)
 	local dialog = StaticPopup_FindVisible and StaticPopup_FindVisible(which)
 	local fs = dialog and (dialog.text or dialog.Text or (dialog.GetName and dialog:GetName() and rawget(_G, dialog:GetName() .. "Text")))
 	if not (fs and fs.GetText and fs.SetText) then return end
 	local before = fs:GetStringHeight() or 0
-	fs:SetText((fs:GetText() or "") .. "\n\n|cffffd100Still needed for \"" .. quest .. "\"|r")
+	fs:SetText((fs:GetText() or "") .. "\n\n|cffffd100" .. note .. "|r")
 	local after = fs:GetStringHeight() or before
 	if dialog.SetHeight and after > before then dialog:SetHeight((dialog:GetHeight() or 0) + after - before) end
 end
@@ -1373,6 +1376,8 @@ function api.declareHelperPages(k)
 	k.check("Mark quest items in your bags", function() return db.bagMarks ~= false end,
 		function(v) db.bagMarks = v and true or false; repaintBags() end)
 	k.help("a quest sign on items that a quest in your log needs; a warning if you sell or delete one")
+	k.check("Ask before you sell gear from a set", function() return db.setGuard ~= false end, function(v) api.setGearSetGuard(v) end)
+	k.help("for gear in a set you saved in the game. If one is sold another way you can buy it back with one click; the delete question names the set")
 	k.heading("Rewards")
 	k.check("Mark the best reward to sell", function() return db.rewardHint ~= false end,
 		function(v) db.rewardHint = v and true or false; if v then checkClashes("rewardHint") end end)

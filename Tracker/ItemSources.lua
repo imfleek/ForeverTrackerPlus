@@ -1,5 +1,5 @@
 -- Where the items of the guides' lists come from, when our loot data has no drop or craft for them (a quest reward,
--- a vendor, an NPC or object drop, a container), and the gear only one side can get. Facts from QuestieDB's WoW Forever data (GPL-3.0). Generated 2026-12-27 by a
+-- a vendor, an NPC or object drop, a container), and the gear only one side can get. Facts from QuestieDB's WoW Forever data (GPL-3.0). Generated 2026-12-28 by a
 -- private tool: do not edit by hand. LootExtras.lua api.itemOrigin reads it when the Questie database is not loaded.
 local _, root = ...; local ns = root.tracker
 if not ns then return end
@@ -586,7 +586,7 @@ ns.itemSources = {
 	[286613] = "Drops from King Mosh",
 	[286614] = "Drops from Gruff",
 	[286618] = "Drops from Clutchmother Zavas",
-	[287070] = "Drops from Naga Explorer and 147 more",
+	[287070] = "Drops from Naga Explorer and 153 more",
 }
 -- gear only one side can get (its quests, its vendors; nothing drops it): Alliance, Horde (LootExtras.lua api.lootItemForMe)
 ns.itemSides = {

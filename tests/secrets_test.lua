@@ -32,11 +32,11 @@ local function rows() return api.guideSecretRows() end
 local function find(text) for i, r in ipairs(rows()) do if r[2] and r[2]:find(text, 1, true) then return r, i end end end
 
 local head = rows()[1]
-check("header: the counter, Chicken Egg left out for the Horde", head.header and head[3] == "0 of 19 found")
+check("header: the counter, Chicken Egg left out for the Horde", head.header and head[3] == "0 of 22 found")
 local egg = find("Chicken Egg")
 check("Chicken Egg: Alliance only, grey, no steps", egg and egg[3] == "Alliance only" and not find("CLUCK!"))
 faction = "Alliance"
-check("Alliance: 19 secrets", rows()[1][3] == "0 of 19 found")
+check("Alliance: 23 secrets", rows()[1][3] == "0 of 23 found")
 check("Alliance: the egg's steps show", find("CLUCK!") ~= nil)
 check("3.2.1: Excitable Slime: Horde only, grey for the Alliance", find("Excitable Slime")[3] == "Horde only" and not find("WRIGGLE."))
 check("3.2.1: Bloody Map: Horde only, grey for the Alliance", find("Bloody Map")[3] == "Horde only" and not find("Dragonmaw Rumors"))
@@ -54,7 +54,7 @@ bags[279450] = 5
 check("5 insignia: not done", find("Collect 6 Fractured Insignia")[3] ~= "done")
 toys[279471] = true
 check("the toy known: found, one green line", find("Alcaz Operative Insignia")[3] == "found" and not find("Free Mason Connery"))
-check("counter counts it", rows()[1][3] == "1 of 19 found")
+check("counter counts it", rows()[1][3] == "1 of 23 found")
 local foundRow = find("Alcaz Operative Insignia")
 check("found: it keeps its own icon and its gold name (user)", not tostring(foundRow[1]):find("ReadyCheck", 1, true)
 	and type(foundRow[4]) == "table" and foundRow[4][1] == 1 and foundRow[4][2] == 0.82)
@@ -87,7 +87,7 @@ env.C_PetJournal = wisp
 
 -- the other two secrets count
 done[79976] = true; done[82208] = true
-check("sleeping bag and library in the counter", rows()[1][3] == "4 of 19 found")
+check("sleeping bag and library in the counter", rows()[1][3] == "4 of 23 found")
 
 -- several spots: each click the next
 local guard = find("Find the slain Night Watch Guard")
@@ -229,4 +229,20 @@ check("25 leaves: done, the vessels are not", find("Undying Leaves")[3] == "done
 check("the end is not known", find("Finish the staff")[3] == "unsolved" and find("Taldramir, the Whispering Wood")[3] ~= "found")
 bags[266153] = 1
 check("the staff in your bags: found", find("Taldramir, the Whispering Wood")[3] == "found")
+-- 3.3.10: the still, the meal, and two that nobody solved
+class, faction = "WARRIOR", "Alliance"
+bags[247824] = 1
+check("Applejack Still: the bottle in your bags, turn it in", find("An Apple Treat")[3] == "in your bags: turn it in" and find("Buy 4 Shiny Red Apples")[3] == "done")
+faction = "Horde"
+check("Applejack Still: Alliance only", find("Applejack Still")[3] == "Alliance only")
+bags[251525] = 1
+check("Savory Whimsyfin Delight: cooked, found", find("Savory Whimsyfin Delight")[3] == "found")
+bags[251525] = nil
+check("eaten: still found", find("Savory Whimsyfin Delight")[3] == "found")
+bags[274616] = 1
+check("The Drunken Dwarf: the drink ticks, the cellar stays unsolved", find("Aetherstill Spirits")[3] == "done" and find("Open the cellar")[3] == "unsolved" and find("The Drunken Dwarf")[3] ~= "found")
+waypoints = {}
+local wreck = find("Find out what the wrecks are for")
+if wreck.onClick then pcall(wreck.onClick) end
+check("the submarines: no waypoint into the sharks", wreck[3] == "unsolved" and #waypoints == 0)
 print(pass and "ALL OK" or "SOME FAILED")

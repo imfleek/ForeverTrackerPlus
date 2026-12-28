@@ -94,6 +94,7 @@ local function switches(d, g)
 	-- helpers
 	flag("bags", "Quest items in your bags", "a quest sign on items a quest needs, and a warning if you sell or delete one",
 		"bagMarks", false, function() call(api.repaintBagMarks) end)
+	flag("setGuard", "Gear from your sets", "a question before you sell gear that is in a saved gear set", "setGuard")
 	flag("starts", "Items that start a quest", "a message when you loot an item that starts a quest you do not have", "questItemAlert")
 	if questieLoaded() then
 		flag("near", "Quest close by", "a card when a quest you can take is near (needs Questie)", "nearbyCard")
