@@ -665,7 +665,9 @@ paint = function(p, b)
 	if api.weeklyDemandBoss then wanted, _, have = api.weeklyDemandBoss(b) end
 	local mark = math.max(math.floor(size * 0.42), 10)
 	p.weekly:SetSize(mark, mark)
-	p.weekly:SetShown(wanted ~= nil and not have and not dead)
+	local marked = wanted ~= nil and not have and not dead
+	p.weekly:SetShown(marked)
+	if api.animWeeklyPulse then api.animWeeklyPulse(p.weekly, marked and isNext) end
 	p.qtsDead = dead
 	if trailLook() then
 		-- a boss dead in your raid lock: a lock, not a check; the Trash is no stop: no ring; a rare: its star when it is up

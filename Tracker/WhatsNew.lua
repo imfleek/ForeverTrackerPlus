@@ -20,6 +20,7 @@ local ICON = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\"
 local NOTES = {
 	["3.3.12"] = {
 		{ "p", "Small fixes and newer data." },
+		{ "b", "The gold scroll pulses softly when the next boss has an item for your weekly quest." },
 	},
 	["3.3.11"] = {
 		{ "p", "Weekly quest bosses, and newer data." },

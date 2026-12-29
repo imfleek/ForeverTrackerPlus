@@ -4,6 +4,9 @@ All notable changes to ForeverTrackerPlus (called RXP ForeverTracker before 3.1.
 
 ## 3.3.12
 
+### Added
+- **A soft pulse on the gold scroll** when the next boss has an item for your weekly quest. Switch: General > Animations > "Weekly quest boss pulse".
+
 ## 3.3.11
 
 ### Added

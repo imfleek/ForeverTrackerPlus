@@ -113,6 +113,7 @@ api.animKinds = {
 	-- 3.3.9 (user: "Add the flash"): a Tier 1 token or hand-in item you need (Tier1.lua)
 	{ key = "tier1got", label = "Tier 1 item flash", sub = "the screen's edges flash gold once when you get a Tier 1 token or item you need (after the fight)" },
 	{ key = "setsell", label = "Gear set item flash", sub = "the bag slot flashes red once when you are asked about selling gear from a set" },
+	{ key = "weeklyboss", label = "Weekly quest boss pulse", sub = "the gold scroll pulses softly when the next boss has an item for your weekly quest" },
 	{ key = "talentglow", label = "Talent preset glow", sub = "in the talent window, each talent your preset fills in glows gold once" },
 	{ key = "talentarrow", label = "Next talent arrow moves", sub = "in the talent window, the arrow over your preset's next talent moves up and down; off: it stands still" },
 	{ area = "Battlegrounds" },
@@ -1609,6 +1610,27 @@ function api.animRunLight(tex, want)
 		g:SetLooping("BOUNCE")
 		local a = g:CreateAnimation("Alpha")
 		a:SetFromAlpha(1); a:SetToAlpha(0.25); a:SetDuration(0.8); a:SetSmoothing("IN_OUT")
+		tex.qtsPulse = g
+	end
+	if not g:IsPlaying() then g:Play() end
+end
+
+-- 3.3.12 (user: "Add the pulse"): the gold scroll on the next boss pulses softly while that boss has an item for this
+-- week's "In Demand" quest (DungeonBosses.lua paint). Also in a fight. Off: the scroll stays, still.
+function api.animWeeklyPulse(tex, want)
+	if not tex then return end
+	local g = type(tex.qtsPulse) == "table" and tex.qtsPulse or nil
+	if not (want and enabled("weeklyboss")) then
+		if g then g:Stop() end
+		return
+	end
+	if not tex.CreateAnimationGroup then return end
+	if not g then
+		g = tex:CreateAnimationGroup()
+		if not (type(g) == "table" and g.SetLooping) then return end -- no animations here: the scroll stays still
+		g:SetLooping("BOUNCE")
+		local a = g:CreateAnimation("Alpha")
+		a:SetFromAlpha(1); a:SetToAlpha(0.35); a:SetDuration(1); a:SetSmoothing("IN_OUT")
 		tex.qtsPulse = g
 	end
 	if not g:IsPlaying() then g:Play() end

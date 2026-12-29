@@ -489,6 +489,24 @@ api.animNewBest(nb, "NEW BEST  -0:12")
 check("new best: shows the time saved", nb.qtsNewBest and nb.qtsNewBest.text.text == "NEW BEST  -0:12")
 run(3)
 check("new best: then hides", not nb.qtsNewBest.shown)
+-- 3.3.12: the scroll on the next weekly quest boss
+local scroll, playing, groups = parent:CreateTexture(), false, 0
+scroll.CreateAnimationGroup = function()
+	groups = groups + 1
+	local a = setmetatable({}, { __index = function() return function() end end })
+	return { SetLooping = function() end, CreateAnimation = function() return a end, IsPlaying = function() return playing end,
+		Play = function() playing = true end, Stop = function() playing = false end }
+end
+api.animWeeklyPulse(scroll, false)
+check("3.3.12 weekly boss pulse: still while it is not the next boss", not playing and groups == 0)
+api.animWeeklyPulse(scroll, true); api.animWeeklyPulse(scroll, true)
+check("weekly boss pulse: runs, made once", playing and groups == 1)
+api.animWeeklyPulse(scroll, false)
+check("weekly boss pulse: stops", not playing)
+db.animOff = { weeklyboss = true }
+api.animWeeklyPulse(scroll, true)
+check("weekly boss pulse: its switch turns it off", not playing)
+db.animOff = nil
 local dot = parent:CreateTexture()
 api.animRunLight(dot, true)
 check("run light: shows while the run goes on", dot.shown)
