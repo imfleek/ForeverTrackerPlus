@@ -18,6 +18,9 @@ local ICON = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\"
 -- a version's notes: { "h", icon, heading } a heading, { "b", text } a bullet, { "p", text } a line of text.
 -- On a news page: drawn = true: a picture shows it; icon = file: a line with that picture before it
 local NOTES = {
+	["3.3.12"] = {
+		{ "p", "Small fixes and newer data." },
+	},
 	["3.3.11"] = {
 		{ "p", "Weekly quest bosses, and newer data." },
 		{ "b", "Level 60: the dungeon card marks the bosses of this week's \"In Demand\" quest. Talk to Pix Xizzix in Booty Bay once a week." },
