@@ -7,15 +7,16 @@ local ADDON, root = ...; local ns = root.tracker
 if not ns or ns.disabled then return end
 local api = ns.api
 
-local T05 = "Summoned with a brazier from the Tier 0.5 quest chain"
+-- 3.3.11 (user: "All plus weeklies"): the room the brazier is used in; later the Brazier of Invocation calls them again
+local function T05(room) return ("Summoned in %s with a brazier from Bodley's Tier 0.5 quests"):format(room) end
 local SCOURGE = "Only during the Scourge Invasion event"
 local BY_NPC = {
 	-- Tier 0.5 bosses
 	[16059] = { how = "Summoned in the Ring of Law with the Banner of Provocation (Tier 0.5 quest chain)", optional = true }, -- Theldren
-	[16097] = { how = T05, optional = true }, -- Isalien
-	[16080] = { how = T05, optional = true }, -- Mor Grayhoof
-	[16118] = { how = T05, optional = true }, -- Kormok
-	[16042] = { how = "Summoned with the Brazier of Invocation (Tier 0.5 quest chain, Lord Valthalak's amulet)", optional = true }, -- Lord Valthalak
+	[16097] = { how = T05("the Shrine of Eldretharr, Alzzin's open-air room"), optional = true }, -- Isalien
+	[16080] = { how = T05("War Master Voone's room"), optional = true }, -- Mor Grayhoof
+	[16118] = { how = T05("Ras Frostwhisper's room"), optional = true }, -- Kormok
+	[16042] = { how = T05("The Beast's room"), optional = true }, -- Lord Valthalak
 	-- dungeons
 	[7273] = { how = "Summoned: strike the gong at his pool with the Mallet of Zul'Farrak", optional = true }, -- Gahz'rilla
 	[8443] = { how = "Summoned in the ritual with the Egg of Hakkar (the quest \"The God Hakkar\")", optional = true }, -- Avatar of Hakkar
@@ -47,7 +48,7 @@ local BY_NPC = {
 	[14684] = { how = SCOURGE, optional = true, event = "scourge" }, -- Balzaphon
 }
 local BY_NAME = {
-	["Sothos and Jarien's Heirlooms - Tier 0.5 Sets"] = { how = T05, optional = true },
+	["Sothos and Jarien's Heirlooms - Tier 0.5 Sets"] = { how = T05("Balnazzar's room, once he is dead,") .. ". They fight together: a tank on each", optional = true },
 	["Atiesh"] = { how = "Only with the staff Atiesh, Greatstaff of the Guardian", optional = true },
 }
 -- a boss's note: { how, optional, event } or nil
@@ -165,6 +166,9 @@ local function bossRows(b, o, all)
 		add({ k = "text", text = note.how, size = 11, color = { 0.72, 0.6, 1 }, wrap = true, tight = note.optional })
 		if note.optional then add({ k = "text", text = "Not needed for the clear", size = 11, color = GREY }) end
 	end
+	-- 3.3.11: its item for this week's "In Demand" quest (WeeklyDemand.lua)
+	local weekly, have = (api.weeklyDemandLine or function() end)(b)
+	if weekly then add({ k = "text", text = weekly, size = 11, color = have and GREEN or { 1, 0.82, 0 }, wrap = true }) end
 	if o.killed then add({ k = "text", text = "Killed this run", color = GREEN }) end
 
 	-- the abilities, the dangers first

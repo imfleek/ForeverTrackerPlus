@@ -1068,6 +1068,11 @@ local function entries(name)
 		local ok, e = pcall(api.dungeonWarningEntry, name, forDungeon(name))
 		if ok and e then out[#out + 1] = e end
 	end
+	-- 3.3.11 (user: "All plus weeklies"): this week's "In Demand" quest, when one of its bosses is here (WeeklyDemand.lua)
+	if api.weeklyDemandEntry then
+		local ok, e = pcall(api.weeklyDemandEntry)
+		if ok and e then out[#out + 1] = e end
+	end
 	if struck and db.dungeonAbilities ~= false then
 		out[#out + 1] = { text = ("Next: |cffffffff%s|r"):format(struck.name), strike = struck, next = true }
 	elseif db.dungeonAbilities ~= false then
@@ -1397,6 +1402,7 @@ api.pageDeclarers[#api.pageDeclarers + 1] = function(k)
 	sw("Next boss's abilities", "dungeonAbilities", "the next boss, what to do and its abilities (hover for more)")
 	sw("Loot you want", "dungeonLoot", "items here that are your favourites in the Gear Finder, or on the best in slot or alternative lists of your spec (pick it in the Gear Finder)")
 	sw("Dungeon quest warnings", "dungeonWarnings", "DungeonJournal's warnings for your quests here, for example \"Complete this quest before killing the last boss.\" (needs DungeonJournal)")
+	sw("Weekly quest bosses", "weeklyBosses", "level 60: marks the bosses of this week's \"In Demand\" quest from Pix Xizzix in Booty Bay (talk to him once a week, so the addon knows which one it is; /ftp weekly lists its bosses)")
 	-- 3.2.6 (user: "Add an option in /qt settings to swap to 2d boss frames."; "the 2d boss portrait option should be in the dungeon card
 	-- section"): with the card's other options
 	k.check("2D boss portraits", function() return db.bossPortrait2D == true end,

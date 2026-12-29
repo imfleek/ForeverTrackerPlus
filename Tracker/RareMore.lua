@@ -9,6 +9,7 @@ ns.rareBack = {
 	[616] = { 3600, 5340 }, -- Chatter
 	[1037] = { 3780, 5700 }, -- Dragonmaw Battlemaster
 	[1132] = { 1140, 1920 }, -- Timber
+	[1839] = { 9060, 10440 }, -- Scarlet High Clerist
 	[2453] = { 5400, 6480 }, -- Lo'Grosh
 	[2749] = { 5580, 7320 }, -- Siege Golem
 	[3270] = { 1200, 3240 }, -- Elder Mystic Razorsnout

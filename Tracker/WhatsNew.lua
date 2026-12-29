@@ -19,7 +19,11 @@ local ICON = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\"
 -- On a news page: drawn = true: a picture shows it; icon = file: a line with that picture before it
 local NOTES = {
 	["3.3.11"] = {
-		{ "p", "Small fixes and newer data." },
+		{ "p", "Weekly quest bosses, and newer data." },
+		{ "b", "Level 60: the dungeon card marks the bosses of this week's \"In Demand\" quest. Talk to Pix Xizzix in Booty Bay once a week." },
+		{ "b", "/ftp weekly lists its three bosses and what you have." },
+		{ "b", "The Tier 0.5 bosses now say in which room to use the brazier." },
+		{ "b", "Newer best in slot lists for Arms and Fury Warrior." },
 	},
 	["3.3.10"] = {
 		{ "p", "A guard for your gear sets, and newer data." },

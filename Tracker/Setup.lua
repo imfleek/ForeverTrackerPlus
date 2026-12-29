@@ -135,6 +135,7 @@ local function switches(d, g)
 	flag("splits", "Dungeon splits", "a chat line with each boss's kill time, with your best", "dungeonSplits", false, relayout)
 	flag("share", "Share dungeon quests", "a button on the dungeon card to share your quests for the dungeon", "dungeonShare", false, relayout)
 	flag("abilities", "Next boss's abilities", "hover the line on the dungeon card", "dungeonAbilities", false, relayout)
+	flag("weekly", "Weekly quest bosses", "marks the bosses of this week's \"In Demand\" quest at level 60", "weeklyBosses", false, relayout)
 	-- the lists
 	flag("doneToo", "Show finished challenges", "off: Legacy Challenges lists only the ones still to do", "legacyShowDone", true)
 	flag("mine", "Only what this character can do", "hides Legacy Challenges for another race, class or faction, or for a profession you have not learned",
@@ -210,7 +211,7 @@ local function buildSteps(onlyNew)
 	step("world", "World", "Icons\\Boot", "ShapersTerrace", "World", "Helpers out in the world, and reminders while you level.",
 		"breath", "flight", "path", "explored", "trainer", "talent", "minimap")
 	step("dungeons", "Dungeons", "Skull", "MountHyjal", "Dungeons", "In a dungeon or raid.",
-		"card", "splits", "share", "abilities")
+		"card", "splits", "share", "abilities", "weekly")
 	step("collections", "Collections", "Book", "TheKrolDokStronghold", "Collections", LISTS .. questie, "doneToo", "mine")
 	step("statistics", "Statistics", "Icons\\Hourglass", "TheDrownedCity", "Statistics", "Your run in numbers: Settings > Statistics.",
 		"stats", "levelLine", "session", "kills")
@@ -345,6 +346,7 @@ local DRAW = {
 	abilities = function(p) p:num(400, 24); p:box(428, 14, 230, 92); p:text("Next boss", 440, 22, 13, TITLE)
 		p:tex("Icons\\Warning", 440, 44, 22, 22); p:text("What it does", 470, 48, 12, WHITE)
 		p:tex("Icons\\Swords", 440, 74, 22, 22); p:text("What to do", 470, 78, 12, WHITE) end,
+	weekly = function(p) p:num(400, 118); p:tex("Icons\\Scroll", 428, 117, 20, 20, HEAD); p:text("Boss of your weekly quest", 454, 121, 12, WHITE) end,
 	-- the lists
 	doneToo = function(p) p:num(112, 92); p:tex("TrailCheck", 168, 92, 18, 18); p:text("A challenge you finished", 194, 94, 13, GREEN) end,
 	mine = function(p) p:num(112, 122); p:tex("TrailLock", 168, 122, 18, 18); p:text("For another class", 194, 124, 13, QUIET); p:line(194, 131, 106, QUIET) end,

@@ -249,6 +249,9 @@ bossTooltip = function(owner, b)
 		GameTooltip:AddLine(note.how, 0.69, 0.53, 1, true)
 		if note.optional then GameTooltip:AddLine("Not needed for the clear", 0.6, 0.6, 0.6) end
 	end
+	-- 3.3.11: its item for this week's "In Demand" quest (WeeklyDemand.lua)
+	local weekly = api.weeklyDemandLine and api.weeklyDemandLine(b)
+	if weekly then GameTooltip:AddLine(weekly, 1, 0.82, 0, true) end
 	if killedNow(b) then GameTooltip:AddLine("Killed this run", 0.3, 0.9, 0.3) end
 	-- 3.2.6 (user: "Tooltip after killing should show what dropped, who rolled what, and won won it."): once killed, its
 	-- drops this run (blue or better, LootHistory.lua), each with the party's rolls and who won it
@@ -551,6 +554,12 @@ local function portrait(i)
 	p.star:SetSize(16, 16)
 	p.star:SetPoint("TOPRIGHT", 4, 4)
 	p.star:SetTexture(SILVER_STAR)
+	-- 3.3.11: a gold scroll on a boss of this week's "In Demand" quest whose item you do not have yet
+	p.weekly = p.over:CreateTexture(nil, "OVERLAY", nil, 7)
+	p.weekly:SetPoint("TOPLEFT", -3, 3)
+	p.weekly:SetTexture("Interface\\AddOns\\" .. ADDON .. "\\Textures\\Icons\\Scroll")
+	p.weekly:SetVertexColor(1, 0.82, 0, 1)
+	p.weekly:Hide()
 	p.hl = p.over:CreateTexture(nil, "ARTWORK", nil, 1)
 	p.hl:SetAllPoints()
 	p.hl:SetColorTexture(1, 0.9, 0.6, 0.18)
@@ -652,6 +661,11 @@ paint = function(p, b)
 	p.model:SetAlpha(faded and 0.5 or 1)
 	p.skull:SetAlpha(faded and 0.5 or 1)
 	p.flat:SetAlpha(faded and 0.5 or 1)
+	local wanted, _, have
+	if api.weeklyDemandBoss then wanted, _, have = api.weeklyDemandBoss(b) end
+	local mark = math.max(math.floor(size * 0.42), 10)
+	p.weekly:SetSize(mark, mark)
+	p.weekly:SetShown(wanted ~= nil and not have and not dead)
 	p.qtsDead = dead
 	if trailLook() then
 		-- a boss dead in your raid lock: a lock, not a check; the Trash is no stop: no ring; a rare: its star when it is up
@@ -1235,6 +1249,9 @@ local function placePanel(b, y, width, atX, loot, count)
 	for _, it in ipairs(loot or {}) do
 		if it.boss == b.name and #lines < 3 then lines[#lines + 1] = { id = it.id, note = "loot you want" } end
 	end
+	local weekly, _, have
+	if api.weeklyDemandBoss then weekly, _, have = api.weeklyDemandBoss(b) end
+	if weekly and not have then lines[#lines + 1] = { id = weekly[1], note = "weekly quest" } end
 	local questID, quest
 	if api.dungeonBossQuest then questID, quest = api.dungeonBossQuest((unitOf(b))) end
 	if questID then lines[#lines + 1] = { quest = quest, note = "your quest" } end

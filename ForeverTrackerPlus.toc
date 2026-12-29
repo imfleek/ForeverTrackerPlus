@@ -132,6 +132,7 @@ Tracker/T05Prereq.lua
 Tracker/VendorCosts.lua
 Tracker/DungeonLoot.lua
 Tracker/DungeonWarnings.lua
+Tracker/WeeklyDemand.lua
 Tracker/GearPicks.lua
 Tracker/Doll.lua
 Tracker/LootWindow.lua

@@ -139,6 +139,7 @@ ns.bossTactics = {
 	["Balnazzar"] = {
 		abil = {
 			{ id = 17288, name = "Balnazzar Transform", text = "Dathrohan reveals himself as the dreadlord Balnazzar and restores his health." },
+			{ id = 17399, name = "Shadow Shock", text = "Instant Shadow damage. Keep your distance from him if you can." },
 		},
 	},
 	["Baron Aquanis"] = {
@@ -352,6 +353,11 @@ ns.bossTactics = {
 			{ id = 1287872, name = "Tail Lash", text = "Sweeps her tail at the players behind her.", flags = { "Damage" } },
 			{ id = 1287876, name = "Trihorn Charge", text = "Charges a player standing away from her: damage and a knockback.", flags = { "Important" } },
 			{ id = 1287886, name = "Puncture", text = "Gores the tank: each Puncture after it hurts 10% more, stacking, for 30 seconds.", flags = { "Tank", "Bleed" } },
+		},
+	},
+	["Doctor Theolen Krastinov"] = {
+		abil = {
+			{ id = 8269, name = "Enrage", text = "Below half health he enrages: faster, harder hits.", flags = { "Tank", "Enrage" } },
 		},
 	},
 	["Dreamscythe"] = {
@@ -687,6 +693,11 @@ ns.bossTactics = {
 			{ id = 1303266, name = "Raise Dead", text = "Skeletons rise and fight beside him. Kill them.", flags = { "Damage" } },
 		},
 	},
+	["Magistrate Barthilas"] = {
+		abil = {
+			{ id = 16791, name = "Furious Anger", text = "He hits harder and attacks faster for a while.", flags = { "Tank", "Enrage" } },
+		},
+	},
 	["Magmatus"] = {
 		notes = { "Kill the Dark Iron Summoner first: he keeps bringing adds. Then turn on the elemental.", "His fire hits the whole group, and harder the more of you fight in melee." },
 	},
@@ -756,6 +767,11 @@ ns.bossTactics = {
 			{ id = 1291380, name = "Chain Lightning", text = "Nature damage that jumps between up to 5 players, 10% less with each jump. Spread out.", flags = { "Healer" } },
 		},
 	},
+	["Nerub'enkan"] = {
+		abil = {
+			{ id = 17235, name = "Raise Undead Scarab", text = "Raises an undead scarab to fight beside him.", flags = { "Damage" } },
+		},
+	},
 	["Noxxion"] = {
 		abil = {
 			{ id = 21707, name = "Summon Noxxion's Spawns", text = "He disappears for a while and summons spawns to fight in his place, then returns." },
@@ -809,9 +825,10 @@ ns.bossTactics = {
 			{ id = 18435, name = "Flame Breath", text = "Fire in a cone in front of her: keep her turned away from the raid.", flags = { "Damage" } },
 			{ id = 15847, name = "Tail Sweep", text = "Knocks back and hurts everyone behind her: never stand at her tail.", flags = { "Important" } },
 			{ id = 17086, name = "Breath", text = "Her Deep Breath: from the air she breathes fire across the room; watch where she flies and stand clear of its lane.", flags = { "Deadly" } },
-			{ id = 18431, name = "Bellowing Roar", text = "Her roar makes players flee in fear; remove the fear however you can." },
+			{ id = 22686, name = "Bellowing Roar", text = "Her roar makes players flee in fear; remove the fear however you can." },
 			{ id = 17731, name = "Eruption", text = "Lava bursts from the cracks in the floor: stand between them.", flags = { "Damage" } },
 			{ id = 1298428, name = "Blast Nova", text = "Fire around the guard for 5 seconds. Tank them away from the raid, and melee step out while it lasts.", flags = { "Damage", "Important" } },
+			{ id = 1298437, name = "Ignite Weapon", text = "For 10 seconds the guard's hits also deal Fire damage to everyone near its target.", flags = { "Tank", "Healer" } },
 		},
 	},
 	["Overlord Ramtusk"] = {
@@ -1135,6 +1152,11 @@ ns.bossTactics = {
 	},
 	["Varrox Bleakhoof"] = {
 		notes = { "A demon, the highest-level boss seen so far; his kill is the one the game counts for the dungeon.", "To reach him, drop through the hole behind the Blackmaw Behemoth: you land in the pool in front of him. An updraft there takes you back up.", "Drops the Head of Varrox Bleakhoof, for Blackmaw Reclamation, and, rarely, the Mark of Xavius, for In Demand - Titan Relics." },
+	},
+	["Vectus"] = {
+		abil = {
+			{ id = 13376, name = "Fire Shield", text = "A shield of fire around him that keeps burning everyone close by.", flags = { "Healer" } },
+		},
 	},
 	["Venomridge"] = {
 		notes = { "A great diemetradon on the plain south of the tar pits, near the yellow crystals.", "Its Poison Bolt Volley poisons the whole group: cure it or drop a Poison Cleansing Totem, and keep apart. Players in melee range get trampled as well.", "Optional, but the Alliance's Panic at the Digsite needs it dead." },

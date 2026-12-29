@@ -4,6 +4,17 @@ All notable changes to ForeverTrackerPlus (called RXP ForeverTracker before 3.1.
 
 ## 3.3.11
 
+### Added
+- **Weekly quest bosses at level 60.** Pix Xizzix in Booty Bay gives one "In Demand" quest a week, for one item from each of three dungeon bosses. In a dungeon with one of them, the dungeon card shows the quest and what you have, the boss gets a gold scroll, and its tooltip names the item. Talk to Pix once a week, so the addon knows which quest it is. Type `/ftp weekly` for the list. Switch: Dungeons > "Weekly quest bosses".
+- **The room for each Tier 0.5 boss:** Isalien, Mor Grayhoof, Kormok, Lord Valthalak, and Jarien and Sothos now say where to use the brazier.
+- Tactics for 4 more bosses in Scholomance and Stratholme, and 2 more boss abilities.
+- 2 more respawn times for rares.
+
+### Changed
+- **Newer best in slot lists from Wowhead:** shoulders, wrists, hands, feet and the talent build for Arms Warrior, and the off hand for Fury Warrior.
+- **Three more boss drops:** Heartflame Gauntlets from Vitrix, Ca'zass's Head from Tidemistress Ca'zass, and Linken's Boots of Iron from Zul'Alai.
+- Onyxia's Bellowing Roar shows the right spell.
+
 ## 3.3.10
 
 ### Added

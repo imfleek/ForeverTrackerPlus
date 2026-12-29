@@ -327,7 +327,7 @@ D.instances = {
 		{ name = "Cinder", items = {280029,280028} },
 		{ name = "Bolt", items = {280031,280032} },
 		{ name = "Snowtalon", items = {280026} },
-		{ name = "Vitrix", items = {280031,280027} },
+		{ name = "Vitrix", items = {280031,280027,280028} },
 		{ name = "Izha'Rel and Tor'Rel", items = {280014,280013,280012} },
 		{ name = "Nanaya", items = {280023,280025,273128,280024,273116} },
 		{ name = "Trash", items = {287037,287044,287045,287038,287039,287040,287041,287043,287046} },
@@ -361,7 +361,7 @@ D.instances = {
 		{ name = "Keys", notBoss = true, items = {{"h","Key"},16309,12344,17191,7146,12382,6893,11000,11140,18249,13704,11197,18266,18268,13873,{"h","Misc"},19931,18250,9240,17333,22754,13523,18746,18663,19974,7733,10818,22057,21986} },
 	} },
 	["TheAlcazPrison"] = { name = "Alcaz Prison", content = "Forever Dungeons", lvl = { 45, 48, 53 }, bosses = {
-		{ name = "Tidemistress Ca'zass", items = {276735,276736,276737} },
+		{ name = "Tidemistress Ca'zass", items = {276735,276736,276737,273883} },
 		{ name = "Overseer Wrex", items = {276732,276733,276734} },
 		{ name = "Katerina the Cleaner", items = {276738,276739,276740} },
 		{ name = "Blazeroar", items = {276744,276745,276890} },
@@ -412,7 +412,7 @@ D.instances = {
 		{ name = "Keys", notBoss = true, items = {{"h","Key"},16309,12344,17191,7146,12382,6893,11000,11140,18249,13704,11197,18266,18268,13873,{"h","Misc"},19931,18250,9240,17333,22754,13523,18746,18663,19974,7733,10818,22057,21986} },
 	} },
 	["TheDrownedCity"] = { name = "The Drowned City", content = "Forever Dungeons", lvl = { 30, 35, 40 }, bosses = {
-		{ name = "Zul'Alai", items = {274598,274599,274600} },
+		{ name = "Zul'Alai", items = {274598,274599,274600,271718} },
 		{ name = "Gill", items = {286646,286649} },
 		{ name = "Captain Dreadrise", items = {274603,274604,274605} },
 		{ name = "Primeval Elemental", items = {274611,274612,274615} },

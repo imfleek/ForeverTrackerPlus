@@ -2,13 +2,13 @@
 
 **A scrollable, smarter quest tracker for WoW Forever, with your RestedXP guide built right in.**
 
-## ✨ New in 3.3.10
+## ✨ New in 3.3.11
 
-- 🔒 **Gear set guard** – asks before you sell gear from a saved set, or lets you buy it back
-- 🔴 **Red flash** – shows which bag item the question is about
-- 🗝️ **Four new secrets entries** – such as the Applejack Still and The Drunken Dwarf
-- 🎒 **Newer best in slot lists** – a raid list for Restoration Shaman, changes for Restoration Druid and two rogue specs
-- 📊 **Newer gold data** – 7 more creatures and newer drop counts
+- 📅 **Weekly quest bosses** – the dungeon card marks the bosses of this week's "In Demand" quest at level 60
+- 💬 **/ftp weekly** – its three bosses and what you already have
+- 🔥 **Summoned bosses** – the Tier 0.5 bosses now say in which room to use the brazier
+- 🎒 **Newer best in slot lists** – changes for Arms and Fury Warrior
+- 📖 **More dungeon data** – tactics for four more bosses and three more boss drops
 
 ## 🏆 Features
 
@@ -16,7 +16,7 @@
 - 👣 **RestedXP guide in the tracker** – steps, item buttons, a waypoint arrow and "Why did guide skip?"
 - 🎒 **Gear Finder** – best in slot from Wowhead, wowtbc.gg or WoWSims, with drop chances and costs
 - ⭐ **Best in slot on gear tooltips** – the item's place on your list and where it drops
-- 🏰 **Dungeon card** – bosses, tactics, loot you want, run timer and loot history
+- 🏰 **Dungeon card** – bosses, tactics, loot you want, weekly quest bosses, run timer and loot history
 - 🔎 **Database** – units, objects, items and quests on your map, with farm routes and respawn timers (needs Questie)
 - 📚 **Guides** – secrets, Legacy Challenges, library books, attunements, quest chains and your Tier 1 set
 - 🛠️ **Helpers** – Hardcore warnings, gear set guard, talent presets, quest item button, world marker, corpse run arrow and flight times
