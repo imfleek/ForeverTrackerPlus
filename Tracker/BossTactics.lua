@@ -29,10 +29,10 @@ ns.bossTactics = {
 	["Amethrax"] = {
 		abil = {
 			{ id = 1305867, name = "Geode Pulse", text = "Arcane damage to the whole raid, then more over time: heal through it. Each loop brings a pair of them close together: refill the raid's health in the gap.", flags = { "Damage", "Healer" } },
-			{ id = 1304518, name = "Amethyst Attunement", text = "He spends 3 seconds drawing on the amethyst around him, and Amethyst Expulsion follows.", flags = { "Important" } },
-			{ id = 1305127, name = "Amethyst Expulsion", text = "Another 3-second cast, letting out what he drew in: a giant crystal now stands somewhere in the room.", flags = { "Important" } },
+			{ id = 1304518, name = "Amethyst Attunement", text = "He spends 3 seconds drawing on the amethyst around him. His three Crystal Breakers come next, so get the tanks ready.", flags = { "Important" } },
 			{ id = 1322304, name = "Crystal Breaker", text = "Three times a loop he punches the cone ahead of him, throwing back whatever it hits. With a wall at his back the tank goes nowhere; nobody else belongs in that cone.", flags = { "Tank", "Deadly" } },
-			{ id = 1303673, name = "Jagged Wounds", text = "Each Crystal Breaker leaves its target 50% more open to the next for 20 seconds, stacking: pass him to the other tank after each punch.", flags = { "Tank" } },
+			{ id = 1303673, name = "Jagged Wounds", text = "Each Crystal Breaker leaves its target 50% more open to the next for 15 seconds, stacking: pass him to the other tank after each punch.", flags = { "Tank" } },
+			{ id = 1305127, name = "Amethyst Expulsion", text = "Another 3-second cast, right after the last Crystal Breaker, letting out what he drew in: a giant crystal now stands somewhere in the room.", flags = { "Important" } },
 			{ id = 1306262, name = "Unstable Amethyst", text = "Arcane damage each second to anyone close to the giant crystal.", flags = { "Damage" } },
 		},
 	},
@@ -610,7 +610,8 @@ ns.bossTactics = {
 	},
 	["Khalith the Dreadspinner"] = {
 		abil = {
-			{ id = 1292267, name = "Coiled Gallows", text = "Her web bolt, cast over 3 seconds, makes a trap where it lands. Whoever touches one is held fast and hurt each second until the web is broken: step around the traps, and cut anyone caught loose right away.", flags = { "Important" } },
+			{ id = 1308207, name = "Fixate", text = "Slows are the answer to her: she is never tanked, and goes after one player at a time, webbing whoever she reaches. That player loops around Broodweaver Arrax so the raid's cleaves catch both spiders.", flags = { "Important" } },
+			{ id = 1308194, name = "Coiled Gallows", text = "The price of being caught: she webs the player she is fixed on, a 4-second cast, and drags them up toward the ceiling. The whole raid turns on the web to break them out.", flags = { "Important" } },
 			{ id = 1292327, name = "Dreadful Pierce", text = "Arrax's heaviest blow, a Physical hit on its target after a 2-second cast, roughly four times a minute. The worst of it is when it lands on top of Ruinous Blight: that is where the tank's shields and cooldowns go.", flags = { "Tank", "Deadly" } },
 			{ id = 1292328, name = "Ruinous Blight", text = "Arrax's Nature hit on the whole raid, and a poison that keeps ticking for 15 seconds after. The tank keeps one healer, and every other healer cures the poison. Nature resistance blunts it.", flags = { "Damage", "Healer", "Poison" } },
 			{ id = 26662, name = "Berserk", text = "For 5 minutes Arrax attacks 150% faster, each hit stronger too. No tank lasts long under it, so a short fight is the only answer.", flags = { "Enrage", "Deadly" } },

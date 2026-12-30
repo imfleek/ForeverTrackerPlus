@@ -6,6 +6,15 @@ All notable changes to ForeverTrackerPlus (called RXP ForeverTracker before 3.1.
 
 ### Added
 - **A soft pulse on the gold scroll** when the next boss has an item for your weekly quest. Switch: General > Animations > "Weekly quest boss pulse".
+- **New best in slot lists from Wowhead:** "Phase 1 MM Hawk BiS" for Marksmanship Hunter, and "Standard Offensive" and "SoC Offensive" for Protection Paladin, in place of "Shieldsworn Offensive".
+- 5 more items for the Gear Finder below level 60, and 9 more creatures with gold data.
+
+### Changed
+- **Newer lists from WoWSims** for Protection, Retribution and Shockadin Paladin, **and from wowtbc.gg** for healers.
+- **More boss drops:** Linken's Boots of Iron also drop from Gill, Captain Dreadrise, the Primeval Elemental, Var'Taka and Deathless Marrow, and the Ancient Gurubashi Idol from Deathless Marrow.
+- **The Barrow Deeps:** better tactics for Amethrax and Khalith the Dreadspinner.
+- The Chillnail Splinter shows the quest it comes from.
+- Newer drop counts in the gold data.
 
 ## 3.3.11
 

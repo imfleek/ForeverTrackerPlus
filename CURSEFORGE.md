@@ -2,13 +2,13 @@
 
 **A scrollable, smarter quest tracker for WoW Forever, with your RestedXP guide built right in.**
 
-## ✨ New in 3.3.11
+## ✨ New in 3.3.12
 
-- 📅 **Weekly quest bosses** – the dungeon card marks the bosses of this week's "In Demand" quest at level 60
-- 💬 **/ftp weekly** – its three bosses and what you already have
-- 🔥 **Summoned bosses** – the Tier 0.5 bosses now say in which room to use the brazier
-- 🎒 **Newer best in slot lists** – changes for Arms and Fury Warrior
-- 📖 **More dungeon data** – tactics for four more bosses and three more boss drops
+- 🏹 **Marksmanship Hunter** – a new "Phase 1 MM Hawk BiS" list from Wowhead
+- 🛡️ **Paladins** – two new offensive lists for Protection, and newer WoWSims sets for Protection, Retribution and Shockadin
+- 💚 **Healers** – newer best in slot lists from wowtbc.gg
+- 📜 **Weekly quest boss** – its gold scroll pulses softly when that boss is next
+- 📖 **More data** – better Barrow Deeps tactics, more boss drops and newer gold data
 
 ## 🏆 Features
 

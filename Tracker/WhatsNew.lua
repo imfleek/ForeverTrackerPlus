@@ -21,6 +21,8 @@ local NOTES = {
 	["3.3.12"] = {
 		{ "p", "Small fixes and newer data." },
 		{ "b", "The gold scroll pulses softly when the next boss has an item for your weekly quest." },
+		{ "b", "New best in slot lists for Marksmanship Hunter and Protection Paladin, and newer ones for paladins and healers." },
+		{ "b", "Better tactics for Amethrax and Khalith the Dreadspinner in The Barrow Deeps." },
 	},
 	["3.3.11"] = {
 		{ "p", "Weekly quest bosses, and newer data." },
