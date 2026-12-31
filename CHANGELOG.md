@@ -4,6 +4,10 @@ All notable changes to ForeverTrackerPlus (called RXP ForeverTracker before 3.1.
 
 ## 3.3.13
 
+### Fixed
+- **Walking arrows and farm routes:** the walking maps in versions 3.3.8 to 3.3.12 were damaged when the release was packed, so in many places no way on foot was found. The maps are whole again.
+- **Mount Hyjal:** Anara Chillwind now comes before Elder Minderel, and Nythus the Dreambound before The Wild King, on the raid card and in the Gear Finder.
+
 ## 3.3.12
 
 ### Added

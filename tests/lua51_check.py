@@ -1,6 +1,7 @@
 # Finds Lua 5.2+ syntax that the game's Lua 5.1 cannot load (our tests run Lua 5.4, which accepts it).
 # Checks: // (floor division), & | ~ << >> (bit operators), goto and ::labels::. Strings and comments are skipped.
 # Also: a function may use at most 60 upvalues (local names of an outer function) in Lua 5.1, 255 in ours. Counted by luac.
+# Also: no raw control bytes in a Lua file (the release packager loses some).
 # Usage (from tests/): python -I lua51_check.py ..
 import os, re, shutil, subprocess, sys
 
@@ -64,6 +65,9 @@ for dirpath, dirs, files in os.walk(root):
         if not f.endswith('.lua'): continue
         p = os.path.join(dirpath, f)
         src = open(p, 'rb').read().decode('utf-8', 'replace').replace('\r\n', '\n')
+        # raw control bytes: the release packager drops some of them (the walking maps, 3.3.8 to 3.3.12). Write \001 instead
+        raw = len(re.findall(r'[\x00-\x08\x0b-\x1f\x7f]', src))
+        if raw: print('%s: %d raw control bytes (write them as \\ddd)' % (os.path.relpath(p, root), raw)); bad += 1
         for ln, line in enumerate(code_only(src).split('\n'), 1):
             for rx, what in BAD:
                 if rx.search(line):

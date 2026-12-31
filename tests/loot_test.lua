@@ -440,6 +440,13 @@ do
 		and drops("BarrowDeepsRaid", "Well of Sorrow", 277178) and drops("BarrowDeepsRaid", "Amethrax", 277179))
 	-- 3.3.3: raid drops that AtlasLoot does not have or lists with no boss
 	check("raid recipes on the raids' trash", drops("BarrowDeepsRaid", "Trash", 279314) and drops("MountHyjal", "Trash", 279315))
+	do -- 3.3.13 (user): Mount Hyjal's boss order
+		local names = {}
+		for _, b in ipairs(ns.lootData.instances.MountHyjal.bosses) do names[#names + 1] = b.name end
+		check("Mount Hyjal's boss order", table.concat(names, ", ", 1, 13) == "Bandalar, Ancient of Decay, Time-Lost Battalion, "
+			.. "Sylvestris Dusksong, Old Gloomlurker, Gharalis the Abyssal, Kathris the Haunted, Anara Chillwind, Elder Minderel, "
+			.. "Tracker Stillwind, Council of Thorns, Nythus the Dreambound, The Wild King")
+	end
 	check("Wild God's Blessing on The Wild King", drops("MountHyjal", "The Wild King", 291869) and drops("MountHyjal", "The Wild King", 280603))
 	check("a drop with a boss now is not under \"Boss not known yet\"", drops("MountHyjal", "Elder Minderel", 278544)
 		and not drops("MountHyjal", "Boss not known yet", 278544) and drops("BarrowDeepsRaid", "Umbrinoth", 278948)

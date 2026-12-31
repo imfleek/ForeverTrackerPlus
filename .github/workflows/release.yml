@@ -96,6 +96,11 @@ jobs:
           fi
           # (v2.7.0, by its commit: the script gets the CurseForge token, so a changed one must not run unseen)
           curl -sSfL https://raw.githubusercontent.com/BigWigsMods/packager/01e8631a69c69d7654c788d152630d5fed9e3812/release.sh -o "${RUNNER_TEMP}/release.sh"
+          # a trial pack first (-d: no upload, -z: no zip): it must hold the same files as the repository, byte for byte
+          GITHUB_REF="refs/tags/${{ steps.version.outputs.tag }}" GITHUB_REF_TYPE=tag \
+            GITHUB_REF_NAME="${{ steps.version.outputs.tag }}" CF_API_TOKEN= GITHUB_API_TOKEN= bash "${RUNNER_TEMP}/release.sh" \
+            -d -z -r "${RUNNER_TEMP}/trial"
+          python3 -I tests/check_packed.py "${RUNNER_TEMP}/trial/ForeverTrackerPlus" .
           GITHUB_REF="refs/tags/${{ steps.version.outputs.tag }}" GITHUB_REF_TYPE=tag \
             GITHUB_REF_NAME="${{ steps.version.outputs.tag }}" bash "${RUNNER_TEMP}/release.sh" \
             -n "ForeverTrackerPlus:{project-version}"   # the zip is always ForeverTrackerPlus.zip (label: the version)

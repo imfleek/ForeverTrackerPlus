@@ -2,13 +2,10 @@
 
 **A scrollable, smarter quest tracker for WoW Forever, with your RestedXP guide built right in.**
 
-## ✨ New in 3.3.12
+## ✨ New in 3.3.13
 
-- 🏹 **Marksmanship Hunter** – a new "Phase 1 MM Hawk BiS" list from Wowhead
-- 🛡️ **Paladins** – two new offensive lists for Protection, and newer WoWSims sets for Protection, Retribution and Shockadin
-- 💚 **Healers** – newer best in slot lists from wowtbc.gg
-- 📜 **Weekly quest boss** – its gold scroll pulses softly when that boss is next
-- 📖 **More data** – better Barrow Deeps tactics, more boss drops and newer gold data
+- 👣 **Walking arrows and farm routes** – fixed: they find the way on foot everywhere again
+- ⛰️ **Mount Hyjal** – the bosses on the raid card are in the right order
 
 ## 🏆 Features
 

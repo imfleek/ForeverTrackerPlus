@@ -136,6 +136,22 @@ do
 	end
 end
 
+-- 3.3.13 (user: "Anara comes before Elder Minderel", "Nythus comes before Wild King", the rest is right): AtlasLoot lists
+-- these the other way round. The cards, the next boss and the loot page follow this list.
+do
+	local d = data()
+	local list = d and d.instances.MountHyjal and d.instances.MountHyjal.bosses or {}
+	local function before(first, second)
+		local a, b
+		for i, boss in ipairs(list) do
+			if boss.name == first then a = i elseif boss.name == second then b = i end
+		end
+		if a and b and a > b then table.insert(list, b, table.remove(list, a)) end
+	end
+	before("Anara Chillwind", "Elder Minderel")
+	before("Nythus the Dreambound", "The Wild King")
+end
+
 -- 3.2.10 (user: "Take all data"): AtlasLoot lists the new raids' drops with no known boss as one made-up boss. It is no
 -- boss here, has a plain name, and leaves out what a real boss of that raid already lists.
 do

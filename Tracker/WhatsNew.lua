@@ -19,7 +19,9 @@ local ICON = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\"
 -- On a news page: drawn = true: a picture shows it; icon = file: a line with that picture before it
 local NOTES = {
 	["3.3.13"] = {
-		{ "p", "Small fixes and newer data." },
+		{ "p", "Fixes." },
+		{ "b", "Walking arrows and farm routes find the way on foot everywhere again. The walking maps of the last versions were damaged." },
+		{ "b", "Mount Hyjal: the bosses on the raid card are in the right order." },
 	},
 	["3.3.12"] = {
 		{ "p", "Small fixes and newer data." },
