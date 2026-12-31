@@ -18,6 +18,9 @@ local ICON = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\"
 -- a version's notes: { "h", icon, heading } a heading, { "b", text } a bullet, { "p", text } a line of text.
 -- On a news page: drawn = true: a picture shows it; icon = file: a line with that picture before it
 local NOTES = {
+	["3.3.16"] = {
+		{ "p", "Small fixes and newer data." },
+	},
 	["3.3.15"] = {
 		{ "b", "Council of Thorns: keep the druids 30 yards apart, not 20. The boss card also tells when Baelin takes more damage." },
 		{ "b", "Newer best in slot lists: Feral DPS, Feral Tank, Enhancement, Frost Mage and Restoration Druid." },
