@@ -183,6 +183,25 @@ regen:SetScript("OnEvent", ftpTimed("Tracker/Own/Frame", function()
 	for _, f in ipairs(list) do noMouse(f) end
 	sweep()
 end))
+-- 3.3.14 (user: "Fix them all"; "Auras cannot be accessed when secret while tainted by 'ForeverTrackerPlus'"): the game
+-- sends QUEST_WATCH_LIST_CHANGED at once, inside AddQuestWatch and RemoveQuestWatch. Its hidden tracker then marked itself
+-- for a redraw in our name, and a redraw in our name may not read auras in a fight. So its sections do not hear this
+-- event while we change the list (they are hidden, and QUEST_LOG_UPDATE still refreshes them). Only event calls on them.
+local WATCH_EVENT = "QUEST_WATCH_LIST_CHANGED"
+function api.quietWatch(fn, ...)
+	if not muted then return fn(...) end
+	local off = {}
+	eachModule(function(m)
+		if m.IsEventRegistered and m.UnregisterEvent and m:IsEventRegistered(WATCH_EVENT) then
+			m:UnregisterEvent(WATCH_EVENT)
+			off[#off + 1] = m
+		end
+	end)
+	local ok, r = pcall(fn, ...)
+	for _, m in ipairs(off) do m:RegisterEvent(WATCH_EVENT) end
+	if not ok then error(r, 0) end
+	return r
+end
 local function startHiding()
 	if muted or not blizz then return end
 	muted = true

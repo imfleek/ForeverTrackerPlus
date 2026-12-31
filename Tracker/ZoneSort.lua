@@ -609,7 +609,7 @@ local function sortWatches()
 	recent[#recent + 1] = now
 	changes = changes + #drop + #add
 	busy = true
-	local ok, err = pcall(function()
+	local ok, err = pcall(api.quietWatch or pcall, function() -- (quietWatch, 3.3.14: Own/Frame.lua)
 		for _, id in ipairs(drop) do C_QuestLog.RemoveQuestWatch(id) end
 		for _, id in ipairs(add) do C_QuestLog.AddQuestWatch(id) end
 	end)

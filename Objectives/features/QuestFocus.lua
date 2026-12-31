@@ -112,7 +112,7 @@ end
 
 -- CONSTRAINT: removals run first, so adds stay under Constants.QuestWatchConsts.MAX_QUEST_WATCHES (25).
 -- CONSTRAINT: CanRemoveQuestWatch() is false for New Player Experience characters.
-local function applyWatches(wanted)
+local function changeWatches(wanted)
 	wipe(keep)
 	for i = 1, #wanted do keep[wanted[i]] = true end
 	if QuestUtil.CanRemoveQuestWatch() then
@@ -125,6 +125,13 @@ local function applyWatches(wanted)
 	for i = 1, #wanted do
 		if not QuestUtils_IsQuestWatched(wanted[i]) then C_QuestLog.AddQuestWatch(wanted[i]) end
 	end
+end
+
+-- 3.3.14: the game's hidden tracker does not hear these changes (Tracker/Own/Frame.lua, api.quietWatch)
+local function applyWatches(wanted)
+	local api = root.tracker and root.tracker.api
+	if api and api.quietWatch then return api.quietWatch(changeWatches, wanted) end
+	return changeWatches(wanted)
 end
 
 -- CONSTRAINT: set only when the guide's active quest changes, so a POI click on another quest stays until then.

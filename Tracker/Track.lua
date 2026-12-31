@@ -10,6 +10,11 @@ local api = ns.api
 local db
 local CVAR = "autoQuestWatch"
 
+-- 3.3.14: watch changes the game's hidden tracker does not hear (Own/Frame.lua says why)
+local function quiet(fn, ...)
+	if api.quietWatch then return api.quietWatch(fn, ...) end
+	return fn(...)
+end
 local function getCVar()
 	local ok, value = pcall(GetCVar, CVAR)
 	if ok then return value end
@@ -51,7 +56,7 @@ function api.untrackQuest(id)
 		if type(title) ~= "string" or (issecretvalue and issecretvalue(title)) then title = "The quest" end
 		DEFAULT_CHAT_FRAME:AddMessage(("|cff33ff99ForeverTrackerPlus|r %s is off the tracker. Track it in the quest log to bring it back."):format(title))
 	end
-	if C_QuestLog.RemoveQuestWatch then pcall(C_QuestLog.RemoveQuestWatch, id) end
+	if C_QuestLog.RemoveQuestWatch then pcall(quiet, C_QuestLog.RemoveQuestWatch, id) end
 	if api.ownMarkDirty then api.ownMarkDirty() end
 end
 -- "Expand current zone only" (ZoneSort.lua) watches your zone's quests only: adding the others here undid it each time
@@ -69,7 +74,7 @@ local function trackAll()
 			and not api.questHidden(info.questID) and not otherZone(info.questID) then
 			if C_QuestLog.GetQuestWatchType(info.questID) == nil then
 				if C_QuestLog.GetNumQuestWatches() >= limit then return end
-				C_QuestLog.AddQuestWatch(info.questID)
+				quiet(C_QuestLog.AddQuestWatch, info.questID)
 			end
 		end
 	end
@@ -98,7 +103,7 @@ local function onEvent(event, questID, added)
 		C_Timer.After(0.5, function()
 			if db.trackMode == "manual" and lastAccepted == questID and not InCombatLockdown()
 				and C_QuestLog.GetQuestWatchType(questID) ~= nil then
-				C_QuestLog.RemoveQuestWatch(questID)
+				quiet(C_QuestLog.RemoveQuestWatch, questID)
 			end
 		end)
 	end

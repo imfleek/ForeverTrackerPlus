@@ -60,7 +60,7 @@ local function onClick(self, button)
 		if api.ownLinkQuest and api.ownLinkQuest(id, self.title) then return end
 		-- as on Blizzard's tracker: Shift-click stops tracking the quest
 		if api.untrackQuest then api.untrackQuest(id)
-		elseif C_QuestLog.RemoveQuestWatch then pcall(C_QuestLog.RemoveQuestWatch, id) end
+		elseif C_QuestLog.RemoveQuestWatch then pcall(api.quietWatch or pcall, C_QuestLog.RemoveQuestWatch, id) end
 		return
 	end
 	if api.questClick then api.questClick(self, button) end

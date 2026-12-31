@@ -2,10 +2,12 @@
 
 **A scrollable, smarter quest tracker for WoW Forever, with your RestedXP guide built right in.**
 
-## ✨ New in 3.3.13
+## ✨ New in 3.3.14
 
-- 👣 **Walking arrows and farm routes** – fixed: they find the way on foot everywhere again
-- ⛰️ **Mount Hyjal** – the bosses on the raid card are in the right order
+- 🏰 **Dungeon card** – fixed: many dungeons and raids could never be "cleared"
+- 👻 **Optional bosses** – bosses that are not in every run show faded, hover one to see why
+- 📚 **Guides** – class and profession quests show how many are done (needs Questie)
+- 🛠️ **Aura error** – a fix for an error that could show in fights
 
 ## 🏆 Features
 

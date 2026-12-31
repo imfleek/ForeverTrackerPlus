@@ -82,6 +82,11 @@ local function maxWatches()
 	return (Constants and Constants.QuestWatchConsts and Constants.QuestWatchConsts.MAX_QUEST_WATCHES) or 25
 end
 
+-- 3.3.14: watch changes the game's hidden tracker does not hear (Own/Frame.lua says why)
+local function quiet(fn, ...)
+	if api.quietWatch then return api.quietWatch(fn, ...) end
+	return fn(...)
+end
 local running
 local function run()
 	if not db then return end
@@ -98,7 +103,7 @@ local function run()
 			if C_QuestLog.GetQuestWatchType(questID) ~= nil then
 				hidden[questID] = nil
 			elseif C_QuestLog.GetNumQuestWatches() < maxWatches() then
-				C_QuestLog.AddQuestWatch(questID)
+				quiet(C_QuestLog.AddQuestWatch, questID)
 				hidden[questID] = nil
 			end
 		end
@@ -112,7 +117,7 @@ local function run()
 		end
 		for _, questID in ipairs(list) do
 			if questID ~= sup and not inZone(questID, names, onMap) then
-				C_QuestLog.RemoveQuestWatch(questID)
+				quiet(C_QuestLog.RemoveQuestWatch, questID)
 				hidden[questID] = true
 			end
 		end

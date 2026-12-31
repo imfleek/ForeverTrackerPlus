@@ -4,6 +4,13 @@ All notable changes to ForeverTrackerPlus (called RXP ForeverTracker before 3.1.
 
 ## 3.3.14
 
+### Fixed
+- **Dungeon card:** many dungeons and raids could never be "cleared", because sets, quest rewards, chests and a vendor counted as bosses. They no longer count, so "8 of 10" and CLEARED are right (Molten Core, Naxxramas, Zul'Gurub, Blackrock Depths, Deadmines, Shadowfang Keep, Sunken Temple and more).
+- **Dungeon card:** bosses that are not in every run (the six of the Ring of Law, summoned ones, those outside the door) show faded and are not needed for the clear. Hover one to see why.
+- **Guides:** "Class quests" and "Profession quests" show how many are done instead of only "open" (needs Questie).
+- **The Barrow Deeps:** Umbrinoth is now recognized by his NPC ID when he dies.
+- **Error in fights:** changing which quests are tracked could later give "Auras cannot be accessed when secret while tainted by 'ForeverTrackerPlus'". The game's hidden tracker no longer reacts to our changes.
+
 ## 3.3.13
 
 ### Fixed

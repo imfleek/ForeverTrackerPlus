@@ -19,7 +19,10 @@ local ICON = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\"
 -- On a news page: drawn = true: a picture shows it; icon = file: a line with that picture before it
 local NOTES = {
 	["3.3.14"] = {
-		{ "p", "Small fixes and newer data." },
+		{ "b", "Dungeon card: many dungeons and raids could never be cleared, because sets, quest rewards and chests counted as bosses. Fixed." },
+		{ "b", "Bosses that are not in every run show faded and are not needed for the clear." },
+		{ "b", "Guides: Class quests and Profession quests show how many are done." },
+		{ "b", "Fixed an aura error that could show in fights." },
 	},
 	["3.3.13"] = {
 		{ "p", "Fixes." },

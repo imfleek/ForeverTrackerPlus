@@ -55,6 +55,7 @@ local FOREVER_RAID_BOSSES = {
 	BarrowDeepsRaid = {
 		["Chillhowl"] = { 259867, 141938 }, ["Elder Tangleclaw"] = { 259904, 145087 },
 		["Khalith the Dreadspinner"] = { 259902, 144154 }, ["Amethrax"] = { 259907, 144670 },
+		["Umbrinoth"] = { 259913 }, -- (3.3.14: his look is not known)
 	},
 	MountHyjal = {
 		["Bandalar"] = { 249790, 136071 }, ["Old Gloomlurker"] = { 250070, 140148 },
@@ -265,9 +266,37 @@ do
 	-- 3.2.6 (user: "Remove Atiesh as a boss."; "Remove Darkstone Tablet as a boss."): Atiesh (the greatsword's quest
 	-- NPC in Stratholme) and the Darkstone Tablet (a quest item in Upper Blackrock Spire) are no bosses: kept for their
 	-- items in the loot journal (with Trash, Keys ...), not on the dungeon card
-	local NOT_BOSS = { ["Atiesh"] = true, ["Darkstone Tablet"] = true }
+	-- 3.3.14 (user: "Fix them all"): sets, quest rewards, chests with no NPC and a vendor counted as bosses you had to
+	-- kill, so Molten Core, Naxxramas, Zul'Gurub, Deadmines, Shadowfang Keep ... could never be cleared
+	local NOT_BOSS = { ["Atiesh"] = true, ["Darkstone Tablet"] = true,
+		["All bosses"] = true, ["Tier 1 Sets"] = true, ["Tier 2 Sets"] = true, ["Tier 3 Sets"] = true,
+		["Jordan's Smithing Hammer"] = true, ["The Book of Ur"] = true, ["Defias Gunpowder"] = true,
+		["Tablet of Will"] = true, ["Shen'dralar Provisioner"] = true,
+		["Ahn'Qiraj scarabs"] = true, ["AQ opening"] = true,
+		["High Priest Shared loot"] = true, ["Muddy Churning Waters"] = true, ["Jinxed Hoodoo Pile"] = true }
 	for _, e in pairs(d and d.instances or {}) do
-		for _, b in ipairs(e.bosses) do if NOT_BOSS[b.name] then b.notBoss = true end end
+		for _, b in ipairs(e.bosses) do
+			local n = b.name or ""
+			if NOT_BOSS[n] or n:find("Quest Rewards", 1, true) or n:find("Quest)", 1, true) then b.notBoss = true end
+		end
+	end
+	-- 3.3.14: fights that are more than one entry of the card, or have another name there: all of them are dead with it
+	local ALSO = {
+		["Dreamscythe and Weaver"] = { "Dreamscythe", "Weaver" }, ["Morphaz and Hazzas"] = { "Morphaz", "Hazzas" },
+		["Gasher"] = { "Balcony Minibosses" }, ["Jammal'an the Prophet"] = { "Ogom the Wretched" },
+		["The Seven"] = { "Chest of The Seven" }, ["The Lost Dwarves"] = { "Baelog", "Eric \"The Swift\"", "Olaf" },
+		["Hurley Blackbreath"] = { "Guzzler" }, ["Ribbly Screwspigot"] = { "Guzzler" }, ["Plugger Spazzring"] = { "Guzzler" },
+		["High Inquisitor Whitemane"] = { "Scarlet Commander Mograine" }, ["Sneed"] = { "Sneed's Shredder" },
+		["Kormok"] = { "Kormok - Tier 0.5 Sets" }, ["Lord Valthalak"] = { "Lord Valthalak - Tier 0.5 Sets" },
+	}
+	for _, f in pairs(d and d.encounters or {}) do
+		local more = type(f) == "table" and ALSO[f[1]]
+		if more then
+			local all, have = {}, {}
+			for _, n in ipairs(f.also or {}) do all[#all + 1] = n; have[n] = true end
+			for _, n in ipairs(more) do if not have[n] then all[#all + 1] = n end end
+			f.also = all
+		end
 	end
 	-- 3.2.6 (user: "Remove Honor sets, Honor armor, Honor weapons from PvP"): the old honor gear is not in WoW Forever
 	-- (its own honor gear is: the Forever sets, armor and weapons)

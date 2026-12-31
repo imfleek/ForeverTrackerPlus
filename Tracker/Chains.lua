@@ -179,8 +179,7 @@ local function chainsOf(list)
 end
 api.chainsOf = chainsOf -- (tests)
 local classChains
-local function classRows()
-	if not questieReady() then return { { nil, "Needs Questie." } } end
+local function classList()
 	local bit = _G.bit and _G.bit.band
 	local me = classBit()
 	local list = api.questieScan and api.questieScan("class", function(id, get)
@@ -188,8 +187,26 @@ local function classRows()
 		if not (classes and classes > 0 and me and bit) or bit(classes, 2 ^ (me - 1)) == 0 then return false end
 		return not api.questieForPlayerQuest or api.questieForPlayerQuest(id)
 	end, function() classChains = nil; refreshPage() end)
+	if list then classChains = classChains or chainsOf(list) end
+	return list
+end
+-- 3.3.14 (user: "Fix them all"): how many are done, for the list of guides (GuidePages.lua); nil: not known yet. The first
+-- call starts Questie's reading (in small steps); the page draws again when it is there.
+function api.chainsClassCount()
+	if not questieReady() or not classList() then return nil end
+	local have, need = 0, 0
+	for _, c in ipairs(classChains) do
+		local all = true
+		for _, id in ipairs(c) do if not done(id) then all = false break end end
+		have, need = have + (all and 1 or 0), need + 1
+	end
+	if need == 0 then return nil end
+	return have, need
+end
+local function classRows()
+	if not questieReady() then return { { nil, "Needs Questie." } } end
+	local list = classList()
 	if not list then return { { nil, "Reading Questie's quests ..." } } end
-	classChains = classChains or chainsOf(list)
 	local rows = {}
 	local showDone = db.chainsShowDone == true
 	for _, c in ipairs(classChains) do
@@ -751,15 +768,13 @@ local function skillRanks()
 	return out
 end
 local profList
-local function profRows()
-	if not questieReady() then return { { nil, "Needs Questie." } } end
+local function profScan()
 	local list = api.questieScan and api.questieScan("profession", function(id, get)
 		local skill = get("Quest", id, "requiredSkill")
 		if not (type(skill) == "table" and tonumber(skill[1])) then return false end
 		return not api.questieForPlayerQuest or api.questieForPlayerQuest(id)
 	end, function() profList = nil; refreshPage() end)
-	if not list then return { { nil, "Reading Questie's quests ..." } } end
-	if not profList then
+	if list and not profList then
 		profList = {}
 		for _, id in ipairs(list) do
 			local skill = qget(id, "requiredSkill")
@@ -769,6 +784,23 @@ local function profRows()
 		end
 		for _, l in pairs(profList) do table.sort(l, function(a, b) if a.value ~= b.value then return a.value < b.value end return a.id < b.id end) end
 	end
+	return list
+end
+-- 3.3.14: how many quests of the professions you know are done; nil: not known yet, or none
+function api.chainsProfCount()
+	if not questieReady() or not profScan() then return nil end
+	local ranks, names, have, need = skillRanks(), api.guideProfessions or {}, 0, 0
+	for sid, l in pairs(profList) do
+		if names[sid] and ranks[sid] then
+			for _, q in ipairs(l) do have, need = have + (done(q.id) and 1 or 0), need + 1 end
+		end
+	end
+	if need == 0 then return nil end
+	return have, need
+end
+local function profRows()
+	if not questieReady() then return { { nil, "Needs Questie." } } end
+	if not profScan() then return { { nil, "Reading Questie's quests ..." } } end
 	local ranks = skillRanks()
 	local names = api.guideProfessions or {}
 	local ids = {}

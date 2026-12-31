@@ -31,6 +31,35 @@ local BY_NPC = {
 	[14861] = { how = "Comes with Kirtonos: light his brazier with the Blood of Innocents", optional = true }, -- Blood Steward of Kirtonos
 	[10506] = { how = "Summoned: light his brazier with the Blood of Innocents", optional = true }, -- Kirtonos the Herald
 	[14516] = { how = "Summoned in the paladin mount quest (\"Judgment and Redemption\")", optional = true }, -- Death Knight Darkreaver
+	-- 3.3.14 (user: "Fix them all"): one of several, chests, outside the door or a side fight: not in every run
+	[9027] = { how = "The Ring of Law: one of six bosses each time", optional = true }, -- Gorosh the Dervish
+	[9028] = { how = "The Ring of Law: one of six bosses each time", optional = true }, -- Grizzle
+	[9029] = { how = "The Ring of Law: one of six bosses each time", optional = true }, -- Eviscerator
+	[9030] = { how = "The Ring of Law: one of six bosses each time", optional = true }, -- Ok'thor the Breaker
+	[9031] = { how = "The Ring of Law: one of six bosses each time", optional = true }, -- Anub'shiah
+	[9032] = { how = "The Ring of Law: one of six bosses each time", optional = true }, -- Hedrum the Creeper
+	[9438] = { how = "A chest in the vault, not a boss", optional = true }, -- Dark Coffer
+	[9476] = { how = "Comes when you open the relic coffers in the vault", optional = true }, -- Watchman Doomgrip
+	[9537] = { how = "The side bosses of the Grim Guzzler tavern", optional = true }, -- Guzzler
+	[9042] = { how = "A side boss, not needed for the clear", optional = true }, -- Verek
+	[14324] = { how = "The chest you get when King Gordok is dead", optional = true }, -- Tribute
+	[12876] = { how = "Summoned with the Fathom Stone (a quest)", optional = true }, -- Baron Aquanis
+	[4438] = { how = "Not needed for the clear", optional = true }, -- Razorfen Spearhide
+	[4627] = { how = "One of Arugal's summoned helpers", optional = true }, -- Arugal's Voidwalker
+	[3865] = { how = "The horses in the stable", optional = true }, -- Fel Steed / Shadow Charger
+	[11082] = { how = "Carries a mailbox key", optional = true }, -- Stratholme Courier
+	[7274] = { how = "Has the key to the prisoners' cages", optional = true }, -- Sandfury Executioner
+	[7604] = { how = "Your helper on the stairs: he fights you only if you choose it", optional = true }, -- Sergeant Bly
+	[6231] = { how = "Walks outside the dungeon's door", optional = true }, -- Techbot
+	[13718] = { how = "Walks outside the dungeon's door", optional = true }, -- The Nameless Prophet
+	[13742] = { how = "Outside the dungeon's door", optional = true }, -- Kolk
+	[13741] = { how = "Outside the dungeon's door", optional = true }, -- Gelk
+	[13740] = { how = "Outside the dungeon's door", optional = true }, -- Magra
+	[5708] = { how = "Flies in the pit, not needed for the clear", optional = true }, -- Spawn of Hakkar
+	[6906] = { how = "The Lost Dwarves are friends of the Alliance: only the Horde fights them", optional = true }, -- Baelog
+	[6907] = { how = "The Lost Dwarves are friends of the Alliance: only the Horde fights them", optional = true }, -- Eric "The Swift"
+	[6908] = { how = "The Lost Dwarves are friends of the Alliance: only the Horde fights them", optional = true }, -- Olaf
+	[10264] = { how = "Comes when you take the Father Flame in the Rookery", optional = true }, -- Solakar Flamewreath
 	-- raids
 	[12018] = { how = "Comes when the seven runes are doused with Aqual Quintessence (Hydraxian Waterlords)" }, -- Majordomo Executus
 	[11502] = { how = "Summoned by Majordomo Executus: talk to him after you beat him" }, -- Ragnaros

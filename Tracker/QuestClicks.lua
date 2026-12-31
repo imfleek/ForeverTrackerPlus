@@ -116,7 +116,7 @@ local function showMenu(owner, id)
 		local all = api.untrackQuest and ns.db and ns.db.trackMode == "all"
 		if (watched or all) and C_QuestLog.RemoveQuestWatch then
 			root:CreateButton(OBJECTIVES_STOP_TRACKING or "Stop tracking", function()
-				if api.untrackQuest then api.untrackQuest(id) else pcall(C_QuestLog.RemoveQuestWatch, id) end
+				if api.untrackQuest then api.untrackQuest(id) else pcall(api.quietWatch or pcall, C_QuestLog.RemoveQuestWatch, id) end
 			end)
 		end
 		root:CreateButton("Open in quest log", function() openQuest(id) end)

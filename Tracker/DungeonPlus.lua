@@ -434,17 +434,28 @@ end
 api.dungeonEncounterOf = encounterOf -- (tests)
 local function onEncounterEnd(encID, bossName, _, _, success, npc)
 	local enc = encounterOf(encID)
+	local more = false -- 3.3.14: this fight marked other entries dead
 	if enc then
 		bossName, npc = enc[1], npc or enc.npc
 		if run and (success == 1 or success == true) then
 			for _, other in ipairs(enc.also or {}) do
-				if not killedNow(other) then run.kills[#run.kills + 1] = { other, GetTime() - run.start } end
+				if not killedNow(other) then run.kills[#run.kills + 1] = { other, GetTime() - run.start }; more = true end
 			end
 		end
 	end
 	if not run or isSecret(bossName) or type(bossName) ~= "string" then return end
 	if success ~= 1 and success ~= true then return end
-	if killedNow(bossName, npc) then return end
+	if killedNow(bossName, npc) then
+		-- 3.3.14: its death came first; the others of the fight may have been the last ones needed
+		if more then
+			saveRun()
+			if not run.cleared and allKilled(killedNow) then
+				run.cleared = true
+				if api.dungeonCardKill then pcall(api.dungeonCardKill, bossName, true) end
+			end
+		end
+		return
+	end
 	local t = GetTime() - run.start
 	local book = splitBook(run.name)
 	local best = tonumber(book[bossName])
