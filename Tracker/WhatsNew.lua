@@ -19,7 +19,9 @@ local ICON = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\"
 -- On a news page: drawn = true: a picture shows it; icon = file: a line with that picture before it
 local NOTES = {
 	["3.3.15"] = {
-		{ "p", "Small fixes and newer data." },
+		{ "b", "Council of Thorns: keep the druids 30 yards apart, not 20. The boss card also tells when Baelin takes more damage." },
+		{ "b", "Newer best in slot lists: Feral DPS, Feral Tank, Enhancement, Frost Mage and Restoration Druid." },
+		{ "b", "More boss loot in Blackfathom Deeps and Blackrock Depths, and newer gold data." },
 	},
 	["3.3.14"] = {
 		{ "b", "Dungeon card: many dungeons and raids could never be cleared, because sets, quest rewards and chests counted as bosses. Fixed." },

@@ -1422,7 +1422,7 @@ do
 		env.UnitClass = function() return "Druid", "DRUID", 11 end
 		ns.db.lootSpec = "Feral DPS"
 		local hat = api.ourBisFor(1)
-		check("WoWSims cat: Feralheart Cap, as on the site", hat and hat[1] == 226792 and api.bisGuideListName() == "Cat")
+		check("WoWSims cat: Feralheart Cap, as on the site", hat and hat[1] == 226792 and api.bisGuideListName() == "Phase 1")
 		local missing = {}
 		for _, v in ipairs({ { "DRUID", "Restoration" }, { "SHAMAN", "Restoration" } }) do
 			env.UnitClass = function() return v[1], v[1], 1 end
@@ -1489,7 +1489,7 @@ do
 			end
 			local text, keys = menu("wowhead")
 			check("Feral DPS: Wowhead's three sets are in the menu", text == "Current BiS,Pre-Raid BiS,True BiS,Alternative BiS,Recommended Pre-BiS")
-			check("WoWSims: its page's names", menu("wowsims") == "Cat,Hybrid")
+			check("WoWSims: its page's names", menu("wowsims") == "Phase 1,Pre-Raid")
 			local trueHands = api.ourBisFor(10)
 			ns.db.gearBisList = { wowhead = keys["Alternative BiS"] }
 			local hands, name = api.ourBisFor(10)

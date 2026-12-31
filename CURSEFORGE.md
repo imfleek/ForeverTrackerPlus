@@ -2,12 +2,12 @@
 
 **A scrollable, smarter quest tracker for WoW Forever, with your RestedXP guide built right in.**
 
-## ✨ New in 3.3.14
+## ✨ New in 3.3.15
 
-- 🏰 **Dungeon card** – fixed: many dungeons and raids could never be "cleared"
-- 👻 **Optional bosses** – bosses that are not in every run show faded, hover one to see why
-- 📚 **Guides** – class and profession quests show how many are done (needs Questie)
-- 🛠️ **Aura error** – a fix for an error that could show in fights
+- 🌿 **Council of Thorns** – fixed: keep the druids 30 yards apart, not 20. The boss card also tells when Baelin takes more damage
+- 🎒 **Best in slot** – newer lists for Feral DPS, Feral Tank, Enhancement, Frost Mage and Restoration Druid
+- 🏰 **Boss loot** – more drops in Blackfathom Deeps and Blackrock Depths
+- 📊 **Gold Journal** – newer drop counts
 
 ## 🏆 Features
 

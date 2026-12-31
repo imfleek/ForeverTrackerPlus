@@ -1,5 +1,5 @@
 -- Where the items of the guides' lists come from, when our loot data has no drop or craft for them (a quest reward,
--- a vendor, an NPC or object drop, a container), and the gear only one side can get. Facts from QuestieDB's WoW Forever data (GPL-3.0). Generated 2026-12-30 by a
+-- a vendor, an NPC or object drop, a container), and the gear only one side can get. Facts from QuestieDB's WoW Forever data (GPL-3.0). Generated 2026-12-31 by a
 -- private tool: do not edit by hand. LootExtras.lua api.itemOrigin reads it when the Questie database is not loaded.
 local _, root = ...; local ns = root.tracker
 if not ns then return end
@@ -552,6 +552,7 @@ ns.itemSources = {
 	[274760] = "Sold by Zippie Fizzbolt",
 	[275021] = "Quest: Dunston Checks Out",
 	[275582] = "Sold by Mishta",
+	[279295] = "Drops from Druid of the Claw and 10 more",
 	[279892] = "Quest: The Twin Bears",
 	[279902] = "Quest: Essence of Seeping Slimes",
 	[279905] = "Quest: Panic at the Digsite",
@@ -561,6 +562,7 @@ ns.itemSources = {
 	[280083] = "Drops from Sabella No-Eyes",
 	[280084] = "Drops from Sabella No-Eyes",
 	[281657] = "Drops from Mad Marrius",
+	[282027] = "Drops from Teremus the Devourer",
 	[282049] = "Drops from Deathmaw",
 	[282071] = "Drops from Hahk'Zor",
 	[282094] = "Drops from Slave Master Blackheart",
@@ -587,7 +589,7 @@ ns.itemSources = {
 	[286613] = "Drops from King Mosh",
 	[286614] = "Drops from Gruff",
 	[286618] = "Drops from Clutchmother Zavas",
-	[287070] = "Drops from Naga Explorer and 153 more",
+	[287070] = "Drops from Naga Explorer and 162 more",
 }
 -- gear only one side can get (its quests, its vendors; nothing drops it): Alliance, Horde (LootExtras.lua api.lootItemForMe)
 ns.itemSides = {

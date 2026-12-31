@@ -1,5 +1,5 @@
 -- 3.2.6: our own dungeon loot (the loot window, the dungeon card). Made by tests/make_lootdata.lua: do not edit by hand.
--- Data from AtlasLootClassic (Forever edition, v1.7.4), GNU GPL; item and NPC facts of the game.
+-- Data from AtlasLootClassic (Forever edition, v1.8.6), GNU GPL; item and NPC facts of the game.
 -- ns.lootData.instances[key] = { name, area, map, inst, content, lvl = { min, from, to }, bosses = { { name, npc, d
 --   (display ID), lvl, rare, items = { itemID | {"h", header} | { itemID, cost } } } } }
 -- ns.lootData.drop[npcID][itemID] = percent; .sets[setID] = { itemIDs } (.pvpSets: Forever's own PvP sets, which
@@ -25,8 +25,8 @@ D.instances = {
 		{ name = "Ghamoo-ra", npc = 4887, d = 5027, lvl = 25, items = {6907,6908,273839,{"h","Forever"},251382,252801,253940,253942} },
 		{ name = "Lady Sarevess", npc = 4831, d = 4979, lvl = 25, items = {888,3078,11121,{"h","Forever"},252798,251382,251383,253944} },
 		{ name = "Gelihast", npc = 6243, d = 1773, lvl = 26, items = {6906,6905,1470,252512,252513,252456,252514,252515,{"h","Forever"},273840,251375,252820,252821,252825,253978,253980,273141} },
-		{ name = "Baron Aquanis", npc = 12876, d = 110, lvl = 28, items = {16782} },
-		{ name = "Twilight Lord Kelris", npc = 4832, d = 4939, lvl = 27, items = {1155,6903,252513,252455,252456,252515,{"h","Forever"},273846,252820,252821,252822,252823,252825,253982} },
+		{ name = "Baron Aquanis", npc = 12876, d = 110, lvl = 28, items = {16782,253980} },
+		{ name = "Twilight Lord Kelris", npc = 4832, d = 4939, lvl = 27, items = {1155,6903,252513,252455,252456,252515,{"h","Forever"},273846,252820,252821,252822,252823,252825,253982,5881} },
 		{ name = "Old Serra'kis", npc = 4830, d = 1816, lvl = 26, items = {6901,6904,6902,252455,252456,{"h","Forever"},251375,252825,253978,253982} },
 		{ name = "Aku'mai", npc = 4829, d = 2837, lvl = 28, items = {6911,6910,6909,252512,252455,252456,252514,252515,{"h","Forever"},251376,251377,251378,252821,252824,253980,253984} },
 		{ name = "Lorgus Jett", npc = 12902, d = 2837, lvl = 26, items = {{"h","Forever"},273841,273842,273843,252512,252513,252455,253978,253982,251377} },
@@ -47,22 +47,22 @@ D.instances = {
 		{ name = "Warder Stilgiss", npc = 9041, d = 9089, lvl = 56, items = {11782,22241,11783,11784} },
 		{ name = "Verek", npc = 9042, d = 9019, lvl = 55, items = {11755,22242,{"h","Forever"},276884} },
 		{ name = "Watchman Doomgrip", npc = 9476, d = 8655, lvl = 55, items = {22205,22255,22256,22254} },
-		{ name = "Fineous Darkvire", npc = 9056, d = 8704, lvl = 54, items = {11839,22223,11842,11841,11840} },
-		{ name = "Lord Incendius", npc = 9017, d = 1204, lvl = 55, items = {11766,11764,11765,11767,19268,11768} },
+		{ name = "Fineous Darkvire", npc = 9056, d = 8704, lvl = 54, items = {11839,22223,11842,11841,11840,10999} },
+		{ name = "Lord Incendius", npc = 9017, d = 1204, lvl = 55, items = {11766,11764,11765,11767,19268,11768,11126} },
 		{ name = "Bael'Gar", npc = 9016, d = 12162, lvl = 54, items = {11807,11802,11805,11803} },
 		{ name = "General Angerforge", npc = 9033, d = 8756, lvl = 57, items = {11820,11821,11810,11817,11816,11841} },
-		{ name = "Golem Lord Argelmach", npc = 8983, d = 8759, lvl = 57, items = {11823,11822,11669,11819,{"h","Forever"},273113,273127} },
+		{ name = "Golem Lord Argelmach", npc = 8983, d = 8759, lvl = 57, items = {11823,11822,11669,11819,11465,{"h","Forever"},273113,273127} },
 		{ name = "Guzzler", npc = 9537, d = 8658, lvl = 55, items = {{"h","Hurley Blackbreath"},11735,18043,22275,18044,{"h","Lokhtos Darkbargainer"},18592,{"h","Ribbly Screwspigot"},11612,2662,2663,11742,{"h","Plugger Spazzring"},12793,12791,18653,13483,15759,11325,11602,{"h","Forever"},276877} },
 		{ name = "Phalanx", npc = 9502, d = 8177, lvl = 55, items = {22212,11745,11744,11743,{"h","Forever"},276879} },
 		{ name = "Ambassador Flamelash", npc = 9156, d = 8329, lvl = 57, items = {11808,11812,11814,11832,11809,23320,{"h","Forever"},273122} },
 		{ name = "Panzor the Invincible", npc = 8923, d = 8270, lvl = 57, rare = true, items = {22245,11787,11785,11786} },
 		{ name = "Chest of The Seven", npc = 9034, d = 8690, items = {11925,11926,11929,11927,11920,11923,11922,11921} },
-		{ name = "Magmus", npc = 9938, d = 12162, lvl = 57, items = {11746,11935,22395,22400,22208} },
+		{ name = "Magmus", npc = 9938, d = 12162, lvl = 57, items = {11746,11935,22395,22400,22208,277129} },
 		{ name = "Princess Moira Bronzebeard", npc = 8929, d = 8705, lvl = 58, items = {12557,12554,12556,12553} },
 		{ name = "Emperor Dagran Thaurissan", npc = 9019, d = 8807, lvl = 59, items = {11684,11933,11930,11924,22204,22207,11934,11815,11928,11931,11932,12033,{"h","Forever"},272019} },
 		{ name = "Trash", items = {12549,12552,12551,12542,12546,12550,12547,12555,12527,12531,12535,12528,12532,15781,15770,11611,11614,11615,16048,16053,16049,18654,18661,{"h","Forever"},251467} },
 		{ name = "Plans", notBoss = true, items = {11614,11615} },
-		{ name = "Theldren - Tier 0.5 Sets", npc = 16059, d = 15981, lvl = 60, items = {22305,22330,22318,22317} },
+		{ name = "Theldren - Tier 0.5 Sets", npc = 16059, d = 15981, lvl = 60, items = {22305,22330,22318,22317,22047} },
 	} },
 	["BlackwingLair"] = { name = "Blackwing Lair", map = 2677, inst = 469, content = "40 Raids", bosses = {
 		{ name = "Razorgore the Untamed", npc = 12435, d = 10115, lvl = 999, items = {16926,16918,16934,16911,16904,16935,16943,16951,16959,19336,19337,19370,19369,19335,19334} },

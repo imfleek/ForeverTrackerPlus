@@ -80,6 +80,19 @@ local BY_NAME = {
 	["Sothos and Jarien's Heirlooms - Tier 0.5 Sets"] = { how = T05("Balnazzar's room, once he is dead,") .. ". They fight together: a tank on each", optional = true },
 	["Atiesh"] = { how = "Only with the staff Atiesh, Greatstaff of the Guardian", optional = true },
 }
+-- 3.3.15 (user: "Take all", 31 Dec): BossTactics.lua is generated, so its corrections stand here. The Council of Thorns:
+-- the auras reach 30 yards (Wowhead's spell pages), not 20; the times are from fights
+do
+	local t = type(ns.bossTactics) == "table" and ns.bossTactics["Council of Thorns"]
+	if t then
+		if t.fight then t.fight = t.fight:gsub("20 yards", "30 yards") end
+		for _, a in ipairs(t.abil or {}) do if a.text then a.text = a.text:gsub("20 yards", "30 yards") end end
+		t.notes = t.notes or {}
+		t.notes[#t.notes + 1] = "Save big cooldowns for Baelin: he is stunned for 10 seconds at 1:06, 2:16 and 3:26 and takes more damage."
+		t.notes[#t.notes + 1] = "Treants come at 0:16 and then every 35 seconds, Hurricane about 0:30, 1:19 and 2:07: walk out of it."
+	end
+end
+
 -- a boss's note: { how, optional, event } or nil
 function api.bossNote(b)
 	if type(b) ~= "table" then return nil end

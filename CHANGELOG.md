@@ -4,6 +4,15 @@ All notable changes to ForeverTrackerPlus (called RXP ForeverTracker before 3.1.
 
 ## 3.3.15
 
+### Changed
+- **Best in slot:** newer lists. WoWSims: Feral DPS has a raid list ("Phase 1") and a "Pre-Raid" list in place of "Cat" and "Hybrid", and Enhancement has five new raid items. wowtbc.gg: Enhancement trinkets and ranged. Wowhead: Frost Mage bracers, a Restoration Druid trinket and the Feral Tank enchants.
+- **Boss loot:** seven more drops in Blackfathom Deeps and Blackrock Depths.
+- **Gold Journal and item sources:** newer drop counts, three more mobs, and where two more items drop.
+- **Council of Thorns:** the boss card tells when Baelin is stunned and takes more damage (1:06, 2:16 and 3:26), and when the treants and Hurricane come.
+
+### Fixed
+- **Council of Thorns:** the boss card said to keep the druids 20 yards apart. It is 30 yards.
+
 ## 3.3.14
 
 ### Fixed

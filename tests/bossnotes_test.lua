@@ -38,4 +38,17 @@ check("a plain boss counts, a rare does not", api.bossCounts(byNpc[639] or { nam
 check("no note for a plain boss", api.bossNote({ name = "Edwin VanCleef", npc = 639 }) == nil)
 check("no faction words in the notes (no boss is for one faction)", not src:find("Alliance only", 1, true)
 	and not src:find("Horde only", 1, true))
+-- 3.3.15: the Council of Thorns: 30 yards everywhere, and the times Baelin is weak
+do
+	local n2 = { api = {}, onLogin = {} }
+	for _, f in ipairs({ "BossTactics", "BossNotes" }) do
+		assert(loadfile(dir .. "/Tracker/" .. f .. ".lua", "t", env))("ForeverTrackerPlus", { tracker = n2 })
+	end
+	local t = n2.bossTactics["Council of Thorns"]
+	local all = t.fight .. table.concat(t.notes, " ")
+	for _, a in ipairs(t.abil) do all = all .. a.text end
+	check("Council of Thorns: keep them 30 yards apart, never 20", all:find("30 yards", 1, true) and not all:find("20 yards", 1, true)
+		and type(t.fight) == "string")
+	check("Council of Thorns: when Baelin is weak", all:find("1:06, 2:16 and 3:26", 1, true) ~= nil)
+end
 print(pass and "PASS" or "FAILED")
