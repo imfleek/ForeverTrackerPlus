@@ -18,6 +18,9 @@ local ICON = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\"
 -- a version's notes: { "h", icon, heading } a heading, { "b", text } a bullet, { "p", text } a line of text.
 -- On a news page: drawn = true: a picture shows it; icon = file: a line with that picture before it
 local NOTES = {
+	["3.3.17"] = {
+		{ "p", "Small fixes and newer data." },
+	},
 	["3.3.16"] = {
 		{ "b", "Fold the dungeon card (click it) and gold per hour stays open under it." },
 		{ "b", "The dungeon card ticks off more bosses: Arcanic Enigma, Deathless Marrow, the Sunken Temple and the Tier 0.5 bosses." },
