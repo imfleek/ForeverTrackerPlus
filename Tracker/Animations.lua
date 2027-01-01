@@ -85,6 +85,8 @@ api.animKinds = {
 	{ key = "goalreached", label = "Gold goal reached", sub = "on the Gold per Hour card, the goal bar turns green and a gold light runs along it once" },
 	-- 3.2.10 (user: "Yes, add it"): gold per hour comes onto the dungeon card
 	{ key = "goldopen", label = "Gold per hour opens", sub = "on the dungeon card, the gold per hour part slides open when you say Yes" },
+	-- 3.3.16 (user: "Add the slide"): the dungeon card folds and unfolds
+	{ key = "cardfold", label = "Dungeon card slides", sub = "when you fold or unfold the dungeon card, it slides and the gold per hour part moves along" },
 	-- 3.2.10 (user: "Yes, add it"): the farm route on the world map
 	{ key = "routedraw", label = "Farm route draws itself", sub = "on the world map, the gold line runs round the loop when you turn the farm route on" },
 	-- 3.2.10 (user: "Yes, add it"): a killed unit is back (NodeTimers.lua)
@@ -2099,6 +2101,16 @@ function api.animGoldOpen(place)
 	start("goldopen", { dur = 0.35,
 		apply = function(_, p) place(easeOut(p)) end,
 		finish = function() place(1) end })
+end
+
+-- 3.3.16 (user: "Add the slide"): the dungeon card folds or unfolds. place(k): 0 the old size, 1 the new one; done() at
+-- the end, however it ends (Dungeon.lua). false: not played
+function api.animCardFold(place, done)
+	if not on("cardfold") or type(place) ~= "function" then return false end
+	start("cardfold", { dur = 0.28,
+		apply = function(_, p) place(easeOut(p)) end,
+		finish = done })
+	return true
 end
 
 -- 3.2.10 (user: "Yes, add it"): the farm route's gold line runs round its loop (FarmRoute.lua; reveal(0 to 1))

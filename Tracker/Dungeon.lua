@@ -252,7 +252,15 @@ local function buttonArt(tex, collapsed)
 	if want ~= atlas and C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(want) then tex:SetAtlas(want) end
 end
 
+-- 3.3.16 (user: "Add the slide"): the card's height before a click folded or unfolded it; the next layout slides from it
+local foldFrom, foldAt, laidH -- (laidH: the height the last layout gave the card)
+local foldNow -- the slide that runs: { from, to, k, width }
+local function foldStart()
+	foldFrom = api.dungeonCardBodyHeight and api.dungeonCardBodyHeight() or nil
+	foldAt = GetTime and GetTime() or 0
+end
 local function setCollapsed(on)
+	foldStart()
 	-- (folded by a click on the card: the header's button unfolds it)
 	if on and trailLook() and bossesHidden() then on = false end
 	db.dungeonCollapsed = on and true or nil
@@ -600,8 +608,8 @@ local function createCard()
 			GameTooltip:AddLine((bossesHidden() or db.dungeonCollapsed) and "Click the card: unfold it." or "Click the card: fold it.",
 				0.56, 0.75, 0.94)
 		else
-			GameTooltip:AddLine(bossesHidden() and "Click the card: show the bosses, time and gold."
-				or "Click the card: hide the bosses, time and gold.", 0.56, 0.75, 0.94)
+			GameTooltip:AddLine((bossesHidden() or db.dungeonCollapsed) and "Click the card: show the bosses and the time."
+				or "Click the card: hide the bosses and the time.", 0.56, 0.75, 0.94)
 		end
 		GameTooltip:AddLine("Right-click the card: more", 0.56, 0.75, 0.94)
 		GameTooltip:Show()
@@ -609,8 +617,8 @@ local function createCard()
 	body.nameHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	body.book:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	-- 3.2.6 (user: "Get rid of the eye visibility button. Instead, if background is clicked, hide or show the dungeon
-	-- card."): no eye; a left click on the card's background hides or shows its bosses, time and gold (the name line
-	-- stays, so a click there shows them again). Clicks on the name, the buttons, the deaths and the bosses are theirs
+	-- card."): no eye; a left click on the card's background hides or shows its bosses and time (the name line and the gold
+	-- rows stay, so a click there shows them again). Clicks on the name, the buttons, the deaths and the bosses are theirs
 	body:EnableMouse(true)
 	body:SetScript("OnMouseUp", function(self, mouse)
 		-- 3.2.6 (user: right-click menu, "change run type, reset instance, 2d or 3d, card settings, wowhead url, hide
@@ -618,8 +626,10 @@ local function createCard()
 		if mouse == "RightButton" then api.dungeonCardMenu(self); return end
 		if mouse ~= "LeftButton" then return end
 		db.dungeonJournalHidden = nil -- (R106-89's own setting, no longer used)
+		foldStart()
 		-- (the Trail look: folded is a small strip, whoever folded it: the header's button or a click here)
-		if trailLook() and db.dungeonCollapsed then db.dungeonCollapsed = nil; setBossesHidden(false)
+		-- (3.3.16: the original look too: its name line and gold rows show while it is folded)
+		if db.dungeonCollapsed and (trailLook() or db.dungeonHeader ~= false) then db.dungeonCollapsed = nil; setBossesHidden(false)
 		else setBossesHidden(not bossesHidden()) end
 		if api.applyLayout then api.applyLayout() end
 	end)
@@ -713,11 +723,10 @@ function api.dungeonCardMenu(owner)
 			db.bossPortrait2D = (not flat) or nil
 			if api.dungeonBossesRepaint then api.dungeonBossesRepaint() end
 		end)
-		-- 3.2.10: the gold rows by hand (also in a group); hidden details come back with them
+		-- 3.2.10: the gold rows by hand (also in a group); 3.3.16: a folded card stays folded
 		if api.goldDungeonSet and instance() == "party" then
-			local goldOn = api.goldDungeonOn() and not bossesHidden()
+			local goldOn = api.goldDungeonOn()
 			root:CreateButton(goldOn and "Hide gold per hour" or "Show gold per hour", function()
-				if not goldOn then setBossesHidden(false) end
 				api.goldDungeonSet(not goldOn)
 			end)
 		end
@@ -832,8 +841,64 @@ local function placeGold(k)
 	body:SetSize(goldPart.width, h)
 	layoutSlices(goldPart.width, h)
 end
+-- the gold rows under a card cardH high; returns the card's new height. 3.3.16 (user: "make it so the dungeon card is
+-- collapsable but the GPH tracker stays open"): on the folded card too
+local function addGold(cardH, width)
+	goldPart.h = 0
+	if not api.dungeonGoldLayout then return cardH end
+	local okG, gh = pcall(api.dungeonGoldLayout, body, cardH, width)
+	if not (okG and type(gh) == "number" and gh > 0) then return cardH end
+	goldPart.width, goldPart.base, goldPart.h = width, cardH, gh
+	return cardH + gh + PAD - 4
+end
 function api.dungeonGoldOpen()
 	if body and body:IsShown() and goldPart.h > 0 and api.animGoldOpen then api.animGoldOpen(placeGold) end
+end
+
+-- the slide of a fold: the card's art goes from the old height to the new one, the gold rows stay at its bottom edge.
+-- Opening, the bosses fade in as the room for them comes; what is over the edge is cut off
+local function placeFold(k)
+	local f = foldNow
+	if not (f and body) then return end
+	f.k = k
+	local h = f.from + (f.to - f.from) * k
+	body:SetSize(f.width, h)
+	layoutSlices(f.width, h)
+	if body.SetClipsChildren then body:SetClipsChildren(k < 1) end
+	if api.dungeonBossesAlpha then api.dungeonBossesAlpha(f.to > f.from and math.max(k * 2 - 1, 0) or 1) end
+	local rows = api.dungeonGoldFrame and api.dungeonGoldFrame()
+	if rows and goldPart.h > 0 then
+		rows:ClearAllPoints()
+		rows:SetPoint("TOPLEFT", body, "TOPLEFT", 0, -(h - goldPart.h - PAD + 4))
+	end
+end
+function api.dungeonCardBodyHeight() return body and body:IsShown() and body:GetHeight() or nil end
+-- after each layout: starts a slide, or goes on with the one that runs. Returns the room the tracker must keep on top of
+-- the new height: a card that folds needs its old room until it is small (one more layout gives it back)
+local function foldRoom(width)
+	local from = foldFrom
+	foldFrom = nil
+	if not body:IsShown() then foldNow = nil return 0 end
+	if from and (GetTime and GetTime() or 0) - (foldAt or 0) < 1 and goldPart.k >= 1 and math.abs(from - laidH) > 4 and api.animCardFold then
+		local f = { from = from, to = laidH, k = 0, width = width }
+		foldNow = f
+		local played = api.animCardFold(function(k) if foldNow == f then placeFold(k) end end, function()
+			if foldNow ~= f then return end
+			placeFold(1)
+			foldNow = nil
+			if f.to < f.from and api.applyLayout then api.applyLayout() end
+		end)
+		if not played then foldNow = nil end
+	end
+	local f = foldNow
+	if not f then
+		if body.SetClipsChildren then body:SetClipsChildren(false) end
+		if api.dungeonBossesAlpha then api.dungeonBossesAlpha(1) end
+		return 0
+	end
+	f.to, f.width = laidH, width
+	placeFold(f.k)
+	return math.max(f.from - f.to, 0)
 end
 
 -- the Trail look -----------------------------------------------------------------------------------------------------
@@ -967,8 +1032,6 @@ local function layoutTrail(kind, name, width, folded)
 		if api.hideDungeonExtras then api.hideDungeonExtras() end
 		dropAsk()
 		layoutAsk(0, width, lFile, lSize, lFlags)
-		if api.dungeonGoldHide then api.dungeonGoldHide() end
-		goldPart.h = 0
 		body.book:Hide(); body.reset:Hide()
 		drawPill(nil)
 		local size = fitFont(title, hFile, hSize + 1, hFlags, width - 2 * PAD - 56)
@@ -981,6 +1044,7 @@ local function layoutTrail(kind, name, width, folded)
 		cardH = o.dotsY + 12
 		setPicture(key, width, cardH - 6)
 		if api.dungeonStripLayout then api.dungeonStripLayout(body, width, cardH, o) end
+		cardH = addGold(cardH, width)
 	else
 		local dead = api.dungeonAllDead and api.dungeonAllDead() or false
 		-- the buttons at the top right, the pill at the top left
@@ -1018,20 +1082,13 @@ local function layoutTrail(kind, name, width, folded)
 			okB, h = pcall(api.dungeonTrailLayout, body, top, width, o)
 			if not okB and api.dungeonCardError then api.dungeonCardError(h) end
 		end
-		cardH = okB and type(h) == "number" and h or top + PAD
-		goldPart.h = 0
-		if api.dungeonGoldLayout then
-			local okG, gh = pcall(api.dungeonGoldLayout, body, cardH, width)
-			if okG and type(gh) == "number" and gh > 0 then
-				goldPart.width, goldPart.base, goldPart.h = width, cardH, gh
-				cardH = cardH + gh + PAD - 4
-			end
-		end
+		cardH = addGold(okB and type(h) == "number" and h or top + PAD, width)
 	end
 	body:ClearAllPoints()
 	body:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, -4)
 	body:SetSize(width, cardH)
 	layoutSlices(width, cardH)
+	laidH = cardH
 	if goldPart.h > 0 and goldPart.k < 1 then placeGold(goldPart.k) end
 	if api.animRunLight then
 		api.animRunLight(body.runLight, not folded and api.dungeonRunActive and api.dungeonRunActive() or false)
@@ -1220,9 +1277,10 @@ function api.layoutDungeonCard(anchor, base, alpha)
 	local headerH = header:GetHeight() or 26
 	local height = headerH + 4
 	local collapsed = headerOn and db.dungeonCollapsed
+	local goldOn = collapsed and api.goldDungeonOn and api.goldDungeonOn() or false
 	if trailLook() then
 		height = height + layoutTrail(kind, name, width, collapsed or bossesHidden()) + 8
-	elseif collapsed then
+	elseif collapsed and not goldOn then
 		if api.hideDungeonExtras then api.hideDungeonExtras() end
 		-- (a question waiting on the collapsed card: asked again in its own window)
 		dropAsk()
@@ -1230,6 +1288,9 @@ function api.layoutDungeonCard(anchor, base, alpha)
 		body:Hide()
 		if api.dungeonBossesHide then api.dungeonBossesHide() end
 	else
+		-- (3.3.16: collapsed with gold per hour on: the name's line and the gold rows stay)
+		local hidden = collapsed or bossesHidden()
+		if collapsed then dropAsk() end
 		-- one line: the name, the reset button and the book; under it the time line and the bosses (DungeonBosses.lua),
 		-- unless a click on the card hid them (then the deaths and the players go on the name's line)
 		-- (the original look: the banner takes the right of the name's line)
@@ -1251,7 +1312,9 @@ function api.layoutDungeonCard(anchor, base, alpha)
 		end
 		local capH = 0 -- the extra lines under the name
 		-- 3.2 (DungeonPlus.lua): splits, the party's quests here, share, boss abilities; lines under the name
-		if api.layoutDungeonExtras then
+		if collapsed then
+			if api.hideDungeonExtras then api.hideDungeonExtras() end
+		elseif api.layoutDungeonExtras then
 			local okX, extraH = pcall(api.layoutDungeonExtras, body, PAD, PAD + nameH + capH + 2,
 				width - 2 * PAD - bannerRoom, lSize, name)
 			if okX and type(extraH) == "number" then capH = capH + extraH end
@@ -1260,11 +1323,11 @@ function api.layoutDungeonCard(anchor, base, alpha)
 		local cardH = PAD + nameH + capH + PAD
 		if classic then contentTop, cardH = math.max(contentTop, BANNER_H + 2), math.max(cardH, BANNER_H + 4) end
 		-- 3.2.6: the run question, when one waits for an answer; the bosses go under it
-		-- 3.2.10: in a dungeon: "Track gold per hour in this dungeon?" (GoldFarm.lua), after the run question; none while the bosses,
-		-- time and gold are hidden
+		-- 3.2.10: in a dungeon: "Track gold per hour in this dungeon?" (GoldFarm.lua), after the run question; none while the bosses
+		-- and the time are hidden
 		do
 			local gq = api.goldDungeonQuestion and api.goldDungeonQuestion()
-			if bossesHidden() then gq = nil end
+			if hidden then gq = nil end
 			if askQ and askQ.gold and not gq then askQ = nil end
 			askQ = askQ or gq or nil
 			local aFile, _, aFlags = fontOf("ObjectiveTrackerLineFont", 12)
@@ -1279,7 +1342,7 @@ function api.layoutDungeonCard(anchor, base, alpha)
 		local skullSize = math.max(lSize + 2, 14)
 		playersIcon:SetSize(lSize, lSize)
 		skull:SetSize(skullSize, skullSize)
-		if not bossesHidden() and api.dungeonBossesLayout then
+		if not hidden and api.dungeonBossesLayout then
 			local lFile, _, lFlags = fontOf("ObjectiveTrackerLineFont", 12)
 			local okB, bh = pcall(api.dungeonBossesLayout, body, contentTop, width, lFile, lSize, lFlags)
 			if okB and type(bh) == "number" and bh > 0 then cardH = contentTop + bh + 4; bossesOn = true end
@@ -1290,20 +1353,12 @@ function api.layoutDungeonCard(anchor, base, alpha)
 			api.dungeonBossesHide()
 		end
 		-- 3.2.10: gold per hour at the bottom (GoldFarm.lua), when you said yes
-		goldPart.h = 0
-		if not bossesHidden() and api.dungeonGoldLayout then
-			local okG, gh = pcall(api.dungeonGoldLayout, body, cardH, width)
-			if okG and type(gh) == "number" and gh > 0 then
-				goldPart.width, goldPart.base, goldPart.h = width, cardH, gh
-				cardH = cardH + gh + PAD - 4
-			end
-		elseif api.dungeonGoldHide then
-			api.dungeonGoldHide()
-		end
+		cardH = addGold(cardH, width)
 		body:ClearAllPoints()
 		body:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, -4)
 		body:SetSize(width, cardH)
 		layoutSlices(width, cardH)
+		laidH = cardH
 		if goldPart.k < 1 then placeGold(goldPart.k) end -- (laid out again while it slides open)
 		-- the deaths and the players: on the time line (DungeonBosses.lua places them); while the bosses are hidden, at
 		-- the right of the name's line
@@ -1380,6 +1435,7 @@ function api.layoutDungeonCard(anchor, base, alpha)
 		body:Show()
 		height = height + cardH + 8
 	end
+	height = height + foldRoom(width)
 	card:SetSize(width, height)
 	card:Show()
 	return height * s

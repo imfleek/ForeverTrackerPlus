@@ -95,7 +95,8 @@ do
 	end
 	if d then
 		d.encounters = d.encounters or {}
-		for id, e in pairs(FOREVER_RAID_FIGHTS) do d.encounters[id] = d.encounters[id] or e end
+		-- (3.3.16: ours win: the generated list now has these fights too, one with a wrong name and some with no NPC)
+		for id, e in pairs(FOREVER_RAID_FIGHTS) do d.encounters[id] = e end
 	end
 end
 
@@ -283,17 +284,24 @@ do
 	-- 3.3.14: fights that are more than one entry of the card, or have another name there: all of them are dead with it
 	local ALSO = {
 		["Dreamscythe and Weaver"] = { "Dreamscythe", "Weaver" }, ["Morphaz and Hazzas"] = { "Morphaz", "Hazzas" },
-		["Gasher"] = { "Balcony Minibosses" }, ["Jammal'an the Prophet"] = { "Ogom the Wretched" },
+		["Gasher"] = { "Balcony Minibosses" }, ["Jammal'an the Prophet"] = { "Ogom the Wretched", "Balcony Minibosses" },
 		["The Seven"] = { "Chest of The Seven" }, ["The Lost Dwarves"] = { "Baelog", "Eric \"The Swift\"", "Olaf" },
 		["Hurley Blackbreath"] = { "Guzzler" }, ["Ribbly Screwspigot"] = { "Guzzler" }, ["Plugger Spazzring"] = { "Guzzler" },
 		["High Inquisitor Whitemane"] = { "Scarlet Commander Mograine" }, ["Sneed"] = { "Sneed's Shredder" },
+		-- 3.3.16: the other summoned bosses of the Tier 0.5 quests
+		["Theldren"] = { "Theldren - Tier 0.5 Sets" }, ["Isalien"] = { "Isalien - Tier 0.5 Sets" },
+		["Mor Grayhoof"] = { "Mor Grayhoof - Tier 0.5 Sets" },
+		["Jarien and Sothos"] = { "Sothos and Jarien's Heirlooms - Tier 0.5 Sets" },
 		["Kormok"] = { "Kormok - Tier 0.5 Sets" }, ["Lord Valthalak"] = { "Lord Valthalak - Tier 0.5 Sets" },
 	}
+	-- (3.3.16: only names our lists have: a helper that is no entry of its own would count as one more kill)
+	local known = {}
+	for _, e in pairs(d and d.instances or {}) do for _, b in ipairs(e.bosses) do if b.name then known[b.name] = true end end end
 	for _, f in pairs(d and d.encounters or {}) do
-		local more = type(f) == "table" and ALSO[f[1]]
+		local more = type(f) == "table" and (ALSO[f[1]] or f.also and {})
 		if more then
 			local all, have = {}, {}
-			for _, n in ipairs(f.also or {}) do all[#all + 1] = n; have[n] = true end
+			for _, n in ipairs(f.also or {}) do if known[n] and not have[n] then all[#all + 1] = n; have[n] = true end end
 			for _, n in ipairs(more) do if not have[n] then all[#all + 1] = n end end
 			f.also = all
 		end

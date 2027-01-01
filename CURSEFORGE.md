@@ -1,38 +1,92 @@
-# 📍 ForeverTrackerPlus
+# CurseForge page for ForeverTrackerPlus
 
-**A scrollable, smarter quest tracker for WoW Forever, with your RestedXP guide built right in.**
+Everything to copy into CurseForge. This file does not go in the addon zip.
 
-## ✨ New in 3.3.15
+## Summary
 
-- 🌿 **Council of Thorns** – fixed: keep the druids 30 yards apart, not 20. The boss card also tells when Baelin takes more damage
-- 🎒 **Best in slot** – newer lists for Feral DPS, Feral Tank, Enhancement, Frost Mage and Restoration Druid
-- 🏰 **Boss loot** – more drops in Blackfathom Deeps and Blackrock Depths
-- 📊 **Gold Journal** – newer drop counts
+A smarter quest tracker for WoW Forever: nearest quest first, your RestedXP guide inside, a dungeon card, best in slot gear with drop chances, and gold per hour.
 
-## 🏆 Features
+## Description
 
-- 🧭 **Quest tracker** – scrollable, sorted by zone, closest quest first, with walking arrows, rewards and 3D models
-- 👣 **RestedXP guide in the tracker** – steps, item buttons, a waypoint arrow and "Why did guide skip?"
-- 🎒 **Gear Finder** – best in slot from Wowhead, wowtbc.gg or WoWSims, with drop chances and costs
-- ⭐ **Best in slot on gear tooltips** – the item's place on your list and where it drops
-- 🏰 **Dungeon card** – bosses, tactics, loot you want, weekly quest bosses, run timer and loot history
-- 🔎 **Database** – units, objects, items and quests on your map, with farm routes and respawn timers (needs Questie)
-- 📚 **Guides** – secrets, Legacy Challenges, library books, attunements, quest chains and your Tier 1 set
-- 🛠️ **Helpers** – Hardcore warnings, gear set guard, talent presets, quest item button, world marker, corpse run arrow and flight times
-- 📊 **Gold and statistics** – gold per hour, the Gold Journal, Craftsman's Writs, and time per level
+Paste the text below. At each line [PICTURE ...] add that file from TrackerDev/pictures/page/ with the picture button, then delete the line.
 
-The first-time setup lets you turn features on or off.
+[PICTURE page-1-forevertrackerplus.gif]
 
-## ⌨️ Commands
+**Stop getting lost. Your quests, your guide, your dungeon, your gear and your gold, in one tracker.**
 
-- ⚙️ **/ftp** – settings
-- 🎒 **/gf** – Gear Finder
-- 🔎 **/db** – database
-- 🗺️ **/ftp next** – your next dungeon
-- 👥 **/ftp chars** – all your characters
-- ❓ **/ftp help** – every command
+# ✨ NEW IN 3.3.16
 
-## 🧩 Works with (optional)
+[PICTURE page-2-new-in-3.3.16.gif]
+
+- 🏰 **Fold the dungeon card:** gold per hour stays open under it
+- ✅ **More boss ticks:** Sunken Temple, Tier 0.5 bosses and more
+- 💀 **50 more places** where rares show up
+- 🎒 **Newer lists:** best in slot, boss loot and gold data
+
+# 01 · KNOW WHERE TO GO
+
+[PICTURE page-3-quest-tracker.gif]
+
+- 🧭 **Nearest quest first,** sorted by zone
+- ➡️ **An arrow and the distance** on every quest
+- 🎁 **Rewards, 3D models and quest item buttons** right there
+
+# 02 · YOUR GUIDE, INSIDE
+
+[PICTURE page-4-leveling-guide.gif]
+
+- 👣 **RestedXP steps in the tracker:** one list, not two windows
+- ⏭️ **Back, skip, reload,** and "Why did guide skip?"
+
+# 03 · DUNGEONS AND RAIDS
+
+[PICTURE page-5-dungeon-card.gif]
+
+- 👹 **Every boss, in order,** with tactics and the loot you want
+- ⏱️ **Your time, deaths and best runs**
+- 🔁 **Runs this hour,** so you never hit the limit by surprise
+
+# 04 · GEAR FINDER
+
+[PICTURE page-6-gear-finder.gif]
+
+- 🎒 **Best in slot** from Wowhead, wowtbc.gg or WoWSims
+- 🎲 **Which boss, and what chance**
+- ⭐ **On every tooltip:** the item's place on your list
+
+# 05 · MAKE GOLD
+
+[PICTURE page-7-gold.gif]
+
+- 💰 **Gold per hour** while you play
+- 📒 **Gold Journal:** what to farm, where, and what it pays
+
+# 06 · NEVER LOSE A QUEST CHAIN
+
+[PICTURE page-8-quest-chains.gif]
+
+- 🔑 **Attunements, secrets, class quests** and your Tier 1 set
+- 📚 **Library books, writs and Legacy Challenges**
+
+# 07 · CELEBRATE
+
+[PICTURE page-9-celebrations.gif]
+
+- 🎉 **A new level, a best item:** small moments that feel good
+- 🛠️ **Helpers:** Hardcore warnings, corpse run arrow, flight times
+
+The first-time setup lets you turn features on or off. Every animation has its own switch.
+
+# ⌨️ COMMANDS
+
+- ⚙️ **/ftp** settings
+- 🎒 **/gf** Gear Finder
+- 🔎 **/db** database (needs Questie)
+- 🗺️ **/ftp next** your next dungeon
+- 👥 **/ftp chars** all your characters
+- ❓ **/ftp help** every command
+
+# 🧩 WORKS WITH (OPTIONAL)
 
 RestedXP Guides, Questie, DungeonJournal, Pawn, TradeSkillMaster and Auctionator.
 

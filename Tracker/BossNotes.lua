@@ -197,7 +197,8 @@ local function bossRows(b, o, all)
 	local types = ns.lootData and ns.lootData.bossTypes
 	local kind = b.npc and type(types) == "table" and types[b.npc]
 	local facts = {}
-	if b.lvl then facts[#facts + 1] = "Level " .. tostring(b.lvl) end
+	-- (999 in the data: a skull, the game shows no level)
+	if b.lvl then facts[#facts + 1] = b.lvl >= 99 and "Boss" or "Level " .. tostring(b.lvl) end
 	if b.rare then facts[#facts + 1] = "Rare" end
 	if kind then facts[#facts + 1] = kind end
 	add({ k = "picture", key = api.lootHere and api.lootHere() or nil, name = o.other and o.unit or b.name, right = table.concat(facts, ", ") })

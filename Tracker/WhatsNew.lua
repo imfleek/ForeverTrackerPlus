@@ -19,7 +19,11 @@ local ICON = "Interface\\AddOns\\ForeverTrackerPlus\\Textures\\"
 -- On a news page: drawn = true: a picture shows it; icon = file: a line with that picture before it
 local NOTES = {
 	["3.3.16"] = {
-		{ "p", "Small fixes and newer data." },
+		{ "b", "Fold the dungeon card (click it) and gold per hour stays open under it." },
+		{ "b", "The dungeon card ticks off more bosses: Arcanic Enigma, Deathless Marrow, the Sunken Temple and the Tier 0.5 bosses." },
+		{ "b", "Newer lists for Discipline Priest and Protection Paladin, more boss loot, and newer gold data." },
+		{ "b", "50 more places where rares show up." },
+		{ "b", "Raid bosses no longer show as \"Level 999\"." },
 	},
 	["3.3.15"] = {
 		{ "b", "Council of Thorns: keep the druids 30 yards apart, not 20. The boss card also tells when Baelin takes more damage." },

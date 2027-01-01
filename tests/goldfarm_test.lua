@@ -409,7 +409,8 @@ do -- 3.3.4 (user): the bag stays in a dungeon; its click is for the dungeon car
 	ns.db.dungeonBossesHidden = true
 	local click = bagScripts.OnClick
 	click(bag, "LeftButton")
-	check("bag click in a dungeon: the gold rows on, the details back", api.goldDungeonOn() and ns.db.dungeonBossesHidden == nil)
+	check("bag click in a dungeon: the gold rows on, the folded card stays folded", api.goldDungeonOn() and ns.db.dungeonBossesHidden == true)
+	ns.db.dungeonBossesHidden = nil
 	click(bag, "LeftButton")
 	check("again: off", not api.goldDungeonOn())
 	api.dungeonInstance = oldInst

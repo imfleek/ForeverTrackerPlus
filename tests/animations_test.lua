@@ -753,6 +753,18 @@ do
 	local n = #ks
 	api.animGoldOpen(function(k) ks[#ks + 1] = k end)
 	check("gold part off: no movement", #ks == n)
+	do -- 3.3.16: the dungeon card folds
+		local ps, ends = {}, 0
+		local function go() return api.animCardFold(function(k) ps[#ps + 1] = k end, function() ends = ends + 1 end) end
+		db.animOff = nil
+		check("card fold: starts at the old size, has a switch", keys.cardfold and go() and ps[1] == 0 and ends == 0)
+		run(0.1)
+		check("card fold: on its way", ps[#ps] > 0 and ps[#ps] < 1)
+		run(1)
+		check("card fold: ends at the new size, done once", ps[#ps] == 1 and ends == 1 and api.animEffects().cardfold == nil)
+		db.animOff = { cardfold = true }
+		check("card fold off: not played", go() == false and ends == 1)
+	end
 	db.animOff = { goalreached = true }
 	api.animGoalReached(row)
 	check("goal reached off: nothing", api.animEffects().goalreached == nil)

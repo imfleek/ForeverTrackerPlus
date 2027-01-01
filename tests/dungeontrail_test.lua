@@ -154,6 +154,14 @@ check("folded: a strip with the name and the time, no panel", hs < h / 2 and sho
 db.dungeonBossesHidden = nil
 db.dungeonCollapsed = true
 check("folded by the header: the same strip", layout() == hs)
+do -- 3.3.16 (user): the gold rows stay under the folded strip
+	local oldL, oldH, top, hid = api.dungeonGoldLayout, api.dungeonGoldHide, nil, 0
+	api.dungeonGoldLayout = function(_, t) top = t; return 50 end
+	api.dungeonGoldHide = function() hid = hid + 1 end
+	local hg = layout()
+	check("folded with gold per hour: the strip, then the gold rows", hg > hs + 50 and hg < h and hid == 0 and top and top > 40 and top <= hs)
+	api.dungeonGoldLayout, api.dungeonGoldHide = oldL, oldH
+end
 db.dungeonCollapsed = nil
 check("unfolded: the card again", layout() == h and shows("Party quests") ~= nil)
 

@@ -358,7 +358,7 @@ check("DungeonPlus asks on the card first", io.open(dir .. "/Tracker/DungeonPlus
 	:find("api.dungeonCardAsk({", 1, true) ~= nil)
 -- 3.2.10: the solo gold question and the gold rows (GoldFarm.lua, stubbed)
 do
-	local ask, on, goldTop, hides = true, false, nil, 0
+	local ask, on, goldTop = true, false, nil
 	api.goldDungeonQuestion = function()
 		return ask and { gold = true, text = "Solo gold farm?", choices = { { "Yes", true }, { "No", false } },
 			pick = function(a) ask, on = false, a end } or nil
@@ -366,7 +366,7 @@ do
 	api.goldDungeonOn = function() return on end
 	api.goldDungeonSet = function(v) on = v end
 	api.dungeonGoldLayout = function(_, top) goldTop = top; return on and 50 or 0 end
-	api.dungeonGoldHide = function() hides = hides + 1 end
+	api.dungeonGoldHide = function() end
 	kind = "party"
 	local plain = h0
 	local hq = api.layoutDungeonCard(ghost, 0, 1)
@@ -378,7 +378,7 @@ do
 	check("gold: then the gold question", api.dungeonCardAskShown().gold == true)
 	ns.db.dungeonBossesHidden = true
 	api.layoutDungeonCard(ghost, 0, 1)
-	check("gold: details hidden: no question, no rows", api.dungeonCardAskShown() == nil and hides > 0)
+	check("gold: details hidden: no question", api.dungeonCardAskShown() == nil)
 	ns.db.dungeonBossesHidden = nil
 	api.layoutDungeonCard(ghost, 0, 1)
 	api.dungeonCardAskPick(true)
@@ -400,7 +400,58 @@ do
 	check("gold: the menu can hide it", click("Hide gold per hour") and not on and api.layoutDungeonCard(ghost, 0, 1) == plain)
 	ns.db.dungeonBossesHidden = true
 	bodyF.scripts.OnMouseUp(bodyF, "RightButton")
-	check("gold: and show it, with the details", click("Show gold per hour") and on and ns.db.dungeonBossesHidden == nil)
+	check("gold: and show it, the card stays folded", click("Show gold per hour") and on and ns.db.dungeonBossesHidden == true)
+	-- 3.3.16 (user: "make it so the dungeon card is collapsable but the GPH tracker stays open")
+	on = false
+	local bare = api.layoutDungeonCard(ghost, 0, 1)
+	on = true
+	check("gold: the details hidden, the gold rows stay", api.layoutDungeonCard(ghost, 0, 1) == bare + 56 and bare < plain)
+	ns.db.dungeonBossesHidden = nil
+	ns.db.dungeonCollapsed = true
+	on = false
+	local head = api.layoutDungeonCard(ghost, 0, 1)
+	check("gold off, collapsed: only the header", bodyF.shown == false)
+	on, hideCalls = true, 0
+	local withGold = api.layoutDungeonCard(ghost, 0, 1)
+	check("gold on, collapsed: the name and the gold rows, no bosses", bodyF.shown == true and withGold > head + 50 and withGold < plain + 56
+		and hideCalls > 0 and goldTop < 60)
+	ask = true
+	api.layoutDungeonCard(ghost, 0, 1)
+	check("collapsed: no question", api.dungeonCardAskShown() == nil)
+	ask = false
+	bodyF.scripts.OnMouseUp(bodyF, "LeftButton")
+	check("collapsed: one click on the card unfolds it", ns.db.dungeonCollapsed == nil and ns.db.dungeonBossesHidden == nil)
+	check("unfolded: all back", api.layoutDungeonCard(ghost, 0, 1) == plain + 56)
+	-- 3.3.16 (user: "Add the slide")
+	local step, done, laid, alpha = nil, nil, 0, nil
+	local oldApply, oldA = api.applyLayout, api.dungeonBossesAlpha
+	api.applyLayout = function() laid = laid + 1 end
+	api.dungeonBossesAlpha = function(a) alpha = a end
+	api.animCardFold = function(p, d) step, done = p, d; p(0); return true end
+	local big = bodyF.h
+	bodyF.scripts.OnMouseUp(bodyF, "LeftButton")
+	local r = api.layoutDungeonCard(ghost, 0, 1)
+	check("slide: folding starts at the old height, the tracker keeps its room", step and bodyF.h == big and r == plain + 56)
+	step(0.5)
+	local mid = bodyF.h
+	check("slide: half way, the gold rows at the bottom edge", mid < big and rows.points[1][5] == -(mid - 56))
+	check("slide: laid out meanwhile: goes on", api.layoutDungeonCard(ghost, 0, 1) == plain + 56 and bodyF.h == mid)
+	laid = 0
+	step(1); done()
+	check("slide: done: small, one more layout gives the room back", bodyF.h < mid and laid == 1 and api.layoutDungeonCard(ghost, 0, 1) == bare + 56)
+	local little = bodyF.h
+	bodyF.scripts.OnMouseUp(bodyF, "LeftButton")
+	laid = 0
+	check("slide: unfolding: the room at once, the card still small, the bosses not there yet",
+		api.layoutDungeonCard(ghost, 0, 1) == plain + 56 and bodyF.h == little and alpha == 0)
+	step(1); done()
+	check("slide: unfolded", bodyF.h == big and alpha == 1 and laid == 0)
+	api.animCardFold = function() return false end
+	bodyF.scripts.OnMouseUp(bodyF, "LeftButton")
+	check("slide switched off: folded at once", api.layoutDungeonCard(ghost, 0, 1) == bare + 56 and bodyF.h == little and alpha == 1)
+	bodyF.scripts.OnMouseUp(bodyF, "LeftButton")
+	api.layoutDungeonCard(ghost, 0, 1)
+	api.animCardFold, api.applyLayout, api.dungeonBossesAlpha = nil, oldApply, oldA
 end
 -- 3.3.4 (user report: 79x "Font not set"): the card folded from the start (a /reload in a dungeon). As in the game, a
 -- text without a font stops with an error; the twice-a-second check must not write one

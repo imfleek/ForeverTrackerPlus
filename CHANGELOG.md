@@ -4,6 +4,18 @@ All notable changes to ForeverTrackerPlus (called RXP ForeverTracker before 3.1.
 
 ## 3.3.16
 
+### Changed
+- **Best in slot:** newer lists from Wowhead: a new neck and weapon for Discipline Priest, and new enchants for Protection Paladin. The WoWSims "Holy Shock" talent preset of Retribution has one other talent.
+- **Boss loot:** quest items of Techbot and Mekgineer Thermaplugg, and two potions in the Gordok Tribute.
+- **Gold Journal:** newer drop counts and seven more mobs. The order of some lower alternatives in the stat lists changed too.
+
+- **Rares:** 50 more places where 42 rares show up.
+- **Dungeon card:** fold the card and gold per hour stays open under it. The loot bag and the card's menu show or hide the gold; they no longer unfold the card. Folding slides; switch it off under GENERAL > Animations > "Dungeon card slides".
+
+### Fixed
+- **Raid bosses:** the dungeon card, boss tooltips and Gold Journal say "Boss" and no longer "Level 999".
+- **Dungeon card:** more boss fights tick off: Arcanic Enigma, Deathless Marrow, three fights of the Sunken Temple, and the Tier 0.5 bosses Theldren, Isalien, Mor Grayhoof, and Jarien and Sothos.
+
 ## 3.3.15
 
 ### Changed

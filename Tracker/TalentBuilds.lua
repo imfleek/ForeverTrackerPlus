@@ -1,4 +1,4 @@
--- Generated (do not edit): talent presets from the WoW Forever guides of Wowhead and wowtbc.gg, and from WoWSims (MIT License, notice in BisGuides.lua), 2026-12-30.
+-- Generated (do not edit): talent presets from the WoW Forever guides of Wowhead and wowtbc.gg, and from WoWSims (MIT License, notice in BisGuides.lua), 2027-01-01.
 -- ns.talentBuilds[class] = { talents = { { node ID, spell ID, ranks, name } ... }, builds = { { key, source, spec, name,
 -- order, true: the guide gives no order } ... } }. order: one character per point; its place in 0-9 a-z A-Z is the talent.
 -- trees: the place in talents of the last talent of the class's first, second and third tree.
@@ -172,7 +172,7 @@ ns.talentBuilds = {
 		{ "wowsims-holy-holy", "wowsims", "Holy", "Holy", "00000111112223367777799aabdeefffffghhhhhjjjllppppps", true },
 		{ "wowsims-protection-default", "wowsims", "Protection", "Default", "iiiiijjjllmoopppqrrrsssssuvvvvvwwwxyyyyyAABBBCCCGGI", true },
 		{ "wowsims-retribution-unsealed-wrath", "wowsims", "Retribution", "Unsealed Wrath", "zzzzzAABBBCCCEFGGIJJJLMMMNNNNNO111114444488hhhhhjjj", true },
-		{ "wowsims-retribution-holy-shock", "wowsims", "Retribution", "Holy Shock", "zzzzzAABBBCCCFGGHIJJJLMMMNNN1111133444445568899accd", true },
+		{ "wowsims-retribution-holy-shock", "wowsims", "Retribution", "Holy Shock", "zzzzzAABBBCCCFGGHIJJJLMMMNNN1111133444445568899bccd", true },
 	} },
 	HUNTER = { talents = {
 		{ 104960, 19552, 5, "Deadly Aspects" },

@@ -3160,14 +3160,12 @@ end
 do -- (the file is near Lua's 200 locals)
 local function onDungeonCard() return db ~= nil and db.dungeonCard ~= false and api.goldDungeonKey() ~= nil end
 local function goldShown()
-	if onDungeonCard() then return api.goldDungeonOn() and db.dungeonBossesHidden ~= true and not db.dungeonCollapsed end
+	if onDungeonCard() then return api.goldDungeonOn() end -- (3.3.16: also on the folded card)
 	return cardOn()
 end
 local function bagClick()
 	if not onDungeonCard() then api.goldCardToggle() return end
-	local on = not goldShown()
-	if on then db.dungeonBossesHidden, db.dungeonCollapsed = nil, nil end -- (hidden details come back with the rows)
-	api.goldDungeonSet(on)
+	api.goldDungeonSet(not goldShown())
 end
 local bag
 function api.goldBagFrame() return bag end
@@ -3740,6 +3738,7 @@ end
 ---------------------------------------------------------------------------------------------------------------------
 local function levelText(x)
 	if not x.lmin then return x.skill and ("skill " .. x.skill) or nil end
+	if x.lmin >= 99 then return levelColor(x.lmin, x.lmax, playerLevel()) .. "boss|r" end -- (a skull, 999 in the data)
 	return levelColor(x.lmin, x.lmax, playerLevel()) .. "level " .. (x.lmin == x.lmax and x.lmin or (x.lmin .. "-" .. (x.lmax or x.lmin))) .. "|r"
 end
 local function join(...)
@@ -3807,7 +3806,6 @@ end
 -- one click from the list to the farm: a new count on the card, and a waypoint out in the world
 function api.goldStartFarm(x)
 	if api.goldDungeonKey() ~= nil and db.dungeonCard ~= false then
-		db.dungeonBossesHidden, db.dungeonCollapsed = nil, nil
 		api.goldReset()
 		api.goldDungeonSet(true)
 	else

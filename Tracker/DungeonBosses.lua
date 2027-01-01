@@ -165,7 +165,7 @@ local function showModel(b)
 		viewer = f
 	end
 	local unit, other = unitOf(b)
-	viewer.title:SetText((other and ("%s  |cffb8a888(%s)|r"):format(unit, b.name) or b.name) .. (b.lvl and ("  |cffb8a888(level %d)|r"):format(b.lvl) or ""))
+	viewer.title:SetText((other and ("%s  |cffb8a888(%s)|r"):format(unit, b.name) or b.name) .. (b.lvl and b.lvl < 99 and ("  |cffb8a888(level %d)|r"):format(b.lvl) or ""))
 	local m = viewer.model
 	m.facing, m.zoom = 0, 0
 	pcall(m.ClearModel, m)
@@ -240,7 +240,8 @@ bossTooltip = function(owner, b)
 		GameTooltip:AddLine(("Right-click: show %s"):format(other), 0.6, 0.85, 1)
 	end
 	local parts = {}
-	if b.lvl then parts[#parts + 1] = ("Level %d"):format(b.lvl) end
+	-- 3.3.16: 999 in the data is a skull (raid bosses): "Boss", not "Level 999"
+	if b.lvl then parts[#parts + 1] = b.lvl >= 99 and "Boss" or ("Level %d"):format(b.lvl) end
 	if b.rare then parts[#parts + 1] = "Rare" end
 	if #parts > 0 then GameTooltip:AddLine(table.concat(parts, ", "), 0.75, 0.75, 0.75) end
 	-- 3.2.6 (user: "summoned bosses"): how it is summoned, or its event (BossNotes.lua)
@@ -1100,11 +1101,12 @@ local function bossLine(b)
 	local unit = unitOf(b)
 	local head, tail = advice(b.name)
 	if not tail and unit ~= b.name then head, tail = advice(unit) end
-	local level = b.lvl and ("Level %d"):format(b.lvl) or nil
+	local skull = b.lvl and b.lvl >= 99
+	local level = b.lvl and (skull and "Boss" or ("Level %d"):format(b.lvl)) or nil
 	local out
 	if tail then
 		-- (long: the advice alone, so it keeps to two lines)
-		local first = head and #head + #tail <= 58 and head or level and #tail <= 45 and level .. "." or nil
+		local first = head and #head + #tail <= 58 and head or level and not skull and #tail <= 45 and level .. "." or nil
 		out = (first and first .. " " or "") .. "|cffffc070" .. tail .. "|r"
 	else
 		local names = {}
@@ -1501,6 +1503,8 @@ function api.dungeonTrailLayout(body, top, width, o)
 	placeClicks()
 	return y
 end
+-- how clear the bosses are while the card slides open (Dungeon.lua)
+function api.dungeonBossesAlpha(a) if holder then holder:SetAlpha(a) end end
 -- folded: the time, the pace, a dot for each boss and the next one's face
 function api.dungeonStripLayout(body, width, height, o)
 	local _, e = (api.lootHere or function() end)()
